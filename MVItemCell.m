@@ -91,7 +91,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _title = [MVPillLabel new];
     _title.numberOfLines = 1;
     _title.textColor = UIColor.whiteColor;
-    _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:0.94]; // solid enough to read over text/photos
+    _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:0.72]; // softer, still readable
     _title.layer.zPosition = 10;
     _title.layer.cornerRadius = 7;
     _title.layer.cornerCurve = kCACornerCurveContinuous;
@@ -164,8 +164,9 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
         [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:8],
         [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
-        // Name floats over the top of the content, so a named row is exactly as tall as an unnamed one
-        [_title.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
+        // Name floats over the bottom of the row (content stays readable at the top);
+        // a named row is exactly as tall as an unnamed one
+        [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
         [_title.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],

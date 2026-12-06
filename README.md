@@ -12,6 +12,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v0.9.2
+- Số thứ tự 1, 2, 3… ở đầu mỗi mục (Lịch sử, Yêu thích, kết quả tìm kiếm); bật/tắt trong Cài đặt → Hiện số thứ tự
+
 ### v0.9.1
 - Copy nhiều ảnh cùng lúc → 1 mục chứa đủ tất cả ảnh (nhãn ×N trên ảnh thu nhỏ), dán ra cũng đủ tất cả
 - Lưu nguyên file gốc (HEIC/JPEG/PNG/GIF), không chuyển sang PNG → nhanh, nhẹ, giữ chất lượng

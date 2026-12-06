@@ -3,6 +3,7 @@
 
 static CGFloat gThumbHeight = 64;
 static CGFloat gFontSize = 13;
+static BOOL gShowNumbers = YES;
 
 // Small downscaled thumbnails + original pixel sizes, so big screenshots don't eat memory
 static NSCache *MVThumbCache(void) {
@@ -23,6 +24,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSString *_currentUID;
     NSUInteger _imageCount;
     UIImageView *_icon;
+    UILabel *_number; // 1, 2, 3… in list order
+    NSLayoutConstraint *_columnLeading;
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
     UILabel *_text;
@@ -45,6 +48,12 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _date.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightRegular];
     _date.textColor = UIColor.secondaryLabelColor;
     _date.textAlignment = NSTextAlignmentCenter;
+
+    _number = [UILabel new];
+    _number.textColor = UIColor.tertiaryLabelColor;
+    _number.textAlignment = NSTextAlignmentCenter;
+    _number.adjustsFontSizeToFitWidth = YES;
+    _number.minimumScaleFactor = 0.6;
 
     _day = [UILabel new];
     _day.textColor = UIColor.secondaryLabelColor;
@@ -83,7 +92,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.textColor = UIColor.secondaryLabelColor;
     _imageInfo.numberOfLines = 2;
 
-    for (UIView *v in @[_day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
+    for (UIView *v in @[_number, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
@@ -95,7 +104,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
-        [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6],
+        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:2],
+        [_number.widthAnchor constraintEqualToConstant:28],
+        [_number.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
+        (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:30]),
         [_day.widthAnchor constraintEqualToConstant:52],
         [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
 
@@ -140,6 +152,16 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 }
 
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName {
+    [self configureWithItem:item folderName:folderName number:0];
+}
+
+- (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number {
+    BOOL showNumber = gShowNumbers && number > 0;
+    _number.hidden = !showNumber;
+    _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
+    _number.font = [UIFont monospacedDigitSystemFontOfSize:MAX(8, gFontSize - 1) weight:UIFontWeightBold];
+    _columnLeading.constant = showNumber ? 30 : 6;
+
     static NSDateFormatter *day, *year, *time;
     if (!day) {
         day  = [NSDateFormatter new]; day.dateFormat  = @"dd/MM";
@@ -186,6 +208,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         _badge.hidden = YES;
     }
 }
+
++ (void)setShowNumbers:(BOOL)show { gShowNumbers = show; }
 
 + (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }
 + (CGFloat)fontSize { return gFontSize; }

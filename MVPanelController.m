@@ -455,7 +455,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         MVItem *i = _data[ip.row];
         // Folder badge only in Yêu thích → Tất cả (inside a folder it's obvious)
         BOOL badge = [self _isFavorites] && gLastFolderID == nil;
-        [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)];
+        [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)
+                      number:ip.row + 1];
         return c;
     }
 

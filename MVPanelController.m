@@ -127,7 +127,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
         [_sidebar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
-        [_sidebar.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+        [_sidebar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-6],
         _sidebarWidth,
 
         [header.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:8],
@@ -138,7 +138,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
         [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:2],
     ]];
-    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:g.bottomAnchor];
+    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
     _listBottom.active = YES;
 
     // Drag handle on the sidebar's right edge to resize it
@@ -377,7 +377,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     [_keyboard removeFromSuperview];
     _keyboard = nil;
     _listBottom.active = NO;
-    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor];
+    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
     _listBottom.active = YES;
     _searchBar.searchTextField.layer.borderWidth = 0;
 }

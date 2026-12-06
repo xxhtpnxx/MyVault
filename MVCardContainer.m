@@ -9,7 +9,10 @@ static CGFloat gHeightRatio = 0.85;
     UIView *_card;
     UIView *_grabber;
     BOOL _shown;
+    NSLayoutConstraint *_bottom;
 }
+
+static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
 
 + (void)setHeightRatio:(CGFloat)ratio { gHeightRatio = MIN(MAX(ratio, 0.5), 0.95); }
 
@@ -60,7 +63,7 @@ static CGFloat gHeightRatio = 0.85;
     [grabArea addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_drag:)]];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
-    const CGFloat inset = 8;
+    const CGFloat inset = kEdge;
     NSLayoutConstraint *height = [_card.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:gHeightRatio];
     height.priority = UILayoutPriorityDefaultHigh;   // gives way to the keyboard / screen limits
     NSMutableArray *cs = [@[
@@ -72,7 +75,6 @@ static CGFloat gHeightRatio = 0.85;
         [_card.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:inset],
         [_card.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-inset],
         [_card.topAnchor constraintGreaterThanOrEqualToAnchor:safe.topAnchor constant:4],
-        [_card.bottomAnchor constraintLessThanOrEqualToAnchor:safe.bottomAnchor constant:-2],
         height,
 
         [_content.view.topAnchor constraintEqualToAnchor:_card.topAnchor constant:10],
@@ -89,14 +91,26 @@ static CGFloat gHeightRatio = 0.85;
         [grabArea.widthAnchor constraintEqualToConstant:140],
         [grabArea.heightAnchor constraintEqualToConstant:18],
     ] mutableCopy];
-    // Sit above the keyboard when it is up (in-app panel), otherwise at the bottom
-    NSLayoutConstraint *bottom = [_card.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-2];
-    bottom.priority = UILayoutPriorityDefaultLow;
-    [cs addObject:bottom];
-    if (@available(iOS 15.0, *)) {
-        [cs addObject:[_card.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-6]];
-    }
+    // Close to the bottom edge; moves up above the keyboard when it shows
+    _bottom = [_card.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-kEdge];
+    [cs addObject:_bottom];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_keyboardWillChange:)
+                                                 name:UIKeyboardWillChangeFrameNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_keyboardWillChange:)
+                                                 name:UIKeyboardWillHideNotification object:nil];
     [NSLayoutConstraint activateConstraints:cs];
+}
+
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+
+- (void)_keyboardWillChange:(NSNotification *)n {
+    CGRect kb = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect local = [self.view convertRect:kb fromCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
+    CGFloat overlap = MAX(0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(local));
+    if ([n.name isEqualToString:UIKeyboardWillHideNotification] || local.size.height < 1) overlap = 0;
+    _bottom.constant = overlap > 0 ? -(overlap + 6) : -kEdge;
+    NSTimeInterval d = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    [UIView animateWithDuration:(d > 0 ? d : 0.25) animations:^{ [self.view layoutIfNeeded]; }];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

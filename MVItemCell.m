@@ -2,6 +2,23 @@
 #import "MVStore.h"
 #import "MVShared.h"
 
+// Label with padding and a background, collapses to zero size when empty
+@interface MVPillLabel : UILabel
+@end
+@implementation MVPillLabel
+static const UIEdgeInsets kPillPad = {3, 8, 3, 8};
+- (CGSize)intrinsicContentSize {
+    if (!self.text.length) return CGSizeZero;
+    CGSize s = [super intrinsicContentSize];
+    return CGSizeMake(s.width + kPillPad.left + kPillPad.right, s.height + kPillPad.top + kPillPad.bottom);
+}
+- (CGRect)textRectForBounds:(CGRect)b limitedToNumberOfLines:(NSInteger)n {
+    CGRect r = [super textRectForBounds:UIEdgeInsetsInsetRect(b, kPillPad) limitedToNumberOfLines:n];
+    return UIEdgeInsetsInsetRect(r, UIEdgeInsetsMake(-kPillPad.top, -kPillPad.left, -kPillPad.bottom, -kPillPad.right));
+}
+- (void)drawTextInRect:(CGRect)r { [super drawTextInRect:UIEdgeInsetsInsetRect(r, kPillPad)]; }
+@end
+
 static CGFloat gThumbHeight = 64;
 static CGFloat gFontSize = 13;
 static BOOL gShowNumbers = YES;
@@ -31,7 +48,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
     UILabel *_text;
-    UILabel *_title;               // user-given name, bold, above the content
+    MVPillLabel *_title;           // user-given name: bold, in its own rounded box
     NSLayoutConstraint *_titleGap;
     UIImageView *_thumb;
     UILabel *_badge;
@@ -71,9 +88,13 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _text.font = [UIFont systemFontOfSize:16];
     _text.numberOfLines = 3;
 
-    _title = [UILabel new];
+    _title = [MVPillLabel new];
     _title.numberOfLines = 1;
-    _title.textColor = UIColor.labelColor;
+    _title.textColor = UIColor.whiteColor;
+    _title.backgroundColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.35];
+    _title.layer.cornerRadius = 7;
+    _title.layer.cornerCurve = kCACornerCurveContinuous;
+    _title.clipsToBounds = YES;
 
     _thumb = [UIImageView new];
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
@@ -223,7 +244,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     BOOL named = item.title.length > 0;
     _title.text = named ? item.title : nil;
     _title.font = [UIFont systemFontOfSize:gFontSize + 1 weight:UIFontWeightBold];
-    _titleGap.constant = named ? 3 : 2;
+    _titleGap.constant = named ? 5 : 2;
+    [_title invalidateIntrinsicContentSize];
     _text.numberOfLines = named ? 2 : 3;
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
 

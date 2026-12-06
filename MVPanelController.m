@@ -50,10 +50,20 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.view.backgroundColor = MVColorCard;
+
+    // Navigation bar blends into the card (no black bar)
+    UINavigationBarAppearance *nb = [UINavigationBarAppearance new];
+    [nb configureWithTransparentBackground];
+    nb.backgroundColor = MVColorCard;
+    self.navigationItem.standardAppearance = nb;
+    self.navigationItem.scrollEdgeAppearance = nb;
+    self.navigationItem.compactAppearance = nb;
 
     _segment = [[UISegmentedControl alloc] initWithItems:@[@"Lịch sử", @"Yêu thích"]];
     _segment.selectedSegmentIndex = gLastTab;
+    _segment.backgroundColor = MVColorSidebar;
+    _segment.selectedSegmentTintColor = MVRGB(99, 99, 102);
     [_segment addTarget:self action:@selector(_applyMode) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = _segment;
 
@@ -75,6 +85,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _searchBar.searchBarStyle = UISearchBarStyleMinimal;
     _searchBar.delegate = self;
     _searchBar.returnKeyType = UIReturnKeyDone;
+    _searchBar.searchTextField.backgroundColor = MVColorField;
 
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_folderTitle, _searchBar]];
     header.axis = UILayoutConstraintAxisHorizontal;
@@ -83,7 +94,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
     // Sidebar (Yêu thích only)
     _sidebar = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _sidebar.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    _sidebar.backgroundColor = MVColorSidebar;
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
     _sidebar.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -94,6 +105,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     // Item list
     _list = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _list.dataSource = self; _list.delegate = self;
+    _list.backgroundColor = UIColor.clearColor;
+    _list.separatorColor = MVColorSeparator;
     _list.dragDelegate = self;              // drag items onto a folder
     _list.dragInteractionEnabled = YES;
     _list.rowHeight = UITableViewAutomaticDimension;

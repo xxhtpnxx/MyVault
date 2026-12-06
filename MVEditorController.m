@@ -1,4 +1,5 @@
 #import "MVEditorController.h"
+#import "MVShared.h"
 
 @implementation MVEditorController {
     NSString *_original;
@@ -14,7 +15,8 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Sửa nội dung";
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.view.backgroundColor = MVColorCard;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.modalInPresentation = YES; // no accidental swipe-to-dismiss with unsaved edits
 
     self.navigationItem.leftBarButtonItem =
@@ -27,7 +29,7 @@
     _textView.font = [UIFont systemFontOfSize:17];
     _textView.alwaysBounceVertical = YES;
     _textView.textContainerInset = UIEdgeInsetsMake(12, 10, 12, 10);
-    _textView.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    _textView.backgroundColor = MVColorSidebar;
     _textView.layer.cornerRadius = 12;
     _textView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_textView];

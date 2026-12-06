@@ -57,3 +57,12 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
     s |= ((uint64_t)(sens & 0x3)) << MVKBSensShift;
     return s;
 }
+
+// CopyHTPN dark palette (charcoal, like the reference design)
+#import <UIKit/UIKit.h>
+#define MVRGB(r, g, b) [UIColor colorWithRed:(r) / 255.0 green:(g) / 255.0 blue:(b) / 255.0 alpha:1]
+#define MVColorCard       MVRGB(44, 44, 46)    // panel background
+#define MVColorSidebar    MVRGB(58, 58, 60)    // folder column
+#define MVColorField      MVRGB(64, 64, 68)    // search field
+#define MVColorSeparator  MVRGB(72, 72, 74)
+#define MVColorBadge      MVRGB(78, 78, 82)

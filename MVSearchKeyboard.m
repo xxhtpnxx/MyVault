@@ -1,4 +1,5 @@
 #import "MVSearchKeyboard.h"
+#import "MVShared.h"
 
 @implementation MVSearchKeyboard {
     UIImpactFeedbackGenerator *_haptic;
@@ -11,7 +12,7 @@ static UIButton *MVKey(NSString *title, CGFloat fontSize) {
     [b setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont systemFontOfSize:fontSize + 3];
     b.layer.cornerRadius = 8;
-    b.backgroundColor = UIColor.tertiarySystemFillColor;
+    b.backgroundColor = MVRGB(78, 78, 82);
     b.layer.cornerRadius = 6;
     b.exclusiveTouch = NO;
     return b;
@@ -19,7 +20,7 @@ static UIButton *MVKey(NSString *title, CGFloat fontSize) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    self.backgroundColor = MVRGB(36, 36, 38);
     _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [_haptic prepare];
 

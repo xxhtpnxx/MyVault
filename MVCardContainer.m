@@ -1,4 +1,5 @@
 #import "MVCardContainer.h"
+#import "MVShared.h"
 
 static CGFloat gHeightRatio = 0.85;
 
@@ -26,19 +27,20 @@ static CGFloat gHeightRatio = 0.85;
     self.view.backgroundColor = UIColor.clearColor;
 
     _dim = [UIView new];
-    _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.25];
     _dim.alpha = 0;
     _dim.translatesAutoresizingMaskIntoConstraints = NO;
     [_dim addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_requestClose)]];
     [self.view addSubview:_dim];
 
     _card = [UIView new];
-    _card.backgroundColor = UIColor.systemBackgroundColor;
+    _card.backgroundColor = MVColorCard;
     _card.layer.cornerRadius = 26;
     _card.layer.cornerCurve = kCACornerCurveContinuous;
     _card.clipsToBounds = YES;
     _card.layer.borderWidth = 0.5;
-    _card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+    _card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+    _card.layer.shadowOpacity = 0; // clipsToBounds hides shadows anyway
     _card.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_card];
 

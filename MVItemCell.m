@@ -1,5 +1,6 @@
 #import "MVItemCell.h"
 #import "MVStore.h"
+#import "MVShared.h"
 
 static CGFloat gThumbHeight = 64;
 static CGFloat gFontSize = 13;
@@ -38,6 +39,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
     if (!(self = [super initWithStyle:style reuseIdentifier:rid])) return nil;
     UIView *cv = self.contentView;
+    self.backgroundColor = UIColor.clearColor;
+    UIView *hl = [UIView new];
+    hl.backgroundColor = MVColorSidebar; // tap highlight
+    self.selectedBackgroundView = hl;
 
     _icon = [UIImageView new];
     _icon.layer.cornerRadius = 7;
@@ -71,7 +76,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _badge = [UILabel new];
     _badge.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
     _badge.textColor = UIColor.secondaryLabelColor;
-    _badge.backgroundColor = [UIColor.systemGray5Color colorWithAlphaComponent:0.9];
+    _badge.backgroundColor = MVColorBadge;
     _badge.layer.cornerRadius = 5;
     _badge.clipsToBounds = YES;
 

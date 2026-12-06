@@ -1,13 +1,40 @@
 #import "MVBubbleWindow.h"
 #import "MVPanelController.h"
+#import <objc/message.h>
 
 @interface UIWindow (MVPrivate)
 - (void)_setSecure:(BOOL)secure; // allows showing above lock screen / secure contexts
 @end
 
+// SpringBoard decides which scene owns the keyboard. When an app is in front,
+// a SpringBoard window must ask for keyboard focus or text fields get no keyboard.
+static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
+    id app = UIApplication.sharedApplication;
+    id coordinator = nil;
+    for (NSString *name in @[@"keyboardFocusCoordinator", @"keyboardFocusController"]) {
+        SEL sel = NSSelectorFromString(name);
+        if ([app respondsToSelector:sel]) { coordinator = ((id (*)(id, SEL))objc_msgSend)(app, sel); break; }
+    }
+    if (!coordinator) {
+        for (NSString *cls in @[@"SBKeyboardFocusCoordinator", @"SBKeyboardFocusController"]) {
+            Class c = NSClassFromString(cls);
+            if ([c respondsToSelector:NSSelectorFromString(@"sharedInstance")]) { coordinator = ((id (*)(id, SEL))objc_msgSend)(c, NSSelectorFromString(@"sharedInstance")); break; }
+        }
+    }
+    SEL arbitrate = NSSelectorFromString(@"requestArbitrationForSBWindowScene:forReason:");
+    if ([coordinator respondsToSelector:arbitrate])
+        ((void (*)(id, SEL, id, id))objc_msgSend)(coordinator, arbitrate, window.windowScene, @"MyVault");
+    NSLog(@"[MyVault] keyboard focus coordinator: %@", coordinator);
+}
+
 @implementation MVBubbleWindow {
     UIButton *_bubble;
+    __weak UIWindow *_previousKeyWindow;
 }
+
+// Allow this overlay window to become key so its text fields can show the keyboard
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)_canBecomeKeyWindow { return YES; }
 
 + (instancetype)shared {
     static MVBubbleWindow *w; static dispatch_once_t once;
@@ -92,8 +119,28 @@
     }
     _bubble.hidden = YES;
     __weak typeof(self) ws = self;
-    panel.onDismiss = ^{ __strong typeof(ws) s = ws; if (s) s->_bubble.hidden = !s->_bubbleEnabled; };
+    panel.onDismiss = ^{
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        s->_bubble.hidden = !s->_bubbleEnabled;
+        [s _giveBackKeyWindow];
+    };
+
+    // Take key window + keyboard focus while the panel is open
+    UIWindow *prev = nil;
+    for (UIWindow *w in self.windowScene.windows) if (w.isKeyWindow && w != self) prev = w;
+    _previousKeyWindow = prev;
+    [self makeKeyWindow];
+    MVRequestSpringBoardKeyboardFocus(self);
+
     [root presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)_giveBackKeyWindow {
+    if (!self.isKeyWindow) return;
+    UIWindow *prev = _previousKeyWindow;
+    if (prev && !prev.hidden) [prev makeKeyWindow];
+    else [self resignKeyWindow];
 }
 
 // Only grab touches on the bubble, or anywhere while the panel is open.
@@ -107,7 +154,10 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     // If the sheet was dismissed by swiping down, bring the bubble back
-    if (!self.rootViewController.presentedViewController) _bubble.hidden = !_bubbleEnabled;
+    if (!self.rootViewController.presentedViewController) {
+        _bubble.hidden = !_bubbleEnabled;
+        [self _giveBackKeyWindow]; // sheet was swiped away
+    }
 }
 
 @end

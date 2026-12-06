@@ -163,15 +163,35 @@ static const NSInteger kBuiltInCount = 4;
         tf.text = folder.name;
         tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
     }];
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
-        NSString *name = a.textFields.firstObject.text;
+    void (^save)(NSString *) = ^(NSString *name) {
         MVFolder *f = folder;
         if (f) [[MVStore shared] renameFolder:f to:name];
         else f = [[MVStore shared] addFolderNamed:name];
         if (f && completion) completion(f);
+    };
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        save(a.textFields.firstObject.text);
     }]];
-    [self presentViewController:a animated:YES completion:nil];
+
+    // Fallback when the keyboard cannot appear over an app: use the copied text as the name
+    NSString *clip = [self _clipboardName];
+    if (clip.length) {
+        NSString *title = [NSString stringWithFormat:@"Dùng chữ đã copy: \"%@\"", clip];
+        [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(id _) { save(clip); }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:^{
+        [a.textFields.firstObject becomeFirstResponder];
+    }];
+}
+
+// First line of the current clipboard text, trimmed to a folder-name length
+- (NSString *)_clipboardName {
+    NSString *t = [UIPasteboard generalPasteboard].string;
+    t = [[t componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
+    t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (t.length > 40) t = [[t substringToIndex:40] stringByAppendingString:@"…"];
+    return t;
 }
 
 - (void)_confirmDeleteFolder:(MVFolder *)folder {

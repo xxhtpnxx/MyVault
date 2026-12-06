@@ -47,7 +47,7 @@ Dữ liệu lưu tại `/var/mobile/Library/MyVault/` (`history.plist`, `folders
 | `Makefile`, `control`, `MyVault.plist` | Cấu hình build Theos (rootless) |
 
 ## Build
-Cần cài [Theos](https://theos.dev/docs/installation) trên macOS/Linux (hoặc WSL), kèm SDK iOS.
+Cần cài [Theos](https://theos.dev/docs/installation) trên macOS/Linux (hoặc WSL), kèm **iPhoneOS16.5.sdk** từ [theos/sdks](https://github.com/theos/sdks) đặt vào `$THEOS/sdks/` (trang Cài đặt cần framework riêng `Preferences`).
 
 ```bash
 cd MyVault

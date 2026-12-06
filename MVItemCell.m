@@ -31,6 +31,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
     UILabel *_text;
+    UILabel *_title;               // user-given name, bold, above the content
+    NSLayoutConstraint *_titleGap;
     UIImageView *_thumb;
     UILabel *_badge;
     UIImageView *_pin;
@@ -69,6 +71,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _text.font = [UIFont systemFontOfSize:16];
     _text.numberOfLines = 3;
 
+    _title = [UILabel new];
+    _title.numberOfLines = 1;
+    _title.textColor = UIColor.labelColor;
+
     _thumb = [UIImageView new];
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
     _thumb.clipsToBounds = YES;
@@ -101,7 +107,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _numberDivider = [UIView new];
     _numberDivider.backgroundColor = MVColorSeparator;
 
-    for (UIView *v in @[_number, _numberDivider, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
+    for (UIView *v in @[_title, _number, _numberDivider, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
@@ -136,11 +142,14 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
         [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:8],
         [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
-        [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
+        [_title.topAnchor constraintEqualToAnchor:cv.topAnchor constant:10],
+        [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
+        [_title.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
+        (_titleGap = [_text.topAnchor constraintEqualToAnchor:_title.bottomAnchor constant:2]),
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
-        [_thumb.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
+        [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor],
         _thumbHeight,
         _thumbWidth,
         [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:10],
@@ -211,6 +220,11 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.text = nil;
     if (isImage) [self _loadThumbnailForItem:item];
     _text.text = isImage ? nil : item.text;
+    BOOL named = item.title.length > 0;
+    _title.text = named ? item.title : nil;
+    _title.font = [UIFont systemFontOfSize:gFontSize + 1 weight:UIFontWeightBold];
+    _titleGap.constant = named ? 3 : 2;
+    _text.numberOfLines = named ? 2 : 3;
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
 
     _pin.hidden = !item.pinned;

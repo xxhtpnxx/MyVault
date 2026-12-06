@@ -26,6 +26,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *uid;
 @property (nonatomic) MVItemType type;
 @property (nonatomic, copy) NSString *text;       // text / URL string
+@property (nonatomic, copy) NSString *title;      // optional name given by the user ("Đặt tên")
 @property (nonatomic, copy) NSString *imageName;  // first image file (kept for older data)
 @property (nonatomic, copy) NSArray<NSString *> *imageNames; // all image files of this copy (several photos at once)
 @property (nonatomic, strong) NSDate *date;
@@ -73,6 +74,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)clearUnpinned;
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
 - (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"
+- (void)updateItem:(MVItem *)item title:(NSString *)title;   // "Đặt tên" (empty = remove)
 - (void)syncChangeCount;                                     // treat the current clipboard as already seen
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind
                                 folder:(MVFolder *)folder

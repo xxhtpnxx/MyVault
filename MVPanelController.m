@@ -479,6 +479,32 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     }];
 }
 
+// "Đặt tên" for an item; empty name removes it
+- (void)_nameItem:(MVItem *)item {
+    void (^save)(NSString *) = ^(NSString *name) { [[MVStore shared] updateItem:item title:name]; };
+    if ([MVStore shared].isClient) { // inside an app: normal alert, real keyboard
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:(item.title.length ? @"Đổi tên mục" : @"Đặt tên mục")
+            message:@"Để trống để xoá tên" preferredStyle:UIAlertControllerStyleAlert];
+        [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+            tf.placeholder = @"VD: Nhà Ngõ 2 Quang Trung";
+            tf.text = item.title;
+            tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+            tf.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+        }];
+        [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+            save(a.textFields.firstObject.text);
+        }]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    [MVTextPrompt showWithTitle:(item.title.length ? @"Đổi tên mục" : @"Đặt tên mục")
+                        message:@"Để trống để xoá tên" placeholder:@"VD: Nhà Ngõ 2 Quang Trung"
+                           text:item.title okButton:@"Lưu" otherButton:nil
+                     hideWindow:self.view.window
+                     completion:^(NSInteger button, NSString *text) { if (button == 0) save(text); }];
+}
+
 // Inside an app the normal alert with a text field gets the real keyboard
 - (void)_alertFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
@@ -726,6 +752,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
                                       identifier:nil options:0 children:folderActions];
 
             NSMutableArray *children = [NSMutableArray arrayWithObject:copy];
+            [children addObject:[UIAction actionWithTitle:(item.title.length ? @"Đổi tên" : @"Đặt tên")
+                image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(id _) { [ws _nameItem:item]; }]];
             if (item.type != MVItemTypeImage) {
                 [children addObject:[UIAction actionWithTitle:@"Sửa nội dung" image:[UIImage systemImageNamed:@"square.and.pencil"]
                     identifier:nil handler:^(id _) { [ws _editItem:item]; }]];

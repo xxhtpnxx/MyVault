@@ -12,6 +12,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Đặt tên mục (v1.0.0 beta 8)
+- Nhấn giữ một mục → **Đặt tên** / **Đổi tên** (chữ, link, ảnh). Tên in đậm ở dòng đầu, nội dung bên dưới; tìm kiếm tìm cả theo tên. Để trống = xoá tên
+
 ### Kích hoạt (v1.0.0 beta 3–5)
 - Lùi đồng hồ máy không kéo dài được dùng thử hay key theo tháng (máy nhớ thời điểm muộn nhất đã thấy)
 - Mỗi máy có **mã máy** 16 ký tự (Cài đặt → CopyHTPN → Kích hoạt → Sao chép mã máy)

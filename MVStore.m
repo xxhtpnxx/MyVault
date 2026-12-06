@@ -57,9 +57,13 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)setText:(NSString *)text { _text = [text copy]; _searchKey = nil; }
+- (void)setTitle:(NSString *)title { _title = [title copy]; _searchKey = nil; }
 
 - (NSString *)searchKey {
-    if (!_searchKey) _searchKey = MVNormalize(self.type == MVItemTypeImage ? @"hinh anh" : self.text);
+    if (!_searchKey) {
+        NSString *body = self.type == MVItemTypeImage ? @"hinh anh" : (self.text ?: @"");
+        _searchKey = MVNormalize(self.title.length ? [NSString stringWithFormat:@"%@ %@", self.title, body] : body);
+    }
     return _searchKey;
 }
 
@@ -70,6 +74,7 @@ static NSString *MVNormalize(NSString *s) {
     d[@"date"] = self.date ?: [NSDate date];
     d[@"pinned"] = @(self.pinned);
     if (self.text) d[@"text"] = self.text;
+    if (self.title.length) d[@"title"] = self.title;
     if (self.imageName) d[@"imageName"] = self.imageName;
     if (self.imageNames.count) d[@"imageNames"] = self.imageNames;
     if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
@@ -84,6 +89,7 @@ static NSString *MVNormalize(NSString *s) {
     i.uid = d[@"uid"] ?: [NSUUID UUID].UUIDString;
     i.type = [d[@"type"] integerValue];
     i.text = d[@"text"];
+    i.title = d[@"title"];
     i.imageName = d[@"imageName"];
     i.imageNames = d[@"imageNames"] ?: (i.imageName ? @[i.imageName] : nil);
     i.date = d[@"date"] ?: [NSDate date];
@@ -195,6 +201,7 @@ static NSString *MVNormalize(NSString *s) {
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
     else if ([op isEqualToString:@"clear"])       { [self clearUnpinned]; }
     else if ([op isEqualToString:@"edit"])        { if (item) [self updateItem:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"title"])       { if (item) [self updateItem:item title:c[@"title"]]; }
     else if ([op isEqualToString:@"move"])        { if (item) [self moveItem:item toFolder:folder]; }
     else if ([op isEqualToString:@"addFolder"])   { [self addFolderNamed:c[@"name"] uid:c[@"uid"]]; }
     else if ([op isEqualToString:@"renameFolder"]){ if (folder) [self renameFolder:folder to:c[@"name"]]; }
@@ -471,6 +478,14 @@ static NSString *MVNormalize(NSString *s) {
     [self _send:@{ @"op": @"clear" }];
     for (MVItem *i in [_items copy])
         if (!i.isFavorite && !i.pinned) { [self _removeFiles:i]; [_items removeObject:i]; }
+    [self _saveItems];
+}
+
+- (void)updateItem:(MVItem *)item title:(NSString *)title {
+    if (!item) return;
+    title = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [self _send:@{ @"op": @"title", @"uid": item.uid, @"title": title ?: @"" }];
+    item.title = title.length ? title : nil;
     [self _saveItems];
 }
 

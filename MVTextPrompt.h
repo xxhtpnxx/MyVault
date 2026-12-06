@@ -14,4 +14,15 @@
           otherButton:(NSString *)other     // may be nil
            hideWindow:(UIWindow *)window    // hidden while the prompt is up, may be nil
            completion:(void (^)(NSInteger button, NSString *text))completion;
+
+// Same, but keeps `window` on screen: it is only lowered under the system alert
+// while the prompt is up, so the MyVault panel stays visible behind it.
++ (void)showWithTitle:(NSString *)title
+              message:(NSString *)message
+          placeholder:(NSString *)placeholder
+                 text:(NSString *)text
+             okButton:(NSString *)ok
+          otherButton:(NSString *)other
+          lowerWindow:(UIWindow *)window
+           completion:(void (^)(NSInteger button, NSString *text))completion;
 @end

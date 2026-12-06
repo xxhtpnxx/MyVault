@@ -12,6 +12,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v0.7.1
+- Tìm kiếm / đặt tên thư mục: bảng MyVault vẫn hiện phía sau hộp thoại (không còn bị "nhảy ra ngoài")
+- Cài đặt → **Cỡ chữ trong MyVault** (13–24pt)
+
 ### Sửa nội dung (v0.7)
 - Ở cả Lịch sử và Yêu thích: nhấn giữ mục → **Sửa nội dung**, hoặc vuốt trái → **Sửa** (ảnh không sửa được)
 - Đang mở app: trình soạn thảo hiện ngay trong app đó (bàn phím hoạt động, xuống dòng được). Nội dung đã sửa cũng được copy sẵn để dán

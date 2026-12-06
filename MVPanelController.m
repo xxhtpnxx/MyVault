@@ -58,7 +58,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
     // Header: [folder title] [search bar]
     _folderTitle = [UILabel new];
-    _folderTitle.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    _folderTitle.font = [UIFont systemFontOfSize:[MVItemCell fontSize] weight:UIFontWeightMedium];
     _folderTitle.textColor = UIColor.secondaryLabelColor;
     _folderTitle.lineBreakMode = NSLineBreakByTruncatingTail;
     [_folderTitle setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -80,7 +80,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
     _sidebar.separatorStyle = UITableViewCellSeparatorStyleNone;
-    _sidebar.rowHeight = 50;
+    _sidebar.rowHeight = 34 + [MVItemCell fontSize];
     _sidebar.layer.cornerRadius = 12;
     _sidebar.allowsSelectionDuringEditing = YES;
 
@@ -273,7 +273,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
                         message:nil placeholder:@"Nội dung, app, thư mục"
                            text:sb.text okButton:@"Tìm"
                     otherButton:(hasText ? @"Xoá tìm kiếm" : nil)
-                     hideWindow:self.view.window
+                     lowerWindow:self.view.window
                      completion:^(NSInteger button, NSString *text) {
         __strong typeof(ws) s = ws;
         if (!s || button == 1) return;
@@ -360,7 +360,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
                         message:nil placeholder:@"VD: CC - MỖ LAO"
                            text:folder.name okButton:@"Lưu" otherButton:other
-                     hideWindow:self.view.window
+                     lowerWindow:self.view.window
                      completion:^(NSInteger button, NSString *text) {
         if (button == 1) return;
         NSString *name = (button == 2) ? clip : text;
@@ -410,9 +410,9 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"side"]
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
     c.backgroundColor = UIColor.clearColor;
-    c.textLabel.font = [UIFont systemFontOfSize:15];
+    c.textLabel.font = [UIFont systemFontOfSize:[MVItemCell fontSize] - 1];
     c.textLabel.textColor = UIColor.labelColor;
-    c.detailTextLabel.font = [UIFont systemFontOfSize:12];
+    c.detailTextLabel.font = [UIFont systemFontOfSize:[MVItemCell fontSize] - 4];
     c.detailTextLabel.text = nil;
 
     NSInteger r = ip.row;

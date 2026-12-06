@@ -17,6 +17,20 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
 + (void)showWithTitle:(NSString *)title message:(NSString *)message placeholder:(NSString *)placeholder
                  text:(NSString *)text okButton:(NSString *)ok otherButton:(NSString *)other
            hideWindow:(UIWindow *)window completion:(void (^)(NSInteger, NSString *))completion {
+    [self _showWithTitle:title message:message placeholder:placeholder text:text okButton:ok
+             otherButton:other window:window hide:YES completion:completion];
+}
+
++ (void)showWithTitle:(NSString *)title message:(NSString *)message placeholder:(NSString *)placeholder
+                 text:(NSString *)text okButton:(NSString *)ok otherButton:(NSString *)other
+          lowerWindow:(UIWindow *)window completion:(void (^)(NSInteger, NSString *))completion {
+    [self _showWithTitle:title message:message placeholder:placeholder text:text okButton:ok
+             otherButton:other window:window hide:NO completion:completion];
+}
+
++ (void)_showWithTitle:(NSString *)title message:(NSString *)message placeholder:(NSString *)placeholder
+                  text:(NSString *)text okButton:(NSString *)ok otherButton:(NSString *)other
+                window:(UIWindow *)window hide:(BOOL)hide completion:(void (^)(NSInteger, NSString *))completion {
 
     MVCreateFn create   = (MVCreateFn)dlsym(RTLD_DEFAULT, "CFUserNotificationCreate");
     MVReceiveFn receive = (MVReceiveFn)dlsym(RTLD_DEFAULT, "CFUserNotificationReceiveResponse");
@@ -40,9 +54,12 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
     d[(__bridge NSString *)kTitles] = @[placeholder ?: @""];
     d[(__bridge NSString *)kValues] = @[text ?: @""];
 
-    // Hide our overlay so the system alert is not covered by it
+    // Make sure our overlay doesn't cover the system alert: either hide it, or drop it
+    // just above the app (level 1) but below SpringBoard's alert windows.
     BOOL wasHidden = window.hidden;
-    window.hidden = YES;
+    UIWindowLevel oldLevel = window.windowLevel;
+    if (hide) window.hidden = YES;
+    else window.windowLevel = UIWindowLevelNormal + 1;
 
     CFDictionaryRef dict = (__bridge_retained CFDictionaryRef)[d copy];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -62,6 +79,7 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
         if (note) CFRelease(note);
         dispatch_async(dispatch_get_main_queue(), ^{
             window.hidden = wasHidden;
+            window.windowLevel = oldLevel;
             if (completion) completion(button, result);
         });
     });

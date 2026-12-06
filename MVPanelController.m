@@ -4,140 +4,231 @@
 #import "MVShared.h"
 #import <notify.h>
 
-// Sidebar rows: 4 built-in filters, then user folders, then "+ Thư mục mới"
-static const NSInteger kBuiltInCount = 4;
+// Two tabs:
+//  - Lịch sử:   full-width list of everything copied, filter menu on the ☰ button
+//  - Yêu thích: folder sidebar ("Tất cả" + your folders + "+/-") and the items saved in folders
+static const NSInteger kTabHistory = 0;
+static const NSInteger kTabFavorites = 1;
 
-@interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating,
+// Remember where the user was between openings
+static NSInteger    gLastTab = kTabHistory;
+static NSString    *gLastFolderID = nil;
+static MVFilterKind gHistoryKind = MVFilterAll;
+static BOOL         gSidebarHidden = NO;
+
+@interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
                                  UITableViewDragDelegate, UITableViewDropDelegate>
 @end
 
 @implementation MVPanelController {
-    UISegmentedControl *_segment;     // 0 = Lịch sử, 1 = Yêu thích
-    UISearchController *_search;
+    UISegmentedControl *_segment;
+    UIBarButtonItem *_menuButton;
+    UISearchBar *_searchBar;
+    UILabel *_folderTitle;
     UITableView *_sidebar;
     UITableView *_list;
     NSLayoutConstraint *_sidebarWidth;
-    BOOL _sidebarVisible;
-    NSInteger _selectedRow;           // selected sidebar row
     NSArray<MVItem *> *_data;
 }
 
-#pragma mark Setup
+#pragma mark - Setup
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.systemBackgroundColor;
 
     _segment = [[UISegmentedControl alloc] initWithItems:@[@"Lịch sử", @"Yêu thích"]];
-    _segment.selectedSegmentIndex = 0;
-    [_segment addTarget:self action:@selector(_reload) forControlEvents:UIControlEventValueChanged];
+    _segment.selectedSegmentIndex = gLastTab;
+    [_segment addTarget:self action:@selector(_applyMode) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = _segment;
 
-    self.navigationItem.leftBarButtonItem =
-        [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.circle"]
-                                         style:UIBarButtonItemStylePlain target:self action:@selector(_toggleSidebar)];
-    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                                          target:self action:@selector(_close)];
-    UIBarButtonItem *clear = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"trash"]
-                                         style:UIBarButtonItemStylePlain target:self action:@selector(_clear)];
-    self.navigationItem.rightBarButtonItems = @[done, clear];
+    _menuButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.circle"]
+                                                   style:UIBarButtonItemStylePlain target:nil action:nil];
+    self.navigationItem.leftBarButtonItem = _menuButton;
+    self.navigationItem.rightBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_close)];
 
-    _search = [[UISearchController alloc] initWithSearchResultsController:nil];
-    _search.searchResultsUpdater = self;
-    _search.obscuresBackgroundDuringPresentation = NO;
-    _search.searchBar.placeholder = @"Tìm nội dung, app, thư mục";
-    self.navigationItem.searchController = _search;
-    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    // Header: [folder title] [search bar]
+    _folderTitle = [UILabel new];
+    _folderTitle.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    _folderTitle.textColor = UIColor.secondaryLabelColor;
+    _folderTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_folderTitle setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_folderTitle.widthAnchor constraintLessThanOrEqualToConstant:120].active = YES;
 
-    // Sidebar
+    _searchBar = [UISearchBar new];
+    _searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    _searchBar.delegate = self;
+    _searchBar.returnKeyType = UIReturnKeyDone;
+
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_folderTitle, _searchBar]];
+    header.axis = UILayoutConstraintAxisHorizontal;
+    header.alignment = UIStackViewAlignmentCenter;
+    header.spacing = 6;
+
+    // Sidebar (Yêu thích only)
     _sidebar = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _sidebar.backgroundColor = UIColor.secondarySystemBackgroundColor;
     _sidebar.dataSource = self; _sidebar.delegate = self;
-    _sidebar.dropDelegate = self;
-    _sidebar.dragDelegate = self;          // reorder folders by drag
-    _sidebar.dragInteractionEnabled = YES;
+    _sidebar.dropDelegate = self;           // drop items onto a folder
     _sidebar.separatorStyle = UITableViewCellSeparatorStyleNone;
     _sidebar.rowHeight = 50;
     _sidebar.layer.cornerRadius = 12;
+    _sidebar.allowsSelectionDuringEditing = YES;
 
     // Item list
     _list = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _list.dataSource = self; _list.delegate = self;
-    _list.dragDelegate = self;             // drag items onto a folder
+    _list.dragDelegate = self;              // drag items onto a folder
     _list.dragInteractionEnabled = YES;
     _list.rowHeight = UITableViewAutomaticDimension;
     _list.estimatedRowHeight = 90;
+    _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_list registerClass:MVItemCell.class forCellReuseIdentifier:@"item"];
 
-    for (UIView *v in @[_sidebar, _list]) {
+    for (UIView *v in @[_sidebar, header, _list]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [self.view addSubview:v];
     }
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
-    _sidebarVisible = YES;
-    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.36];
+    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
         [_sidebar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
         [_sidebar.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
         _sidebarWidth,
-        [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:4],
+
+        [header.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:8],
+        [header.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
+        [header.topAnchor constraintEqualToAnchor:g.topAnchor],
+
+        [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
-        [_list.topAnchor constraintEqualToAnchor:g.topAnchor],
+        [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:2],
         [_list.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
     ]];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
                                                  name:MVStoreDidChangeNotification object:nil];
-    [self _reload];
+    [self _applyMode];
 }
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
-#pragma mark State
+#pragma mark - Mode / state
+
+- (BOOL)_isFavorites { return _segment.selectedSegmentIndex == kTabFavorites; }
 
 - (NSArray<MVFolder *> *)_folders { return [MVStore shared].folders; }
 
-- (MVFolder *)_folderAtSidebarRow:(NSInteger)row {
-    NSInteger idx = row - kBuiltInCount;
+// Sidebar rows: 0 = "Tất cả", 1...n = folders, n+1 = "+/-"
+- (MVFolder *)_folderAtRow:(NSInteger)row {
     NSArray *f = [self _folders];
-    return (idx >= 0 && idx < (NSInteger)f.count) ? f[idx] : nil;
+    return (row >= 1 && row <= (NSInteger)f.count) ? f[row - 1] : nil;
+}
+- (BOOL)_isActionRow:(NSInteger)row { return row == (NSInteger)[self _folders].count + 1; }
+- (NSInteger)_selectedSidebarRow {
+    MVFolder *f = [[MVStore shared] folderWithID:gLastFolderID];
+    return f ? (NSInteger)[[self _folders] indexOfObject:f] + 1 : 0;
 }
 
-- (BOOL)_isAddRow:(NSInteger)row { return row == kBuiltInCount + (NSInteger)[self _folders].count; }
+- (void)_applyMode {
+    BOOL fav = [self _isFavorites];
+    gLastTab = _segment.selectedSegmentIndex;
+    if (_sidebar.isEditing) [_sidebar setEditing:NO animated:NO];
+    [self.view endEditing:YES];
 
-- (void)_storeChanged {
-    // If the selected folder was deleted, fall back to "Tất cả"
-    if (_selectedRow >= kBuiltInCount && ![self _folderAtSidebarRow:_selectedRow]) _selectedRow = 0;
+    // ☰ button: filter menu in Lịch sử, show/hide folders in Yêu thích
+    if (fav) {
+        _menuButton.menu = nil;
+        _menuButton.target = self;
+        _menuButton.action = @selector(_toggleSidebar);
+    } else {
+        _menuButton.target = nil;
+        _menuButton.action = nil;
+        _menuButton.menu = [self _historyMenu];
+    }
+    _folderTitle.hidden = !fav;
+    _searchBar.placeholder = fav ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử";
+    [self _layoutSidebarAnimated:NO];
     [self _reload];
 }
 
-- (void)_reload {
-    MVFilterKind kind = _selectedRow < kBuiltInCount ? (MVFilterKind)_selectedRow : MVFilterFolder;
-    _data = [[MVStore shared] itemsWithFilter:kind
-                                       folder:[self _folderAtSidebarRow:_selectedRow]
-                                favoritesOnly:_segment.selectedSegmentIndex == 1
-                                        query:_search.searchBar.text];
-    [_sidebar reloadData];
+- (void)_layoutSidebarAnimated:(BOOL)animated {
+    BOOL show = [self _isFavorites] && !gSidebarHidden;
+    _sidebarWidth.active = NO;
+    _sidebarWidth = show ? [_sidebar.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.38]
+                         : [_sidebar.widthAnchor constraintEqualToConstant:0];
+    _sidebarWidth.active = YES;
+    _sidebar.hidden = !show;
+    if (animated) [UIView animateWithDuration:0.25 animations:^{ [self.view layoutIfNeeded]; }];
+}
+
+- (void)_toggleSidebar {
+    gSidebarHidden = !gSidebarHidden;
+    [self _layoutSidebarAnimated:YES];
+}
+
+- (UIMenu *)_historyMenu {
+    __weak typeof(self) ws = self;
+    NSArray *titles = @[@"Tất cả", @"Văn bản", @"Hình ảnh", @"URL"];
+    NSArray *icons  = @[@"tray.full", @"doc.text", @"photo", @"link"];
+    NSMutableArray *filters = [NSMutableArray array];
+    for (NSInteger k = 0; k < 4; k++) {
+        UIAction *a = [UIAction actionWithTitle:titles[k] image:[UIImage systemImageNamed:icons[k]] identifier:nil
+            handler:^(id _) {
+                gHistoryKind = (MVFilterKind)k;
+                __strong typeof(ws) s = ws;
+                if (!s) return;
+                s->_menuButton.menu = [s _historyMenu];
+                [s _reload];
+            }];
+        if (gHistoryKind == k) a.state = UIMenuElementStateOn;
+        [filters addObject:a];
+    }
+    UIMenu *filterMenu = [UIMenu menuWithTitle:@"Lọc" image:nil identifier:nil
+                                       options:UIMenuOptionsDisplayInline children:filters];
+    UIAction *clear = [UIAction actionWithTitle:@"Xoá lịch sử" image:[UIImage systemImageNamed:@"trash"]
+                                     identifier:nil handler:^(id _) { [ws _clear]; }];
+    clear.attributes = UIMenuElementAttributesDestructive;
+    return [UIMenu menuWithTitle:@"" children:@[filterMenu, clear]];
+}
+
+- (void)_storeChanged {
+    if (_sidebar.isEditing) { [self _reloadListOnly]; return; } // don't fight row moves
+    [self _reload];
+}
+
+- (void)_reloadListOnly {
+    MVStore *store = [MVStore shared];
+    NSString *q = _searchBar.text;
+    if ([self _isFavorites]) {
+        MVFolder *folder = [store folderWithID:gLastFolderID];
+        if (!folder) gLastFolderID = nil;
+        _folderTitle.text = folder.name ?: @"Tất cả";
+        _data = [store itemsWithFilter:(folder ? MVFilterFolder : MVFilterAll) folder:folder favoritesOnly:YES query:q];
+    } else {
+        _data = [store itemsWithFilter:gHistoryKind folder:nil favoritesOnly:NO query:q];
+    }
     [_list reloadData];
 }
 
-- (void)updateSearchResultsForSearchController:(UISearchController *)sc { [self _reload]; }
-
-#pragma mark Actions
-
-- (void)_toggleSidebar {
-    _sidebarVisible = !_sidebarVisible;
-    _sidebarWidth.active = NO;
-    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToAnchor:self.view.widthAnchor
-                                                       multiplier:(_sidebarVisible ? 0.36 : 0.0)];
-    _sidebarWidth.active = YES;
-    [UIView animateWithDuration:0.25 animations:^{ [self.view layoutIfNeeded]; }];
+- (void)_reload {
+    [self _reloadListOnly];
+    [_sidebar reloadData];
 }
+
+#pragma mark - Search
+
+- (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)text { [self _reloadListOnly]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
+
+#pragma mark - Actions
 
 - (void)_close { [self _closePasting:NO]; }
 
 - (void)_closePasting:(BOOL)paste {
+    [self.view endEditing:YES];
     [self.navigationController dismissViewControllerAnimated:YES completion:^{
         if (paste) notify_post(kMVNotifyPaste); // the app that tapped the keyboard button pastes
         if (self.onDismiss) self.onDismiss();
@@ -146,12 +237,59 @@ static const NSInteger kBuiltInCount = 4;
 
 - (void)_clear {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá lịch sử?"
-        message:@"Mục đã ghim hoặc nằm trong thư mục sẽ được giữ lại." preferredStyle:UIAlertControllerStyleAlert];
+        message:@"Mục đã ghim và mục trong Yêu thích sẽ được giữ lại." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
         [[MVStore shared] clearUnpinned];
     }]];
     [self presentViewController:a animated:YES completion:nil];
+}
+
+// "+/-" row: add a folder, or enter edit mode to delete / reorder folders
+- (void)_folderActionsFromView:(UIView *)source {
+    if (_sidebar.isEditing) {
+        [_sidebar setEditing:NO animated:YES];
+        [self _reload];
+        return;
+    }
+    __weak typeof(self) ws = self;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới" style:UIAlertActionStyleDefault handler:^(id _) {
+        [ws _promptFolderName:nil completion:^(MVFolder *f) { gLastFolderID = f.uid; [ws _reload]; }];
+    }]];
+    if ([self _folders].count) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"− Sắp xếp / xoá thư mục" style:UIAlertActionStyleDefault handler:^(id _) {
+            __strong typeof(ws) s = ws;
+            if (!s) return;
+            [s->_sidebar setEditing:YES animated:YES];
+            [s->_sidebar reloadData];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = source;
+    sheet.popoverPresentationController.sourceRect = source.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+// Pick a folder for an item (used by swipe "Lưu" in Lịch sử)
+- (void)_pickFolderForItem:(MVItem *)item fromView:(UIView *)source {
+    __weak typeof(self) ws = self;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Lưu vào Yêu thích" message:nil
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    for (MVFolder *f in [self _folders]) {
+        NSString *title = [item.folderID isEqualToString:f.uid] ? [@"✓ " stringByAppendingString:f.name] : f.name;
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(id _) {
+            [[MVStore shared] moveItem:item toFolder:f];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới…" style:UIAlertActionStyleDefault handler:^(id _) {
+        [ws _promptFolderName:nil completion:^(MVFolder *f) { [[MVStore shared] moveItem:item toFolder:f]; }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = source;
+    sheet.popoverPresentationController.sourceRect = source.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
@@ -172,7 +310,6 @@ static const NSInteger kBuiltInCount = 4;
     [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
         save(a.textFields.firstObject.text);
     }]];
-
     // Fallback when the keyboard cannot appear over an app: use the copied text as the name
     NSString *clip = [self _clipboardName];
     if (clip.length) {
@@ -204,10 +341,10 @@ static const NSInteger kBuiltInCount = 4;
     [self presentViewController:a animated:YES completion:nil];
 }
 
-#pragma mark Table data
+#pragma mark - Table data
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (tv == _sidebar) return kBuiltInCount + [self _folders].count + 1;
+    if (tv == _sidebar) return [self _folders].count + 2;
     return _data.count;
 }
 
@@ -215,7 +352,9 @@ static const NSInteger kBuiltInCount = 4;
     if (tv == _list) {
         MVItemCell *c = [tv dequeueReusableCellWithIdentifier:@"item" forIndexPath:ip];
         MVItem *i = _data[ip.row];
-        [c configureWithItem:i folderName:[[MVStore shared] folderWithID:i.folderID].name];
+        // Folder badge only in Yêu thích → Tất cả (inside a folder it's obvious)
+        BOOL badge = [self _isFavorites] && gLastFolderID == nil;
+        [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)];
         return c;
     }
 
@@ -223,19 +362,18 @@ static const NSInteger kBuiltInCount = 4;
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
     c.backgroundColor = UIColor.clearColor;
     c.textLabel.font = [UIFont systemFontOfSize:15];
-    c.textLabel.numberOfLines = 1;
+    c.textLabel.textColor = UIColor.labelColor;
     c.detailTextLabel.font = [UIFont systemFontOfSize:12];
     c.detailTextLabel.text = nil;
-    c.textLabel.textColor = UIColor.labelColor;
 
     NSInteger r = ip.row;
-    if (r < kBuiltInCount) {
-        c.textLabel.text = @[@"Tất cả", @"Văn bản", @"H. Ảnh", @"URL"][r];
-    } else if ([self _isAddRow:r]) {
-        c.textLabel.text = @"＋ Thư mục mới";
+    if (r == 0) {
+        c.textLabel.text = @"Tất cả";
+    } else if ([self _isActionRow:r]) {
+        c.textLabel.text = tv.isEditing ? @"Xong" : @"+/-";
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
-        MVFolder *f = [self _folderAtSidebarRow:r];
+        MVFolder *f = [self _folderAtRow:r];
         c.textLabel.text = f.name;
         NSInteger n = [[MVStore shared] countInFolder:f];
         c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%ld", (long)n] : nil;
@@ -245,18 +383,20 @@ static const NSInteger kBuiltInCount = 4;
     sel.backgroundColor = UIColor.systemBlueColor;
     c.selectedBackgroundView = sel;
     c.textLabel.highlightedTextColor = UIColor.whiteColor;
-    if (r == _selectedRow) [tv selectRowAtIndexPath:ip animated:NO scrollPosition:UITableViewScrollPositionNone];
+    if (r == [self _selectedSidebarRow] && !tv.isEditing)
+        [tv selectRowAtIndexPath:ip animated:NO scrollPosition:UITableViewScrollPositionNone];
     return c;
 }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     if (tv == _sidebar) {
-        if ([self _isAddRow:ip.row]) {
+        if ([self _isActionRow:ip.row]) {
             [tv deselectRowAtIndexPath:ip animated:YES];
-            [self _promptFolderName:nil completion:nil];
+            [self _folderActionsFromView:[tv cellForRowAtIndexPath:ip]];
             return;
         }
-        _selectedRow = ip.row;
+        if (tv.isEditing) { [tv deselectRowAtIndexPath:ip animated:NO]; return; }
+        gLastFolderID = [self _folderAtRow:ip.row].uid; // row 0 -> nil (Tất cả)
         [self _reload];
         return;
     }
@@ -266,7 +406,44 @@ static const NSInteger kBuiltInCount = 4;
     [self _closePasting:self.pasteOnSelect];
 }
 
-#pragma mark Swipe actions (item list)
+#pragma mark - Sidebar editing (delete / reorder folders)
+
+- (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip {
+    return tv == _list || [self _folderAtRow:ip.row] != nil;
+}
+
+- (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _sidebar) return [self _folderAtRow:ip.row] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
+    return UITableViewCellEditingStyleDelete;
+}
+
+- (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip {
+    return tv == _list || [self _folderAtRow:ip.row] != nil;
+}
+
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _sidebar && style == UITableViewCellEditingStyleDelete) {
+        MVFolder *f = [self _folderAtRow:ip.row];
+        if (f) [self _confirmDeleteFolder:f];
+    }
+}
+
+- (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip {
+    return tv == _sidebar && [self _folderAtRow:ip.row] != nil;
+}
+
+- (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
+       toProposedIndexPath:(NSIndexPath *)to {
+    NSInteger last = [self _folders].count;
+    NSInteger row = MIN(MAX(to.row, 1), last); // stay between "Tất cả" and "+/-"
+    return [NSIndexPath indexPathForRow:row inSection:0];
+}
+
+- (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    [[MVStore shared] moveFolderFromIndex:from.row - 1 toIndex:to.row - 1];
+}
+
+#pragma mark - Swipe actions (item list)
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
     if (tv != _list) return nil;
@@ -275,6 +452,14 @@ static const NSInteger kBuiltInCount = 4;
         title:@"Xoá" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
             [[MVStore shared] deleteItem:i]; done(YES);
         }];
+    if ([self _isFavorites]) {
+        UIContextualAction *out = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+            title:@"Bỏ thích" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+                [[MVStore shared] moveItem:i toFolder:nil]; done(YES);
+            }];
+        out.backgroundColor = UIColor.systemGrayColor;
+        return [UISwipeActionsConfiguration configurationWithActions:@[del, out]];
+    }
     UIContextualAction *pin = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
         title:(i.pinned ? @"Bỏ ghim" : @"Ghim") handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
             [[MVStore shared] togglePin:i]; done(YES);
@@ -283,15 +468,29 @@ static const NSInteger kBuiltInCount = 4;
     return [UISwipeActionsConfiguration configurationWithActions:@[del, pin]];
 }
 
-#pragma mark Long-press menus
+// Swipe right in Lịch sử: save to a folder
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tv leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv != _list || [self _isFavorites]) return nil;
+    MVItem *i = _data[ip.row];
+    __weak typeof(self) ws = self;
+    UIContextualAction *save = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:@"⭐ Lưu" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+            done(YES);
+            [ws _pickFolderForItem:i fromView:v];
+        }];
+    save.backgroundColor = UIColor.systemYellowColor;
+    return [UISwipeActionsConfiguration configurationWithActions:@[save]];
+}
+
+#pragma mark - Long-press menus
 
 - (UIContextMenuConfiguration *)tableView:(UITableView *)tv contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)ip point:(CGPoint)pt {
     __weak typeof(self) ws = self;
 
-    // Sidebar: rename / delete folder
+    // Sidebar folder: rename / delete
     if (tv == _sidebar) {
-        MVFolder *f = [self _folderAtSidebarRow:ip.row];
-        if (!f) return nil;
+        MVFolder *f = [self _folderAtRow:ip.row];
+        if (!f || tv.isEditing) return nil;
         return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
             actionProvider:^UIMenu *(NSArray *s) {
                 UIAction *rename = [UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
@@ -303,15 +502,13 @@ static const NSInteger kBuiltInCount = 4;
             }];
     }
 
-    // Item: copy / pin / move to folder / delete
+    // Item: copy / save to folder / pin / delete
     MVItem *item = _data[ip.row];
+    BOOL fav = [self _isFavorites];
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
         actionProvider:^UIMenu *(NSArray *s) {
             UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"]
                 identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }];
-            UIAction *pin = [UIAction actionWithTitle:(item.pinned ? @"Bỏ ghim" : @"Ghim")
-                image:[UIImage systemImageNamed:@"pin"] identifier:nil
-                handler:^(id _) { [[MVStore shared] togglePin:item]; }];
 
             NSMutableArray *folderActions = [NSMutableArray array];
             for (MVFolder *f in [MVStore shared].folders) {
@@ -324,32 +521,32 @@ static const NSInteger kBuiltInCount = 4;
                 image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(id _) {
                     [ws _promptFolderName:nil completion:^(MVFolder *f) { [[MVStore shared] moveItem:item toFolder:f]; }];
                 }]];
-            if (item.folderID) {
-                UIAction *out = [UIAction actionWithTitle:@"Bỏ khỏi thư mục" image:[UIImage systemImageNamed:@"folder.badge.minus"]
-                    identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:nil]; }];
-                [folderActions addObject:out];
-            }
-            UIMenu *move = [UIMenu menuWithTitle:@"Chuyển vào thư mục" image:[UIImage systemImageNamed:@"folder"]
+            NSString *moveTitle = item.folderID ? @"Chuyển thư mục" : @"Lưu vào Yêu thích";
+            UIMenu *move = [UIMenu menuWithTitle:moveTitle image:[UIImage systemImageNamed:@"star"]
                                       identifier:nil options:0 children:folderActions];
 
+            NSMutableArray *children = [NSMutableArray arrayWithObjects:copy, move, nil];
+            if (item.folderID) {
+                [children addObject:[UIAction actionWithTitle:@"Bỏ khỏi Yêu thích" image:[UIImage systemImageNamed:@"star.slash"]
+                    identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:nil]; }]];
+            }
+            if (!fav) {
+                [children addObject:[UIAction actionWithTitle:(item.pinned ? @"Bỏ ghim" : @"Ghim lên đầu")
+                    image:[UIImage systemImageNamed:@"pin"] identifier:nil
+                    handler:^(id _) { [[MVStore shared] togglePin:item]; }]];
+            }
             UIAction *del = [UIAction actionWithTitle:@"Xoá" image:[UIImage systemImageNamed:@"trash"]
                 identifier:nil handler:^(id _) { [[MVStore shared] deleteItem:item]; }];
             del.attributes = UIMenuElementAttributesDestructive;
-            return [UIMenu menuWithTitle:@"" children:@[copy, pin, move, del]];
+            [children addObject:del];
+            return [UIMenu menuWithTitle:@"" children:children];
         }];
 }
 
-#pragma mark Drag & drop
+#pragma mark - Drag & drop (item -> folder in the sidebar)
 
-// Drag items from the list, or folders within the sidebar (to reorder)
 - (NSArray<UIDragItem *> *)tableView:(UITableView *)tv itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)ip {
-    if (tv == _sidebar) {
-        MVFolder *f = [self _folderAtSidebarRow:ip.row];
-        if (!f) return @[];
-        UIDragItem *d = [[UIDragItem alloc] initWithItemProvider:[[NSItemProvider alloc] initWithObject:f.name]];
-        d.localObject = f;
-        return @[d];
-    }
+    if (tv != _list) return @[];
     MVItem *item = _data[ip.row];
     NSItemProvider *p = item.text ? [[NSItemProvider alloc] initWithObject:item.text] : [NSItemProvider new];
     UIDragItem *d = [[UIDragItem alloc] initWithItemProvider:p];
@@ -363,31 +560,14 @@ static const NSInteger kBuiltInCount = 4;
 
 - (UITableViewDropProposal *)tableView:(UITableView *)tv dropSessionDidUpdate:(id<UIDropSession>)session
                 withDestinationIndexPath:(NSIndexPath *)ip {
-    id obj = session.localDragSession.items.firstObject.localObject;
-    NSInteger folderCount = [self _folders].count;
-
-    if ([obj isKindOfClass:MVFolder.class]) { // reorder folders
-        BOOL ok = ip && ip.row >= kBuiltInCount && ip.row < kBuiltInCount + folderCount;
-        return [[UITableViewDropProposal alloc] initWithDropOperation:(ok ? UIDropOperationMove : UIDropOperationForbidden)
-                                                               intent:UITableViewDropIntentInsertAtDestinationIndexPath];
-    }
-    // Item dropped onto a folder row
-    BOOL onFolder = ip && [self _folderAtSidebarRow:ip.row] != nil;
+    BOOL onFolder = ip && [self _folderAtRow:ip.row] != nil;
     return [[UITableViewDropProposal alloc] initWithDropOperation:(onFolder ? UIDropOperationMove : UIDropOperationForbidden)
                                                            intent:UITableViewDropIntentInsertIntoDestinationIndexPath];
 }
 
 - (void)tableView:(UITableView *)tv performDropWithCoordinator:(id<UITableViewDropCoordinator>)co {
-    NSIndexPath *ip = co.destinationIndexPath;
     id obj = co.session.localDragSession.items.firstObject.localObject;
-    if (!ip) return;
-
-    if ([obj isKindOfClass:MVFolder.class]) {
-        NSInteger from = [[self _folders] indexOfObject:obj];
-        [[MVStore shared] moveFolderFromIndex:from toIndex:ip.row - kBuiltInCount];
-        return;
-    }
-    MVFolder *f = [self _folderAtSidebarRow:ip.row];
+    MVFolder *f = co.destinationIndexPath ? [self _folderAtRow:co.destinationIndexPath.row] : nil;
     if ([obj isKindOfClass:MVItem.class] && f) {
         [[MVStore shared] moveItem:obj toFolder:f];
         [[UIImpactFeedbackGenerator new] impactOccurred];

@@ -88,9 +88,14 @@
 }
 
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName {
-    static NSDateFormatter *fmt;
-    if (!fmt) { fmt = [NSDateFormatter new]; fmt.dateFormat = @"MM-dd\nHH:mm"; }
-    _date.text = [fmt stringFromDate:item.date];
+    static NSDateFormatter *full, *time;
+    if (!full) {
+        full = [NSDateFormatter new]; full.dateFormat = @"MM-dd\nHH:mm";
+        time = [NSDateFormatter new]; time.dateFormat = @"HH:mm";
+    }
+    // Today: only the time. Older: date + time.
+    BOOL today = [NSCalendar.currentCalendar isDateInToday:item.date];
+    _date.text = [(today ? time : full) stringFromDate:item.date];
 
     UIImage *appIcon = [MVStore iconForBundleID:item.sourceApp];
     _icon.image = appIcon ?: [UIImage systemImageNamed:@"app.dashed"];

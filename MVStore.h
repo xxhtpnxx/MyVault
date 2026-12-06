@@ -34,7 +34,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;
-- (BOOL)isFavorite; // pinned or saved into a folder
+- (BOOL)isFavorite; // saved into a folder (shown in the Yêu thích tab)
 @end
 
 @interface MVStore : NSObject

@@ -59,7 +59,7 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
     return [UIImage imageWithContentsOfFile:[MVImageDir() stringByAppendingPathComponent:self.imageName]];
 }
 
-- (BOOL)isFavorite { return self.pinned || self.folderID != nil; }
+- (BOOL)isFavorite { return self.folderID != nil; } // Yêu thích = saved into a folder
 
 @end
 
@@ -241,7 +241,7 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
 
 - (void)clearUnpinned {
     for (MVItem *i in [_items copy])
-        if (!i.isFavorite) { [self _removeFiles:i]; [_items removeObject:i]; }
+        if (!i.isFavorite && !i.pinned) { [self _removeFiles:i]; [_items removeObject:i]; }
     [self _saveItems];
 }
 

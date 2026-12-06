@@ -35,6 +35,7 @@ extern NSString *const MVStoreDidChangeNotification;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;
 - (BOOL)isFavorite; // saved into a folder (shown in the Yêu thích tab)
+- (NSString *)searchKey; // normalized text used by search
 @end
 
 @interface MVStore : NSObject

@@ -26,7 +26,24 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
 
 #pragma mark - MVItem
 
-@implementation MVItem
+// Lower-case, accents removed, "đ" -> "d": "Văn Khê" -> "van khe"
+static NSString *MVNormalize(NSString *s) {
+    if (!s.length) return @"";
+    s = [s stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    s = [s stringByReplacingOccurrencesOfString:@"Đ" withString:@"d"];
+    return [s stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+}
+
+@implementation MVItem {
+    NSString *_searchKey;   // cached normalized text for fast search
+}
+
+- (void)setText:(NSString *)text { _text = [text copy]; _searchKey = nil; }
+
+- (NSString *)searchKey {
+    if (!_searchKey) _searchKey = MVNormalize(self.type == MVItemTypeImage ? @"hinh anh" : self.text);
+    return _searchKey;
+}
 
 - (NSDictionary *)dictionary {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
@@ -112,7 +129,9 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
 
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind folder:(MVFolder *)folder
                          favoritesOnly:(BOOL)fav query:(NSString *)q {
-    NSStringCompareOptions opt = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    NSMutableArray<NSString *> *terms = [NSMutableArray array];
+    for (NSString *t in [MVNormalize(q) componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet])
+        if (t.length) [terms addObject:t];
     NSMutableArray *out = [NSMutableArray array];
     for (MVItem *i in self.items) {
         if (fav && !i.isFavorite) continue;
@@ -123,12 +142,13 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
             case MVFilterFolder: if (![i.folderID isEqualToString:folder.uid]) continue; break;
             default: break;
         }
-        if (q.length) {
-            NSString *folderName = [self folderWithID:i.folderID].name;
-            BOOL hit = [i.text rangeOfString:q options:opt].location != NSNotFound
-                    || [i.sourceApp rangeOfString:q options:opt].location != NSNotFound
-                    || [folderName rangeOfString:q options:opt].location != NSNotFound;
-            if (!hit) continue;
+        if (terms.count) {
+            // every word must appear (any order), in the text, the app id or the folder name
+            NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", i.searchKey,
+                             MVNormalize(i.sourceApp), MVNormalize([self folderWithID:i.folderID].name)];
+            BOOL all = YES;
+            for (NSString *t in terms) if (![hay containsString:t]) { all = NO; break; }
+            if (!all) continue;
         }
         [out addObject:i];
     }

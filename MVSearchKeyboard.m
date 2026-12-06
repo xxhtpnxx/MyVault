@@ -9,7 +9,8 @@ static UIButton *MVKey(NSString *title, CGFloat fontSize) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     [b setTitle:title forState:UIControlStateNormal];
     [b setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:fontSize];
+    b.titleLabel.font = [UIFont systemFontOfSize:fontSize + 3];
+    b.layer.cornerRadius = 8;
     b.backgroundColor = UIColor.tertiarySystemFillColor;
     b.layer.cornerRadius = 6;
     b.exclusiveTouch = NO;
@@ -25,14 +26,14 @@ static UIButton *MVKey(NSString *title, CGFloat fontSize) {
     NSArray *rows = @[@"1234567890", @"qwertyuiop", @"asdfghjkl", @"zxcvbnm"];
     UIStackView *v = [UIStackView new];
     v.axis = UILayoutConstraintAxisVertical;
-    v.spacing = 6;
+    v.spacing = 8;
     v.distribution = UIStackViewDistributionFillEqually;
     v.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:v];
 
     for (NSUInteger r = 0; r < rows.count; r++) {
         UIStackView *h = [UIStackView new];
-        h.spacing = 5;
+        h.spacing = 6;
         h.distribution = UIStackViewDistributionFillEqually;
         NSString *row = rows[r];
         for (NSUInteger i = 0; i < row.length; i++) {
@@ -72,11 +73,12 @@ static UIButton *MVKey(NSString *title, CGFloat fontSize) {
     [v addArrangedSubview:bottom];
 
     [NSLayoutConstraint activateConstraints:@[
-        [v.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
-        [v.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:4],
-        [v.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-4],
-        [v.bottomAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.bottomAnchor constant:-6],
-        [v.heightAnchor constraintEqualToConstant:5 * 40 + 4 * 6],
+        [v.topAnchor constraintEqualToAnchor:self.topAnchor constant:10],
+        [v.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
+        [v.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-12],
+        // lifted clear of the rounded screen corners
+        [v.bottomAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.bottomAnchor constant:-22],
+        [v.heightAnchor constraintEqualToConstant:5 * 50 + 4 * 8],
     ]];
     return self;
 }

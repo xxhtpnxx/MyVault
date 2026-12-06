@@ -26,14 +26,16 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *uid;
 @property (nonatomic) MVItemType type;
 @property (nonatomic, copy) NSString *text;       // text / URL string
-@property (nonatomic, copy) NSString *imageName;  // file name in images/ folder
+@property (nonatomic, copy) NSString *imageName;  // first image file (kept for older data)
+@property (nonatomic, copy) NSArray<NSString *> *imageNames; // all image files of this copy (several photos at once)
 @property (nonatomic, strong) NSDate *date;
 @property (nonatomic) BOOL pinned;
 @property (nonatomic, copy) NSString *sourceApp;  // bundle id of the app it was copied from
 @property (nonatomic, copy) NSString *folderID;   // nil = not in any folder
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
-- (UIImage *)image;
+- (UIImage *)image;          // first image
+- (NSUInteger)imageCount;
 - (BOOL)isFavorite; // saved into a folder (shown in the Yêu thích tab)
 - (NSString *)searchKey; // normalized text used by search
 @end

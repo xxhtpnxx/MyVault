@@ -12,6 +12,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v0.9.1
+- Copy nhiều ảnh cùng lúc → 1 mục chứa đủ tất cả ảnh (nhãn ×N trên ảnh thu nhỏ), dán ra cũng đủ tất cả
+- Lưu nguyên file gốc (HEIC/JPEG/PNG/GIF), không chuyển sang PNG → nhanh, nhẹ, giữ chất lượng
+
 ### v0.9.0 – đổi tên thành CopyHTPN
 - Gói mới: `com.htpn.copyhtpn` (thay thế `com.yourname.myvault`) – **gỡ bản MyVault cũ trước khi cài**
 - Lịch sử, thư mục, ảnh và cài đặt cũ được tự chuyển sang khi khởi động lần đầu

@@ -18,8 +18,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 @implementation MVItemCell {
     UILabel *_imageInfo;
+    UILabel *_countBadge;   // "×5" on the thumbnail when several images were copied
     NSLayoutConstraint *_thumbWidth;
     NSString *_currentUID;
+    NSUInteger _imageCount;
     UIImageView *_icon;
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
@@ -67,6 +69,15 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _pin = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"pin.fill"]];
     _pin.tintColor = UIColor.systemOrangeColor;
 
+    _countBadge = [UILabel new];
+    _countBadge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    _countBadge.textColor = UIColor.whiteColor;
+    _countBadge.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.6];
+    _countBadge.textAlignment = NSTextAlignmentCenter;
+    _countBadge.layer.cornerRadius = 6;
+    _countBadge.clipsToBounds = YES;
+    _countBadge.translatesAutoresizingMaskIntoConstraints = NO;
+
     _imageInfo = [UILabel new];
     _imageInfo.font = [UIFont systemFontOfSize:13];
     _imageInfo.textColor = UIColor.secondaryLabelColor;
@@ -77,6 +88,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [cv addSubview:v];
     }
 
+    [cv addSubview:_countBadge];
     _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
     _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
     NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:8];
@@ -107,6 +119,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         _thumbHeight,
         _thumbWidth,
         [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:10],
+        [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:-3],
+        [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
+        [_countBadge.heightAnchor constraintEqualToConstant:18],
+        [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
         [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:8],
@@ -148,6 +164,9 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
     _imageInfo.hidden = !isImage;
+    _imageCount = isImage ? item.imageCount : 0;
+    _countBadge.hidden = _imageCount < 2;
+    _countBadge.text = [NSString stringWithFormat:@" ×%lu ", (unsigned long)_imageCount];
     _thumbHeight.constant = isImage ? gThumbHeight : 0;
     _thumbWidth.constant  = isImage ? round(gThumbHeight * 1.5) : 0;
     _text.hidden = isImage;
@@ -178,9 +197,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 - (void)_showInfoForUID:(NSString *)uid {
     NSValue *v = MVSizeCache()[uid];
-    if (!v) { _imageInfo.text = @"Hình ảnh"; return; }
+    NSString *title = _imageCount > 1 ? [NSString stringWithFormat:@"%lu hình ảnh", (unsigned long)_imageCount] : @"Hình ảnh";
+    if (!v) { _imageInfo.text = title; return; }
     CGSize px = v.CGSizeValue;
-    _imageInfo.text = [NSString stringWithFormat:@"Hình ảnh\n%.0f × %.0f", px.width, px.height];
+    _imageInfo.text = [NSString stringWithFormat:@"%@\n%.0f × %.0f", title, px.width, px.height];
 }
 
 - (void)_loadThumbnailForItem:(MVItem *)item {
@@ -188,7 +208,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSString *key = [NSString stringWithFormat:@"%@@%.0f", uid, gThumbHeight];
     UIImage *cached = [MVThumbCache() objectForKey:key];
     if (cached) { _thumb.image = cached; [self _showInfoForUID:uid]; return; }
-    _imageInfo.text = @"Hình ảnh";
+    _imageInfo.text = _imageCount > 1 ? [NSString stringWithFormat:@"%lu hình ảnh", (unsigned long)_imageCount] : @"Hình ảnh";
 
     CGFloat scale = UIScreen.mainScreen.scale;
     CGSize target = CGSizeMake(round(gThumbHeight * 1.5) * scale, gThumbHeight * scale);

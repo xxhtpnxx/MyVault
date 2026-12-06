@@ -9,7 +9,7 @@ TWEAK_NAME = CopyHTPN
 
 CopyHTPN_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m
 CopyHTPN_CFLAGS = -fobjc-arc
-CopyHTPN_FRAMEWORKS = UIKit
+CopyHTPN_FRAMEWORKS = UIKit UniformTypeIdentifiers
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

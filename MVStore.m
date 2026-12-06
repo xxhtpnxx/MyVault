@@ -1,4 +1,5 @@
 #import "MVStore.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 NSString *const MVStoreDidChangeNotification = @"MVStoreDidChangeNotification";
 
@@ -6,6 +7,16 @@ NSString *const MVStoreDidChangeNotification = @"MVStoreDidChangeNotification";
 static NSString *MVDir(void)        { return @"/var/mobile/Library/CopyHTPN"; }
 static NSString *MVImageDir(void)   { return [MVDir() stringByAppendingPathComponent:@"images"]; }
 static NSString *MVDataPath(void)   { return [MVDir() stringByAppendingPathComponent:@"history.plist"]; }
+// Image bytes kept in memory until the background write finishes
+static NSCache *MVPendingImages(void) {
+    static NSCache *c; static dispatch_once_t o;
+    dispatch_once(&o, ^{ c = [NSCache new]; });
+    return c;
+}
+static NSData *MVImageData(NSString *name) {
+    NSData *d = [MVPendingImages() objectForKey:name];
+    return d ?: [NSData dataWithContentsOfFile:[@"/var/mobile/Library/CopyHTPN/images" stringByAppendingPathComponent:name]];
+}
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
 
 // Private APIs
@@ -53,6 +64,7 @@ static NSString *MVNormalize(NSString *s) {
     d[@"pinned"] = @(self.pinned);
     if (self.text) d[@"text"] = self.text;
     if (self.imageName) d[@"imageName"] = self.imageName;
+    if (self.imageNames.count) d[@"imageNames"] = self.imageNames;
     if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
     if (self.folderID) d[@"folderID"] = self.folderID;
     return d;
@@ -64,6 +76,7 @@ static NSString *MVNormalize(NSString *s) {
     i.type = [d[@"type"] integerValue];
     i.text = d[@"text"];
     i.imageName = d[@"imageName"];
+    i.imageNames = d[@"imageNames"] ?: (i.imageName ? @[i.imageName] : nil);
     i.date = d[@"date"] ?: [NSDate date];
     i.pinned = [d[@"pinned"] boolValue];
     i.sourceApp = d[@"sourceApp"];
@@ -72,9 +85,13 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (UIImage *)image {
-    if (!self.imageName) return nil;
-    return [UIImage imageWithContentsOfFile:[MVImageDir() stringByAppendingPathComponent:self.imageName]];
+    NSString *name = self.imageNames.firstObject ?: self.imageName;
+    if (!name) return nil;
+    NSData *d = MVImageData(name);
+    return d ? [UIImage imageWithData:d] : nil;
 }
+
+- (NSUInteger)imageCount { return self.imageNames.count ?: (self.imageName ? 1 : 0); }
 
 - (BOOL)isFavorite { return self.folderID != nil; } // Yêu thích = saved into a folder
 
@@ -185,13 +202,11 @@ static NSString *MVNormalize(NSString *s) {
     item.sourceApp = [[UIApplication sharedApplication] _accessibilityFrontMostApplication].bundleIdentifier ?: @"com.apple.springboard";
 
     if (pb.hasImages) {
-        NSData *png = UIImagePNGRepresentation(pb.image);
-        if (!png) return;
+        NSArray *names = [self _saveImagesFromPasteboard:pb uid:item.uid];
+        if (!names.count) return;
         item.type = MVItemTypeImage;
-        item.imageName = [item.uid stringByAppendingPathExtension:@"png"];
-        dispatch_async(_ioQueue, ^{
-            [png writeToFile:[MVImageDir() stringByAppendingPathComponent:item.imageName] atomically:YES];
-        });
+        item.imageNames = names;
+        item.imageName = names.firstObject;
     } else if (pb.hasURLs && pb.URL) {
         item.type = MVItemTypeURL;
         item.text = pb.URL.absoluteString;
@@ -226,6 +241,54 @@ static NSString *MVNormalize(NSString *s) {
     if (_items) { [self _trim]; [self _saveItems]; }
 }
 
+// Save every image of the copy (5 photos copied together -> 5 files), keeping the
+// original bytes (HEIC/JPEG/PNG/GIF) instead of re-encoding, which is faster and lossless.
+- (NSArray<NSString *> *)_saveImagesFromPasteboard:(UIPasteboard *)pb uid:(NSString *)uid {
+    NSMutableArray *names = [NSMutableArray array];
+    NSArray<NSArray<NSString *> *> *typesPerItem = [pb pasteboardTypesForItemSet:nil];
+    NSArray *preferred = @[@"public.heic", @"public.jpeg", @"public.png", @"com.compuserve.gif", @"public.tiff"];
+
+    void (^store)(NSData *, NSString *) = ^(NSData *data, NSString *ext) {
+        NSString *name = [NSString stringWithFormat:@"%@-%lu.%@", uid, (unsigned long)names.count, ext];
+        [MVPendingImages() setObject:data forKey:name];
+        NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
+        dispatch_async(self->_ioQueue, ^{
+            [data writeToFile:path atomically:YES];
+            [MVPendingImages() removeObjectForKey:name];
+        });
+        [names addObject:name];
+    };
+
+    for (NSUInteger i = 0; i < typesPerItem.count; i++) {
+        NSArray<NSString *> *types = typesPerItem[i];
+        NSString *type = nil;
+        for (NSString *t in preferred) if ([types containsObject:t]) { type = t; break; }
+        if (!type) {
+            for (NSString *t in types) {
+                UTType *u = [UTType typeWithIdentifier:t];
+                if (u && [u conformsToType:UTTypeImage]) { type = t; break; }
+            }
+        }
+        if (!type) continue;
+        id value = [[pb valuesForPasteboardType:type inItemSet:[NSIndexSet indexSetWithIndex:i]] firstObject];
+        NSData *data = nil;
+        NSString *ext = [UTType typeWithIdentifier:type].preferredFilenameExtension ?: @"png";
+        if ([value isKindOfClass:NSData.class]) data = value;
+        else if ([value isKindOfClass:UIImage.class]) { data = UIImagePNGRepresentation(value); ext = @"png"; }
+        if (!data.length) data = [[pb dataForPasteboardType:type inItemSet:[NSIndexSet indexSetWithIndex:i]] firstObject];
+        if (data.length) store(data, ext);
+    }
+
+    // Fallback: apps that only expose UIImage objects
+    if (!names.count) {
+        for (UIImage *img in pb.images) {
+            NSData *png = UIImagePNGRepresentation(img);
+            if (png) store(png, @"png");
+        }
+    }
+    return names;
+}
+
 - (void)_trim {
     // Only plain history is trimmed; pinned items and items in folders are kept forever
     NSArray *plain = [self.items filteredArrayUsingPredicate:
@@ -242,7 +305,19 @@ static NSString *MVNormalize(NSString *s) {
 - (void)copyItemToPasteboard:(MVItem *)item {
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     switch (item.type) {
-        case MVItemTypeImage: { UIImage *img = item.image; if (img) pb.image = img; break; }
+        case MVItemTypeImage: {
+            // Put every image back, each as its own pasteboard item, so all of them paste
+            NSMutableArray *items = [NSMutableArray array];
+            NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+            for (NSString *name in names) {
+                NSData *d = MVImageData(name);
+                if (!d) continue;
+                NSString *uti = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.png";
+                [items addObject:@{ uti: d }];
+            }
+            if (items.count) pb.items = items;
+            break;
+        }
         case MVItemTypeURL: {
             NSURL *u = [NSURL URLWithString:item.text];
             if (u) pb.URL = u; else pb.string = item.text;
@@ -340,9 +415,12 @@ static NSString *MVNormalize(NSString *s) {
 #pragma mark Persistence
 
 - (void)_removeFiles:(MVItem *)i {
-    if (!i.imageName) return;
-    NSString *path = [MVImageDir() stringByAppendingPathComponent:i.imageName];
-    dispatch_async(_ioQueue, ^{ [[NSFileManager defaultManager] removeItemAtPath:path error:nil]; });
+    NSArray *names = i.imageNames ?: (i.imageName ? @[i.imageName] : @[]);
+    for (NSString *name in names) {
+        [MVPendingImages() removeObjectForKey:name];
+        NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
+        dispatch_async(_ioQueue, ^{ [[NSFileManager defaultManager] removeItemAtPath:path error:nil]; });
+    }
 }
 
 - (void)_saveItems {

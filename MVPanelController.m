@@ -5,6 +5,7 @@
 #import "MVTextPrompt.h"
 #import "MVEditSession.h"
 #import "MVSearchKeyboard.h"
+#import "MVCardContainer.h"
 #import <notify.h>
 
 // Two tabs:
@@ -38,7 +39,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     CGFloat _resizeStart;
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
-    MVItem *_pasteItem;                   // in-app: item to paste once the panel is closed
+    MVItem *_pasteItem;
+    NSUInteger _favCount;                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
 
@@ -243,7 +245,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 }
 
 - (void)_storeChanged {
-    if (_sidebar.isEditing) { [self _reloadListOnly]; return; } // don't fight row moves
+    if (_sidebar.isEditing) { [self _updateCounts]; [self _reloadListOnly]; return; } // don't fight row moves
     [self _reload];
 }
 
@@ -281,7 +283,18 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     [_list reloadData];
 }
 
+- (void)_updateCounts {
+    NSArray *all = [MVStore shared].items;
+    NSUInteger fav = 0;
+    for (MVItem *i in all) if (i.isFavorite) fav++;
+    [_segment setTitle:[NSString stringWithFormat:@"Lịch sử (%lu)", (unsigned long)all.count] forSegmentAtIndex:kTabHistory];
+    [_segment setTitle:[NSString stringWithFormat:@"Yêu thích (%lu)", (unsigned long)fav] forSegmentAtIndex:kTabFavorites];
+    [_segment sizeToFit];
+    _favCount = fav;
+}
+
 - (void)_reload {
+    [self _updateCounts];
     [self _reloadListOnly];
     [_sidebar reloadData];
 }
@@ -339,11 +352,6 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _searchBar.searchTextField.layer.borderWidth = 1;
     _searchBar.searchTextField.layer.cornerRadius = 10;
 
-    // Make room: go to the tall sheet size
-    if (@available(iOS 15.0, *)) {
-        UISheetPresentationController *sheet = self.navigationController.sheetPresentationController;
-        [sheet animateChanges:^{ sheet.selectedDetentIdentifier = UISheetPresentationControllerDetentIdentifierLarge; }];
-    }
     [self.view layoutIfNeeded];
 }
 
@@ -360,18 +368,22 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 #pragma mark - Actions
 
 - (void)_close { [self _closePasting:NO]; }
+- (void)closePanel { [self _close]; }
 
 - (void)_closePasting:(BOOL)paste {
     [self.view endEditing:YES];
     MVItem *pending = _pasteItem;
     _pasteItem = nil;
     BOOL client = [MVStore shared].isClient;
-    [self.navigationController dismissViewControllerAnimated:YES completion:^{
+    void (^finish)(void) = ^{
         if (self.onDismiss) self.onDismiss();   // in-app: restores the text field first
         if (!paste) return;
         if (client) { if (pending) [[MVStore shared] pasteItem:pending]; }
         else notify_post(kMVNotifyPaste);       // the app that tapped the keyboard button pastes
-    }];
+    };
+    UIViewController *card = self.navigationController.parentViewController;
+    if ([card isKindOfClass:MVCardContainer.class]) [(MVCardContainer *)card dismissCardWithCompletion:finish];
+    else [self.navigationController dismissViewControllerAnimated:YES completion:finish];
 }
 
 - (void)_clear {
@@ -519,6 +531,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSInteger r = ip.row;
     if (r == 0) {
         c.textLabel.text = @"Tất cả";
+        c.detailTextLabel.text = _favCount ? [NSString stringWithFormat:@"%lu", (unsigned long)_favCount] : nil;
     } else if ([self _isActionRow:r]) {
         c.textLabel.text = tv.isEditing ? @"Xong" : @"+/-";
         c.textLabel.textColor = UIColor.systemBlueColor;

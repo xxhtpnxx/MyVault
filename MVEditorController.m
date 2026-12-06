@@ -106,6 +106,7 @@ static __weak UIWindow *gPreviousKey;
     gEditorWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     gEditorWindow.windowLevel = UIWindowLevelAlert + 1;
     gEditorWindow.backgroundColor = UIColor.clearColor;
+    gEditorWindow.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = UIColor.clearColor;
     gEditorWindow.rootViewController = root;

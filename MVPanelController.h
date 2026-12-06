@@ -5,5 +5,6 @@
 @property (nonatomic, copy) void (^onDismiss)(void);
 @property (nonatomic) BOOL pasteOnSelect;
 // Folder sidebar width in Yêu thích (Settings slider / drag the sidebar edge)
-+ (void)setSidebarWidth:(CGFloat)width; // opened from the keyboard: picking an item also pastes it
++ (void)setSidebarWidth:(CGFloat)width;
+- (void)closePanel;   // same as tapping Xong // opened from the keyboard: picking an item also pastes it
 @end

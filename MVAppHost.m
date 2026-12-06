@@ -3,6 +3,7 @@
 #import "MVShared.h"
 #import "MVPanelController.h"
 #import "MVItemCell.h"
+#import "MVCardContainer.h"
 #import <notify.h>
 
 static UIWindow *gHostWindow;
@@ -14,9 +15,6 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
 @end
 @implementation UIResponder (MVCapture)
 - (void)mv_captureFirstResponder:(id)sender { gSavedResponder = self; }
-@end
-
-@interface MVAppHostDelegate : NSObject <UIAdaptivePresentationControllerDelegate>
 @end
 
 @interface MVAppHost ()
@@ -35,6 +33,7 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
     if (s[@"showNumbers"]) [MVItemCell setShowNumbers:[s[@"showNumbers"] boolValue]];
     if (s[@"sidebarWidth"])[MVPanelController setSidebarWidth:[s[@"sidebarWidth"] doubleValue]];
+    if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
 }
 
 + (BOOL)_autoPaste {
@@ -66,6 +65,7 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     gHostWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     gHostWindow.windowLevel = UIWindowLevelAlert + 1;
     gHostWindow.backgroundColor = UIColor.clearColor;
+    gHostWindow.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = UIColor.clearColor;
     gHostWindow.rootViewController = root;
@@ -75,17 +75,10 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     panel.pasteOnSelect = [self _autoPaste];
     panel.onDismiss = ^{ [MVAppHost _cleanup]; };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:panel];
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    if (@available(iOS 15.0, *)) {
-        nav.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.mediumDetent,
-                                                    UISheetPresentationControllerDetent.largeDetent];
-        nav.sheetPresentationController.prefersGrabberVisible = YES;
-        nav.sheetPresentationController.selectedDetentIdentifier = UISheetPresentationControllerDetentIdentifierLarge;
-    }
-    static MVAppHostDelegate *delegate;
-    if (!delegate) delegate = [MVAppHostDelegate new];
-    nav.presentationController.delegate = delegate; // swipe-down dismiss
-    [root presentViewController:nav animated:YES completion:nil];
+    MVCardContainer *card = [[MVCardContainer alloc] initWithContent:nav];
+    __weak MVPanelController *wp = panel;
+    card.onRequestClose = ^{ [wp closePanel]; };
+    [root presentViewController:card animated:NO completion:nil];
 
     notify_post(kMVNotifyShowAck);
 }
@@ -102,6 +95,3 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
 
 @end
 
-@implementation MVAppHostDelegate
-- (void)presentationControllerDidDismiss:(UIPresentationController *)pc { [MVAppHost _cleanup]; }
-@end

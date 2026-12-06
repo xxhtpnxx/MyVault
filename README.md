@@ -12,6 +12,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v1.0.0 beta 2
+- Luôn chế độ tối
+- Tổng số mục trên tab: "Lịch sử (n)", "Yêu thích (n)", và số ở dòng "Tất cả"
+- Bảng dạng thẻ nổi bo tròn 4 góc, cách mép màn hình; chạm ra ngoài hoặc kéo vạch trên cùng xuống để đóng
+- Cài đặt → Chiều cao bảng CopyHTPN (50–95% màn hình); tự thu lên trên bàn phím
+
 ### v1.0.0 beta – bảng chạy trong app (bàn phím thật)
 - Mở từ nút/vuốt trên bàn phím: bảng hiện **ngay trong app đang dùng** → ô tìm kiếm, đặt tên thư mục, sửa nội dung đều dùng bàn phím thật (có dấu, tweak bàn phím)
 - SpringBoard vẫn ghi lịch sử; trước khi mở, nó chép bản sao (danh sách, thư mục, ảnh thu nhỏ, icon, cài đặt) vào `<app>/tmp/CopyHTPN/`; thao tác trong app gửi ngược về SpringBoard qua tệp lệnh nhỏ

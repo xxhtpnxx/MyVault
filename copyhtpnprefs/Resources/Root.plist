@@ -45,6 +45,24 @@
 		<!-- ===== Giao diện ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Chiều cao bảng CopyHTPN (% màn hình)</string>
+			<key>footerText</key><string>Khi bàn phím hiện, bảng tự thu lại để nằm phía trên bàn phím.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>panelHeight</string>
+			<key>default</key><real>85</real>
+			<key>min</key><real>50</real>
+			<key>max</key><real>95</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>9</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Danh sách</string>
 		</dict>
 		<dict>
@@ -195,7 +213,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta2</string>
 		</dict>
 	</array>
 </dict>

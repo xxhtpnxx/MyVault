@@ -1,5 +1,6 @@
 #import "MVBubbleWindow.h"
 #import "MVPanelController.h"
+#import "MVCardContainer.h"
 #import <objc/message.h>
 
 @interface UIWindow (MVPrivate)
@@ -51,6 +52,7 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
 - (void)_mvSetup {
     self.windowLevel = UIWindowLevelAlert + 100;
     self.backgroundColor = UIColor.clearColor;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; // CopyHTPN is always dark
     if ([self respondsToSelector:@selector(_setSecure:)]) [self _setSecure:YES];
     _bubbleEnabled = YES;
 
@@ -110,13 +112,9 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     MVPanelController *panel = [MVPanelController new];
     panel.pasteOnSelect = paste;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:panel];
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    if (@available(iOS 15.0, *)) {
-        nav.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.mediumDetent,
-                                                    UISheetPresentationControllerDetent.largeDetent];
-        nav.sheetPresentationController.prefersGrabberVisible = YES;
-        nav.sheetPresentationController.selectedDetentIdentifier = UISheetPresentationControllerDetentIdentifierLarge;
-    }
+    MVCardContainer *card = [[MVCardContainer alloc] initWithContent:nav];
+    __weak MVPanelController *wp = panel;
+    card.onRequestClose = ^{ [wp closePanel]; };
     _bubble.hidden = YES;
     __weak typeof(self) ws = self;
     panel.onDismiss = ^{
@@ -133,7 +131,7 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     [self makeKeyWindow];
     MVRequestSpringBoardKeyboardFocus(self);
 
-    [root presentViewController:nav animated:YES completion:nil];
+    [root presentViewController:card animated:NO completion:nil];
 }
 
 - (void)_giveBackKeyWindow {

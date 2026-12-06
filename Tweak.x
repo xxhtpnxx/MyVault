@@ -10,6 +10,7 @@
 #import "MVEditorController.h"
 #import "MVSnapshot.h"
 #import "MVAppHost.h"
+#import "MVCardContainer.h"
 
 @interface SpringBoard : UIApplication
 @end
@@ -64,6 +65,7 @@ static void MVLoadPrefs(void) {
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
     [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
+    [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
@@ -89,6 +91,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"showNumbers":  MVPref(@"showNumbers", @YES),
         @"sidebarWidth": MVPref(@"sidebarWidth", @140),
         @"autoPaste":    @(gAutoPaste),
+        @"heightRatio":  @([MVPref(@"panelHeight", @85) doubleValue] / 100.0),
     };
 }
 

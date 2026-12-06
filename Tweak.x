@@ -42,7 +42,7 @@ static void MVLoadPrefs(void) {
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
     [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
-    [MVItemCell setFontSize:[MVPref(@"fontSize", @16) doubleValue]];
+    [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
 
     MVStore *store = [MVStore shared];

@@ -2,7 +2,7 @@
 #import "MVStore.h"
 
 static CGFloat gThumbHeight = 64;
-static CGFloat gFontSize = 16;
+static CGFloat gFontSize = 13;
 
 // Small downscaled thumbnails + original pixel sizes, so big screenshots don't eat memory
 static NSCache *MVThumbCache(void) {
@@ -129,9 +129,9 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
     // Apply the font size chosen in Settings
     _text.font = [UIFont systemFontOfSize:gFontSize];
-    _imageInfo.font = [UIFont systemFontOfSize:MAX(11, gFontSize - 3)];
-    _date.font = [UIFont monospacedDigitSystemFontOfSize:MAX(10, gFontSize - 5) weight:UIFontWeightRegular];
-    _badge.font = [UIFont systemFontOfSize:MAX(10, gFontSize - 5) weight:UIFontWeightMedium];
+    _imageInfo.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 2)];
+    _date.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightRegular];
+    _badge.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightMedium];
 
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
@@ -156,7 +156,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     }
 }
 
-+ (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 13), 24); }
++ (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }
 + (CGFloat)fontSize { return gFontSize; }
 
 + (void)setThumbnailHeight:(CGFloat)height {

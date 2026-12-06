@@ -6,7 +6,7 @@
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName;
 // Thumbnail height from Settings ("Cỡ ảnh"): Nhỏ 44 / Vừa 64 / Lớn 110
 + (void)setThumbnailHeight:(CGFloat)height;
-// Text size from Settings ("Cỡ chữ"), 13–24pt
+// Text size from Settings ("Cỡ chữ"), 7–15pt
 + (void)setFontSize:(CGFloat)size;
 + (CGFloat)fontSize;
 @end

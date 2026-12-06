@@ -14,7 +14,7 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ### v0.7.1
 - Tìm kiếm / đặt tên thư mục: bảng MyVault vẫn hiện phía sau hộp thoại (không còn bị "nhảy ra ngoài")
-- Cài đặt → **Cỡ chữ trong MyVault** (13–24pt)
+- Cài đặt → **Cỡ chữ trong MyVault** (7–15pt, mặc định 13)
 
 ### Sửa nội dung (v0.7)
 - Ở cả Lịch sử và Yêu thích: nhấn giữ mục → **Sửa nội dung**, hoặc vuốt trái → **Sửa** (ảnh không sửa được)

@@ -80,7 +80,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
     _sidebar.separatorStyle = UITableViewCellSeparatorStyleNone;
-    _sidebar.rowHeight = 34 + [MVItemCell fontSize];
+    _sidebar.rowHeight = 28 + 1.5 * [MVItemCell fontSize];
     _sidebar.layer.cornerRadius = 12;
     _sidebar.allowsSelectionDuringEditing = YES;
 
@@ -410,9 +410,9 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"side"]
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
     c.backgroundColor = UIColor.clearColor;
-    c.textLabel.font = [UIFont systemFontOfSize:[MVItemCell fontSize] - 1];
+    c.textLabel.font = [UIFont systemFontOfSize:MAX(7, [MVItemCell fontSize])];
     c.textLabel.textColor = UIColor.labelColor;
-    c.detailTextLabel.font = [UIFont systemFontOfSize:[MVItemCell fontSize] - 4];
+    c.detailTextLabel.font = [UIFont systemFontOfSize:MAX(6, [MVItemCell fontSize] - 3)];
     c.detailTextLabel.text = nil;
 
     NSInteger r = ip.row;

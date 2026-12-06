@@ -10,6 +10,8 @@ static CGFloat gHeightRatio = 0.85;
     UIView *_grabber;
     BOOL _shown;
     NSLayoutConstraint *_bottom;
+    CAShapeLayer *_mask;
+    CAShapeLayer *_border;
 }
 
 static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
@@ -38,12 +40,13 @@ static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
 
     _card = [UIView new];
     _card.backgroundColor = MVColorCard;
-    _card.layer.cornerRadius = 26;
-    _card.layer.cornerCurve = kCACornerCurveContinuous;
-    _card.clipsToBounds = YES;
-    _card.layer.borderWidth = 0.5;
-    _card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
-    _card.layer.shadowOpacity = 0; // clipsToBounds hides shadows anyway
+    // Shape (top corners 26pt, bottom corners follow the screen's curve) is set in -viewDidLayoutSubviews
+    _mask = [CAShapeLayer layer];
+    _card.layer.mask = _mask;
+    _border = [CAShapeLayer layer];
+    _border.fillColor = UIColor.clearColor.CGColor;
+    _border.strokeColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    _border.lineWidth = 1;
     _card.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_card];
 
@@ -103,6 +106,52 @@ static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
+// Radius of the physical screen corners (private, iOS 13+); 0 on Home-button iPhones
+static CGFloat MVDisplayCornerRadius(void) {
+    static CGFloat r = -1;
+    if (r < 0) {
+        r = 0;
+        @try { r = [[UIScreen.mainScreen valueForKey:@"_displayCornerRadius"] doubleValue]; } @catch (id e) {}
+    }
+    return r;
+}
+
+// Rounded rect with different top / bottom corner radii (continuous-looking quad curves)
+static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
+    top = MIN(top, b.size.width / 2); bottom = MIN(bottom, b.size.width / 2);
+    CGFloat x0 = CGRectGetMinX(b), x1 = CGRectGetMaxX(b), y0 = CGRectGetMinY(b), y1 = CGRectGetMaxY(b);
+    UIBezierPath *p = [UIBezierPath bezierPath];
+    [p moveToPoint:CGPointMake(x0 + top, y0)];
+    [p addLineToPoint:CGPointMake(x1 - top, y0)];
+    [p addArcWithCenter:CGPointMake(x1 - top, y0 + top) radius:top startAngle:-M_PI_2 endAngle:0 clockwise:YES];
+    [p addLineToPoint:CGPointMake(x1, y1 - bottom)];
+    [p addArcWithCenter:CGPointMake(x1 - bottom, y1 - bottom) radius:bottom startAngle:0 endAngle:M_PI_2 clockwise:YES];
+    [p addLineToPoint:CGPointMake(x0 + bottom, y1)];
+    [p addArcWithCenter:CGPointMake(x0 + bottom, y1 - bottom) radius:bottom startAngle:M_PI_2 endAngle:M_PI clockwise:YES];
+    [p addLineToPoint:CGPointMake(x0, y0 + top)];
+    [p addArcWithCenter:CGPointMake(x0 + top, y0 + top) radius:top startAngle:M_PI endAngle:-M_PI_2 clockwise:YES];
+    [p closePath];
+    return p;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGRect b = _card.bounds;
+    const CGFloat top = 26;
+    // Near the bottom edge: concentric with the screen corner so nothing gets cut off.
+    // Lifted above the keyboard: ordinary corners.
+    CGFloat gap = self.view.bounds.size.height - CGRectGetMaxY(_card.frame);
+    CGFloat screenR = MVDisplayCornerRadius();
+    CGFloat bottom = (screenR > 0 && gap < 20) ? MAX(top, screenR - kEdge) : top;
+    UIBezierPath *path = MVCardPath(b, top, bottom);
+    _mask.frame = b;
+    _mask.path = path.CGPath;
+    _border.frame = b;
+    _border.path = path.CGPath;
+    if (_border.superlayer != _card.layer) [_card.layer addSublayer:_border];
+    _border.zPosition = 1000;
+}
+
 - (void)_keyboardWillChange:(NSNotification *)n {
     CGRect kb = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     CGRect local = [self.view convertRect:kb fromCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
@@ -110,7 +159,8 @@ static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
     if ([n.name isEqualToString:UIKeyboardWillHideNotification] || local.size.height < 1) overlap = 0;
     _bottom.constant = overlap > 0 ? -(overlap + 6) : -kEdge;
     NSTimeInterval d = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-    [UIView animateWithDuration:(d > 0 ? d : 0.25) animations:^{ [self.view layoutIfNeeded]; }];
+    [UIView animateWithDuration:(d > 0 ? d : 0.25) animations:^{ [self.view layoutIfNeeded]; }
+                     completion:^(BOOL f) { [self.view setNeedsLayout]; }];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

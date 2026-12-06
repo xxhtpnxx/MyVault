@@ -34,7 +34,7 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 ### Giao diện Lịch sử / Yêu thích (v0.4)
 - **Lịch sử**: danh sách toàn màn hình mọi thứ đã copy. Nút ☰ để lọc (Tất cả / Văn bản / Hình ảnh / URL) hoặc xoá lịch sử. Vuốt phải một mục → **⭐ Lưu** vào thư mục.
 - **Yêu thích**: chỉ ở đây mới có thanh thư mục: *Tất cả* + các thư mục của bạn + nút **+/-** (thêm thư mục, hoặc bật chế độ sắp xếp/xoá). Nút ☰ ẩn/hiện thanh thư mục.
-- Mục hôm nay chỉ hiện giờ, mục cũ hiện ngày + giờ.
+- Cột trái mỗi mục: ngày (dd/MM) ở trên, icon app nhỏ ở giữa, giờ ở dưới.
 
 ### Thư mục (v0.2)
 - Thanh bên trái: Tất cả / Văn bản / H. Ảnh / URL + các thư mục bạn tự tạo (kèm số lượng)

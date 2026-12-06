@@ -21,7 +21,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSLayoutConstraint *_thumbWidth;
     NSString *_currentUID;
     UIImageView *_icon;
-    UILabel *_date;
+    UILabel *_day;    // date, above the icon
+    UILabel *_date;   // time, below the icon
     UILabel *_text;
     UIImageView *_thumb;
     UILabel *_badge;
@@ -34,15 +35,18 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UIView *cv = self.contentView;
 
     _icon = [UIImageView new];
-    _icon.layer.cornerRadius = 10;
+    _icon.layer.cornerRadius = 7;
     _icon.clipsToBounds = YES;
     _icon.contentMode = UIViewContentModeScaleAspectFit;
 
     _date = [UILabel new];
     _date.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightRegular];
     _date.textColor = UIColor.secondaryLabelColor;
-    _date.numberOfLines = 2;
     _date.textAlignment = NSTextAlignmentCenter;
+
+    _day = [UILabel new];
+    _day.textColor = UIColor.secondaryLabelColor;
+    _day.textAlignment = NSTextAlignmentCenter;
 
     _text = [UILabel new];
     _text.font = [UIFont systemFontOfSize:16];
@@ -68,7 +72,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.textColor = UIColor.secondaryLabelColor;
     _imageInfo.numberOfLines = 2;
 
-    for (UIView *v in @[_icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
+    for (UIView *v in @[_day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
@@ -78,17 +82,22 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:8];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_icon.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:10],
-        [_icon.topAnchor constraintEqualToAnchor:cv.topAnchor constant:10],
-        [_icon.widthAnchor constraintEqualToConstant:42],
-        [_icon.heightAnchor constraintEqualToConstant:42],
+        // Left column (52pt wide): date / small app icon / time
+        [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6],
+        [_day.widthAnchor constraintEqualToConstant:52],
+        [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
 
-        [_date.centerXAnchor constraintEqualToAnchor:_icon.centerXAnchor],
-        [_date.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:4],
-        [_date.widthAnchor constraintEqualToConstant:50],
+        [_icon.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
+        [_icon.topAnchor constraintEqualToAnchor:_day.bottomAnchor constant:3],
+        [_icon.widthAnchor constraintEqualToConstant:30],
+        [_icon.heightAnchor constraintEqualToConstant:30],
+
+        [_date.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
+        [_date.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:3],
+        [_date.widthAnchor constraintEqualToConstant:52],
         bottom,
 
-        [_text.leadingAnchor constraintEqualToAnchor:_icon.trailingAnchor constant:14],
+        [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:8],
         [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
@@ -106,23 +115,25 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
         [_badge.widthAnchor constraintLessThanOrEqualToConstant:140],
 
-        [_pin.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:4],
-        [_pin.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
-        [_pin.widthAnchor constraintEqualToConstant:14],
-        [_pin.heightAnchor constraintEqualToConstant:14],
+        [_pin.centerXAnchor constraintEqualToAnchor:_icon.leadingAnchor],
+        [_pin.centerYAnchor constraintEqualToAnchor:_icon.topAnchor],
+        [_pin.widthAnchor constraintEqualToConstant:12],
+        [_pin.heightAnchor constraintEqualToConstant:12],
     ]];
     return self;
 }
 
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName {
-    static NSDateFormatter *full, *time;
-    if (!full) {
-        full = [NSDateFormatter new]; full.dateFormat = @"MM-dd\nHH:mm";
+    static NSDateFormatter *day, *year, *time;
+    if (!day) {
+        day  = [NSDateFormatter new]; day.dateFormat  = @"dd/MM";
+        year = [NSDateFormatter new]; year.dateFormat = @"dd/MM/yy";
         time = [NSDateFormatter new]; time.dateFormat = @"HH:mm";
     }
-    // Today: only the time. Older: date + time.
-    BOOL today = [NSCalendar.currentCalendar isDateInToday:item.date];
-    _date.text = [(today ? time : full) stringFromDate:item.date];
+    // Always show the date (above the icon) and the time (below)
+    BOOL thisYear = [NSCalendar.currentCalendar isDate:item.date equalToDate:[NSDate date] toUnitGranularity:NSCalendarUnitYear];
+    _day.text = [(thisYear ? day : year) stringFromDate:item.date];
+    _date.text = [time stringFromDate:item.date];
 
     UIImage *appIcon = [MVStore iconForBundleID:item.sourceApp];
     _icon.image = appIcon ?: [UIImage systemImageNamed:@"app.dashed"];
@@ -131,6 +142,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _text.font = [UIFont systemFontOfSize:gFontSize];
     _imageInfo.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 2)];
     _date.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightRegular];
+    _day.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightSemibold];
     _badge.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightMedium];
 
     BOOL isImage = item.type == MVItemTypeImage;

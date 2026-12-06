@@ -12,4 +12,6 @@
 // Text size from Settings ("Cỡ chữ"), 7–15pt
 + (void)setFontSize:(CGFloat)size;
 + (CGFloat)fontSize;
+// Settings: "Cỡ chữ tên mục" (7–18pt)
++ (void)setTitleFontSize:(CGFloat)size;
 @end

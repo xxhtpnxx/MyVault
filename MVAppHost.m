@@ -30,6 +30,7 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
 + (void)_applySettings {
     NSDictionary *s = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
     if (s[@"fontSize"])    [MVItemCell setFontSize:[s[@"fontSize"] doubleValue]];
+    if (s[@"titleFontSize"]) [MVItemCell setTitleFontSize:[s[@"titleFontSize"] doubleValue]];
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
     if (s[@"showNumbers"]) [MVItemCell setShowNumbers:[s[@"showNumbers"] boolValue]];
     if (s[@"sidebarWidth"])[MVPanelController setSidebarWidth:[s[@"sidebarWidth"] doubleValue]];

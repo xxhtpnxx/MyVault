@@ -70,6 +70,7 @@ static void MVLoadPrefs(void) {
     [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
+    [MVItemCell setTitleFontSize:[MVPref(@"titleFontSize", @12) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
 
     // Activation: valid key, or still inside the 3-day trial
@@ -93,6 +94,7 @@ static NSDictionary *MVPanelSettings(void) {
     NSInteger thumb = MIN(MAX([MVPref(@"thumbSize", @1) integerValue], 0), 2);
     return @{
         @"fontSize":     MVPref(@"fontSize", @13),
+        @"titleFontSize": MVPref(@"titleFontSize", @12),
         @"thumbHeight":  @(thumbHeights[thumb]),
         @"showNumbers":  MVPref(@"showNumbers", @YES),
         @"sidebarWidth": MVPref(@"sidebarWidth", @140),

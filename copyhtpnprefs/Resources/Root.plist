@@ -131,6 +131,24 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Cỡ chữ tên mục</string>
+			<key>footerText</key><string>Cỡ chữ của ô tên (khi đặt tên cho mục). Mặc định 12.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>titleFontSize</string>
+			<key>default</key><real>12</real>
+			<key>min</key><real>7</real>
+			<key>max</key><real>18</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>11</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Cỡ ảnh trong danh sách</string>
 		</dict>
 		<dict>
@@ -250,7 +268,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta10</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta11</string>
 		</dict>
 	</array>
 </dict>

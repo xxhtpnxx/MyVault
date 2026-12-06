@@ -21,6 +21,7 @@ static const UIEdgeInsets kPillPad = {3, 8, 3, 8};
 
 static CGFloat gThumbHeight = 64;
 static CGFloat gFontSize = 13;
+static CGFloat gTitleFontSize = 12;   // "Cỡ chữ tên mục"
 static BOOL gShowNumbers = YES;
 
 // Small downscaled thumbnails + original pixel sizes, so big screenshots don't eat memory
@@ -49,7 +50,6 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_date;   // time, below the icon
     UILabel *_text;
     MVPillLabel *_title;           // user-given name: bold, in its own rounded box
-    NSLayoutConstraint *_titleGap;
     UIImageView *_thumb;
     UILabel *_badge;
     UIImageView *_pin;
@@ -91,7 +91,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _title = [MVPillLabel new];
     _title.numberOfLines = 1;
     _title.textColor = UIColor.whiteColor;
-    _title.backgroundColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.35];
+    _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:0.94]; // solid enough to read over text/photos
+    _title.layer.zPosition = 10;
     _title.layer.cornerRadius = 7;
     _title.layer.cornerCurve = kCACornerCurveContinuous;
     _title.clipsToBounds = YES;
@@ -163,10 +164,11 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
         [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:8],
         [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
-        [_title.topAnchor constraintEqualToAnchor:cv.topAnchor constant:10],
-        [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
+        // Name floats over the top of the content, so a named row is exactly as tall as an unnamed one
+        [_title.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
+        [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
         [_title.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
-        (_titleGap = [_text.topAnchor constraintEqualToAnchor:_title.bottomAnchor constant:2]),
+        [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
@@ -243,10 +245,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _text.text = isImage ? nil : item.text;
     BOOL named = item.title.length > 0;
     _title.text = named ? item.title : nil;
-    _title.font = [UIFont systemFontOfSize:gFontSize + 1 weight:UIFontWeightBold];
-    _titleGap.constant = named ? 5 : 2;
+    _title.font = [UIFont systemFontOfSize:gTitleFontSize weight:UIFontWeightBold];
     [_title invalidateIntrinsicContentSize];
-    _text.numberOfLines = named ? 2 : 3;
+    _text.numberOfLines = 3;
+    [self.contentView bringSubviewToFront:_title];
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
 
     _pin.hidden = !item.pinned;
@@ -262,6 +264,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 + (void)setShowNumbers:(BOOL)show { gShowNumbers = show; }
 
 + (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }
++ (void)setTitleFontSize:(CGFloat)size { gTitleFontSize = MIN(MAX(size, 7), 18); }
 + (CGFloat)fontSize { return gFontSize; }
 
 + (void)setThumbnailHeight:(CGFloat)height {

@@ -6,6 +6,19 @@ on:
       device_code:
         description: "Mã máy (VD: ABCD-EFGH-JKMN-PQRS)"
         required: true
+      duration:
+        description: "Thời hạn"
+        type: choice
+        default: "1 tháng"
+        options:
+          - "1 tháng"
+          - "3 tháng"
+          - "6 tháng"
+          - "12 tháng"
+          - "Vĩnh viễn"
+      start_date:
+        description: "Tính từ ngày (YYYY-MM-DD, để trống = hôm nay). Gia hạn: nhập ngày hết hạn cũ"
+        required: false
       note:
         description: "Ghi chú (tên khách, tuỳ chọn)"
         required: false
@@ -13,11 +26,15 @@ on:
 jobs:
   keygen:
     runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Ho_Chi_Minh
     steps:
       - name: Sign device code
         env:
           PRIVATE_KEY: ${{ secrets.LICENSE_PRIVATE_KEY }}
           RAW_CODE: ${{ github.event.inputs.device_code }}
+          DURATION: ${{ github.event.inputs.duration }}
+          START: ${{ github.event.inputs.start_date }}
           NOTE: ${{ github.event.inputs.note }}
         run: |
           set -e
@@ -26,14 +43,30 @@ jobs:
           if ! echo "$CODE" | grep -Eq '^[0-9A-HJKMNP-TV-Z]{16}$'; then
             echo "Mã máy không hợp lệ: $RAW_CODE" >&2; exit 1
           fi
+          BASE=${START:-$(date +%Y-%m-%d)}
+          date -d "$BASE" >/dev/null || { echo "Ngày bắt đầu không hợp lệ: $BASE" >&2; exit 1; }
+          case "$DURATION" in
+            "1 tháng")  EXP=$(date -d "$BASE +1 month" +%Y%m%d) ;;
+            "3 tháng")  EXP=$(date -d "$BASE +3 months" +%Y%m%d) ;;
+            "6 tháng")  EXP=$(date -d "$BASE +6 months" +%Y%m%d) ;;
+            "12 tháng") EXP=$(date -d "$BASE +12 months" +%Y%m%d) ;;
+            *)          EXP="" ;;
+          esac
           umask 077
           printf '%s\n' "$PRIVATE_KEY" > key.pem
-          KEY=$(printf 'CopyHTPN|%s' "$CODE" | openssl dgst -sha256 -sign key.pem | base64 -w0 | tr '+/' '-_' | tr -d '=')
+          if [ -n "$EXP" ]; then MSG="CopyHTPN|$CODE|$EXP"; else MSG="CopyHTPN|$CODE"; fi
+          SIG=$(printf '%s' "$MSG" | openssl dgst -sha256 -sign key.pem | base64 -w0 | tr '+/' '-_' | tr -d '=')
           rm -f key.pem
+          if [ -n "$EXP" ]; then KEY="$EXP.$SIG"; UNTIL="${EXP:6:2}/${EXP:4:2}/${EXP:0:4}"; else KEY="$SIG"; UNTIL="Vĩnh viễn"; fi
           {
             echo "## Key CopyHTPN"
             echo ""
-            echo "**Mã máy:** \`${CODE:0:4}-${CODE:4:4}-${CODE:8:4}-${CODE:12:4}\`  ${NOTE:+— $NOTE}"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Mã máy | \`${CODE:0:4}-${CODE:4:4}-${CODE:8:4}-${CODE:12:4}\` |"
+            echo "| Thời hạn | $DURATION |"
+            echo "| Dùng đến hết ngày | **$UNTIL** |"
+            [ -n "$NOTE" ] && echo "| Ghi chú | $NOTE |"
             echo ""
             echo "**Key** (sao chép cả dòng):"
             echo ""

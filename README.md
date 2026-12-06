@@ -16,7 +16,8 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Mỗi máy có **mã máy** 16 ký tự (Cài đặt → CopyHTPN → Kích hoạt → Sao chép mã máy)
 - Key = chữ ký ECDSA P‑256 của mã máy, chỉ tạo được bằng khoá riêng của người bán; key máy này không dùng được cho máy khác
 - Chưa có key: dùng thử 3 ngày, hết hạn thì ngừng ghi lịch sử và không mở bảng
-- **Tạo key**: GitHub → Actions → "Tạo key CopyHTPN" → Run workflow → nhập mã máy → mở lần chạy → key nằm ở phần Summary
+- **Tạo key**: GitHub → Actions → "Tạo key CopyHTPN" → Run workflow → nhập mã máy, chọn thời hạn (1/3/6/12 tháng hoặc Vĩnh viễn) → mở lần chạy → key nằm ở phần Summary
+- Key theo tháng có dạng `YYYYMMDD.<chữ ký>`, dùng hết ngày ghi trong key; hết hạn thì khoá lại tới khi nhập key mới. Gia hạn: nhập ngày hết hạn cũ vào ô "Tính từ ngày"
 - Khoá riêng lưu trong secret `LICENSE_PRIVATE_KEY` của repo (giữ một bản sao an toàn; mất khoá này thì không tạo được key mới cho bản đã phát hành)
 
 ### v1.0.0 beta 2

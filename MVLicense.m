@@ -52,14 +52,24 @@ static NSString *MVUDID(void) {
 
 #pragma mark Key check
 
+// Splits "YYYYMMDD.<sig>" (timed) or "<sig>" (lifetime)
+static void MVSplitKey(NSString *key, NSString **expiry, NSString **sig) {
+    key = [[key componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@""];
+    NSRange dot = [key rangeOfString:@"."];
+    if (dot.location == 8) { *expiry = [key substringToIndex:8]; *sig = [key substringFromIndex:9]; }
+    else { *expiry = nil; *sig = key; }
+}
+
 + (BOOL)verifyKey:(NSString *)key {
     NSString *code = [[self deviceCode] stringByReplacingOccurrencesOfString:@"-" withString:@""];
-    if (!code) return NO;
+    if (!code || !key.length) return NO;
+    NSString *expiry = nil, *sigText = nil;
+    MVSplitKey(key, &expiry, &sigText);
+    if (expiry && [expiry rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location != NSNotFound) return NO;
+
     // base64url -> DER signature
-    NSString *b64 = [[[key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
-                      stringByReplacingOccurrencesOfString:@"-" withString:@"+"]
+    NSString *b64 = [[sigText stringByReplacingOccurrencesOfString:@"-" withString:@"+"]
                      stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
-    b64 = [[b64 componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@""];
     while (b64.length % 4) b64 = [b64 stringByAppendingString:@"="];
     NSData *sig = [[NSData alloc] initWithBase64EncodedString:b64 options:0];
     NSData *pub = [[NSData alloc] initWithBase64EncodedString:kMVPublicKey options:0];
@@ -70,11 +80,26 @@ static NSString *MVUDID(void) {
                              (id)kSecAttrKeySizeInBits: @256 };
     SecKeyRef pk = SecKeyCreateWithData((__bridge CFDataRef)pub, (__bridge CFDictionaryRef)attrs, NULL);
     if (!pk) return NO;
-    NSData *msg = [[@"CopyHTPN|" stringByAppendingString:code] dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *message = expiry ? [NSString stringWithFormat:@"CopyHTPN|%@|%@", code, expiry]
+                               : [NSString stringWithFormat:@"CopyHTPN|%@", code];
+    NSData *msg = [message dataUsingEncoding:NSUTF8StringEncoding];
     BOOL ok = SecKeyVerifySignature(pk, kSecKeyAlgorithmECDSASignatureMessageX962SHA256,
                                     (__bridge CFDataRef)msg, (__bridge CFDataRef)sig, NULL);
     CFRelease(pk);
     return ok;
+}
+
+// End of the expiry day (23:59:59 local time), nil for lifetime keys
++ (NSDate *)expiryOfKey:(NSString *)key {
+    NSString *expiry = nil, *sig = nil;
+    MVSplitKey(key, &expiry, &sig);
+    if (!expiry) return nil;
+    NSDateComponents *c = [NSDateComponents new];
+    c.year = [[expiry substringToIndex:4] integerValue];
+    c.month = [[expiry substringWithRange:NSMakeRange(4, 2)] integerValue];
+    c.day = [[expiry substringWithRange:NSMakeRange(6, 2)] integerValue];
+    c.hour = 23; c.minute = 59; c.second = 59;
+    return [NSCalendar.currentCalendar dateFromComponents:c];
 }
 
 #pragma mark Trial
@@ -106,11 +131,17 @@ static NSDate *MVTrialStart(void) {
     return left <= 0 ? 0 : (NSInteger)ceil(left / 86400.0);
 }
 
+static BOOL gKeyExpired = NO;     // valid key for this device, but past its date
+
 + (MVLicenseState)state {
     static NSString *verifiedKey;   // avoid re-verifying the same key every time
+    gKeyExpired = NO;
     if (gLicenseKey.length && ([gLicenseKey isEqualToString:verifiedKey] || [self verifyKey:gLicenseKey])) {
         verifiedKey = gLicenseKey;
-        return MVLicenseActivated;
+        NSDate *end = [self expiryOfKey:gLicenseKey];
+        if (!end || [end timeIntervalSinceNow] >= 0) return MVLicenseActivated;
+        gKeyExpired = YES;          // monthly key ran out
+        return MVLicenseExpired;
     }
     return [self trialDaysLeft] > 0 ? MVLicenseTrial : MVLicenseExpired;
 }
@@ -121,12 +152,24 @@ static NSDate *MVTrialStart(void) {
     gLicenseKey = [key copy];
     NSString *status;
     switch ([self state]) {
-        case MVLicenseActivated: status = @"Đã kích hoạt ✅"; break;
+        case MVLicenseActivated: {
+            NSDate *end = [self expiryOfKey:key];
+            if (!end) { status = @"Đã kích hoạt vĩnh viễn ✅"; break; }
+            NSDateFormatter *f = [NSDateFormatter new]; f.dateFormat = @"dd/MM/yyyy";
+            NSInteger days = (NSInteger)ceil([end timeIntervalSinceNow] / 86400.0);
+            status = [NSString stringWithFormat:@"Kích hoạt đến %@ (còn %ld ngày) ✅", [f stringFromDate:end], (long)days];
+            break;
+        }
         case MVLicenseTrial:
             status = key.length ? [NSString stringWithFormat:@"Key không đúng ❌ · dùng thử còn %ld ngày", (long)[self trialDaysLeft]]
                                 : [NSString stringWithFormat:@"Dùng thử: còn %ld ngày", (long)[self trialDaysLeft]];
             break;
-        default:                 status = key.length ? @"Key không đúng ❌" : @"Hết hạn dùng thử 🔒"; break;
+        default:
+            if (gKeyExpired) {
+                NSDateFormatter *f = [NSDateFormatter new]; f.dateFormat = @"dd/MM/yyyy";
+                status = [NSString stringWithFormat:@"Key đã hết hạn ngày %@ 🔒", [f stringFromDate:[self expiryOfKey:key]]];
+            } else status = key.length ? @"Key không đúng ❌" : @"Hết hạn dùng thử 🔒";
+            break;
     }
     CFStringRef domain = (__bridge CFStringRef)kMVPrefsDomain;
     CFPreferencesSetAppValue(CFSTR("licenseStatus"), (__bridge CFStringRef)status, domain);

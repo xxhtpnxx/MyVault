@@ -106,8 +106,8 @@ static void MVShowLockedNotice(void) {
     typedef SInt32 (*NoticeFn)(CFTimeInterval, CFOptionFlags, CFURLRef, CFURLRef, CFURLRef, CFStringRef, CFStringRef, CFStringRef);
     NoticeFn notice = (NoticeFn)dlsym(RTLD_DEFAULT, "CFUserNotificationDisplayNotice");
     if (!notice) return;
-    notice(0, 0, NULL, NULL, NULL, CFSTR("CopyHTPN đã hết hạn dùng thử"),
-           (__bridge CFStringRef)[NSString stringWithFormat:@"Vào Cài đặt → CopyHTPN → Kích hoạt, gửi mã máy %@ để nhận key.",
+    notice(0, 0, NULL, NULL, NULL, CFSTR("CopyHTPN đã hết hạn"),
+           (__bridge CFStringRef)[NSString stringWithFormat:@"Vào Cài đặt → CopyHTPN → Kích hoạt, gửi mã máy %@ để nhận key mới.",
                                   [MVLicense deviceCode] ?: @""],
            CFSTR("OK"));
 }

@@ -67,6 +67,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.imageNames.count) d[@"imageNames"] = self.imageNames;
     if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
     if (self.folderID) d[@"folderID"] = self.folderID;
+    if (self.favoritedAt) d[@"favoritedAt"] = self.favoritedAt;
     return d;
 }
 
@@ -81,6 +82,7 @@ static NSString *MVNormalize(NSString *s) {
     i.pinned = [d[@"pinned"] boolValue];
     i.sourceApp = d[@"sourceApp"];
     i.folderID = d[@"folderID"];
+    i.favoritedAt = d[@"favoritedAt"];
     return i;
 }
 
@@ -361,6 +363,9 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder {
+    // Putting it into a (different) folder counts as "added now" for numbering/order
+    if (folder && ![folder.uid isEqualToString:item.folderID]) item.favoritedAt = [NSDate date];
+    if (!folder) item.favoritedAt = nil;
     item.folderID = folder.uid;
     [self _saveItems];
 }

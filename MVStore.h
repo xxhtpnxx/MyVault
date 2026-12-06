@@ -32,6 +32,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) BOOL pinned;
 @property (nonatomic, copy) NSString *sourceApp;  // bundle id of the app it was copied from
 @property (nonatomic, copy) NSString *folderID;   // nil = not in any folder
+@property (nonatomic, strong) NSDate *favoritedAt; // when it was put into its folder
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;          // first image

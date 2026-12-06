@@ -37,6 +37,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     UIView *_resizeHandle;
     CGFloat _resizeStart;
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
+    NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     NSLayoutConstraint *_listBottom;
 }
 
@@ -250,14 +251,34 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 - (void)_reloadListOnly {
     MVStore *store = [MVStore shared];
     NSString *q = _searchBar.text;
+    NSArray<MVItem *> *scope;
+    NSDate *(^when)(MVItem *);
     if ([self _isFavorites]) {
         MVFolder *folder = [store folderWithID:gLastFolderID];
         if (!folder) gLastFolderID = nil;
         _folderTitle.text = folder.name ?: @"Tất cả";
-        _data = [store itemsWithFilter:(folder ? MVFilterFolder : MVFilterAll) folder:folder favoritesOnly:YES query:q];
+        MVFilterKind kind = folder ? MVFilterFolder : MVFilterAll;
+        // Yêu thích: ordered and numbered by when each item was put into its folder
+        when = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
+        scope = [store itemsWithFilter:kind folder:folder favoritesOnly:YES query:nil];
+        _data = [[store itemsWithFilter:kind folder:folder favoritesOnly:YES query:q]
+                 sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return [when(b) compare:when(a)]; }];
     } else {
+        // Lịch sử: numbered by copy time
+        when = ^NSDate *(MVItem *i) { return i.date; };
+        scope = [store itemsWithFilter:MVFilterAll folder:nil favoritesOnly:NO query:nil];
         _data = [store itemsWithFilter:gHistoryKind folder:nil favoritesOnly:NO query:q];
     }
+
+    // Sequence numbers over the whole tab/folder (not just search results):
+    // the oldest gets 1, newer ones get bigger numbers.
+    NSArray *chrono = [scope sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        NSComparisonResult r = [when(a) compare:when(b)];
+        return r != NSOrderedSame ? r : [a.uid compare:b.uid];
+    }];
+    NSMutableDictionary *nums = [NSMutableDictionary dictionaryWithCapacity:chrono.count];
+    [chrono enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger idx, BOOL *stop) { nums[i.uid] = @(idx + 1); }];
+    _numbers = nums;
     [_list reloadData];
 }
 
@@ -456,7 +477,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         // Folder badge only in Yêu thích → Tất cả (inside a folder it's obvious)
         BOOL badge = [self _isFavorites] && gLastFolderID == nil;
         [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)
-                      number:ip.row + 1];
+                      number:[_numbers[i.uid] integerValue]];
         return c;
     }
 

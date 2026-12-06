@@ -1,0 +1,43 @@
+name: Tạo key CopyHTPN
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_code:
+        description: "Mã máy (VD: ABCD-EFGH-JKMN-PQRS)"
+        required: true
+      note:
+        description: "Ghi chú (tên khách, tuỳ chọn)"
+        required: false
+
+jobs:
+  keygen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign device code
+        env:
+          PRIVATE_KEY: ${{ secrets.LICENSE_PRIVATE_KEY }}
+          RAW_CODE: ${{ github.event.inputs.device_code }}
+          NOTE: ${{ github.event.inputs.note }}
+        run: |
+          set -e
+          if [ -z "$PRIVATE_KEY" ]; then echo "Thiếu secret LICENSE_PRIVATE_KEY" >&2; exit 1; fi
+          CODE=$(echo "$RAW_CODE" | tr -d ' -' | tr 'a-z' 'A-Z')
+          if ! echo "$CODE" | grep -Eq '^[0-9A-HJKMNP-TV-Z]{16}$'; then
+            echo "Mã máy không hợp lệ: $RAW_CODE" >&2; exit 1
+          fi
+          umask 077
+          printf '%s\n' "$PRIVATE_KEY" > key.pem
+          KEY=$(printf 'CopyHTPN|%s' "$CODE" | openssl dgst -sha256 -sign key.pem | base64 -w0 | tr '+/' '-_' | tr -d '=')
+          rm -f key.pem
+          {
+            echo "## Key CopyHTPN"
+            echo ""
+            echo "**Mã máy:** \`${CODE:0:4}-${CODE:4:4}-${CODE:8:4}-${CODE:12:4}\`  ${NOTE:+— $NOTE}"
+            echo ""
+            echo "**Key** (sao chép cả dòng):"
+            echo ""
+            echo '```'
+            echo "$KEY"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

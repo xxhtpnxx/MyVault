@@ -11,6 +11,8 @@
 #import "MVSnapshot.h"
 #import "MVAppHost.h"
 #import "MVCardContainer.h"
+#import "MVLicense.h"
+#import <dlfcn.h>
 
 @interface SpringBoard : UIApplication
 @end
@@ -70,8 +72,12 @@ static void MVLoadPrefs(void) {
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
 
+    // Activation: valid key, or still inside the 3-day trial
+    [MVLicense refreshWithKey:MVPref(@"licenseKey", @"")];
+    BOOL usable = [MVLicense isUsable];
+
     MVStore *store = [MVStore shared];
-    store.paused = !enabled;
+    store.paused = !enabled || !usable;
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
 
@@ -95,8 +101,28 @@ static NSDictionary *MVPanelSettings(void) {
     };
 }
 
+// Plain system notice (no text field)
+static void MVShowLockedNotice(void) {
+    typedef SInt32 (*NoticeFn)(CFTimeInterval, CFOptionFlags, CFURLRef, CFURLRef, CFURLRef, CFStringRef, CFStringRef, CFStringRef);
+    NoticeFn notice = (NoticeFn)dlsym(RTLD_DEFAULT, "CFUserNotificationDisplayNotice");
+    if (!notice) return;
+    notice(0, 0, NULL, NULL, NULL, CFSTR("CopyHTPN đã hết hạn dùng thử"),
+           (__bridge CFStringRef)[NSString stringWithFormat:@"Vào Cài đặt → CopyHTPN → Kích hoạt, gửi mã máy %@ để nhận key.",
+                                  [MVLicense deviceCode] ?: @""],
+           CFSTR("OK"));
+}
+
+// Locked? tell the user instead of opening
+static BOOL MVCheckUsable(void) {
+    if ([MVLicense isUsable]) return YES;
+    [MVStore shared].paused = YES;
+    MVShowLockedNotice();
+    return NO;
+}
+
 // Open the panel: inside the frontmost app when possible, otherwise in SpringBoard
 static void MVOpenPanelFromKeyboard(void) {
+    if (!MVCheckUsable()) return;
     NSString *bid = [MVStore frontmostBundleID];
     if (gInAppPanel && bid && ![bid isEqualToString:@"com.apple.springboard"]
         && [MVSnapshot exportForBundleID:bid settings:MVPanelSettings()]) {
@@ -143,8 +169,10 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
     MVMigrateLegacyPrefs();
     [[MVStore shared] startMonitoring];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [MVBubbleWindow shared];
+        [MVBubbleWindow shared].canOpen = ^BOOL { return MVCheckUsable(); };
         MVLoadPrefs();
+        // trial may run out while SpringBoard keeps running
+        [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); }];
     });
 }
 %end

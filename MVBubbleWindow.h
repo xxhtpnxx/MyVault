@@ -4,6 +4,7 @@
 // and presenting the CopyHTPN panel. Touches outside the bubble pass through.
 @interface MVBubbleWindow : UIWindow
 @property (nonatomic) BOOL bubbleEnabled;   // from Settings: "Hiện bong bóng nổi"
+@property (nonatomic, copy) BOOL (^canOpen)(void); // activation check before opening from the bubble
 + (instancetype)shared;
 - (void)showPanel;                          // from bubble: picking an item only copies it
 - (void)showPanelPasting:(BOOL)paste;       // from keyboard: picking an item also pastes it

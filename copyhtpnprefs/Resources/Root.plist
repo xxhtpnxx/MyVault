@@ -7,6 +7,43 @@
 	<key>items</key>
 	<array>
 
+		<!-- ===== Kích hoạt ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Kích hoạt</string>
+			<key>footerText</key><string>Mỗi máy có một mã riêng. Sao chép mã máy, gửi cho người bán để nhận key, dán key vào ô dưới rồi bấm Kích hoạt. Máy chưa kích hoạt được dùng thử 3 ngày.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSTitleValueCell</string>
+			<key>label</key><string>Trạng thái</string>
+			<key>get</key><string>licenseStatus:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSTitleValueCell</string>
+			<key>label</key><string>Mã máy</string>
+			<key>get</key><string>deviceCode:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Sao chép mã máy</string>
+			<key>action</key><string>copyDeviceCode:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSEditTextCell</string>
+			<key>label</key><string>Key</string>
+			<key>placeholder</key><string>Dán key vào đây</string>
+			<key>key</key><string>licenseKey</string>
+			<key>default</key><string></string>
+			<key>noAutoCorrect</key><true/>
+			<key>autoCaps</key><string>none</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Kích hoạt</string>
+			<key>action</key><string>activate:</string>
+		</dict>
+
 		<!-- ===== Chung ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -213,7 +250,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta2</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta3</string>
 		</dict>
 	</array>
 </dict>

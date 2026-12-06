@@ -12,6 +12,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Kích hoạt (v1.0.0 beta 3)
+- Mỗi máy có **mã máy** 16 ký tự (Cài đặt → CopyHTPN → Kích hoạt → Sao chép mã máy)
+- Key = chữ ký ECDSA P‑256 của mã máy, chỉ tạo được bằng khoá riêng của người bán; key máy này không dùng được cho máy khác
+- Chưa có key: dùng thử 3 ngày, hết hạn thì ngừng ghi lịch sử và không mở bảng
+- **Tạo key**: GitHub → Actions → "Tạo key CopyHTPN" → Run workflow → nhập mã máy → mở lần chạy → key nằm ở phần Summary
+- Khoá riêng lưu trong secret `LICENSE_PRIVATE_KEY` của repo (giữ một bản sao an toàn; mất khoá này thì không tạo được key mới cho bản đã phát hành)
+
 ### v1.0.0 beta 2
 - Luôn chế độ tối
 - Tổng số mục trên tab: "Lịch sử (n)", "Yêu thích (n)", và số ở dòng "Tất cả"

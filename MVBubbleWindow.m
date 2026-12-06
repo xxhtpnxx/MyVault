@@ -103,7 +103,10 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     }
 }
 
-- (void)showPanel { [self showPanelPasting:NO]; }
+- (void)showPanel {
+    if (self.canOpen && !self.canOpen()) return;
+    [self showPanelPasting:NO];
+}
 
 - (void)showPanelPasting:(BOOL)paste {
     UIViewController *root = self.rootViewController;

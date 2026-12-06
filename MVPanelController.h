@@ -3,5 +3,7 @@
 // Main panel: segmented "Lịch sử / Yêu thích", folder sidebar on the left, item list on the right.
 @interface MVPanelController : UIViewController
 @property (nonatomic, copy) void (^onDismiss)(void);
-@property (nonatomic) BOOL pasteOnSelect; // opened from the keyboard: picking an item also pastes it
+@property (nonatomic) BOOL pasteOnSelect;
+// Folder sidebar width in Yêu thích (Settings slider / drag the sidebar edge)
++ (void)setSidebarWidth:(CGFloat)width; // opened from the keyboard: picking an item also pastes it
 @end

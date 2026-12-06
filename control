@@ -1,6 +1,6 @@
 Package: com.yourname.myvault
 Name: MyVault
-Version: 0.5.1
+Version: 0.6.0
 Architecture: iphoneos-arm64
 Description: Clipboard history manager (text, links, images) with search & pin.
 Maintainer: yourname

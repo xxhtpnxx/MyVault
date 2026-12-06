@@ -12,6 +12,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Nhập liệu & khung thư mục (v0.6)
+- Tìm kiếm, tạo/đổi tên thư mục dùng **hộp thoại hệ thống iOS** (CFUserNotification) → luôn có bàn phím, kể cả khi đang mở app khác
+- Chiều rộng khung thư mục ở tab Yêu thích: kéo vạch ở mép phải khung, hoặc thanh trượt trong Cài đặt (90–260pt)
+
 ### Vuốt để mở (v0.5)
 - Vuốt lên ở thanh dưới cùng của bàn phím (chỗ 🌐/😀/🎤) để mở MyVault
 - Độ nhạy: Chậm (70pt) / Vừa (45pt) / Nhanh (28pt, mặc định) / Rất nhanh (14pt); hất nhanh thì chỉ cần ~40% quãng đó

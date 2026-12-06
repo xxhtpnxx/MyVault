@@ -5,6 +5,7 @@
 #import "MVStore.h"
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
+#import "MVPanelController.h"
 
 @interface SpringBoard : UIApplication
 @end
@@ -39,6 +40,7 @@ static void MVLoadPrefs(void) {
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
     [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
+    [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
 
     MVStore *store = [MVStore shared];
     store.paused = !enabled;

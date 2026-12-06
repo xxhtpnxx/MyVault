@@ -2,6 +2,7 @@
 #import "MVStore.h"
 #import "MVItemCell.h"
 #import "MVShared.h"
+#import "MVTextPrompt.h"
 #import <notify.h>
 
 // Two tabs:
@@ -15,6 +16,8 @@ static NSInteger    gLastTab = kTabHistory;
 static NSString    *gLastFolderID = nil;
 static MVFilterKind gHistoryKind = MVFilterAll;
 static BOOL         gSidebarHidden = NO;
+static CGFloat      gSidebarWidth = 140;
+static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 @interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
                                  UITableViewDragDelegate, UITableViewDropDelegate>
@@ -29,7 +32,11 @@ static BOOL         gSidebarHidden = NO;
     UITableView *_list;
     NSLayoutConstraint *_sidebarWidth;
     NSArray<MVItem *> *_data;
+    UIView *_resizeHandle;
+    CGFloat _resizeStart;
 }
+
++ (void)setSidebarWidth:(CGFloat)width { gSidebarWidth = MIN(MAX(width, kSidebarMin), kSidebarMax); }
 
 #pragma mark - Setup
 
@@ -108,6 +115,27 @@ static BOOL         gSidebarHidden = NO;
         [_list.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
     ]];
 
+    // Drag handle on the sidebar's right edge to resize it
+    _resizeHandle = [UIView new];
+    _resizeHandle.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *grip = [UIView new];
+    grip.translatesAutoresizingMaskIntoConstraints = NO;
+    grip.backgroundColor = [UIColor.tertiaryLabelColor colorWithAlphaComponent:0.6];
+    grip.layer.cornerRadius = 2;
+    [_resizeHandle addSubview:grip];
+    [self.view addSubview:_resizeHandle];
+    [NSLayoutConstraint activateConstraints:@[
+        [_resizeHandle.centerXAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
+        [_resizeHandle.centerYAnchor constraintEqualToAnchor:_sidebar.centerYAnchor],
+        [_resizeHandle.widthAnchor constraintEqualToConstant:22],
+        [_resizeHandle.heightAnchor constraintEqualToConstant:90],
+        [grip.centerXAnchor constraintEqualToAnchor:_resizeHandle.centerXAnchor],
+        [grip.centerYAnchor constraintEqualToAnchor:_resizeHandle.centerYAnchor],
+        [grip.widthAnchor constraintEqualToConstant:4],
+        [grip.heightAnchor constraintEqualToConstant:44],
+    ]];
+    [_resizeHandle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_resize:)]];
+
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
                                                  name:MVStoreDidChangeNotification object:nil];
     [self _applyMode];
@@ -157,11 +185,24 @@ static BOOL         gSidebarHidden = NO;
 - (void)_layoutSidebarAnimated:(BOOL)animated {
     BOOL show = [self _isFavorites] && !gSidebarHidden;
     _sidebarWidth.active = NO;
-    _sidebarWidth = show ? [_sidebar.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.38]
-                         : [_sidebar.widthAnchor constraintEqualToConstant:0];
+    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:(show ? gSidebarWidth : 0)];
     _sidebarWidth.active = YES;
     _sidebar.hidden = !show;
+    _resizeHandle.hidden = !show;
     if (animated) [UIView animateWithDuration:0.25 animations:^{ [self.view layoutIfNeeded]; }];
+}
+
+- (void)_resize:(UIPanGestureRecognizer *)g {
+    if (g.state == UIGestureRecognizerStateBegan) _resizeStart = gSidebarWidth;
+    CGFloat w = MIN(MAX(_resizeStart + [g translationInView:self.view].x, kSidebarMin), kSidebarMax);
+    gSidebarWidth = round(w);
+    _sidebarWidth.constant = gSidebarWidth;
+    if (g.state == UIGestureRecognizerStateEnded) {
+        // Save so Settings and the next opening use the same width
+        CFPreferencesSetAppValue(CFSTR("sidebarWidth"), (__bridge CFNumberRef)@(gSidebarWidth),
+                                 (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    }
 }
 
 - (void)_toggleSidebar {
@@ -221,6 +262,25 @@ static BOOL         gSidebarHidden = NO;
 #pragma mark - Search
 
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)text { [self _reloadListOnly]; }
+
+// SpringBoard overlay text fields can't get the keyboard over an app,
+// so typing happens in a system prompt instead.
+- (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
+    __weak typeof(self) ws = self;
+    BOOL hasText = sb.text.length > 0;
+    [MVTextPrompt showWithTitle:([self _isFavorites] ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử")
+                        message:nil placeholder:@"Nội dung, app, thư mục"
+                           text:sb.text okButton:@"Tìm"
+                    otherButton:(hasText ? @"Xoá tìm kiếm" : nil)
+                     hideWindow:self.view.window
+                     completion:^(NSInteger button, NSString *text) {
+        __strong typeof(ws) s = ws;
+        if (!s || button == 1) return;
+        s->_searchBar.text = (button == 2) ? @"" : (text ?: @"");
+        [s _reloadListOnly];
+    }];
+    return NO;
+}
 - (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
 
 #pragma mark - Actions
@@ -294,31 +354,19 @@ static BOOL         gSidebarHidden = NO;
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
 - (void)_promptFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
-                                                               message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"VD: CC - MỖ LAO";
-        tf.text = folder.name;
-        tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
-    }];
-    void (^save)(NSString *) = ^(NSString *name) {
+    NSString *clip = [self _clipboardName];
+    NSString *other = clip.length ? [NSString stringWithFormat:@"Dùng chữ đã copy: \"%@\"", clip] : nil;
+    [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
+                        message:nil placeholder:@"VD: CC - MỖ LAO"
+                           text:folder.name okButton:@"Lưu" otherButton:other
+                     hideWindow:self.view.window
+                     completion:^(NSInteger button, NSString *text) {
+        if (button == 1) return;
+        NSString *name = (button == 2) ? clip : text;
         MVFolder *f = folder;
         if (f) [[MVStore shared] renameFolder:f to:name];
         else f = [[MVStore shared] addFolderNamed:name];
         if (f && completion) completion(f);
-    };
-    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
-        save(a.textFields.firstObject.text);
-    }]];
-    // Fallback when the keyboard cannot appear over an app: use the copied text as the name
-    NSString *clip = [self _clipboardName];
-    if (clip.length) {
-        NSString *title = [NSString stringWithFormat:@"Dùng chữ đã copy: \"%@\"", clip];
-        [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(id _) { save(clip); }]];
-    }
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:^{
-        [a.textFields.firstObject becomeFirstResponder];
     }];
 }
 

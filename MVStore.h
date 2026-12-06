@@ -42,6 +42,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, readonly) NSArray<MVFolder *> *folders; // user order
 @property (nonatomic) NSInteger maxItems;                     // limit for items not pinned / not in a folder
 @property (nonatomic) BOOL paused;                            // master switch off -> stop recording
+@property (nonatomic) BOOL captureSuspended;                  // temporarily ignore clipboard changes (edit hand-off)
 + (instancetype)shared;
 - (void)startMonitoring;
 
@@ -51,6 +52,8 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)deleteItem:(MVItem *)item;
 - (void)clearUnpinned;
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
+- (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"
+- (void)syncChangeCount;                                     // treat the current clipboard as already seen
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind
                                 folder:(MVFolder *)folder
                          favoritesOnly:(BOOL)favoritesOnly
@@ -66,4 +69,5 @@ extern NSString *const MVStoreDidChangeNotification;
 
 // Helpers
 + (UIImage *)iconForBundleID:(NSString *)bundleID;
++ (NSString *)frontmostBundleID;                             // nil on the home screen
 @end

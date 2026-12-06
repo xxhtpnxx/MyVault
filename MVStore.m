@@ -149,7 +149,7 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
     NSInteger cc = pb.changeCount;
     if (cc == _lastChangeCount) return;
     _lastChangeCount = cc;
-    if (cc == _selfChangeCount || _paused) return; // change made by us, or recording turned off
+    if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
     [self _captureFrom:pb];
 }
 
@@ -245,6 +245,21 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
     [self _saveItems];
 }
 
+- (void)updateItem:(MVItem *)item text:(NSString *)text {
+    if (!item || !text || item.type == MVItemTypeImage) return;
+    item.text = text;
+    if (item.type == MVItemTypeURL) {
+        NSURL *u = [NSURL URLWithString:[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+        if (!u.scheme) item.type = MVItemTypeText; // no longer a link
+    }
+    [self _saveItems];
+}
+
+- (void)syncChangeCount {
+    _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;
+    _selfChangeCount = _lastChangeCount;
+}
+
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder {
     item.folderID = folder.uid;
     [self _saveItems];
@@ -324,6 +339,12 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
 }
 
 #pragma mark Helpers
+
++ (NSString *)frontmostBundleID {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (![app respondsToSelector:@selector(_accessibilityFrontMostApplication)]) return nil;
+    return [app _accessibilityFrontMostApplication].bundleIdentifier;
+}
 
 + (UIImage *)iconForBundleID:(NSString *)bundleID {
     static NSCache *cache; static dispatch_once_t once;

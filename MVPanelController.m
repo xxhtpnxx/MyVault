@@ -3,6 +3,7 @@
 #import "MVItemCell.h"
 #import "MVShared.h"
 #import "MVTextPrompt.h"
+#import "MVEditSession.h"
 #import <notify.h>
 
 // Two tabs:
@@ -506,14 +507,32 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
                 [[MVStore shared] moveItem:i toFolder:nil]; done(YES);
             }];
         out.backgroundColor = UIColor.systemGrayColor;
-        return [UISwipeActionsConfiguration configurationWithActions:@[del, out]];
+        UIContextualAction *edit = [self _editActionFor:i];
+        return [UISwipeActionsConfiguration configurationWithActions:(edit ? @[del, out, edit] : @[del, out])];
     }
     UIContextualAction *pin = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
         title:(i.pinned ? @"Bỏ ghim" : @"Ghim") handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
             [[MVStore shared] togglePin:i]; done(YES);
         }];
     pin.backgroundColor = UIColor.systemOrangeColor;
-    return [UISwipeActionsConfiguration configurationWithActions:@[del, pin]];
+    UIContextualAction *edit = [self _editActionFor:i];
+    return [UISwipeActionsConfiguration configurationWithActions:(edit ? @[del, pin, edit] : @[del, pin])];
+}
+
+- (UIContextualAction *)_editActionFor:(MVItem *)item {
+    if (item.type == MVItemTypeImage) return nil;
+    __weak typeof(self) ws = self;
+    UIContextualAction *edit = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:@"Sửa" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+            done(YES);
+            [ws _editItem:item];
+        }];
+    edit.backgroundColor = UIColor.systemBlueColor;
+    return edit;
+}
+
+- (void)_editItem:(MVItem *)item {
+    [MVEditSession editItem:item hostWindow:self.view.window presenter:self.navigationController];
 }
 
 // Swipe right in Lịch sử: save to a folder
@@ -573,7 +592,12 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
             UIMenu *move = [UIMenu menuWithTitle:moveTitle image:[UIImage systemImageNamed:@"star"]
                                       identifier:nil options:0 children:folderActions];
 
-            NSMutableArray *children = [NSMutableArray arrayWithObjects:copy, move, nil];
+            NSMutableArray *children = [NSMutableArray arrayWithObject:copy];
+            if (item.type != MVItemTypeImage) {
+                [children addObject:[UIAction actionWithTitle:@"Sửa nội dung" image:[UIImage systemImageNamed:@"square.and.pencil"]
+                    identifier:nil handler:^(id _) { [ws _editItem:item]; }]];
+            }
+            [children addObject:move];
             if (item.folderID) {
                 [children addObject:[UIAction actionWithTitle:@"Bỏ khỏi Yêu thích" image:[UIImage systemImageNamed:@"star.slash"]
                     identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:nil]; }]];

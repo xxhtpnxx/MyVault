@@ -6,6 +6,8 @@
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
 #import "MVPanelController.h"
+#import "MVEditSession.h"
+#import "MVEditorController.h"
 
 @interface SpringBoard : UIApplication
 @end
@@ -60,6 +62,12 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVLoadPrefs();
         } else if ([n isEqualToString:@kMVNotifyClear]) {
             [[MVStore shared] clearUnpinned];
+        } else if ([n isEqualToString:@kMVNotifyEditAck]) {
+            [MVEditSession appAcknowledged];
+        } else if ([n isEqualToString:@kMVNotifyEditSaved]) {
+            [MVEditSession appFinished:YES];
+        } else if ([n isEqualToString:@kMVNotifyEditCancel]) {
+            [MVEditSession appFinished:NO];
         } else if ([n isEqualToString:@kMVNotifyOpenKB]) {
             if ([MVStore shared].paused) return;
             [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
@@ -211,6 +219,21 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
     });
 }
 
+// SpringBoard asked this app to host the "Sửa nội dung" editor
+static void MVEditRequested(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+        notify_post(kMVNotifyEditAck);
+        NSString *text = [UIPasteboard generalPasteboard].string ?: @"";
+        [MVEditorController presentInOwnWindowWithText:text
+            onSave:^(NSString *t) {
+                [UIPasteboard generalPasteboard].string = t; // send the edited text back
+                notify_post(kMVNotifyEditSaved);
+            }
+            onCancel:^{ notify_post(kMVNotifyEditCancel); }];
+    });
+}
+
 static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
     for (UIView *s in v.subviews) {
         if ([s isKindOfClass:cls]) [out addObject:s];
@@ -310,8 +333,17 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyKBState), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
+    if (!isSB && main.bundleIdentifier) {
+        NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
+        CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+
     if (isSB) {
         %init(SB);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditAck),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditSaved),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditCancel), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyPrefs),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyClear),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

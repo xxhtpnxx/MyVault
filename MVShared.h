@@ -11,6 +11,12 @@
 #define kMVNotifyPaste      "com.yourname.myvault/paste"    // Item picked, paste it (SpringBoard -> App)
 #define kMVNotifyKBState    "com.yourname.myvault/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
 
+// "Sửa nội dung" hand-off (text travels through the clipboard)
+#define kMVNotifyEditRequestPrefix "com.yourname.myvault/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)
+#define kMVNotifyEditAck    "com.yourname.myvault/edit-ack"     // app opened the editor  (App -> SpringBoard)
+#define kMVNotifyEditSaved  "com.yourname.myvault/edit-saved"   // edited text on clipboard (App -> SpringBoard)
+#define kMVNotifyEditCancel "com.yourname.myvault/edit-cancel"  // editing cancelled      (App -> SpringBoard)
+
 typedef NS_ENUM(NSInteger, MVKeyboardMode) {
     MVKeyboardModeOff = 0,
     MVKeyboardModeReplaceMic = 1,   // replace the dictation (mic) button

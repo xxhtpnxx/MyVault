@@ -7,7 +7,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = MyVault
 
-MyVault_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m
+MyVault_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m
 MyVault_CFLAGS = -fobjc-arc
 MyVault_FRAMEWORKS = UIKit
 

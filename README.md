@@ -12,6 +12,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Sửa nội dung (v0.7)
+- Ở cả Lịch sử và Yêu thích: nhấn giữ mục → **Sửa nội dung**, hoặc vuốt trái → **Sửa** (ảnh không sửa được)
+- Đang mở app: trình soạn thảo hiện ngay trong app đó (bàn phím hoạt động, xuống dòng được). Nội dung đã sửa cũng được copy sẵn để dán
+- Ở màn hình chính: soạn thảo ngay trong bảng MyVault
+- App không phản hồi (không được tiêm tweak): dùng hộp thoại 1 dòng, dấu ⏎ = xuống dòng
+
 ### Nhập liệu & khung thư mục (v0.6)
 - Tìm kiếm, tạo/đổi tên thư mục dùng **hộp thoại hệ thống iOS** (CFUserNotification) → luôn có bàn phím, kể cả khi đang mở app khác
 - Chiều rộng khung thư mục ở tab Yêu thích: kéo vạch ở mép phải khung, hoặc thanh trượt trong Cài đặt (90–260pt)

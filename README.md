@@ -12,7 +12,8 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
-### Kích hoạt (v1.0.0 beta 3)
+### Kích hoạt (v1.0.0 beta 3–5)
+- Lùi đồng hồ máy không kéo dài được dùng thử hay key theo tháng (máy nhớ thời điểm muộn nhất đã thấy)
 - Mỗi máy có **mã máy** 16 ký tự (Cài đặt → CopyHTPN → Kích hoạt → Sao chép mã máy)
 - Key = chữ ký ECDSA P‑256 của mã máy, chỉ tạo được bằng khoá riêng của người bán; key máy này không dùng được cho máy khác
 - Chưa có key: dùng thử 3 ngày, hết hạn thì ngừng ghi lịch sử và không mở bảng

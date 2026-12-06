@@ -102,6 +102,34 @@ static void MVSplitKey(NSString *key, NSString **expiry, NSString **sig) {
     return [NSCalendar.currentCalendar dateFromComponents:c];
 }
 
+#pragma mark Clock guard
+
+static NSString *const kSeenFile = @"/var/mobile/Library/CopyHTPN/.seen";
+
+// "Now", but never earlier than the latest time already seen (kept in prefs and
+// a hidden file): turning the phone's clock back doesn't extend a trial or a key.
+static NSDate *MVNow(void) {
+    NSDate *now = [NSDate date];
+    NSDate *seen = nil;
+    CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("lastSeen"), (__bridge CFStringRef)kMVPrefsDomain);
+    if (v) { id o = CFBridgingRelease(v); if ([o isKindOfClass:NSDate.class]) seen = o; }
+    NSString *f = [NSString stringWithContentsOfFile:kSeenFile encoding:NSUTF8StringEncoding error:nil];
+    if (f.doubleValue > 0) {
+        NSDate *fs = [NSDate dateWithTimeIntervalSince1970:f.doubleValue];
+        seen = seen ? [seen laterDate:fs] : fs;
+    }
+    NSDate *effective = seen ? [now laterDate:seen] : now;
+    if (!seen || [effective timeIntervalSinceDate:seen] > 60) {
+        CFPreferencesSetAppValue(CFSTR("lastSeen"), (__bridge CFDateRef)effective, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        [[NSFileManager defaultManager] createDirectoryAtPath:kSeenFile.stringByDeletingLastPathComponent
+                                  withIntermediateDirectories:YES attributes:nil error:nil];
+        [[NSString stringWithFormat:@"%.0f", effective.timeIntervalSince1970] writeToFile:kSeenFile atomically:YES
+                                                                                  encoding:NSUTF8StringEncoding error:nil];
+    }
+    return effective;
+}
+
 #pragma mark Trial
 
 // Trial start is kept in two places; the earliest wins (deleting one doesn't reset it)
@@ -127,7 +155,7 @@ static NSDate *MVTrialStart(void) {
 }
 
 + (NSInteger)trialDaysLeft {
-    NSTimeInterval left = kTrialSeconds - [[NSDate date] timeIntervalSinceDate:MVTrialStart()];
+    NSTimeInterval left = kTrialSeconds - [MVNow() timeIntervalSinceDate:MVTrialStart()];
     return left <= 0 ? 0 : (NSInteger)ceil(left / 86400.0);
 }
 
@@ -139,7 +167,7 @@ static BOOL gKeyExpired = NO;     // valid key for this device, but past its dat
     if (gLicenseKey.length && ([gLicenseKey isEqualToString:verifiedKey] || [self verifyKey:gLicenseKey])) {
         verifiedKey = gLicenseKey;
         NSDate *end = [self expiryOfKey:gLicenseKey];
-        if (!end || [end timeIntervalSinceNow] >= 0) return MVLicenseActivated;
+        if (!end || [end timeIntervalSinceDate:MVNow()] >= 0) return MVLicenseActivated;
         gKeyExpired = YES;          // monthly key ran out
         return MVLicenseExpired;
     }
@@ -156,7 +184,7 @@ static BOOL gKeyExpired = NO;     // valid key for this device, but past its dat
             NSDate *end = [self expiryOfKey:key];
             if (!end) { status = @"Đã kích hoạt vĩnh viễn ✅"; break; }
             NSDateFormatter *f = [NSDateFormatter new]; f.dateFormat = @"dd/MM/yyyy";
-            NSInteger days = (NSInteger)ceil([end timeIntervalSinceNow] / 86400.0);
+            NSInteger days = (NSInteger)ceil([end timeIntervalSinceDate:MVNow()] / 86400.0);
             status = [NSString stringWithFormat:@"Kích hoạt đến %@ (còn %ld ngày) ✅", [f stringFromDate:end], (long)days];
             break;
         }

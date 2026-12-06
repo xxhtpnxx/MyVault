@@ -12,6 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Vuốt để mở (v0.5)
+- Vuốt lên ở thanh dưới cùng của bàn phím (chỗ 🌐/😀/🎤) để mở MyVault
+- Độ nhạy: Chậm (70pt) / Vừa (45pt) / Nhanh (28pt, mặc định) / Rất nhanh (14pt); hất nhanh thì chỉ cần ~40% quãng đó
+- Mở ngay giữa lúc vuốt, có rung phản hồi; không ảnh hưởng các nút trên thanh
+
 ### Giao diện Lịch sử / Yêu thích (v0.4)
 - **Lịch sử**: danh sách toàn màn hình mọi thứ đã copy. Nút ☰ để lọc (Tất cả / Văn bản / Hình ảnh / URL) hoặc xoá lịch sử. Vuốt phải một mục → **⭐ Lưu** vào thư mục.
 - **Yêu thích**: chỉ ở đây mới có thanh thư mục: *Tất cả* + các thư mục của bạn + nút **+/-** (thêm thư mục, hoặc bật chế độ sắp xếp/xoá). Nút ☰ ẩn/hiện thanh thư mục.

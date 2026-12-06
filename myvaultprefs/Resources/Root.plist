@@ -78,6 +78,36 @@
 			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
 		</dict>
 
+		<!-- ===== Vuốt ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Vuốt để mở</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Vuốt lên ở thanh dưới bàn phím</string>
+			<key>key</key><string>swipeToOpen</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.yourname.myvault</string>
+			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Độ nhạy khi vuốt bàn phím</string>
+			<key>footerText</key><string>Nhạy hơn = vuốt ngắn hơn là mở. Bảng mở ngay khi đủ khoảng cách, không cần nhấc tay; vuốt nhanh (hất) cũng mở dù quãng ngắn.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>swipeSensitivity</string>
+			<key>default</key><integer>2</integer>
+			<key>defaults</key><string>com.yourname.myvault</string>
+			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<key>validTitles</key>
+			<array><string>Chậm</string><string>Vừa</string><string>Nhanh</string><string>Rất nhanh</string></array>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -91,7 +121,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>MyVault 0.4.0</string>
+			<key>footerText</key><string>MyVault 0.5.0</string>
 		</dict>
 	</array>
 </dict>

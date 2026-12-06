@@ -32,6 +32,8 @@ static void MVLoadPrefs(void) {
     NSInteger maxItems = [MVPref(@"maxItems", @200) integerValue];
     NSInteger kbMode   = [MVPref(@"keyboardMode", @(MVKeyboardModeReplaceMic)) integerValue];
     BOOL longPress     = [MVPref(@"longPressDictation", @YES) boolValue];
+    BOOL swipe         = [MVPref(@"swipeToOpen", @YES) boolValue];
+    NSInteger sens     = [MVPref(@"swipeSensitivity", @(MVSwipeFast)) integerValue];
     gAutoPaste         = [MVPref(@"autoPaste", @YES) boolValue];
 
     MVStore *store = [MVStore shared];
@@ -41,7 +43,7 @@ static void MVLoadPrefs(void) {
 
     // Publish keyboard settings to every app
     if (!gStateToken) notify_register_check(kMVNotifyKBState, &gStateToken);
-    notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress));
+    notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress, swipe, (MVSwipeSensitivity)sens));
     notify_post(kMVNotifyKBState);
 }
 
@@ -83,6 +85,7 @@ static int            gKBToken = 0;
 static CFAbsoluteTime gPendingPaste = 0;   // set when THIS process asked SpringBoard to open the panel
 static const void    *kMVButtonKey = &kMVButtonKey;
 static const void    *kMVMicKey    = &kMVMicKey;
+static const void    *kMVSwipeKey  = &kMVSwipeKey;
 
 static void MVReadKBState(void) {
     if (!gKBToken) notify_register_check(kMVNotifyKBState, &gKBToken);
@@ -95,21 +98,85 @@ static MVKeyboardMode MVCurrentKBMode(void) {
     return (MVKeyboardMode)((gKBState >> MVKBModeShift) & 0x3);
 }
 
+static BOOL MVSwipeEnabled(void) {
+    if (!(gKBState & MVKBPublished)) return YES;
+    return (gKBState & MVKBEnabled) && (gKBState & MVKBSwipe);
+}
+
+// Distance (pt) to travel, or a quick flick (velocity pt/s) after a shorter distance
+static void MVSwipeThresholds(CGFloat *distance, CGFloat *velocity) {
+    MVSwipeSensitivity s = (gKBState & MVKBPublished) ? (MVSwipeSensitivity)((gKBState >> MVKBSensShift) & 0x3) : MVSwipeFast;
+    static const CGFloat d[] = { 70, 45, 28, 14 };
+    static const CGFloat v[] = { 900, 650, 450, 300 };
+    *distance = d[s];
+    *velocity = v[s];
+}
+
 static BOOL MVLongPressDictation(void) {
     return !(gKBState & MVKBPublished) || (gKBState & MVKBLongPress);
 }
 
-@interface MVKeyboardTarget : NSObject
+@interface MVKeyboardTarget : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)shared;
 @end
 
-@implementation MVKeyboardTarget
+@implementation MVKeyboardTarget {
+    BOOL _fired;                              // one open per swipe
+    UIImpactFeedbackGenerator *_haptic;
+}
 + (instancetype)shared { static id s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [self new]; }); return s; }
+
+- (void)_openPanel {
+    gPendingPaste = CFAbsoluteTimeGetCurrent();
+    notify_post(kMVNotifyOpenKB);
+}
 
 - (void)tap:(UIButton *)sender {
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    gPendingPaste = CFAbsoluteTimeGetCurrent();
-    notify_post(kMVNotifyOpenKB);
+    [self _openPanel];
+}
+
+// Swipe up on the keyboard bottom bar. Fires mid-gesture as soon as the
+// threshold is crossed (no need to lift the finger), so it feels instant.
+- (void)swipe:(UIPanGestureRecognizer *)g {
+    switch (g.state) {
+        case UIGestureRecognizerStateBegan:
+            _fired = NO;
+            _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            [_haptic prepare]; // warm up the Taptic Engine to avoid lag at trigger time
+            break;
+        case UIGestureRecognizerStateChanged:
+        case UIGestureRecognizerStateEnded: {
+            if (_fired) break;
+            CGFloat distance, velocity;
+            MVSwipeThresholds(&distance, &velocity);
+            CGPoint t = [g translationInView:g.view];
+            CGPoint v = [g velocityInView:g.view];
+            CGFloat up = -t.y, upSpeed = -v.y;
+            BOOL mostlyVertical = up > fabs(t.x) * 1.2;
+            BOOL farEnough = up >= distance;
+            BOOL flick = upSpeed >= velocity && up >= distance * 0.4;
+            if (mostlyVertical && (farEnough || flick)) {
+                _fired = YES;
+                [_haptic impactOccurred];
+                [self _openPanel];
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)o {
+    return YES; // never block the globe / emoji / mic buttons
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)g {
+    if (![g isKindOfClass:UIPanGestureRecognizer.class]) return YES;
+    if (!MVSwipeEnabled()) return NO;
+    CGPoint v = [(UIPanGestureRecognizer *)g velocityInView:g.view];
+    return -v.y > fabs(v.x); // only upward swipes
 }
 
 - (void)longPress:(UILongPressGestureRecognizer *)g {
@@ -151,6 +218,17 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 %hook UIKeyboardDockView
 - (void)layoutSubviews {
     %orig;
+
+    // Swipe up on the bottom bar to open MyVault
+    if (!objc_getAssociatedObject(self, kMVSwipeKey)) {
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:[MVKeyboardTarget shared]
+                                                                              action:@selector(swipe:)];
+        pan.delegate = [MVKeyboardTarget shared];
+        pan.cancelsTouchesInView = NO;
+        pan.delaysTouchesBegan = NO;
+        [self addGestureRecognizer:pan];
+        objc_setAssociatedObject(self, kMVSwipeKey, pan, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
 
     MVKeyboardMode mode = MVCurrentKBMode();
     UIButton *mine = objc_getAssociatedObject(self, kMVButtonKey);

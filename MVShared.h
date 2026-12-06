@@ -22,12 +22,25 @@ typedef NS_ENUM(NSInteger, MVKeyboardMode) {
 #define MVKBPublished   (1ULL << 0)
 #define MVKBEnabled     (1ULL << 1)
 #define MVKBLongPress   (1ULL << 2)
+#define MVKBSwipe       (1ULL << 3)
 #define MVKBModeShift   8
+#define MVKBSensShift   10
 
-static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress) {
+// Swipe-up sensitivity on the keyboard bottom bar
+typedef NS_ENUM(NSInteger, MVSwipeSensitivity) {
+    MVSwipeSlow = 0,      // Chậm
+    MVSwipeMedium = 1,    // Vừa
+    MVSwipeFast = 2,      // Nhanh
+    MVSwipeVeryFast = 3,  // Rất nhanh
+};
+
+static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress,
+                                       BOOL swipe, MVSwipeSensitivity sens) {
     uint64_t s = MVKBPublished;
     if (enabled)   s |= MVKBEnabled;
     if (longPress) s |= MVKBLongPress;
+    if (swipe)     s |= MVKBSwipe;
     s |= ((uint64_t)(mode & 0x3)) << MVKBModeShift;
+    s |= ((uint64_t)(sens & 0x3)) << MVKBSensShift;
     return s;
 }

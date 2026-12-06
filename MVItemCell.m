@@ -26,6 +26,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSUInteger _imageCount;
     UIImageView *_icon;
     UILabel *_number; // 1, 2, 3… in list order
+    UIView *_numberDivider; // vertical line between the number and the date/icon column
     NSLayoutConstraint *_columnLeading;
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
@@ -97,7 +98,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.textColor = UIColor.secondaryLabelColor;
     _imageInfo.numberOfLines = 2;
 
-    for (UIView *v in @[_number, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
+    _numberDivider = [UIView new];
+    _numberDivider.backgroundColor = MVColorSeparator;
+
+    for (UIView *v in @[_number, _numberDivider, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
@@ -112,6 +116,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:2],
         [_number.widthAnchor constraintEqualToConstant:28],
         [_number.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
+        [_numberDivider.leadingAnchor constraintEqualToAnchor:_number.trailingAnchor],
+        [_numberDivider.widthAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
+        [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
+        [_numberDivider.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
         (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:30]),
         [_day.widthAnchor constraintEqualToConstant:52],
         [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
@@ -163,9 +171,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number {
     BOOL showNumber = gShowNumbers && number > 0;
     _number.hidden = !showNumber;
+    _numberDivider.hidden = !showNumber;
     _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
     _number.font = [UIFont monospacedDigitSystemFontOfSize:MAX(8, gFontSize - 1) weight:UIFontWeightBold];
-    _columnLeading.constant = showNumber ? 30 : 6;
+    _columnLeading.constant = showNumber ? 33 : 6;
 
     static NSDateFormatter *day, *year, *time;
     if (!day) {

@@ -97,7 +97,11 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _sidebar.backgroundColor = MVColorSidebar;
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
-    _sidebar.separatorStyle = UITableViewCellSeparatorStyleNone;
+    // thin lines between folders
+    _sidebar.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    _sidebar.separatorColor = MVColorSeparator;
+    _sidebar.separatorInset = UIEdgeInsetsMake(0, 12, 0, 12);
+    _sidebar.tableFooterView = [UIView new]; // no lines under the last row
     _sidebar.rowHeight = 28 + 1.5 * [MVItemCell fontSize];
     _sidebar.layer.cornerRadius = 12;
     _sidebar.allowsSelectionDuringEditing = YES;

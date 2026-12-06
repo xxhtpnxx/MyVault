@@ -33,6 +33,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *sourceApp;  // bundle id of the app it was copied from
 @property (nonatomic, copy) NSString *folderID;   // nil = not in any folder
 @property (nonatomic, strong) NSDate *favoritedAt; // when it was put into its folder
+@property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;          // first image
@@ -50,6 +51,21 @@ extern NSString *const MVStoreDidChangeNotification;
 + (instancetype)shared;
 - (void)startMonitoring;
 
+// ---- In-app panel support ----
+// App process: the store reads a snapshot SpringBoard wrote into <root> and sends
+// every change back to SpringBoard as a command file (root/cmds) + darwin notification.
++ (void)enterClientModeWithRoot:(NSString *)root;
+@property (nonatomic, readonly) BOOL isClient;
+- (void)reloadFromSnapshot;                                   // client
+- (void)pasteItem:(MVItem *)item;                             // client: SpringBoard copies it, then the app pastes
+- (void)setSharedPref:(NSString *)key value:(id)value;        // writes a CopyHTPN setting (via SpringBoard in client)
+// SpringBoard side
+@property (nonatomic, readonly) NSUInteger version;           // bumps on every change
+- (MVItem *)itemWithUID:(NSString *)uid;
+- (void)applyCommand:(NSDictionary *)cmd;
+- (NSString *)thumbnailPathForItem:(MVItem *)item;            // small JPEG, generated on demand
++ (NSString *)dataDirectory;
+
 // Items
 - (void)copyItemToPasteboard:(MVItem *)item;
 - (void)togglePin:(MVItem *)item;
@@ -65,6 +81,7 @@ extern NSString *const MVStoreDidChangeNotification;
 
 // Folders
 - (MVFolder *)addFolderNamed:(NSString *)name;
+- (MVFolder *)addFolderNamed:(NSString *)name uid:(NSString *)uid;
 - (void)renameFolder:(MVFolder *)folder to:(NSString *)name;
 - (void)deleteFolder:(MVFolder *)folder;                     // items inside go back to plain history
 - (void)moveFolderFromIndex:(NSInteger)from toIndex:(NSInteger)to;

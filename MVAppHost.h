@@ -1,0 +1,9 @@
+#import <UIKit/UIKit.h>
+
+// App process side of the in-app panel. SpringBoard writes a snapshot of the
+// history into <app home>/tmp/CopyHTPN and asks the frontmost app to show the
+// panel; it then runs inside the app, so the real keyboard works everywhere.
+@interface MVAppHost : NSObject
++ (void)show;
++ (BOOL)isShowing;
+@end

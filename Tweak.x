@@ -8,6 +8,8 @@
 #import "MVPanelController.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
+#import "MVSnapshot.h"
+#import "MVAppHost.h"
 
 @interface SpringBoard : UIApplication
 @end
@@ -23,6 +25,8 @@ static void MVReadKBState(void);
 
 static int  gStateToken = 0;
 static BOOL gAutoPaste = YES;
+static BOOL gInAppPanel = YES;   // show the panel inside the frontmost app (real keyboard)
+static BOOL gShowAcked = NO;
 
 static id MVPref(NSString *key, id fallback) {
     CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)kMVPrefsDomain);
@@ -56,6 +60,7 @@ static void MVLoadPrefs(void) {
     BOOL swipe         = [MVPref(@"swipeToOpen", @YES) boolValue];
     NSInteger sens     = [MVPref(@"swipeSensitivity", @(MVSwipeVeryFast)) integerValue];
     gAutoPaste         = [MVPref(@"autoPaste", @YES) boolValue];
+    gInAppPanel        = [MVPref(@"inAppPanel", @YES) boolValue];
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
     [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
@@ -74,6 +79,35 @@ static void MVLoadPrefs(void) {
     notify_post(kMVNotifyKBState);
 }
 
+// Display settings handed to the in-app panel (apps can't read our preferences)
+static NSDictionary *MVPanelSettings(void) {
+    static const CGFloat thumbHeights[] = { 44, 64, 110 };
+    NSInteger thumb = MIN(MAX([MVPref(@"thumbSize", @1) integerValue], 0), 2);
+    return @{
+        @"fontSize":     MVPref(@"fontSize", @13),
+        @"thumbHeight":  @(thumbHeights[thumb]),
+        @"showNumbers":  MVPref(@"showNumbers", @YES),
+        @"sidebarWidth": MVPref(@"sidebarWidth", @140),
+        @"autoPaste":    @(gAutoPaste),
+    };
+}
+
+// Open the panel: inside the frontmost app when possible, otherwise in SpringBoard
+static void MVOpenPanelFromKeyboard(void) {
+    NSString *bid = [MVStore frontmostBundleID];
+    if (gInAppPanel && bid && ![bid isEqualToString:@"com.apple.springboard"]
+        && [MVSnapshot exportForBundleID:bid settings:MVPanelSettings()]) {
+        gShowAcked = NO;
+        notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, bid].UTF8String);
+        // App didn't answer (not injected, or snapshot unreadable): use the SpringBoard panel
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!gShowAcked) [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
+        });
+        return;
+    }
+    [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
+}
+
 static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     NSString *n = (__bridge NSString *)name;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -89,7 +123,11 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             [MVEditSession appFinished:NO];
         } else if ([n isEqualToString:@kMVNotifyOpenKB]) {
             if ([MVStore shared].paused) return;
-            [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
+            MVOpenPanelFromKeyboard();
+        } else if ([n isEqualToString:@kMVNotifyShowAck]) {
+            gShowAcked = YES;
+        } else if ([n isEqualToString:@kMVNotifyCmd]) {
+            [MVSnapshot processCommands];
         }
     });
 }
@@ -259,6 +297,14 @@ static void MVEditRequested(CFNotificationCenterRef c, void *o, CFStringRef name
     });
 }
 
+// SpringBoard prepared a snapshot for this app: show the panel here
+static void MVShowRequested(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+        [MVAppHost show];
+    });
+}
+
 static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
     for (UIView *s in v.subviews) {
         if ([s isKindOfClass:cls]) [out addObject:s];
@@ -365,6 +411,9 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
         CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
+        NSString *showName = [NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, main.bundleIdentifier];
+        CFNotificationCenterAddObserver(dc, NULL, MVShowRequested, (__bridge CFStringRef)showName, NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 
     if (isSB) {
@@ -375,5 +424,7 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyPrefs),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyClear),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyShowAck), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

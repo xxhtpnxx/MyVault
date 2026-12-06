@@ -11,6 +11,13 @@
 #define kMVNotifyPaste      "com.htpn.copyhtpn/paste"    // Item picked, paste it (SpringBoard -> App)
 #define kMVNotifyKBState    "com.htpn.copyhtpn/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
 
+// In-app panel (the panel runs inside the frontmost app so it gets the real keyboard)
+#define kMVNotifyShowPrefix "com.htpn.copyhtpn/show"       // + "/<bundle id>"  (SpringBoard -> app)
+#define kMVNotifyShowAck    "com.htpn.copyhtpn/show-ack"   // app is showing the panel (App -> SpringBoard)
+#define kMVNotifyClosed     "com.htpn.copyhtpn/closed"     // app closed the panel     (App -> SpringBoard)
+#define kMVNotifyCmd        "com.htpn.copyhtpn/cmd"        // command files waiting    (App -> SpringBoard)
+#define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
+
 // "Sửa nội dung" hand-off (text travels through the clipboard)
 #define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)
 #define kMVNotifyEditAck    "com.htpn.copyhtpn/edit-ack"     // app opened the editor  (App -> SpringBoard)

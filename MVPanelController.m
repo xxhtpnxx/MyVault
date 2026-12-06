@@ -38,6 +38,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     CGFloat _resizeStart;
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
+    MVItem *_pasteItem;                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
 
@@ -207,9 +208,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _sidebarWidth.constant = gSidebarWidth;
     if (g.state == UIGestureRecognizerStateEnded) {
         // Save so Settings and the next opening use the same width
-        CFPreferencesSetAppValue(CFSTR("sidebarWidth"), (__bridge CFNumberRef)@(gSidebarWidth),
-                                 (__bridge CFStringRef)kMVPrefsDomain);
-        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        [[MVStore shared] setSharedPref:@"sidebarWidth" value:@(gSidebarWidth)];
     }
 }
 
@@ -294,6 +293,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 // SpringBoard overlay text fields can't get the system keyboard over an app,
 // so search uses CopyHTPN's own keyboard inside the panel (search-as-you-type).
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
+    if ([MVStore shared].isClient) return YES; // inside an app: the real keyboard works
     [self _showSearchKeyboard];
     return NO;
 }
@@ -363,9 +363,14 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (void)_closePasting:(BOOL)paste {
     [self.view endEditing:YES];
+    MVItem *pending = _pasteItem;
+    _pasteItem = nil;
+    BOOL client = [MVStore shared].isClient;
     [self.navigationController dismissViewControllerAnimated:YES completion:^{
-        if (paste) notify_post(kMVNotifyPaste); // the app that tapped the keyboard button pastes
-        if (self.onDismiss) self.onDismiss();
+        if (self.onDismiss) self.onDismiss();   // in-app: restores the text field first
+        if (!paste) return;
+        if (client) { if (pending) [[MVStore shared] pasteItem:pending]; }
+        else notify_post(kMVNotifyPaste);       // the app that tapped the keyboard button pastes
     }];
 }
 
@@ -428,6 +433,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
 - (void)_promptFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion {
+    if ([MVStore shared].isClient) { [self _alertFolderName:folder completion:completion]; return; }
     NSString *clip = [self _clipboardName];
     NSString *other = clip.length ? [NSString stringWithFormat:@"Dùng chữ đã copy: \"%@\"", clip] : nil;
     [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
@@ -442,6 +448,27 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         else f = [[MVStore shared] addFolderNamed:name];
         if (f && completion) completion(f);
     }];
+}
+
+// Inside an app the normal alert with a text field gets the real keyboard
+- (void)_alertFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
+                                                               message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"VD: CC - MỖ LAO";
+        tf.text = folder.name;
+        tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
+        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSString *name = a.textFields.firstObject.text;
+        MVFolder *f = folder;
+        if (f) [[MVStore shared] renameFolder:f to:name];
+        else f = [[MVStore shared] addFolderNamed:name];
+        if (f && completion) completion(f);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 // First line of the current clipboard text, trimmed to a folder-name length
@@ -524,7 +551,9 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         return;
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
-    [[MVStore shared] copyItemToPasteboard:_data[ip.row]];
+    MVItem *picked = _data[ip.row];
+    if ([MVStore shared].isClient && self.pasteOnSelect) _pasteItem = picked; // SpringBoard copies + pastes after closing
+    else [[MVStore shared] copyItemToPasteboard:picked];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self _closePasting:self.pasteOnSelect];
 }

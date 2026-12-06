@@ -1,5 +1,11 @@
 #import "MVStore.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <notify.h>
+#import "MVShared.h"
+
+// In the app process (in-app panel) the store is a client of SpringBoard
+static BOOL gClient = NO;
+static NSString *gClientRoot = nil;
 
 NSString *const MVStoreDidChangeNotification = @"MVStoreDidChangeNotification";
 
@@ -18,6 +24,7 @@ static NSData *MVImageData(NSString *name) {
     return d ?: [NSData dataWithContentsOfFile:[@"/var/mobile/Library/CopyHTPN/images" stringByAppendingPathComponent:name]];
 }
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
+static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathComponent:@"thumbs"]; }
 
 // Private APIs
 @interface SBApplication : NSObject
@@ -68,6 +75,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
     if (self.folderID) d[@"folderID"] = self.folderID;
     if (self.favoritedAt) d[@"favoritedAt"] = self.favoritedAt;
+    if (self.pixelSize.width > 0) { d[@"pw"] = @(self.pixelSize.width); d[@"ph"] = @(self.pixelSize.height); }
     return d;
 }
 
@@ -83,10 +91,13 @@ static NSString *MVNormalize(NSString *s) {
     i.sourceApp = d[@"sourceApp"];
     i.folderID = d[@"folderID"];
     i.favoritedAt = d[@"favoritedAt"];
+    i.pixelSize = CGSizeMake([d[@"pw"] doubleValue], [d[@"ph"] doubleValue]);
     return i;
 }
 
 - (UIImage *)image {
+    if (gClient) // the app only gets a small thumbnail
+        return [UIImage imageWithContentsOfFile:[gClientRoot stringByAppendingFormat:@"/thumbs/%@.jpg", self.uid]];
     NSString *name = self.imageNames.firstObject ?: self.imageName;
     if (!name) return nil;
     NSData *d = MVImageData(name);
@@ -108,6 +119,7 @@ static NSString *MVNormalize(NSString *s) {
     NSInteger _selfChangeCount;
     NSTimer *_timer;
     dispatch_queue_t _ioQueue;
+    NSUInteger _cmdCounter;
 }
 
 + (instancetype)shared {
@@ -116,9 +128,115 @@ static NSString *MVNormalize(NSString *s) {
     return s;
 }
 
++ (void)enterClientModeWithRoot:(NSString *)root {
+    gClient = YES;
+    gClientRoot = [root copy];
+    [[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:@"cmds"]
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    [[self shared] reloadFromSnapshot];
+}
+
++ (NSString *)dataDirectory { return MVDir(); }
+
+- (BOOL)isClient { return gClient; }
+
+- (void)reloadFromSnapshot {
+    if (!gClient) return;
+    NSData *data = [NSData dataWithContentsOfFile:[gClientRoot stringByAppendingPathComponent:@"snapshot.plist"]];
+    NSDictionary *snap = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
+    _items = [NSMutableArray array];
+    for (NSDictionary *d in snap[@"items"]) [_items addObject:[MVItem itemWithDictionary:d]];
+    _folders = [NSMutableArray array];
+    for (NSDictionary *d in snap[@"folders"]) {
+        MVFolder *f = [MVFolder new];
+        f.uid = d[@"uid"]; f.name = d[@"name"];
+        if (f.uid && f.name) [_folders addObject:f];
+    }
+    [self _notify];
+}
+
+// Client: queue a command for SpringBoard (one small file each, processed in order)
+- (void)_send:(NSDictionary *)cmd {
+    if (!gClient) return;
+    NSString *name = [NSString stringWithFormat:@"%015.0f-%05lu.plist",
+                      [NSDate date].timeIntervalSince1970 * 1000, (unsigned long)(++_cmdCounter % 100000)];
+    NSString *path = [gClientRoot stringByAppendingFormat:@"/cmds/%@", name];
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:cmd format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    [data writeToFile:path atomically:YES];
+    notify_post(kMVNotifyCmd);
+}
+
+- (MVItem *)itemWithUID:(NSString *)uid {
+    if (!uid) return nil;
+    for (MVItem *i in _items) if ([i.uid isEqualToString:uid]) return i;
+    return nil;
+}
+
+- (void)pasteItem:(MVItem *)item {
+    if (gClient) { [self _send:@{ @"op": @"paste", @"uid": item.uid }]; return; }
+    [self copyItemToPasteboard:item];
+    notify_post(kMVNotifyPaste);
+}
+
+- (void)setSharedPref:(NSString *)key value:(id)value {
+    if (gClient) { [self _send:@{ @"op": @"pref", @"key": key, @"value": value }]; return; }
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+}
+
+// SpringBoard: apply a change made in the in-app panel
+- (void)applyCommand:(NSDictionary *)c {
+    NSString *op = c[@"op"];
+    MVItem *item = [self itemWithUID:c[@"uid"]];
+    MVFolder *folder = [self folderWithID:c[@"folder"]];
+    if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item]; }
+    else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item]; }
+    else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
+    else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
+    else if ([op isEqualToString:@"clear"])       { [self clearUnpinned]; }
+    else if ([op isEqualToString:@"edit"])        { if (item) [self updateItem:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"move"])        { if (item) [self moveItem:item toFolder:folder]; }
+    else if ([op isEqualToString:@"addFolder"])   { [self addFolderNamed:c[@"name"] uid:c[@"uid"]]; }
+    else if ([op isEqualToString:@"renameFolder"]){ if (folder) [self renameFolder:folder to:c[@"name"]]; }
+    else if ([op isEqualToString:@"deleteFolder"]){ if (folder) [self deleteFolder:folder]; }
+    else if ([op isEqualToString:@"moveFolder"])  { [self moveFolderFromIndex:[c[@"from"] integerValue] toIndex:[c[@"to"] integerValue]]; }
+    else if ([op isEqualToString:@"pref"])        { if (c[@"key"] && c[@"value"]) [self setSharedPref:c[@"key"] value:c[@"value"]]; }
+}
+
+// Small JPEG thumbnail of the first image (SpringBoard), also records the pixel size
+- (NSString *)thumbnailPathForItem:(MVItem *)item {
+    if (item.type != MVItemTypeImage) return nil;
+    NSString *path = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", item.uid];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return path;
+    UIImage *full = item.image;
+    if (!full) return nil;
+    CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
+    CGFloat r = MIN(1.0, 360.0 / MAX(px.width, px.height));
+    UIImage *small = nil;
+    if (@available(iOS 15.0, *)) small = [full imageByPreparingThumbnailOfSize:CGSizeMake(px.width * r, px.height * r)];
+    if (!small) {
+        UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+        fmt.scale = 1;
+        CGSize sz = CGSizeMake(px.width * r, px.height * r);
+        small = [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [full drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
+        }];
+    }
+    NSData *jpg = UIImageJPEGRepresentation(small, 0.75);
+    [[NSFileManager defaultManager] createDirectoryAtPath:MVThumbDir() withIntermediateDirectories:YES attributes:nil error:nil];
+    if (![jpg writeToFile:path atomically:YES]) return nil;
+    if (item.pixelSize.width <= 0) {
+        dispatch_async(dispatch_get_main_queue(), ^{ item.pixelSize = px; });
+    }
+    return path;
+}
+
 - (instancetype)init {
     if ((self = [super init])) {
         _maxItems = 200;
+        _items = [NSMutableArray array];
+        _folders = [NSMutableArray array];
+        if (gClient) return self; // filled by -reloadFromSnapshot
         _ioQueue = dispatch_queue_create("com.htpn.copyhtpn.io", DISPATCH_QUEUE_SERIAL);
         // Renamed from MyVault: carry the old history, folders and images over once
         NSFileManager *fm = [NSFileManager defaultManager];
@@ -209,6 +327,8 @@ static NSString *MVNormalize(NSString *s) {
         item.type = MVItemTypeImage;
         item.imageNames = names;
         item.imageName = names.firstObject;
+        // small thumbnail for the in-app panel, made in the background
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
     } else if (pb.hasURLs && pb.URL) {
         item.type = MVItemTypeURL;
         item.text = pb.URL.absoluteString;
@@ -305,6 +425,7 @@ static NSString *MVNormalize(NSString *s) {
 #pragma mark Item actions
 
 - (void)copyItemToPasteboard:(MVItem *)item {
+    if (gClient) { [self _send:@{ @"op": @"copy", @"uid": item.uid }]; return; }
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     switch (item.type) {
         case MVItemTypeImage: {
@@ -333,15 +454,21 @@ static NSString *MVNormalize(NSString *s) {
     [self _saveItems];
 }
 
-- (void)togglePin:(MVItem *)item { item.pinned = !item.pinned; [self _saveItems]; }
+- (void)togglePin:(MVItem *)item {
+    item.pinned = !item.pinned;
+    [self _send:@{ @"op": @"pin", @"uid": item.uid, @"value": @(item.pinned) }];
+    [self _saveItems];
+}
 
 - (void)deleteItem:(MVItem *)item {
+    [self _send:@{ @"op": @"delete", @"uid": item.uid }];
     [self _removeFiles:item];
     [_items removeObject:item];
     [self _saveItems];
 }
 
 - (void)clearUnpinned {
+    [self _send:@{ @"op": @"clear" }];
     for (MVItem *i in [_items copy])
         if (!i.isFavorite && !i.pinned) { [self _removeFiles:i]; [_items removeObject:i]; }
     [self _saveItems];
@@ -349,6 +476,7 @@ static NSString *MVNormalize(NSString *s) {
 
 - (void)updateItem:(MVItem *)item text:(NSString *)text {
     if (!item || !text || item.type == MVItemTypeImage) return;
+    [self _send:@{ @"op": @"edit", @"uid": item.uid, @"text": text }];
     item.text = text;
     if (item.type == MVItemTypeURL) {
         NSURL *u = [NSURL URLWithString:[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
@@ -367,6 +495,9 @@ static NSString *MVNormalize(NSString *s) {
     if (folder && ![folder.uid isEqualToString:item.folderID]) item.favoritedAt = [NSDate date];
     if (!folder) item.favoritedAt = nil;
     item.folderID = folder.uid;
+    NSMutableDictionary *c = [@{ @"op": @"move", @"uid": item.uid } mutableCopy];
+    if (folder.uid) c[@"folder"] = folder.uid;
+    [self _send:c];
     [self _saveItems];
 }
 
@@ -385,10 +516,15 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (MVFolder *)addFolderNamed:(NSString *)name {
+    return [self addFolderNamed:name uid:[NSUUID UUID].UUIDString];
+}
+
+- (MVFolder *)addFolderNamed:(NSString *)name uid:(NSString *)uid {
     name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (name.length == 0) return nil;
+    if (name.length == 0 || !uid || [self folderWithID:uid]) return nil;
+    [self _send:@{ @"op": @"addFolder", @"uid": uid, @"name": name }];
     MVFolder *f = [MVFolder new];
-    f.uid = [NSUUID UUID].UUIDString;
+    f.uid = uid;
     f.name = name;
     [_folders addObject:f];
     [self _saveFolders];
@@ -398,11 +534,13 @@ static NSString *MVNormalize(NSString *s) {
 - (void)renameFolder:(MVFolder *)folder to:(NSString *)name {
     name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (name.length == 0) return;
+    [self _send:@{ @"op": @"renameFolder", @"folder": folder.uid, @"name": name }];
     folder.name = name;
     [self _saveFolders];
 }
 
 - (void)deleteFolder:(MVFolder *)folder {
+    [self _send:@{ @"op": @"deleteFolder", @"folder": folder.uid }];
     for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) i.folderID = nil;
     [_folders removeObject:folder];
     [self _saveItems];
@@ -411,6 +549,7 @@ static NSString *MVNormalize(NSString *s) {
 
 - (void)moveFolderFromIndex:(NSInteger)from toIndex:(NSInteger)to {
     if (from < 0 || from >= (NSInteger)_folders.count || to < 0 || to >= (NSInteger)_folders.count) return;
+    [self _send:@{ @"op": @"moveFolder", @"from": @(from), @"to": @(to) }];
     MVFolder *f = _folders[from];
     [_folders removeObjectAtIndex:from];
     [_folders insertObject:f atIndex:to];
@@ -420,6 +559,8 @@ static NSString *MVNormalize(NSString *s) {
 #pragma mark Persistence
 
 - (void)_removeFiles:(MVItem *)i {
+    if (gClient) return;
+    [[NSFileManager defaultManager] removeItemAtPath:[MVThumbDir() stringByAppendingFormat:@"/%@.jpg", i.uid] error:nil];
     NSArray *names = i.imageNames ?: (i.imageName ? @[i.imageName] : @[]);
     for (NSString *name in names) {
         [MVPendingImages() removeObjectForKey:name];
@@ -429,6 +570,7 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)_saveItems {
+    if (gClient) { [self _notify]; return; }
     NSMutableArray *arr = [NSMutableArray array];
     for (MVItem *i in _items) [arr addObject:[i dictionary]];
     dispatch_async(_ioQueue, ^{ [arr writeToFile:MVDataPath() atomically:YES]; });
@@ -436,6 +578,7 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)_saveFolders {
+    if (gClient) { [self _notify]; return; }
     NSMutableArray *arr = [NSMutableArray array];
     for (MVFolder *f in _folders) [arr addObject:@{ @"uid": f.uid, @"name": f.name }];
     dispatch_async(_ioQueue, ^{ [arr writeToFile:MVFolderPath() atomically:YES]; });
@@ -443,6 +586,7 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)_notify {
+    _version++;
     [[NSNotificationCenter defaultCenter] postNotificationName:MVStoreDidChangeNotification object:self];
 }
 
@@ -459,6 +603,11 @@ static NSString *MVNormalize(NSString *s) {
     dispatch_once(&once, ^{ cache = [NSCache new]; });
     if (!bundleID) return nil;
     UIImage *img = [cache objectForKey:bundleID];
+    if (!img && gClient) { // exported by SpringBoard into the app's folder
+        img = [UIImage imageWithContentsOfFile:[gClientRoot stringByAppendingFormat:@"/icons/%@.png", bundleID]];
+        if (img) [cache setObject:img forKey:bundleID];
+        return img;
+    }
     if (!img && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
         img = [UIImage _applicationIconImageForBundleIdentifier:bundleID format:2 scale:UIScreen.mainScreen.scale];
         if (img) [cache setObject:img forKey:bundleID];

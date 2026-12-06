@@ -115,6 +115,14 @@
 			<key>footerText</key><string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Mở bảng trong app (bàn phím thật)</string>
+			<key>key</key><string>inAppPanel</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>detail</key><string>PSListItemsController</string>
 			<key>label</key><string>Nút trên bàn phím</string>
@@ -187,7 +195,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 0.9.3</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta</string>
 		</dict>
 	</array>
 </dict>

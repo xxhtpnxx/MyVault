@@ -16,8 +16,8 @@ static BOOL gAcked;
     MVStore *store = [MVStore shared];
     NSString *bid = [MVStore frontmostBundleID];
 
-    // Home screen: SpringBoard owns the keyboard, edit in place
-    if (!bid || [bid isEqualToString:@"com.apple.springboard"]) {
+    // In-app panel, or home screen: the keyboard works here, edit in place
+    if (store.isClient || !bid || [bid isEqualToString:@"com.apple.springboard"]) {
         MVEditorController *ed = [[MVEditorController alloc] initWithText:item.text];
         ed.onSave = ^(NSString *t) { [store updateItem:item text:t]; };
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:ed];

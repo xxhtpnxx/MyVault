@@ -241,6 +241,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         UIImage *full = item.image;
         if (!full) return;
         CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
+        CGSize real = item.pixelSize.width > 0 ? item.pixelSize : px; // in-app panel only has a thumbnail
         UIImage *thumb = nil;
         if (@available(iOS 15.0, *)) {
             // keep aspect ratio, fill the target box
@@ -250,7 +251,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         if (!thumb) thumb = full;
         dispatch_async(dispatch_get_main_queue(), ^{
             [MVThumbCache() setObject:thumb forKey:key];
-            MVSizeCache()[uid] = [NSValue valueWithCGSize:px];
+            MVSizeCache()[uid] = [NSValue valueWithCGSize:real];
             __strong typeof(ws) s = ws;
             if (!s || ![s->_currentUID isEqualToString:uid]) return; // cell reused
             s->_thumb.image = thumb;

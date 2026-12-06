@@ -1,0 +1,83 @@
+# MyVault – tweak quản lý clipboard (khung khởi đầu)
+
+Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, link, ảnh) và hiện một bong bóng nổi để mở lịch sử.
+
+## Tính năng có sẵn
+- Ghi lịch sử clipboard: văn bản, URL, hình ảnh (ảnh lưu thành file PNG)
+- Ghi nhận app nguồn (bundle id) và thời gian
+- Tìm kiếm (không phân biệt hoa thường / dấu tiếng Việt)
+- Ghim mục quan trọng (không bị xoá khi dọn dẹp)
+- Vuốt để xoá / ghim, nút "Xoá hết" giữ lại mục đã ghim
+- Chống trùng lặp: copy lại nội dung cũ sẽ đưa nó lên đầu
+- Bong bóng nổi kéo thả được, tự bám cạnh màn hình
+- Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
+
+### Thư mục (v0.2)
+- Thanh bên trái: Tất cả / Văn bản / H. Ảnh / URL + các thư mục bạn tự tạo (kèm số lượng)
+- Tab **Lịch sử / Yêu thích** (Yêu thích = mục đã ghim hoặc đã cho vào thư mục)
+- Tạo thư mục: chạm "＋ Thư mục mới" ở cuối thanh bên
+- Nhấn giữ thư mục → Đổi tên / Xoá (xoá thư mục không xoá nội dung)
+- Kéo thả thư mục lên/xuống để sắp xếp thứ tự
+- Đưa nội dung vào thư mục: **nhấn giữ mục → Chuyển vào thư mục**, hoặc **kéo mục thả lên tên thư mục**
+- Mỗi mục hiện icon app nguồn, ngày giờ, nhãn 📁 tên thư mục ở góc phải
+- Mục trong thư mục không bị tự xoá khi lịch sử đầy
+- Nút ☰ ẩn/hiện thanh bên
+
+### Cài đặt & bàn phím (v0.3)
+- Mục **MyVault** trong app Cài đặt: bật/tắt tweak, ẩn/hiện bong bóng, giới hạn lịch sử, nút bàn phím, tự dán, xoá lịch sử. Đổi là có hiệu lực ngay, không cần respring.
+- **Nút trên bàn phím** (thanh dưới cùng của bàn phím, iPhone Face ID):
+  - *Thay nút đọc chính tả 🎤* (mặc định) hoặc *Đặt cạnh nút 🎤* hoặc *Tắt*
+  - Chạm → mở MyVault; chọn một mục → tự dán vào ô đang nhập
+  - Nhấn giữ → đọc chính tả như cũ
+  - Nếu bạn đã tắt đọc chính tả, nút sẽ nằm ở góc phải, đối xứng với nút 🌐/😀
+- Cơ chế: app gửi darwin notification cho SpringBoard → SpringBoard mở bảng → chọn xong gửi lại lệnh dán cho đúng app đó.
+
+Dữ liệu lưu tại `/var/mobile/Library/MyVault/` (`history.plist`, `folders.plist` + thư mục `images/`).
+
+## Cấu trúc file
+| File | Vai trò |
+|---|---|
+| `Tweak.x` | Hook SpringBoard, khởi động mọi thứ |
+| `MVStore.h/.m` | Theo dõi clipboard, lưu/đọc lịch sử |
+| `MVPanelController.h/.m` | Giao diện danh sách + tìm kiếm |
+| `MVBubbleWindow.h/.m` | Cửa sổ nổi chứa bong bóng |
+| `MVItemCell.h/.m` | Ô hiển thị một mục (icon app, ngày, nội dung, nhãn thư mục) |
+| `MVShared.h` | Hằng số dùng chung (tên thông báo, key cài đặt) |
+| `myvaultprefs/` | Trang cài đặt trong app Settings (PreferenceBundle) |
+| `Makefile`, `control`, `MyVault.plist` | Cấu hình build Theos (rootless) |
+
+## Build
+Cần cài [Theos](https://theos.dev/docs/installation) trên macOS/Linux (hoặc WSL), kèm SDK iOS.
+
+```bash
+cd MyVault
+make package FINALPACKAGE=1          # tạo file .deb trong packages/
+# hoặc cài thẳng qua SSH:
+export THEOS_DEVICE_IP=192.168.1.x
+make do
+```
+Đổi `Package:` trong `control` và bundle id thành tên của bạn trước khi phát hành.
+Muốn bản rootful (jailbreak cũ) thì xoá dòng `THEOS_PACKAGE_SCHEME = rootless` và đổi `Architecture` thành `iphoneos-arm`.
+
+## Build tự động trên GitHub
+Mỗi lần push lên nhánh `main`, GitHub Actions tự build file `.deb`
+(xem tab **Actions** → lần chạy mới nhất → mục **Artifacts** → tải `MyVault-deb`).
+Có thể chạy tay bằng nút **Run workflow**.
+
+## Ý tưởng tuỳ biến tiếp
+- **Danh sách app bỏ qua** trong Cài đặt (dùng thư viện AltList)
+- **Tự xếp vào thư mục theo từ khoá**
+- **Mở bằng cử chỉ** thay cho bong bóng: tích hợp Activator hoặc hook nút nguồn/âm lượng
+- **Bỏ qua app nhạy cảm** (ngân hàng, trình quản lý mật khẩu): kiểm tra `sourceApp` trong `_captureFrom:` và `return` sớm
+- **Nhóm / thư mục / ghi chú** cho từng mục, xuất/nhập lịch sử, khoá bằng Face ID (`LocalAuthentication`)
+- **Đồng bộ iCloud** hoặc với máy tính
+- **Xem trước link** (`LPLinkView`) và nhận diện số điện thoại, email, mã OTP
+
+## Lưu ý
+- Sau khi cài, các app đang mở cần được tắt hẳn rồi mở lại thì nút bàn phím mới xuất hiện.
+- Trên iOS 16+, lần đầu tự dán có thể hiện hỏi "Cho phép dán". Chọn *Cài đặt → [tên app] → Dán từ ứng dụng khác → Cho phép* để không hỏi lại.
+- iPhone có nút Home không có thanh dưới bàn phím nên chỉ dùng được bong bóng.
+- Tính năng nhấn giữ để đọc chính tả là "best effort" và có thể không chạy trên mọi bản iOS.
+- Đây là khung mẫu chưa được build thử trên máy thật; có thể cần chỉnh nhỏ tuỳ phiên bản iOS / jailbreak.
+- `_accessibilityFrontMostApplication` và `_setSecure:` là API riêng của Apple – có thể khác giữa các bản iOS.
+- Nếu tweak làm SpringBoard crash, vào Safe Mode và gỡ gói.

@@ -1,0 +1,69 @@
+#import <UIKit/UIKit.h>
+
+typedef NS_ENUM(NSInteger, MVItemType) {
+    MVItemTypeText = 0,
+    MVItemTypeURL,
+    MVItemTypeImage,
+};
+
+// What the sidebar row is filtering by
+typedef NS_ENUM(NSInteger, MVFilterKind) {
+    MVFilterAll = 0,
+    MVFilterText,
+    MVFilterImage,
+    MVFilterURL,
+    MVFilterFolder,
+};
+
+extern NSString *const MVStoreDidChangeNotification;
+
+@interface MVFolder : NSObject
+@property (nonatomic, copy) NSString *uid;
+@property (nonatomic, copy) NSString *name;
+@end
+
+@interface MVItem : NSObject
+@property (nonatomic, copy) NSString *uid;
+@property (nonatomic) MVItemType type;
+@property (nonatomic, copy) NSString *text;       // text / URL string
+@property (nonatomic, copy) NSString *imageName;  // file name in images/ folder
+@property (nonatomic, strong) NSDate *date;
+@property (nonatomic) BOOL pinned;
+@property (nonatomic, copy) NSString *sourceApp;  // bundle id of the app it was copied from
+@property (nonatomic, copy) NSString *folderID;   // nil = not in any folder
+- (NSDictionary *)dictionary;
++ (instancetype)itemWithDictionary:(NSDictionary *)d;
+- (UIImage *)image;
+- (BOOL)isFavorite; // pinned or saved into a folder
+@end
+
+@interface MVStore : NSObject
+@property (nonatomic, readonly) NSArray<MVItem *> *items;     // pinned first, then newest
+@property (nonatomic, readonly) NSArray<MVFolder *> *folders; // user order
+@property (nonatomic) NSInteger maxItems;                     // limit for items not pinned / not in a folder
+@property (nonatomic) BOOL paused;                            // master switch off -> stop recording
++ (instancetype)shared;
+- (void)startMonitoring;
+
+// Items
+- (void)copyItemToPasteboard:(MVItem *)item;
+- (void)togglePin:(MVItem *)item;
+- (void)deleteItem:(MVItem *)item;
+- (void)clearUnpinned;
+- (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
+- (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind
+                                folder:(MVFolder *)folder
+                         favoritesOnly:(BOOL)favoritesOnly
+                                 query:(NSString *)query;
+
+// Folders
+- (MVFolder *)addFolderNamed:(NSString *)name;
+- (void)renameFolder:(MVFolder *)folder to:(NSString *)name;
+- (void)deleteFolder:(MVFolder *)folder;                     // items inside go back to plain history
+- (void)moveFolderFromIndex:(NSInteger)from toIndex:(NSInteger)to;
+- (MVFolder *)folderWithID:(NSString *)uid;
+- (NSInteger)countInFolder:(MVFolder *)folder;
+
+// Helpers
++ (UIImage *)iconForBundleID:(NSString *)bundleID;
+@end

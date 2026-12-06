@@ -1,0 +1,340 @@
+#import "MVStore.h"
+
+NSString *const MVStoreDidChangeNotification = @"MVStoreDidChangeNotification";
+
+// Rootless-safe location (writable by SpringBoard / mobile user)
+static NSString *MVDir(void)        { return @"/var/mobile/Library/MyVault"; }
+static NSString *MVImageDir(void)   { return [MVDir() stringByAppendingPathComponent:@"images"]; }
+static NSString *MVDataPath(void)   { return [MVDir() stringByAppendingPathComponent:@"history.plist"]; }
+static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
+
+// Private APIs
+@interface SBApplication : NSObject
+@property (nonatomic, readonly) NSString *bundleIdentifier;
+@end
+@interface UIApplication (MVPrivate)
+- (SBApplication *)_accessibilityFrontMostApplication;
+@end
+@interface UIImage (MVPrivate)
++ (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleID format:(int)format scale:(CGFloat)scale;
+@end
+
+#pragma mark - MVFolder
+
+@implementation MVFolder
+@end
+
+#pragma mark - MVItem
+
+@implementation MVItem
+
+- (NSDictionary *)dictionary {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    d[@"uid"] = self.uid;
+    d[@"type"] = @(self.type);
+    d[@"date"] = self.date ?: [NSDate date];
+    d[@"pinned"] = @(self.pinned);
+    if (self.text) d[@"text"] = self.text;
+    if (self.imageName) d[@"imageName"] = self.imageName;
+    if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
+    if (self.folderID) d[@"folderID"] = self.folderID;
+    return d;
+}
+
++ (instancetype)itemWithDictionary:(NSDictionary *)d {
+    MVItem *i = [MVItem new];
+    i.uid = d[@"uid"] ?: [NSUUID UUID].UUIDString;
+    i.type = [d[@"type"] integerValue];
+    i.text = d[@"text"];
+    i.imageName = d[@"imageName"];
+    i.date = d[@"date"] ?: [NSDate date];
+    i.pinned = [d[@"pinned"] boolValue];
+    i.sourceApp = d[@"sourceApp"];
+    i.folderID = d[@"folderID"];
+    return i;
+}
+
+- (UIImage *)image {
+    if (!self.imageName) return nil;
+    return [UIImage imageWithContentsOfFile:[MVImageDir() stringByAppendingPathComponent:self.imageName]];
+}
+
+- (BOOL)isFavorite { return self.pinned || self.folderID != nil; }
+
+@end
+
+#pragma mark - MVStore
+
+@implementation MVStore {
+    NSMutableArray<MVItem *> *_items;
+    NSMutableArray<MVFolder *> *_folders;
+    NSInteger _lastChangeCount;
+    NSInteger _selfChangeCount;
+    NSTimer *_timer;
+    dispatch_queue_t _ioQueue;
+}
+
++ (instancetype)shared {
+    static MVStore *s; static dispatch_once_t once;
+    dispatch_once(&once, ^{ s = [MVStore new]; });
+    return s;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        _maxItems = 200;
+        _ioQueue = dispatch_queue_create("com.yourname.myvault.io", DISPATCH_QUEUE_SERIAL);
+        [[NSFileManager defaultManager] createDirectoryAtPath:MVImageDir()
+                                  withIntermediateDirectories:YES attributes:nil error:nil];
+        _items = [NSMutableArray array];
+        for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVDataPath()] ?: @[])
+            [_items addObject:[MVItem itemWithDictionary:d]];
+
+        _folders = [NSMutableArray array];
+        for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVFolderPath()] ?: @[]) {
+            MVFolder *f = [MVFolder new];
+            f.uid = d[@"uid"]; f.name = d[@"name"];
+            if (f.uid && f.name) [_folders addObject:f];
+        }
+        _selfChangeCount = -1;
+    }
+    return self;
+}
+
+- (NSArray<MVFolder *> *)folders { return [_folders copy]; }
+
+- (NSArray<MVItem *> *)items {
+    return [_items sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        if (a.pinned != b.pinned) return a.pinned ? NSOrderedAscending : NSOrderedDescending;
+        return [b.date compare:a.date];
+    }];
+}
+
+- (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind folder:(MVFolder *)folder
+                         favoritesOnly:(BOOL)fav query:(NSString *)q {
+    NSStringCompareOptions opt = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVItem *i in self.items) {
+        if (fav && !i.isFavorite) continue;
+        switch (kind) {
+            case MVFilterText:   if (i.type != MVItemTypeText)  continue; break;
+            case MVFilterImage:  if (i.type != MVItemTypeImage) continue; break;
+            case MVFilterURL:    if (i.type != MVItemTypeURL)   continue; break;
+            case MVFilterFolder: if (![i.folderID isEqualToString:folder.uid]) continue; break;
+            default: break;
+        }
+        if (q.length) {
+            NSString *folderName = [self folderWithID:i.folderID].name;
+            BOOL hit = [i.text rangeOfString:q options:opt].location != NSNotFound
+                    || [i.sourceApp rangeOfString:q options:opt].location != NSNotFound
+                    || [folderName rangeOfString:q options:opt].location != NSNotFound;
+            if (!hit) continue;
+        }
+        [out addObject:i];
+    }
+    return out;
+}
+
+#pragma mark Monitoring
+
+- (void)startMonitoring {
+    _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;
+    // UIPasteboardChangedNotification only fires in-process, so poll changeCount (cheap).
+    _timer = [NSTimer scheduledTimerWithTimeInterval:0.8 target:self
+                                            selector:@selector(_poll) userInfo:nil repeats:YES];
+}
+
+- (void)_poll {
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    NSInteger cc = pb.changeCount;
+    if (cc == _lastChangeCount) return;
+    _lastChangeCount = cc;
+    if (cc == _selfChangeCount || _paused) return; // change made by us, or recording turned off
+    [self _captureFrom:pb];
+}
+
+- (void)_captureFrom:(UIPasteboard *)pb {
+    MVItem *item = [MVItem new];
+    item.uid = [NSUUID UUID].UUIDString;
+    item.date = [NSDate date];
+    item.sourceApp = [[UIApplication sharedApplication] _accessibilityFrontMostApplication].bundleIdentifier ?: @"com.apple.springboard";
+
+    if (pb.hasImages) {
+        NSData *png = UIImagePNGRepresentation(pb.image);
+        if (!png) return;
+        item.type = MVItemTypeImage;
+        item.imageName = [item.uid stringByAppendingPathExtension:@"png"];
+        dispatch_async(_ioQueue, ^{
+            [png writeToFile:[MVImageDir() stringByAppendingPathComponent:item.imageName] atomically:YES];
+        });
+    } else if (pb.hasURLs && pb.URL) {
+        item.type = MVItemTypeURL;
+        item.text = pb.URL.absoluteString;
+    } else if (pb.hasStrings) {
+        NSString *s = pb.string;
+        if ([s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length == 0) return;
+        item.type = MVItemTypeText;
+        item.text = s;
+    } else {
+        return;
+    }
+
+    // De-duplicate: same text already in history -> move it to top instead
+    if (item.text) {
+        for (MVItem *old in [_items copy]) {
+            if (old.type == item.type && [old.text isEqualToString:item.text]) {
+                old.date = item.date;
+                old.sourceApp = item.sourceApp;
+                [self _saveItems];
+                return;
+            }
+        }
+    }
+
+    [_items addObject:item];
+    [self _trim];
+    [self _saveItems];
+}
+
+- (void)setMaxItems:(NSInteger)maxItems {
+    _maxItems = maxItems;
+    if (_items) { [self _trim]; [self _saveItems]; }
+}
+
+- (void)_trim {
+    // Only plain history is trimmed; pinned items and items in folders are kept forever
+    NSArray *plain = [self.items filteredArrayUsingPredicate:
+                      [NSPredicate predicateWithFormat:@"pinned == NO AND folderID == nil"]];
+    if ((NSInteger)plain.count <= _maxItems) return;
+    for (MVItem *i in [plain subarrayWithRange:NSMakeRange(_maxItems, plain.count - _maxItems)]) {
+        [self _removeFiles:i];
+        [_items removeObject:i];
+    }
+}
+
+#pragma mark Item actions
+
+- (void)copyItemToPasteboard:(MVItem *)item {
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    switch (item.type) {
+        case MVItemTypeImage: { UIImage *img = item.image; if (img) pb.image = img; break; }
+        case MVItemTypeURL: {
+            NSURL *u = [NSURL URLWithString:item.text];
+            if (u) pb.URL = u; else pb.string = item.text;
+            break;
+        }
+        case MVItemTypeText: pb.string = item.text; break;
+    }
+    _selfChangeCount = pb.changeCount;
+    _lastChangeCount = pb.changeCount;
+    item.date = [NSDate date];
+    [self _saveItems];
+}
+
+- (void)togglePin:(MVItem *)item { item.pinned = !item.pinned; [self _saveItems]; }
+
+- (void)deleteItem:(MVItem *)item {
+    [self _removeFiles:item];
+    [_items removeObject:item];
+    [self _saveItems];
+}
+
+- (void)clearUnpinned {
+    for (MVItem *i in [_items copy])
+        if (!i.isFavorite) { [self _removeFiles:i]; [_items removeObject:i]; }
+    [self _saveItems];
+}
+
+- (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder {
+    item.folderID = folder.uid;
+    [self _saveItems];
+}
+
+#pragma mark Folders
+
+- (MVFolder *)folderWithID:(NSString *)uid {
+    if (!uid) return nil;
+    for (MVFolder *f in _folders) if ([f.uid isEqualToString:uid]) return f;
+    return nil;
+}
+
+- (NSInteger)countInFolder:(MVFolder *)folder {
+    NSInteger n = 0;
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) n++;
+    return n;
+}
+
+- (MVFolder *)addFolderNamed:(NSString *)name {
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (name.length == 0) return nil;
+    MVFolder *f = [MVFolder new];
+    f.uid = [NSUUID UUID].UUIDString;
+    f.name = name;
+    [_folders addObject:f];
+    [self _saveFolders];
+    return f;
+}
+
+- (void)renameFolder:(MVFolder *)folder to:(NSString *)name {
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (name.length == 0) return;
+    folder.name = name;
+    [self _saveFolders];
+}
+
+- (void)deleteFolder:(MVFolder *)folder {
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) i.folderID = nil;
+    [_folders removeObject:folder];
+    [self _saveItems];
+    [self _saveFolders];
+}
+
+- (void)moveFolderFromIndex:(NSInteger)from toIndex:(NSInteger)to {
+    if (from < 0 || from >= (NSInteger)_folders.count || to < 0 || to >= (NSInteger)_folders.count) return;
+    MVFolder *f = _folders[from];
+    [_folders removeObjectAtIndex:from];
+    [_folders insertObject:f atIndex:to];
+    [self _saveFolders];
+}
+
+#pragma mark Persistence
+
+- (void)_removeFiles:(MVItem *)i {
+    if (!i.imageName) return;
+    NSString *path = [MVImageDir() stringByAppendingPathComponent:i.imageName];
+    dispatch_async(_ioQueue, ^{ [[NSFileManager defaultManager] removeItemAtPath:path error:nil]; });
+}
+
+- (void)_saveItems {
+    NSMutableArray *arr = [NSMutableArray array];
+    for (MVItem *i in _items) [arr addObject:[i dictionary]];
+    dispatch_async(_ioQueue, ^{ [arr writeToFile:MVDataPath() atomically:YES]; });
+    [self _notify];
+}
+
+- (void)_saveFolders {
+    NSMutableArray *arr = [NSMutableArray array];
+    for (MVFolder *f in _folders) [arr addObject:@{ @"uid": f.uid, @"name": f.name }];
+    dispatch_async(_ioQueue, ^{ [arr writeToFile:MVFolderPath() atomically:YES]; });
+    [self _notify];
+}
+
+- (void)_notify {
+    [[NSNotificationCenter defaultCenter] postNotificationName:MVStoreDidChangeNotification object:self];
+}
+
+#pragma mark Helpers
+
++ (UIImage *)iconForBundleID:(NSString *)bundleID {
+    static NSCache *cache; static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    if (!bundleID) return nil;
+    UIImage *img = [cache objectForKey:bundleID];
+    if (!img && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
+        img = [UIImage _applicationIconImageForBundleIdentifier:bundleID format:2 scale:UIScreen.mainScreen.scale];
+        if (img) [cache setObject:img forKey:bundleID];
+    }
+    return img;
+}
+
+@end

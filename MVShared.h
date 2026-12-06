@@ -1,0 +1,33 @@
+// Shared constants between the tweak (SpringBoard + apps) and the Settings bundle.
+#pragma once
+#import <Foundation/Foundation.h>
+
+#define kMVPrefsDomain      @"com.yourname.myvault"
+
+// Darwin notifications (work across sandboxed processes)
+#define kMVNotifyPrefs      "com.yourname.myvault/prefs"    // Settings changed      (Settings -> SpringBoard)
+#define kMVNotifyClear      "com.yourname.myvault/clear"    // Clear history button  (Settings -> SpringBoard)
+#define kMVNotifyOpenKB     "com.yourname.myvault/open-kb"  // Keyboard button tap   (App -> SpringBoard)
+#define kMVNotifyPaste      "com.yourname.myvault/paste"    // Item picked, paste it (SpringBoard -> App)
+#define kMVNotifyKBState    "com.yourname.myvault/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
+
+typedef NS_ENUM(NSInteger, MVKeyboardMode) {
+    MVKeyboardModeOff = 0,
+    MVKeyboardModeReplaceMic = 1,   // replace the dictation (mic) button
+    MVKeyboardModeBesideMic = 2,    // add next to the mic button
+};
+
+// Sandboxed apps cannot read our preferences file, so SpringBoard packs the
+// keyboard-related settings into a 64-bit notify state that any app can read.
+#define MVKBPublished   (1ULL << 0)
+#define MVKBEnabled     (1ULL << 1)
+#define MVKBLongPress   (1ULL << 2)
+#define MVKBModeShift   8
+
+static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress) {
+    uint64_t s = MVKBPublished;
+    if (enabled)   s |= MVKBEnabled;
+    if (longPress) s |= MVKBLongPress;
+    s |= ((uint64_t)(mode & 0x3)) << MVKBModeShift;
+    return s;
+}

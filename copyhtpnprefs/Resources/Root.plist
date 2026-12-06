@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>title</key>
-	<string>MyVault</string>
+	<string>CopyHTPN</string>
 	<key>items</key>
 	<array>
 
@@ -14,19 +14,19 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Bật MyVault</string>
+			<key>label</key><string>Bật CopyHTPN</string>
 			<key>key</key><string>enabled</string>
 			<key>default</key><true/>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
 			<key>label</key><string>Hiện bong bóng nổi</string>
 			<key>key</key><string>showBubble</string>
 			<key>default</key><true/>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -34,8 +34,8 @@
 			<key>label</key><string>Giới hạn lịch sử</string>
 			<key>key</key><string>maxItems</string>
 			<key>default</key><integer>200</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
 			<array><integer>50</integer><integer>100</integer><integer>200</integer><integer>500</integer><integer>1000</integer><integer>2000</integer><integer>5000</integer><integer>9999</integer></array>
 			<key>validTitles</key>
@@ -45,7 +45,7 @@
 		<!-- ===== Giao diện ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cỡ chữ trong MyVault</string>
+			<key>label</key><string>Cỡ chữ trong CopyHTPN</string>
 			<key>footerText</key><string>Áp dụng cho nội dung, ngày giờ và danh sách thư mục. Mặc định 13.</string>
 		</dict>
 		<dict>
@@ -57,8 +57,8 @@
 			<key>showValue</key><true/>
 			<key>isSegmented</key><true/>
 			<key>segmentCount</key><integer>8</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 
 		<dict>
@@ -69,8 +69,8 @@
 			<key>cell</key><string>PSSegmentCell</string>
 			<key>key</key><string>thumbSize</string>
 			<key>default</key><integer>1</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
 			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
 			<key>validTitles</key>
@@ -80,7 +80,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Chiều rộng khung thư mục (Yêu thích)</string>
-			<key>footerText</key><string>Cũng có thể kéo trực tiếp vạch nhỏ ở mép phải khung thư mục trong bảng MyVault.</string>
+			<key>footerText</key><string>Cũng có thể kéo trực tiếp vạch nhỏ ở mép phải khung thư mục trong bảng CopyHTPN.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSliderCell</string>
@@ -91,15 +91,15 @@
 			<key>showValue</key><true/>
 			<key>isSegmented</key><true/>
 			<key>segmentCount</key><integer>17</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 
 		<!-- ===== Bàn phím ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Bàn phím</string>
-			<key>footerText</key><string>Nút MyVault nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
+			<key>footerText</key><string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -107,8 +107,8 @@
 			<key>label</key><string>Nút trên bàn phím</string>
 			<key>key</key><string>keyboardMode</string>
 			<key>default</key><integer>1</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
 			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
 			<key>validTitles</key>
@@ -119,16 +119,16 @@
 			<key>label</key><string>Giữ nút để đọc chính tả</string>
 			<key>key</key><string>longPressDictation</string>
 			<key>default</key><true/>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
 			<key>label</key><string>Tự dán khi chọn</string>
 			<key>key</key><string>autoPaste</string>
 			<key>default</key><true/>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 
 		<!-- ===== Vuốt ===== -->
@@ -141,8 +141,8 @@
 			<key>label</key><string>Vuốt lên ở thanh dưới bàn phím</string>
 			<key>key</key><string>swipeToOpen</string>
 			<key>default</key><true/>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -153,8 +153,8 @@
 			<key>cell</key><string>PSSegmentCell</string>
 			<key>key</key><string>swipeSensitivity</string>
 			<key>default</key><integer>3</integer>
-			<key>defaults</key><string>com.yourname.myvault</string>
-			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
 			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
 			<key>validTitles</key>
@@ -174,7 +174,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>MyVault 0.8.1</string>
+			<key>footerText</key><string>CopyHTPN 0.9.0</string>
 		</dict>
 	</array>
 </dict>

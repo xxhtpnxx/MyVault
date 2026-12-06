@@ -1,4 +1,4 @@
-# MyVault – tweak quản lý clipboard (khung khởi đầu)
+# CopyHTPN – tweak quản lý clipboard (khung khởi đầu)
 
 Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, link, ảnh) và hiện một bong bóng nổi để mở lịch sử.
 
@@ -12,18 +12,23 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v0.9.0 – đổi tên thành CopyHTPN
+- Gói mới: `com.htpn.copyhtpn` (thay thế `com.yourname.myvault`) – **gỡ bản MyVault cũ trước khi cài**
+- Lịch sử, thư mục, ảnh và cài đặt cũ được tự chuyển sang khi khởi động lần đầu
+- Dữ liệu ở `/var/mobile/Library/CopyHTPN/`
+
 ### v0.8.0
 - **Bàn phím tìm kiếm riêng trong bảng**: gõ tới đâu lọc tới đó, không mở hộp thoại; tìm không cần dấu ("mo lao" → "Mỗ Lao"). Nút "Gõ có dấu" mở hộp thoại hệ thống nếu cần
 - Giảm độ trễ: kiểm tra clipboard mỗi 0,3s; dán sau 0,15s; giữ nút 0,2s để đọc chính tả; rung được chuẩn bị trước; độ nhạy vuốt mặc định "Rất nhanh"
 
 ### v0.7.1
-- Tìm kiếm / đặt tên thư mục: bảng MyVault vẫn hiện phía sau hộp thoại (không còn bị "nhảy ra ngoài")
-- Cài đặt → **Cỡ chữ trong MyVault** (7–15pt, mặc định 13)
+- Tìm kiếm / đặt tên thư mục: bảng CopyHTPN vẫn hiện phía sau hộp thoại (không còn bị "nhảy ra ngoài")
+- Cài đặt → **Cỡ chữ trong CopyHTPN** (7–15pt, mặc định 13)
 
 ### Sửa nội dung (v0.7)
 - Ở cả Lịch sử và Yêu thích: nhấn giữ mục → **Sửa nội dung**, hoặc vuốt trái → **Sửa** (ảnh không sửa được)
 - Đang mở app: trình soạn thảo hiện ngay trong app đó (bàn phím hoạt động, xuống dòng được). Nội dung đã sửa cũng được copy sẵn để dán
-- Ở màn hình chính: soạn thảo ngay trong bảng MyVault
+- Ở màn hình chính: soạn thảo ngay trong bảng CopyHTPN
 - App không phản hồi (không được tiêm tweak): dùng hộp thoại 1 dòng, dấu ⏎ = xuống dòng
 
 ### Nhập liệu & khung thư mục (v0.6)
@@ -31,7 +36,7 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Chiều rộng khung thư mục ở tab Yêu thích: kéo vạch ở mép phải khung, hoặc thanh trượt trong Cài đặt (90–260pt)
 
 ### Vuốt để mở (v0.5)
-- Vuốt lên ở thanh dưới cùng của bàn phím (chỗ 🌐/😀/🎤) để mở MyVault
+- Vuốt lên ở thanh dưới cùng của bàn phím (chỗ 🌐/😀/🎤) để mở CopyHTPN
 - Độ nhạy: Chậm (70pt) / Vừa (45pt) / Nhanh (28pt, mặc định) / Rất nhanh (14pt); hất nhanh thì chỉ cần ~40% quãng đó
 - Mở ngay giữa lúc vuốt, có rung phản hồi; không ảnh hưởng các nút trên thanh
 
@@ -52,15 +57,15 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Nút ☰ ẩn/hiện thanh bên
 
 ### Cài đặt & bàn phím (v0.3)
-- Mục **MyVault** trong app Cài đặt: bật/tắt tweak, ẩn/hiện bong bóng, giới hạn lịch sử, nút bàn phím, tự dán, xoá lịch sử. Đổi là có hiệu lực ngay, không cần respring.
+- Mục **CopyHTPN** trong app Cài đặt: bật/tắt tweak, ẩn/hiện bong bóng, giới hạn lịch sử, nút bàn phím, tự dán, xoá lịch sử. Đổi là có hiệu lực ngay, không cần respring.
 - **Nút trên bàn phím** (thanh dưới cùng của bàn phím, iPhone Face ID):
   - *Thay nút đọc chính tả 🎤* (mặc định) hoặc *Đặt cạnh nút 🎤* hoặc *Tắt*
-  - Chạm → mở MyVault; chọn một mục → tự dán vào ô đang nhập
+  - Chạm → mở CopyHTPN; chọn một mục → tự dán vào ô đang nhập
   - Nhấn giữ → đọc chính tả như cũ
   - Nếu bạn đã tắt đọc chính tả, nút sẽ nằm ở góc phải, đối xứng với nút 🌐/😀
 - Cơ chế: app gửi darwin notification cho SpringBoard → SpringBoard mở bảng → chọn xong gửi lại lệnh dán cho đúng app đó.
 
-Dữ liệu lưu tại `/var/mobile/Library/MyVault/` (`history.plist`, `folders.plist` + thư mục `images/`).
+Dữ liệu lưu tại `/var/mobile/Library/CopyHTPN/` (`history.plist`, `folders.plist` + thư mục `images/`).
 
 ## Cấu trúc file
 | File | Vai trò |
@@ -71,14 +76,14 @@ Dữ liệu lưu tại `/var/mobile/Library/MyVault/` (`history.plist`, `folders
 | `MVBubbleWindow.h/.m` | Cửa sổ nổi chứa bong bóng |
 | `MVItemCell.h/.m` | Ô hiển thị một mục (icon app, ngày, nội dung, nhãn thư mục) |
 | `MVShared.h` | Hằng số dùng chung (tên thông báo, key cài đặt) |
-| `myvaultprefs/` | Trang cài đặt trong app Settings (PreferenceBundle) |
-| `Makefile`, `control`, `MyVault.plist` | Cấu hình build Theos (rootless) |
+| `copyhtpnprefs/` | Trang cài đặt trong app Settings (PreferenceBundle) |
+| `Makefile`, `control`, `CopyHTPN.plist` | Cấu hình build Theos (rootless) |
 
 ## Build
 Cần cài [Theos](https://theos.dev/docs/installation) trên macOS/Linux (hoặc WSL), kèm **iPhoneOS16.5.sdk** từ [theos/sdks](https://github.com/theos/sdks) đặt vào `$THEOS/sdks/` (trang Cài đặt cần framework riêng `Preferences`).
 
 ```bash
-cd MyVault
+cd CopyHTPN
 make package FINALPACKAGE=1          # tạo file .deb trong packages/
 # hoặc cài thẳng qua SSH:
 export THEOS_DEVICE_IP=192.168.1.x
@@ -89,7 +94,7 @@ Muốn bản rootful (jailbreak cũ) thì xoá dòng `THEOS_PACKAGE_SCHEME = roo
 
 ## Build tự động trên GitHub
 Mỗi lần push lên nhánh `main`, GitHub Actions tự build file `.deb`
-(xem tab **Actions** → lần chạy mới nhất → mục **Artifacts** → tải `MyVault-deb`).
+(xem tab **Actions** → lần chạy mới nhất → mục **Artifacts** → tải `CopyHTPN-deb`).
 Có thể chạy tay bằng nút **Run workflow**.
 
 ## Ý tưởng tuỳ biến tiếp

@@ -29,6 +29,23 @@ static id MVPref(NSString *key, id fallback) {
     return v ? CFBridgingRelease(v) : fallback;
 }
 
+// Renamed from MyVault: copy the old settings once
+static void MVMigrateLegacyPrefs(void) {
+    CFStringRef newDomain = (__bridge CFStringRef)kMVPrefsDomain;
+    CFStringRef oldDomain = CFSTR("com.yourname.myvault");
+    CFArrayRef have = CFPreferencesCopyKeyList(newDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    if (have) { BOOL any = CFArrayGetCount(have) > 0; CFRelease(have); if (any) return; }
+    CFArrayRef keys = CFPreferencesCopyKeyList(oldDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    if (!keys) return;
+    CFDictionaryRef old = CFPreferencesCopyMultiple(keys, oldDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    if (old) {
+        CFPreferencesSetMultiple(old, NULL, newDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+        CFPreferencesSynchronize(newDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+        CFRelease(old);
+    }
+    CFRelease(keys);
+}
+
 static void MVLoadPrefs(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     BOOL enabled       = [MVPref(@"enabled", @YES) boolValue];
@@ -81,6 +98,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
+    MVMigrateLegacyPrefs();
     [[MVStore shared] startMonitoring];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [MVBubbleWindow shared];
@@ -254,7 +272,7 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 - (void)layoutSubviews {
     %orig;
 
-    // Swipe up on the bottom bar to open MyVault
+    // Swipe up on the bottom bar to open CopyHTPN
     if (!objc_getAssociatedObject(self, kMVSwipeKey)) {
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:[MVKeyboardTarget shared]
                                                                               action:@selector(swipe:)];
@@ -308,7 +326,7 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
                                                                                           action:@selector(longPress:)];
         lp.minimumPressDuration = 0.2; // dictation starts quickly (default is 0.5s)
         [mine addGestureRecognizer:lp];
-        mine.accessibilityLabel = @"MyVault";
+        mine.accessibilityLabel = @"CopyHTPN";
         [self addSubview:mine];
         objc_setAssociatedObject(self, kMVButtonKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

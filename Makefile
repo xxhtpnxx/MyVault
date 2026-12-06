@@ -5,13 +5,13 @@ INSTALL_TARGET_PROCESSES = SpringBoard Preferences
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = MyVault
+TWEAK_NAME = CopyHTPN
 
-MyVault_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m
-MyVault_CFLAGS = -fobjc-arc
-MyVault_FRAMEWORKS = UIKit
+CopyHTPN_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m
+CopyHTPN_CFLAGS = -fobjc-arc
+CopyHTPN_FRAMEWORKS = UIKit
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
-SUBPROJECTS += myvaultprefs
+SUBPROJECTS += copyhtpnprefs
 include $(THEOS_MAKE_PATH)/aggregate.mk

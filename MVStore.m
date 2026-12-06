@@ -3,7 +3,7 @@
 NSString *const MVStoreDidChangeNotification = @"MVStoreDidChangeNotification";
 
 // Rootless-safe location (writable by SpringBoard / mobile user)
-static NSString *MVDir(void)        { return @"/var/mobile/Library/MyVault"; }
+static NSString *MVDir(void)        { return @"/var/mobile/Library/CopyHTPN"; }
 static NSString *MVImageDir(void)   { return [MVDir() stringByAppendingPathComponent:@"images"]; }
 static NSString *MVDataPath(void)   { return [MVDir() stringByAppendingPathComponent:@"history.plist"]; }
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
@@ -100,7 +100,12 @@ static NSString *MVNormalize(NSString *s) {
 - (instancetype)init {
     if ((self = [super init])) {
         _maxItems = 200;
-        _ioQueue = dispatch_queue_create("com.yourname.myvault.io", DISPATCH_QUEUE_SERIAL);
+        _ioQueue = dispatch_queue_create("com.htpn.copyhtpn.io", DISPATCH_QUEUE_SERIAL);
+        // Renamed from MyVault: carry the old history, folders and images over once
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *legacy = @"/var/mobile/Library/MyVault";
+        if (![fm fileExistsAtPath:MVDir()] && [fm fileExistsAtPath:legacy])
+            [fm moveItemAtPath:legacy toPath:MVDir() error:nil];
         [[NSFileManager defaultManager] createDirectoryAtPath:MVImageDir()
                                   withIntermediateDirectories:YES attributes:nil error:nil];
         _items = [NSMutableArray array];

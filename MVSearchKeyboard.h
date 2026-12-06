@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
 
-// Compact on-screen keyboard that lives inside the MyVault panel, used for
+// Compact on-screen keyboard that lives inside the CopyHTPN panel, used for
 // search-as-you-type. SpringBoard overlays can't summon the system keyboard
 // while an app is in front, and search ignores accents ("mo lao" finds "Mỗ Lao"),
 // so plain letters/digits are enough.

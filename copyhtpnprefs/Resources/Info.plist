@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>vi</string>
 	<key>CFBundleExecutable</key>
-	<string>MyVaultPrefs</string>
+	<string>CopyHTPNPrefs</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.yourname.myvault.prefs</string>
+	<string>com.htpn.copyhtpn.prefs</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundlePackageType</key>

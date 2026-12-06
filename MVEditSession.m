@@ -6,7 +6,7 @@
 #import <notify.h>
 
 static MVItem *gItem;            // item being edited in an app
-static __weak UIWindow *gHost;   // MyVault overlay, hidden while the app shows its editor
+static __weak UIWindow *gHost;   // CopyHTPN overlay, hidden while the app shows its editor
 static BOOL gAcked;
 
 @implementation MVEditSession

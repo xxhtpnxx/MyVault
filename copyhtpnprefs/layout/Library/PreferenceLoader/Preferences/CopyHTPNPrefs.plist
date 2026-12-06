@@ -1,10 +1,10 @@
 {
 	entry = {
-		bundle = MyVaultPrefs;
+		bundle = CopyHTPNPrefs;
 		cell = PSLinkCell;
 		detail = MVRootListController;
 		icon = icon.png;
 		isController = 1;
-		label = MyVault;
+		label = CopyHTPN;
 	};
 }

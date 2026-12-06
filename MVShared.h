@@ -2,20 +2,20 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
-#define kMVPrefsDomain      @"com.yourname.myvault"
+#define kMVPrefsDomain      @"com.htpn.copyhtpn"
 
 // Darwin notifications (work across sandboxed processes)
-#define kMVNotifyPrefs      "com.yourname.myvault/prefs"    // Settings changed      (Settings -> SpringBoard)
-#define kMVNotifyClear      "com.yourname.myvault/clear"    // Clear history button  (Settings -> SpringBoard)
-#define kMVNotifyOpenKB     "com.yourname.myvault/open-kb"  // Keyboard button tap   (App -> SpringBoard)
-#define kMVNotifyPaste      "com.yourname.myvault/paste"    // Item picked, paste it (SpringBoard -> App)
-#define kMVNotifyKBState    "com.yourname.myvault/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
+#define kMVNotifyPrefs      "com.htpn.copyhtpn/prefs"    // Settings changed      (Settings -> SpringBoard)
+#define kMVNotifyClear      "com.htpn.copyhtpn/clear"    // Clear history button  (Settings -> SpringBoard)
+#define kMVNotifyOpenKB     "com.htpn.copyhtpn/open-kb"  // Keyboard button tap   (App -> SpringBoard)
+#define kMVNotifyPaste      "com.htpn.copyhtpn/paste"    // Item picked, paste it (SpringBoard -> App)
+#define kMVNotifyKBState    "com.htpn.copyhtpn/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
 
 // "Sửa nội dung" hand-off (text travels through the clipboard)
-#define kMVNotifyEditRequestPrefix "com.yourname.myvault/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)
-#define kMVNotifyEditAck    "com.yourname.myvault/edit-ack"     // app opened the editor  (App -> SpringBoard)
-#define kMVNotifyEditSaved  "com.yourname.myvault/edit-saved"   // edited text on clipboard (App -> SpringBoard)
-#define kMVNotifyEditCancel "com.yourname.myvault/edit-cancel"  // editing cancelled      (App -> SpringBoard)
+#define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)
+#define kMVNotifyEditAck    "com.htpn.copyhtpn/edit-ack"     // app opened the editor  (App -> SpringBoard)
+#define kMVNotifyEditSaved  "com.htpn.copyhtpn/edit-saved"   // edited text on clipboard (App -> SpringBoard)
+#define kMVNotifyEditCancel "com.htpn.copyhtpn/edit-cancel"  // editing cancelled      (App -> SpringBoard)
 
 typedef NS_ENUM(NSInteger, MVKeyboardMode) {
     MVKeyboardModeOff = 0,

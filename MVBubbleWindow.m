@@ -23,8 +23,8 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     }
     SEL arbitrate = NSSelectorFromString(@"requestArbitrationForSBWindowScene:forReason:");
     if ([coordinator respondsToSelector:arbitrate])
-        ((void (*)(id, SEL, id, id))objc_msgSend)(coordinator, arbitrate, window.windowScene, @"MyVault");
-    NSLog(@"[MyVault] keyboard focus coordinator: %@", coordinator);
+        ((void (*)(id, SEL, id, id))objc_msgSend)(coordinator, arbitrate, window.windowScene, @"CopyHTPN");
+    NSLog(@"[CopyHTPN] keyboard focus coordinator: %@", coordinator);
 }
 
 @implementation MVBubbleWindow {

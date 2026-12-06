@@ -16,7 +16,7 @@
            completion:(void (^)(NSInteger button, NSString *text))completion;
 
 // Same, but keeps `window` on screen: it is only lowered under the system alert
-// while the prompt is up, so the MyVault panel stays visible behind it.
+// while the prompt is up, so the CopyHTPN panel stays visible behind it.
 + (void)showWithTitle:(NSString *)title
               message:(NSString *)message
           placeholder:(NSString *)placeholder

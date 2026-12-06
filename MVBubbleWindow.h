@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 // Transparent overlay window in SpringBoard holding a draggable floating bubble
-// and presenting the MyVault panel. Touches outside the bubble pass through.
+// and presenting the CopyHTPN panel. Touches outside the bubble pass through.
 @interface MVBubbleWindow : UIWindow
 @property (nonatomic) BOOL bubbleEnabled;   // from Settings: "Hiện bong bóng nổi"
 + (instancetype)shared;

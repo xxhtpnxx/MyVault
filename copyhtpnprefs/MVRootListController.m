@@ -12,7 +12,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"MyVault";
+    self.title = @"CopyHTPN";
 }
 
 // PSButtonCell action from Root.plist

@@ -271,7 +271,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)text { [self _reloadListOnly]; }
 
 // SpringBoard overlay text fields can't get the system keyboard over an app,
-// so search uses MyVault's own keyboard inside the panel (search-as-you-type).
+// so search uses CopyHTPN's own keyboard inside the panel (search-as-you-type).
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
     [self _showSearchKeyboard];
     return NO;

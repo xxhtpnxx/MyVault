@@ -1,9 +1,11 @@
-Package: com.yourname.myvault
-Name: MyVault
-Version: 0.8.1
+Package: com.htpn.copyhtpn
+Name: CopyHTPN
+Version: 0.9.0
 Architecture: iphoneos-arm64
-Description: Clipboard history manager (text, links, images) with search & pin.
-Maintainer: yourname
-Author: yourname
+Description: CopyHTPN - clipboard history manager (text, links, images) with folders, search & edit.
+Maintainer: htpn
+Author: htpn
 Section: Tweaks
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
+Conflicts: com.yourname.myvault
+Replaces: com.yourname.myvault

@@ -268,7 +268,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta12</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta13</string>
 		</dict>
 	</array>
 </dict>

@@ -93,7 +93,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _title.textColor = UIColor.whiteColor;
     _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:0.72]; // softer, still readable
     _title.layer.zPosition = 10;
-    _title.layer.cornerRadius = 7;
+    _title.layer.cornerRadius = 3;   // nearly square
+    _title.lineBreakMode = NSLineBreakByTruncatingTail;
     _title.layer.cornerCurve = kCACornerCurveContinuous;
     _title.clipsToBounds = YES;
 
@@ -168,7 +169,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         // a named row is exactly as tall as an unnamed one
         [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
-        [_title.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
+        [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10], // full content width, same size on every row
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
 

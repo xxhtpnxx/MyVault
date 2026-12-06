@@ -4,6 +4,7 @@
 #import "MVShared.h"
 #import "MVTextPrompt.h"
 #import "MVEditSession.h"
+#import "MVSearchKeyboard.h"
 #import <notify.h>
 
 // Two tabs:
@@ -35,6 +36,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSArray<MVItem *> *_data;
     UIView *_resizeHandle;
     CGFloat _resizeStart;
+    MVSearchKeyboard *_keyboard;          // in-panel search keyboard
+    NSLayoutConstraint *_listBottom;
 }
 
 + (void)setSidebarWidth:(CGFloat)width { gSidebarWidth = MIN(MAX(width, kSidebarMin), kSidebarMax); }
@@ -113,8 +116,9 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
         [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:2],
-        [_list.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
     ]];
+    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:g.bottomAnchor];
+    _listBottom.active = YES;
 
     // Drag handle on the sidebar's right edge to resize it
     _resizeHandle = [UIView new];
@@ -166,6 +170,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     gLastTab = _segment.selectedSegmentIndex;
     if (_sidebar.isEditing) [_sidebar setEditing:NO animated:NO];
     [self.view endEditing:YES];
+    [self _hideSearchKeyboard];
+    _searchBar.text = @"";
 
     // ☰ button: filter menu in Lịch sử, show/hide folders in Yêu thích
     if (fav) {
@@ -264,25 +270,71 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)text { [self _reloadListOnly]; }
 
-// SpringBoard overlay text fields can't get the keyboard over an app,
-// so typing happens in a system prompt instead.
+// SpringBoard overlay text fields can't get the system keyboard over an app,
+// so search uses MyVault's own keyboard inside the panel (search-as-you-type).
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
-    __weak typeof(self) ws = self;
-    BOOL hasText = sb.text.length > 0;
-    [MVTextPrompt showWithTitle:([self _isFavorites] ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử")
-                        message:nil placeholder:@"Nội dung, app, thư mục"
-                           text:sb.text okButton:@"Tìm"
-                    otherButton:(hasText ? @"Xoá tìm kiếm" : nil)
-                     lowerWindow:self.view.window
-                     completion:^(NSInteger button, NSString *text) {
-        __strong typeof(ws) s = ws;
-        if (!s || button == 1) return;
-        s->_searchBar.text = (button == 2) ? @"" : (text ?: @"");
-        [s _reloadListOnly];
-    }];
+    [self _showSearchKeyboard];
     return NO;
 }
-- (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
+
+- (void)_setQuery:(NSString *)q {
+    _searchBar.text = q;
+    [self _reloadListOnly];
+}
+
+- (void)_showSearchKeyboard {
+    if (_keyboard) return;
+    __weak typeof(self) ws = self;
+    _keyboard = [MVSearchKeyboard new];
+    _keyboard.translatesAutoresizingMaskIntoConstraints = NO;
+    _keyboard.onInsert = ^(NSString *c) { __strong typeof(ws) s = ws; [s _setQuery:[(s->_searchBar.text ?: @"") stringByAppendingString:c]]; };
+    _keyboard.onDelete = ^{
+        __strong typeof(ws) s = ws;
+        NSString *t = s->_searchBar.text;
+        if (t.length) [s _setQuery:[t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:t.length - 1].location]];
+    };
+    _keyboard.onClear = ^{ [ws _setQuery:@""]; };
+    _keyboard.onDone = ^{ [ws _hideSearchKeyboard]; };
+    _keyboard.onAccentInput = ^{
+        __strong typeof(ws) s = ws;
+        [MVTextPrompt showWithTitle:([s _isFavorites] ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử")
+                            message:nil placeholder:@"Nội dung, app, thư mục"
+                               text:s->_searchBar.text okButton:@"Tìm" otherButton:nil
+                         hideWindow:s.view.window
+                         completion:^(NSInteger button, NSString *text) {
+            if (button == 0) [ws _setQuery:text ?: @""];
+        }];
+    };
+    [self.view addSubview:_keyboard];
+    [NSLayoutConstraint activateConstraints:@[
+        [_keyboard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_keyboard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_keyboard.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+    _listBottom.active = NO;
+    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:_keyboard.topAnchor];
+    _listBottom.active = YES;
+    _searchBar.searchTextField.layer.borderColor = UIColor.systemBlueColor.CGColor;
+    _searchBar.searchTextField.layer.borderWidth = 1;
+    _searchBar.searchTextField.layer.cornerRadius = 10;
+
+    // Make room: go to the tall sheet size
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sheet = self.navigationController.sheetPresentationController;
+        [sheet animateChanges:^{ sheet.selectedDetentIdentifier = UISheetPresentationControllerDetentIdentifierLarge; }];
+    }
+    [self.view layoutIfNeeded];
+}
+
+- (void)_hideSearchKeyboard {
+    if (!_keyboard) return;
+    [_keyboard removeFromSuperview];
+    _keyboard = nil;
+    _listBottom.active = NO;
+    _listBottom = [_list.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor];
+    _listBottom.active = YES;
+    _searchBar.searchTextField.layer.borderWidth = 0;
+}
 
 #pragma mark - Actions
 
@@ -360,7 +412,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
                         message:nil placeholder:@"VD: CC - MỖ LAO"
                            text:folder.name okButton:@"Lưu" otherButton:other
-                     lowerWindow:self.view.window
+                     hideWindow:self.view.window
                      completion:^(NSInteger button, NSString *text) {
         if (button == 1) return;
         NSString *name = (button == 2) ? clip : text;

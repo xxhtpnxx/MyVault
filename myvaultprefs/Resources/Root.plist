@@ -152,7 +152,7 @@
 		<dict>
 			<key>cell</key><string>PSSegmentCell</string>
 			<key>key</key><string>swipeSensitivity</string>
-			<key>default</key><integer>2</integer>
+			<key>default</key><integer>3</integer>
 			<key>defaults</key><string>com.yourname.myvault</string>
 			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
 			<key>validValues</key>
@@ -174,7 +174,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>MyVault 0.7.3</string>
+			<key>footerText</key><string>MyVault 0.8.0</string>
 		</dict>
 	</array>
 </dict>

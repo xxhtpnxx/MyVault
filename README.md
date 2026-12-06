@@ -12,6 +12,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### v0.8.0
+- **Bàn phím tìm kiếm riêng trong bảng**: gõ tới đâu lọc tới đó, không mở hộp thoại; tìm không cần dấu ("mo lao" → "Mỗ Lao"). Nút "Gõ có dấu" mở hộp thoại hệ thống nếu cần
+- Giảm độ trễ: kiểm tra clipboard mỗi 0,3s; dán sau 0,15s; giữ nút 0,2s để đọc chính tả; rung được chuẩn bị trước; độ nhạy vuốt mặc định "Rất nhanh"
+
 ### v0.7.1
 - Tìm kiếm / đặt tên thư mục: bảng MyVault vẫn hiện phía sau hộp thoại (không còn bị "nhảy ra ngoài")
 - Cài đặt → **Cỡ chữ trong MyVault** (7–15pt, mặc định 13)

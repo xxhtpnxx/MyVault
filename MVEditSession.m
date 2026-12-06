@@ -36,7 +36,7 @@ static BOOL gAcked;
     NSString *name = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, bid];
     notify_post(name.UTF8String);
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!gAcked && gItem == item) [self _fallback];
     });
 }

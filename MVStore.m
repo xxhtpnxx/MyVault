@@ -140,7 +140,7 @@ static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathCompo
 - (void)startMonitoring {
     _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;
     // UIPasteboardChangedNotification only fires in-process, so poll changeCount (cheap).
-    _timer = [NSTimer scheduledTimerWithTimeInterval:0.8 target:self
+    _timer = [NSTimer scheduledTimerWithTimeInterval:0.3 target:self
                                             selector:@selector(_poll) userInfo:nil repeats:YES];
 }
 

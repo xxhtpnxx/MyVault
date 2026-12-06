@@ -37,7 +37,7 @@ static void MVLoadPrefs(void) {
     NSInteger kbMode   = [MVPref(@"keyboardMode", @(MVKeyboardModeReplaceMic)) integerValue];
     BOOL longPress     = [MVPref(@"longPressDictation", @YES) boolValue];
     BOOL swipe         = [MVPref(@"swipeToOpen", @YES) boolValue];
-    NSInteger sens     = [MVPref(@"swipeSensitivity", @(MVSwipeFast)) integerValue];
+    NSInteger sens     = [MVPref(@"swipeSensitivity", @(MVSwipeVeryFast)) integerValue];
     gAutoPaste         = [MVPref(@"autoPaste", @YES) boolValue];
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
@@ -120,7 +120,7 @@ static BOOL MVSwipeEnabled(void) {
 
 // Distance (pt) to travel, or a quick flick (velocity pt/s) after a shorter distance
 static void MVSwipeThresholds(CGFloat *distance, CGFloat *velocity) {
-    MVSwipeSensitivity s = (gKBState & MVKBPublished) ? (MVSwipeSensitivity)((gKBState >> MVKBSensShift) & 0x3) : MVSwipeFast;
+    MVSwipeSensitivity s = (gKBState & MVKBPublished) ? (MVSwipeSensitivity)((gKBState >> MVKBSensShift) & 0x3) : MVSwipeVeryFast;
     static const CGFloat d[] = { 70, 45, 28, 14 };
     static const CGFloat v[] = { 900, 650, 450, 300 };
     *distance = d[s];
@@ -146,8 +146,13 @@ static BOOL MVLongPressDictation(void) {
     notify_post(kMVNotifyOpenKB);
 }
 
+- (void)prepare:(UIButton *)sender {
+    _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [_haptic prepare]; // warm up so the tap feedback is instant
+}
+
 - (void)tap:(UIButton *)sender {
-    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [(_haptic ?: [UIImpactFeedbackGenerator new]) impactOccurred];
     [self _openPanel];
 }
 
@@ -214,7 +219,7 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         // kMVNotifyPaste: only the process that opened the panel pastes
         if (gPendingPaste == 0 || CFAbsoluteTimeGetCurrent() - gPendingPaste > 300) return;
         gPendingPaste = 0;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
         });
     });
@@ -298,8 +303,11 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightRegular];
         [mine setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:cfg] forState:UIControlStateNormal];
         [mine addTarget:[MVKeyboardTarget shared] action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
-        [mine addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:[MVKeyboardTarget shared]
-                                                                                  action:@selector(longPress:)]];
+        [mine addTarget:[MVKeyboardTarget shared] action:@selector(prepare:) forControlEvents:UIControlEventTouchDown];
+        UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:[MVKeyboardTarget shared]
+                                                                                          action:@selector(longPress:)];
+        lp.minimumPressDuration = 0.2; // dictation starts quickly (default is 0.5s)
+        [mine addGestureRecognizer:lp];
         mine.accessibilityLabel = @"MyVault";
         [self addSubview:mine];
         objc_setAssociatedObject(self, kMVButtonKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

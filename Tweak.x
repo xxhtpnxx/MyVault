@@ -4,6 +4,7 @@
 #import "MVShared.h"
 #import "MVStore.h"
 #import "MVBubbleWindow.h"
+#import "MVItemCell.h"
 
 @interface SpringBoard : UIApplication
 @end
@@ -35,6 +36,9 @@ static void MVLoadPrefs(void) {
     BOOL swipe         = [MVPref(@"swipeToOpen", @YES) boolValue];
     NSInteger sens     = [MVPref(@"swipeSensitivity", @(MVSwipeFast)) integerValue];
     gAutoPaste         = [MVPref(@"autoPaste", @YES) boolValue];
+    NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
+    static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
+    [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
 
     MVStore *store = [MVStore shared];
     store.paused = !enabled;

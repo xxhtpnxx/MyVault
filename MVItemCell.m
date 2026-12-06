@@ -1,7 +1,24 @@
 #import "MVItemCell.h"
 #import "MVStore.h"
 
+static CGFloat gThumbHeight = 64;
+
+// Small downscaled thumbnails + original pixel sizes, so big screenshots don't eat memory
+static NSCache *MVThumbCache(void) {
+    static NSCache *c; static dispatch_once_t o;
+    dispatch_once(&o, ^{ c = [NSCache new]; c.countLimit = 300; });
+    return c;
+}
+static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
 @implementation MVItemCell {
+    UILabel *_imageInfo;
+    NSLayoutConstraint *_thumbWidth;
+    NSString *_currentUID;
     UIImageView *_icon;
     UILabel *_date;
     UILabel *_text;
@@ -45,12 +62,18 @@
     _pin = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"pin.fill"]];
     _pin.tintColor = UIColor.systemOrangeColor;
 
-    for (UIView *v in @[_icon, _date, _text, _thumb, _badge, _pin]) {
+    _imageInfo = [UILabel new];
+    _imageInfo.font = [UIFont systemFontOfSize:13];
+    _imageInfo.textColor = UIColor.secondaryLabelColor;
+    _imageInfo.numberOfLines = 2;
+
+    for (UIView *v in @[_icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
 
-    _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:110];
+    _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
+    _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
     NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:8];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -70,9 +93,12 @@
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
-        [_thumb.trailingAnchor constraintEqualToAnchor:_text.trailingAnchor],
-        [_thumb.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
+        [_thumb.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
         _thumbHeight,
+        _thumbWidth,
+        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:10],
+        [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
+        [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:8],
 
         [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
@@ -102,9 +128,14 @@
 
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
-    _thumbHeight.constant = isImage ? 110 : 0;
+    _imageInfo.hidden = !isImage;
+    _thumbHeight.constant = isImage ? gThumbHeight : 0;
+    _thumbWidth.constant  = isImage ? round(gThumbHeight * 1.5) : 0;
     _text.hidden = isImage;
-    _thumb.image = isImage ? item.image : nil;
+    _currentUID = item.uid;
+    _thumb.image = nil;
+    _imageInfo.text = nil;
+    if (isImage) [self _loadThumbnailForItem:item];
     _text.text = isImage ? nil : item.text;
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
 
@@ -116,6 +147,50 @@
     } else {
         _badge.hidden = YES;
     }
+}
+
++ (void)setThumbnailHeight:(CGFloat)height {
+    if (height != gThumbHeight) [MVThumbCache() removeAllObjects];
+    gThumbHeight = height;
+}
+
+- (void)_showInfoForUID:(NSString *)uid {
+    NSValue *v = MVSizeCache()[uid];
+    if (!v) { _imageInfo.text = @"Hình ảnh"; return; }
+    CGSize px = v.CGSizeValue;
+    _imageInfo.text = [NSString stringWithFormat:@"Hình ảnh\n%.0f × %.0f", px.width, px.height];
+}
+
+- (void)_loadThumbnailForItem:(MVItem *)item {
+    NSString *uid = item.uid;
+    NSString *key = [NSString stringWithFormat:@"%@@%.0f", uid, gThumbHeight];
+    UIImage *cached = [MVThumbCache() objectForKey:key];
+    if (cached) { _thumb.image = cached; [self _showInfoForUID:uid]; return; }
+    _imageInfo.text = @"Hình ảnh";
+
+    CGFloat scale = UIScreen.mainScreen.scale;
+    CGSize target = CGSizeMake(round(gThumbHeight * 1.5) * scale, gThumbHeight * scale);
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *full = item.image;
+        if (!full) return;
+        CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
+        UIImage *thumb = nil;
+        if (@available(iOS 15.0, *)) {
+            // keep aspect ratio, fill the target box
+            CGFloat r = MAX(target.width / px.width, target.height / px.height);
+            thumb = [full imageByPreparingThumbnailOfSize:CGSizeMake(px.width * r, px.height * r)];
+        }
+        if (!thumb) thumb = full;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [MVThumbCache() setObject:thumb forKey:key];
+            MVSizeCache()[uid] = [NSValue valueWithCGSize:px];
+            __strong typeof(ws) s = ws;
+            if (!s || ![s->_currentUID isEqualToString:uid]) return; // cell reused
+            s->_thumb.image = thumb;
+            [s _showInfoForUID:uid];
+        });
+    });
 }
 
 @end

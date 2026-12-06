@@ -42,6 +42,23 @@
 			<array><string>50 mục</string><string>100 mục</string><string>200 mục</string><string>500 mục</string><string>1000 mục</string><string>2000 mục</string><string>5000 mục</string><string>9999 mục</string></array>
 		</dict>
 
+		<!-- ===== Giao diện ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Cỡ ảnh trong danh sách</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>thumbSize</string>
+			<key>default</key><integer>1</integer>
+			<key>defaults</key><string>com.yourname.myvault</string>
+			<key>PostNotification</key><string>com.yourname.myvault/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<key>validTitles</key>
+			<array><string>Nhỏ</string><string>Vừa</string><string>Lớn</string></array>
+		</dict>
+
 		<!-- ===== Bàn phím ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -121,7 +138,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>MyVault 0.5.0</string>
+			<key>footerText</key><string>MyVault 0.5.1</string>
 		</dict>
 	</array>
 </dict>

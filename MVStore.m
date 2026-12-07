@@ -264,7 +264,7 @@ static NSString *MVNormalize(NSString *s) {
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
     else if ([op isEqualToString:@"shortcut"])    { if (item) [self updateItem:item shortcut:c[@"shortcut"]]; }
-    else if ([op isEqualToString:@"attach"])      { MVItem *img = [self itemWithUID:c[@"image"]]; if (item && img) [self attachImagesOf:img toItem:item]; }
+    else if ([op isEqualToString:@"attach"])      { MVItem *img = [self itemWithUID:c[@"image"]]; if (item && img) [self _attachImagesOf:img toItem:item tag:c[@"tag"]]; }
     else if ([op isEqualToString:@"detach"])      { if (item) [self _detachImagesFrom:item newUID:c[@"new"]]; }
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
@@ -736,23 +736,37 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (void)attachImagesOf:(MVItem *)img toItem:(MVItem *)text {
-    if (!img || !text || img == text || img.type != MVItemTypeImage || text.type == MVItemTypeImage) return;
-    [self _send:@{ @"op": @"attach", @"uid": text.uid, @"image": img.uid }];
+    [self _attachImagesOf:img toItem:text tag:[[NSUUID UUID].UUIDString substringToIndex:8]];
+}
+
+- (void)_attachImagesOf:(MVItem *)img toItem:(MVItem *)text tag:(NSString *)tag {
+    if (!img || !text || img == text || img.type != MVItemTypeImage || text.type == MVItemTypeImage || !tag) return;
+    [self _send:@{ @"op": @"attach", @"uid": text.uid, @"image": img.uid, @"tag": tag }];
+    // The photo item stays as it is (still usable on its own): the bundle gets its own
+    // copies of the files, named from the bundle's uid so app and SpringBoard agree.
     NSMutableArray *names = [NSMutableArray arrayWithArray:text.imageNames ?: @[]];
-    [names addObjectsFromArray:img.imageNames ?: (img.imageName ? @[img.imageName] : @[])];
+    NSArray *src = img.imageNames ?: (img.imageName ? @[img.imageName] : @[]);
+    for (NSString *n in src) {
+        NSString *copy = [NSString stringWithFormat:@"%@-%@-%lu.%@", text.uid, tag, (unsigned long)names.count, n.pathExtension];
+        if (!gClient) {
+            NSData *d = MVImageData(n);
+            if (!d) { [names addObject:copy]; continue; }
+            NSString *path = [MVImageDir() stringByAppendingPathComponent:copy];
+            [MVPendingImages() setObject:d forKey:copy];
+            dispatch_async(_ioQueue, ^{ [d writeToFile:path atomically:YES]; [MVPendingImages() removeObjectForKey:copy]; });
+        }
+        [names addObject:copy];
+    }
     text.imageNames = names;
     text.imageName = names.firstObject;
     if (text.pixelSize.width <= 0) text.pixelSize = img.pixelSize;
     if (!text.title.length && img.title.length) text.title = img.title;
-    // the bundle's thumbnail is the photo item's thumbnail
     if (!gClient) {
         NSFileManager *fm = [NSFileManager defaultManager];
         NSString *from = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", img.uid];
         NSString *to = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", text.uid];
-        [fm removeItemAtPath:to error:nil];
-        [fm moveItemAtPath:from toPath:to error:nil];
+        if (![fm fileExistsAtPath:to]) [fm copyItemAtPath:from toPath:to error:nil];
     }
-    [_items removeObject:img];     // files now belong to the bundle, keep them
     [self _saveItems];
 }
 

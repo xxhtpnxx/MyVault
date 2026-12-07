@@ -1177,7 +1177,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                         if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount]; }]];
                 [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
-                [more addObject:[UIAction actionWithTitle:@"Tách ảnh ra" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
+                [more addObject:[UIAction actionWithTitle:@"Bỏ ảnh khỏi tin (thành mục riêng)" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
                     identifier:nil handler:^(id _) { [[MVStore shared] detachImagesFrom:item]; }]];
             } else if (item.type == MVItemTypeImage) {
                 [more addObject:[UIAction actionWithTitle:@"Gộp vào tin chữ…" image:[UIImage systemImageNamed:@"rectangle.stack.badge.plus"]

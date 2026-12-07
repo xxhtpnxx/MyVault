@@ -4,6 +4,8 @@
 // Row layout like: [app icon + date] | [text (3 lines) or image thumbnail] with folder badge top-right
 @interface MVItemCell : UITableViewCell
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName;
+// "Chia sẻ" button on photo rows (and bundles); nil hides it
+@property (nonatomic, copy) void (^onShare)(UIView *sourceView);
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number;
 // Settings: "Hiện số thứ tự"
 + (void)setShowNumbers:(BOOL)show;

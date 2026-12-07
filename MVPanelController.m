@@ -896,6 +896,64 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     return first;
 }
 
+// "Chia sẻ": the photos (and the text of a bundle) to any app through the share sheet.
+// In an app the full-size photos come from SpringBoard first.
+- (void)_shareItem:(MVItem *)item fromView:(UIView *)source {
+    MVStore *store = [MVStore shared];
+    [store requestFullImagesForItem:item];
+    UIAlertController *wait = nil;
+    if (store.isClient) {
+        wait = [UIAlertController alertControllerWithTitle:@"Đang chuẩn bị ảnh…" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [self presentViewController:wait animated:YES completion:nil];
+    }
+    __weak typeof(self) ws = self;
+    __block NSInteger tries = 0;
+    __block void (^step)(void);
+    __block __weak void (^weakStep)(void);
+    step = ^{
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        NSMutableArray *files = [NSMutableArray array];
+        BOOL ready = YES;
+        NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN-share"];
+        if (tries == 0) [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSUInteger k = 0; k < item.imageCount; k++) @autoreleasepool {
+            UIImage *img = [store fullImageForItem:item index:k];
+            if (!img) { ready = NO; break; }
+            NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
+            if (![[NSFileManager defaultManager] fileExistsAtPath:p]) [UIImageJPEGRepresentation(img, 0.9) writeToFile:p atomically:YES];
+            [files addObject:[NSURL fileURLWithPath:p]];
+        }
+        if (!ready && ++tries < 60) {   // up to ~15 s
+            void (^again)(void) = weakStep;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+            return;
+        }
+        void (^present)(void) = ^{
+            if (!files.count) {
+                UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không lấy được ảnh" message:@"Thử lại sau giây lát."
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [s presentViewController:a animated:YES completion:nil];
+                return;
+            }
+            NSMutableArray *things = [NSMutableArray array];
+            if (item.isBundle && item.text.length) [things addObject:item.text];
+            [things addObjectsFromArray:files];
+            UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
+            sh.popoverPresentationController.sourceView = source ?: s.view;
+            sh.popoverPresentationController.sourceRect = (source ?: s.view).bounds;
+            [s presentViewController:sh animated:YES completion:nil];
+        };
+        if (s.presentedViewController) [s.presentedViewController dismissViewControllerAnimated:NO completion:present];
+        else present();
+    };
+    weakStep = step;
+    dispatch_async(dispatch_get_main_queue(), step);
+    (void)wait;
+}
+
 // "Số điện thoại": the numbers in the text, each with copy / call / Zalo
 - (UIMenu *)_phoneMenuFor:(MVItem *)item {
     NSArray *phones = [MVStore phoneNumbersInText:item.text];
@@ -1173,6 +1231,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         BOOL badge = [self _isFavorites] && gLastFolderID == nil;
         [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)
                       number:[_numbers[i.uid] integerValue]];
+        __weak typeof(self) ws = self;
+        c.onShare = i.imageCount ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         return c;
     }
 
@@ -1697,6 +1757,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                         identifier:nil handler:^(id _) { [ws _finishPick:item text:item.text]; }]]] atIndex:0];
             }
             if (item.imageCount) {
+                UIView *cellView2 = [tv cellForRowAtIndexPath:ip];
+                [children insertObject:[UIAction actionWithTitle:@"Chia sẻ ảnh…" image:[UIImage systemImageNamed:@"square.and.arrow.up"]
+                    identifier:nil handler:^(id _) { [ws _shareItem:item fromView:cellView2]; }] atIndex:1];
                 [children insertObject:[UIAction actionWithTitle:@"Xem ảnh lớn" image:[UIImage systemImageNamed:@"photo.on.rectangle.angled"]
                     identifier:nil handler:^(id _) { [MVImageViewer presentForItem:item from:ws]; }] atIndex:1];
             }

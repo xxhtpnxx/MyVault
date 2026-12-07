@@ -47,6 +47,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UIImageView *_icon;
     UILabel *_number; // 1, 2, 3… in list order
     UIView *_numberDivider; // vertical line between the number and the date/icon column
+    UIButton *_shareButton;
+    NSLayoutConstraint *_textTrailing;
     NSLayoutConstraint *_columnLeading;
     UILabel *_day;    // date, above the icon
     UILabel *_date;   // time, below the icon
@@ -57,6 +59,15 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_badge;
     UIImageView *_pin;
     NSLayoutConstraint *_thumbHeight;
+}
+
+- (void)_shareTapped {
+    if (self.onShare) self.onShare(_shareButton);
+}
+
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    self.onShare = nil;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
@@ -131,6 +142,15 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.textColor = UIColor.secondaryLabelColor;
     _imageInfo.numberOfLines = 2;
 
+    _shareButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    [_shareButton setImage:[UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:sc] forState:UIControlStateNormal];
+    _shareButton.tintColor = UIColor.systemBlueColor;
+    _shareButton.backgroundColor = MVColorBadge;
+    _shareButton.layer.cornerRadius = 15;
+    _shareButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [_shareButton addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
+
     _numberDivider = [UIView new];
     _numberDivider.backgroundColor = MVColorSeparator;
 
@@ -140,6 +160,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     }
 
     [cv addSubview:_countBadge];
+    [cv addSubview:_shareButton];
     _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
     _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
     NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:5];
@@ -168,7 +189,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         bottom,
 
         [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:6],
-        [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        (_textTrailing = [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8]),
         // Name floats over the bottom of the row (content stays readable at the top);
         // a named row is exactly as tall as an unnamed one
         [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-3],
@@ -190,6 +211,12 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
         [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:5],
+
+        // share: right edge, level with the photo
+        [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
+        [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
+        [_shareButton.widthAnchor constraintEqualToConstant:30],
+        [_shareButton.heightAnchor constraintEqualToConstant:30],
 
         [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:3],
         [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
@@ -238,6 +265,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
+    _shareButton.hidden = item.imageCount == 0;
+    _textTrailing.constant = item.isBundle ? -44 : -8;   // keep the text clear of the share button
     _imageInfo.hidden = !isImage;
     _imageCount = isImage ? item.imageCount : 0;
     _countBadge.hidden = _imageCount < 2;

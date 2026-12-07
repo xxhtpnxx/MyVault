@@ -27,6 +27,8 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyRestoreDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyICloudDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
 }
 
 - (void)dealloc {
@@ -86,6 +88,13 @@ static id MVPrefValue(NSString *key) {
     notify_post(kMVNotifyBackup);
 }
 
+- (id)icloudStatus:(PSSpecifier *)spec { return MVPrefValue(@"icloudStatus") ?: @"Chưa có"; }
+
+- (void)icloudNow:(PSSpecifier *)spec {
+    [self _showProgress:@"Đang sao lưu lên iCloud"];
+    notify_post(kMVNotifyICloud);
+}
+
 // "Khôi phục từ file…"
 - (void)restoreFromFile:(PSSpecifier *)spec {
     UTType *t = [UTType typeWithFilenameExtension:@"copyhtpn"] ?: UTTypeData;
@@ -112,6 +121,16 @@ static id MVPrefValue(NSString *key) {
 }
 
 - (void)_backupFinished:(NSString *)name {
+    if ([name isEqualToString:@kMVNotifyICloudDone]) {
+        NSString *status = MVPrefValue(@"icloudStatus") ?: @"Xong.";
+        [self _hideProgressThen:^{
+            [self reloadSpecifiers];
+            [self _toast:@"iCloud Drive" message:[status hasPrefix:@"✅"]
+                ? [NSString stringWithFormat:@"Đã lưu lúc %@\nFile: iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn", [status substringFromIndex:2]]
+                : status];
+        }];
+        return;
+    }
     if ([name isEqualToString:@kMVNotifyRestoreDone]) {
         NSString *result = MVPrefValue(@"restoreResult") ?: @"Xong.";
         [self _hideProgressThen:^{

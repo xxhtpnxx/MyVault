@@ -317,6 +317,43 @@
 			<array><string>Chậm</string><string>Vừa</string><string>Nhanh</string><string>Rất nhanh</string></array>
 		</dict>
 
+		<!-- ===== Tiện ích ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Tiện ích</string>
+			<key>footerText</key><string>Đọc chữ trong ảnh: tìm được cả chữ nằm trong ảnh đã copy (chạy ngầm, không cần mạng). Tự dọn chỉ xoá mục trong Lịch sử, không đụng Yêu thích và mục đã ghim. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Đọc chữ trong ảnh</string>
+			<key>key</key><string>ocrEnabled</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Tự dọn Lịch sử</string>
+			<key>key</key><string>autoCleanDays</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>3</integer><integer>7</integer><integer>30</integer></array>
+			<key>validTitles</key>
+			<array><string>Tắt</string><string>Sau 1 ngày</string><string>Sau 3 ngày</string><string>Sau 7 ngày</string><string>Sau 30 ngày</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSecureEditTextCell</string>
+			<key>label</key><string>Mã khoá thư mục</string>
+			<key>key</key><string>lockPIN</string>
+			<key>placeholder</key><string>VD: 1234</string>
+			<key>keyboard</key><string>numbers</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
 		<!-- ===== Sao lưu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -334,6 +371,31 @@
 			<key>action</key><string>restoreFromFile:</string>
 		</dict>
 
+		<!-- ===== iCloud ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>iCloud Drive</string>
+			<key>footerText</key><string>Mỗi ngày tự lưu 1 bản vào iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn (ghi đè bản cũ). Trên máy khác: Khôi phục từ file… → iCloud Drive → chọn file đó. Cần bật iCloud Drive.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Tự sao lưu lên iCloud mỗi ngày</string>
+			<key>key</key><string>icloudAuto</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSTitleValueCell</string>
+			<key>label</key><string>Lần gần nhất</string>
+			<key>get</key><string>icloudStatus:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Sao lưu lên iCloud ngay</string>
+			<key>action</key><string>icloudNow:</string>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -349,7 +411,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta23</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta24</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

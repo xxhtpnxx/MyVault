@@ -31,6 +31,21 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
 + (void)_showWithTitle:(NSString *)title message:(NSString *)message placeholder:(NSString *)placeholder
                   text:(NSString *)text okButton:(NSString *)ok otherButton:(NSString *)other
                 window:(UIWindow *)window hide:(BOOL)hide completion:(void (^)(NSInteger, NSString *))completion {
+    [self _showWithTitle:title message:message fields:@[placeholder ?: @""] values:@[text ?: @""] secure:NO
+                okButton:ok otherButton:other window:window hide:hide
+              completion:^(NSInteger b, NSArray *texts) { if (completion) completion(b, texts.firstObject); }];
+}
+
++ (void)showWithTitle:(NSString *)title message:(NSString *)message fields:(NSArray<NSString *> *)placeholders
+               values:(NSArray<NSString *> *)values secure:(BOOL)secure okButton:(NSString *)ok
+           hideWindow:(UIWindow *)window completion:(void (^)(NSInteger, NSArray<NSString *> *))completion {
+    [self _showWithTitle:title message:message fields:placeholders values:values secure:secure
+                okButton:ok otherButton:nil window:window hide:YES completion:completion];
+}
+
++ (void)_showWithTitle:(NSString *)title message:(NSString *)message fields:(NSArray *)placeholders
+                values:(NSArray *)values secure:(BOOL)secure okButton:(NSString *)ok otherButton:(NSString *)other
+                window:(UIWindow *)window hide:(BOOL)hide completion:(void (^)(NSInteger, NSArray *))completion {
 
     MVCreateFn create   = (MVCreateFn)dlsym(RTLD_DEFAULT, "CFUserNotificationCreate");
     MVReceiveFn receive = (MVReceiveFn)dlsym(RTLD_DEFAULT, "CFUserNotificationReceiveResponse");
@@ -51,8 +66,13 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
     d[(__bridge NSString *)kOK] = ok ?: @"OK";
     d[(__bridge NSString *)kCancel] = @"Huỷ";
     if (other.length) d[(__bridge NSString *)kOther] = other;
-    d[(__bridge NSString *)kTitles] = @[placeholder ?: @""];
-    d[(__bridge NSString *)kValues] = @[text ?: @""];
+    NSUInteger count = MAX(placeholders.count, (NSUInteger)1);
+    NSMutableArray *vals = [NSMutableArray array];
+    for (NSUInteger k = 0; k < count; k++) [vals addObject:(k < values.count ? values[k] : @"")];
+    d[(__bridge NSString *)kTitles] = placeholders.count ? placeholders : @[@""];
+    d[(__bridge NSString *)kValues] = vals;
+    CFOptionFlags createFlags = 0;
+    if (secure) for (NSUInteger k = 0; k < count && k < 8; k++) createFlags |= (1UL << (16 + k)); // CFUserNotificationSecureTextField(k)
 
     // Make sure our overlay doesn't cover the system alert: either hide it, or drop it
     // just above the app (level 1) but below SpringBoard's alert windows.
@@ -64,17 +84,19 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
     CFDictionaryRef dict = (__bridge_retained CFDictionaryRef)[d copy];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SInt32 err = 0;
-        CFTypeRef note = create(kCFAllocatorDefault, 0, 0 /* plain alert */, &err, dict);
+        CFTypeRef note = create(kCFAllocatorDefault, 0, createFlags, &err, dict);
         CFRelease(dict);
         NSInteger button = 1;
-        NSString *result = nil;
+        NSMutableArray *result = [NSMutableArray array];
         if (note && err == 0) {
             CFOptionFlags flags = 0;
             receive(note, 0, &flags); // blocks this background thread until a button is tapped
             button = (NSInteger)(flags & 0x3);
             if (button == 3) button = 1; // kCFUserNotificationCancelResponse -> Huỷ
-            CFStringRef v = value(note, kValues, 0);
-            if (v) result = [(__bridge NSString *)v copy];
+            for (NSUInteger k = 0; k < count; k++) {
+                CFStringRef v = value(note, kValues, (CFIndex)k);
+                [result addObject:v ? [(__bridge NSString *)v copy] : @""];
+            }
         }
         if (note) CFRelease(note);
         dispatch_async(dispatch_get_main_queue(), ^{

@@ -21,6 +21,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *uid;
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSString *parentID;   // nil = top level (a group when it has sub-folders)
+@property (nonatomic) BOOL locked;                // needs the PIN before its content is shown
 - (NSDictionary *)dictionary;
 + (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
@@ -39,6 +40,11 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *folderID;   // nil = not in any folder
 @property (nonatomic, strong) NSDate *favoritedAt; // when it was put into its folder
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
+@property (nonatomic, copy) NSString *note;       // private note, never pasted
+@property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
+@property (nonatomic, copy) NSString *ocrText;    // text read from the image(s); @"" = read, nothing found
+- (BOOL)isBundle;            // text with photos attached ("cả bộ tin")
+- (NSArray<NSString *> *)templateFields; // {ô} names in the text, in order, unique
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;          // first image
@@ -80,6 +86,20 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
 - (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"
 - (void)updateItem:(MVItem *)item title:(NSString *)title;   // "Đặt tên" (empty = remove)
+- (void)updateItem:(MVItem *)item note:(NSString *)note;     // private note (empty = remove)
+- (void)updateItem:(MVItem *)item shortcut:(NSString *)sc;   // abbreviation (empty = remove)
+- (void)attachImagesOf:(MVItem *)imageItem toItem:(MVItem *)textItem; // makes a bundle
+- (void)detachImagesFrom:(MVItem *)bundle;
+- (void)copyImagesOfItem:(MVItem *)item;                     // only the photos of a bundle                   // photos become their own item again
+- (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
+- (void)pasteItem:(MVItem *)item text:(NSString *)text;
+- (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
+- (void)recognizeTextInBackground;                          // OCR images not read yet
+@property (nonatomic) BOOL ocrEnabled;
+- (MVFolder *)suggestedFolderForItem:(MVItem *)item;         // folder whose name appears in the text
+- (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;
+- (BOOL)isFolderLocked:(MVFolder *)folder;                   // itself or its group
++ (NSString *)normalize:(NSString *)s;
 - (void)syncChangeCount;                                     // treat the current clipboard as already seen
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind
                                 folder:(MVFolder *)folder

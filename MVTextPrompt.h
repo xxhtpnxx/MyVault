@@ -25,4 +25,13 @@
           otherButton:(NSString *)other
           lowerWindow:(UIWindow *)window
            completion:(void (^)(NSInteger button, NSString *text))completion;
+// Several text fields at once (template fields). secure = hide the typing (PIN).
++ (void)showWithTitle:(NSString *)title
+              message:(NSString *)message
+               fields:(NSArray<NSString *> *)placeholders
+               values:(NSArray<NSString *> *)values
+               secure:(BOOL)secure
+             okButton:(NSString *)ok
+           hideWindow:(UIWindow *)window
+           completion:(void (^)(NSInteger button, NSArray<NSString *> *texts))completion;
 @end

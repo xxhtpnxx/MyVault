@@ -7,6 +7,7 @@
 // Folder sidebar width in Yêu thích (Settings slider / drag the sidebar edge)
 + (void)setSidebarWidth:(CGFloat)width;
 + (void)setSidebarRowHeight:(CGFloat)height;   // folder row height, 26–80pt
++ (void)setLockPIN:(NSString *)pin;           // Settings: "Mã khoá thư mục" (empty = locking off)
 + (void)setHideFavoritesInHistory:(BOOL)hide;  // Settings: "Ẩn mục đã lưu Yêu thích khỏi Lịch sử"
 - (void)closePanel;   // same as tapping Xong // opened from the keyboard: picking an item also pastes it
 @end

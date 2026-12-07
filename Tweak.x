@@ -54,6 +54,8 @@ static void MVMigrateLegacyPrefs(void) {
     CFRelease(keys);
 }
 
+static void MVHousekeeping(void);
+
 static void MVLoadPrefs(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     BOOL enabled       = [MVPref(@"enabled", @YES) boolValue];
@@ -77,6 +79,7 @@ static void MVLoadPrefs(void) {
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
     [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @46) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
+    [MVPanelController setLockPIN:MVPref(@"lockPIN", @"")];
 
     // Activation: valid key, or still inside the 3-day trial
     [MVLicense refreshWithKey:MVPref(@"licenseKey", @"")];
@@ -86,6 +89,8 @@ static void MVLoadPrefs(void) {
     store.paused = !enabled || !usable;
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
+    store.ocrEnabled = [MVPref(@"ocrEnabled", @YES) boolValue];
+    MVHousekeeping();
 
     // Publish keyboard settings to every app
     if (!gStateToken) notify_register_check(kMVNotifyKBState, &gStateToken);
@@ -109,6 +114,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
         @"autoPaste":    @(gAutoPaste),
         @"heightRatio":  @([MVPref(@"panelHeight", @85) doubleValue] / 100.0),
+        @"lockPIN":      MVPref(@"lockPIN", @""),
     };
 }
 
@@ -164,6 +170,66 @@ static void MVRunBackup(void) {
     });
 }
 
+// ---- iCloud Drive backup (auto once a day, or "Sao lưu lên iCloud ngay") ----
+static NSString *MVICloudDir(void) {
+    return @"/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/CopyHTPN";
+}
+
+static void MVRunICloudBackup(BOOL manual) {
+    static BOOL busy = NO;
+    if (busy) return;
+    busy = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *msg = nil;
+        BOOL ok = NO;
+        NSString *root = [MVICloudDir() stringByDeletingLastPathComponent];
+        if (![fm fileExistsAtPath:root]) {
+            msg = @"Chưa bật iCloud Drive trên máy này (Cài đặt → Apple ID → iCloud → iCloud Drive).";
+        } else {
+            [fm createDirectoryAtPath:MVICloudDir() withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString *err = nil;
+            NSString *path = [MVBackup createBackupError:&err];
+            if (!path) msg = err ?: @"Không tạo được bản sao lưu.";
+            else {
+                NSString *dest = [MVICloudDir() stringByAppendingPathComponent:@"CopyHTPN-tu-dong.copyhtpn"];
+                NSString *tmp = [dest stringByAppendingString:@".tmp"];
+                [fm removeItemAtPath:tmp error:nil];
+                NSError *e = nil;
+                if ([fm moveItemAtPath:path toPath:tmp error:&e]) {
+                    [fm removeItemAtPath:dest error:nil];
+                    ok = [fm moveItemAtPath:tmp toPath:dest error:&e];
+                }
+                if (!ok) { msg = e.localizedDescription ?: @"Không ghi được vào iCloud Drive."; [fm removeItemAtPath:path error:nil]; }
+            }
+        }
+        NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM/yyyy";
+        NSString *status = ok ? [NSString stringWithFormat:@"✅ %@", [df stringFromDate:[NSDate date]]] : [@"❌ " stringByAppendingString:msg];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            busy = NO;
+            if (ok) MVSetPref(@"icloudLast", [NSDate date]);
+            MVSetPref(@"icloudStatus", status);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            if (manual) notify_post(kMVNotifyICloudDone);
+        });
+    });
+}
+
+// Runs at launch, on every settings change and hourly
+static void MVHousekeeping(void) {
+    MVStore *store = [MVStore shared];
+    // Tự dọn Lịch sử
+    NSInteger days = [MVPref(@"autoCleanDays", @0) integerValue];
+    if (days > 0) [store purgeHistoryOlderThanDays:days];
+    // Đọc chữ trong ảnh: catch up on photos not read yet
+    if (store.ocrEnabled) [store recognizeTextInBackground];
+    // iCloud: once a day
+    if ([MVPref(@"icloudAuto", @NO) boolValue]) {
+        NSDate *last = MVPref(@"icloudLast", nil);
+        if (![last isKindOfClass:NSDate.class] || -[last timeIntervalSinceNow] > 23 * 3600) MVRunICloudBackup(NO);
+    }
+}
+
 static void MVRunRestore(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     NSString *file = MVPref(@"restorePath", @"");
@@ -201,6 +267,8 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunBackup();
         } else if ([n isEqualToString:@kMVNotifyRestore]) {
             MVRunRestore();
+        } else if ([n isEqualToString:@kMVNotifyICloud]) {
+            MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
             gShowAcked = YES;
         } else if ([n isEqualToString:@kMVNotifyCmd]) {
@@ -509,5 +577,6 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

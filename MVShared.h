@@ -23,6 +23,8 @@
 #define kMVNotifyBackupDone  "com.htpn.copyhtpn/backup-done"
 #define kMVNotifyRestore     "com.htpn.copyhtpn/restore"
 #define kMVNotifyRestoreDone "com.htpn.copyhtpn/restore-done"
+#define kMVNotifyICloud      "com.htpn.copyhtpn/icloud"       // "Sao lưu lên iCloud ngay" (Settings -> SpringBoard)
+#define kMVNotifyICloudDone  "com.htpn.copyhtpn/icloud-done"
 
 // "Sửa nội dung" hand-off (text travels through the clipboard)
 #define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)

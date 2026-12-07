@@ -39,6 +39,7 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
+    [MVPanelController setLockPIN:s[@"lockPIN"]];
 }
 
 + (BOOL)_autoPaste {

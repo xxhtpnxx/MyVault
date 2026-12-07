@@ -44,12 +44,32 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     MVItem *_pasteItem;
+    NSString *_pasteText;                 // filled template to paste instead of the item text
     NSUInteger _favCount;
     NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
+
+static NSString *gLockPIN = nil;
++ (void)setLockPIN:(NSString *)pin {
+    NSString *p = [pin isKindOfClass:NSString.class] ? pin : ([pin respondsToSelector:@selector(stringValue)] ? [(id)pin stringValue] : nil);
+    p = [p stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    gLockPIN = p.length ? p : nil;
+}
+// folders unlocked with the PIN while the panel is open
+static NSMutableSet<NSString *> *MVUnlocked(void) {
+    static NSMutableSet *s; static dispatch_once_t o;
+    dispatch_once(&o, ^{ s = [NSMutableSet set]; });
+    return s;
+}
+// last values typed into template fields, offered next time
+static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
 
 + (void)setSidebarRowHeight:(CGFloat)h { gSidebarRowHeight = MIN(MAX(h, 26), 80); }
 
@@ -375,6 +395,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         }
     }
 
+    // Locked folders: content stays hidden until opened with the PIN
+    if (gLockPIN) {
+        NSPredicate *visible = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return ![self _isHidden:i]; }];
+        scope = [scope filteredArrayUsingPredicate:visible];
+        _data = [_data filteredArrayUsingPredicate:visible];
+    }
+
     // Sequence numbers over the whole tab/folder (not just search results):
     // the oldest gets 1, newer ones get bigger numbers.
     NSArray *chrono = [scope sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
@@ -479,12 +506,14 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (void)_closePasting:(BOOL)paste {
     [self.view endEditing:YES];
     MVItem *pending = _pasteItem;
-    _pasteItem = nil;
+    NSString *pendingText = _pasteText;
+    _pasteItem = nil; _pasteText = nil;
+    [MVUnlocked() removeAllObjects];      // locked folders lock again when the panel closes
     BOOL client = [MVStore shared].isClient;
     void (^finish)(void) = ^{
         if (self.onDismiss) self.onDismiss();   // in-app: restores the text field first
         if (!paste) return;
-        if (client) { if (pending) [[MVStore shared] pasteItem:pending]; }
+        if (client) { if (pending) [[MVStore shared] pasteItem:pending text:pendingText]; }
         else notify_post(kMVNotifyPaste);       // the app that tapped the keyboard button pastes
     };
     UIViewController *card = self.navigationController.parentViewController;
@@ -551,6 +580,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
             [store moveItem:item toFolder:f];
         }]];
     };
+    MVFolder *sug = [store suggestedFolderForItem:item];
+    if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
     for (MVFolder *top in [store childrenOfFolder:nil]) {
         add(top, top.name);
         for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
@@ -589,6 +620,145 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         else f = [[MVStore shared] addFolderNamed:name];
         if (f && completion) completion(f);
     }];
+}
+
+#pragma mark - Locked folders
+
+// Hidden: inside a locked folder (or group) that wasn't opened with the PIN yet
+- (BOOL)_isHidden:(MVItem *)i {
+    if (!gLockPIN || !i.folderID) return NO;
+    MVStore *store = [MVStore shared];
+    MVFolder *f = [store folderWithID:i.folderID];
+    if (![store isFolderLocked:f]) return NO;
+    MVFolder *lockedOne = f.locked ? f : [store folderWithID:f.parentID];
+    return ![MVUnlocked() containsObject:lockedOne.uid];
+}
+
+- (BOOL)_folderNeedsPIN:(MVFolder *)f {
+    if (!gLockPIN || !f) return NO;
+    MVStore *store = [MVStore shared];
+    if (![store isFolderLocked:f]) return NO;
+    MVFolder *lockedOne = f.locked ? f : [store folderWithID:f.parentID];
+    return ![MVUnlocked() containsObject:lockedOne.uid];
+}
+
+- (void)_askPINFor:(MVFolder *)f then:(void (^)(void))next {
+    MVStore *store = [MVStore shared];
+    MVFolder *lockedOne = f.locked ? f : [store folderWithID:f.parentID];
+    __weak typeof(self) ws = self;
+    [self _askTitle:[NSString stringWithFormat:@"🔒 %@", lockedOne.name] message:@"Nhập mã khoá thư mục"
+             fields:@[@"Mã khoá"] values:@[@""] secure:YES completion:^(NSArray<NSString *> *v) {
+        if ([v.firstObject isEqualToString:gLockPIN]) {
+            [MVUnlocked() addObject:lockedOne.uid];
+            if (next) next();
+        } else if (v) {
+            [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeError];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sai mã" message:nil preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [ws presentViewController:a animated:YES completion:nil];
+        }
+    }];
+}
+
+// One or more text fields; completion gets nil when cancelled.
+// In an app: normal alert (real keyboard). In SpringBoard: the system prompt.
+- (void)_askTitle:(NSString *)title message:(NSString *)message fields:(NSArray<NSString *> *)fields
+           values:(NSArray<NSString *> *)values secure:(BOOL)secure completion:(void (^)(NSArray<NSString *> *))completion {
+    if ([MVStore shared].isClient) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+        for (NSUInteger k = 0; k < fields.count; k++) {
+            [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+                tf.placeholder = fields[k];
+                tf.text = k < values.count ? values[k] : nil;
+                tf.secureTextEntry = secure;
+                if (secure) tf.keyboardType = UIKeyboardTypeNumberPad;
+                tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+                tf.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+            }];
+        }
+        [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(id _) { if (completion) completion(nil); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(id _) {
+            NSMutableArray *out = [NSMutableArray array];
+            for (UITextField *tf in a.textFields) [out addObject:tf.text ?: @""];
+            if (completion) completion(out);
+        }]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    [MVTextPrompt showWithTitle:title message:message fields:fields values:values secure:secure okButton:@"OK"
+                     hideWindow:self.view.window completion:^(NSInteger button, NSArray<NSString *> *texts) {
+        if (completion) completion(button == 0 ? texts : nil);
+    }];
+}
+
+#pragma mark - Templates, notes, shortcuts, bundles
+
+// "{ô}" fields -> asks for each value, returns the filled text
+- (void)_fillTemplate:(MVItem *)item completion:(void (^)(NSString *filled))completion {
+    NSArray<NSString *> *fields = item.templateFields;
+    NSMutableArray *vals = [NSMutableArray array];
+    for (NSString *f in fields) [vals addObject:MVFieldMemory()[f] ?: @""];
+    [self _askTitle:(item.title.length ? item.title : @"Điền mẫu") message:@"Điền các ô rồi bấm OK để dán"
+             fields:fields values:vals secure:NO completion:^(NSArray<NSString *> *v) {
+        if (!v) return;
+        NSString *text = item.text;
+        for (NSUInteger k = 0; k < fields.count && k < v.count; k++) {
+            MVFieldMemory()[fields[k]] = v[k];
+            text = [text stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"{%@}", fields[k]] withString:v[k]];
+        }
+        completion(text);
+    }];
+}
+
+- (void)_noteItem:(MVItem *)item {
+    [self _askTitle:@"Ghi chú riêng" message:@"Chỉ bạn thấy, không bị dán ra ngoài. Để trống để xoá."
+             fields:@[@"VD: Chủ nhà A. Hùng 09xx, giá gốc 7tr5"] values:@[item.note ?: @""] secure:NO
+         completion:^(NSArray<NSString *> *v) { if (v) [[MVStore shared] updateItem:item note:v.firstObject]; }];
+}
+
+- (void)_shortcutItem:(MVItem *)item {
+    [self _askTitle:@"Cụm từ dán nhanh" message:@"Gõ cụm này vào ô tìm kiếm, mục sẽ hiện đầu tiên. Để trống để xoá."
+             fields:@[@"VD: sdt, stk, dc"] values:@[item.shortcut ?: @""] secure:NO
+         completion:^(NSArray<NSString *> *v) { if (v) [[MVStore shared] updateItem:item shortcut:v.firstObject]; }];
+}
+
+// Pick the other half of a bundle: photos for a text, or a text for photos
+- (void)_attachFor:(MVItem *)item fromView:(UIView *)source {
+    BOOL wantImages = item.type != MVItemTypeImage;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:(wantImages ? @"Gộp ảnh nào vào tin này?" : @"Gộp ảnh vào tin nào?")
+        message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    static NSDateFormatter *df;
+    if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM"; }
+    NSUInteger n = 0;
+    // newest first, same folder first
+    NSArray *items = [[MVStore shared].items sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        BOOL sa = item.folderID && [a.folderID isEqualToString:item.folderID];
+        BOOL sb = item.folderID && [b.folderID isEqualToString:item.folderID];
+        if (sa != sb) return sa ? NSOrderedAscending : NSOrderedDescending;
+        return [b.date compare:a.date];
+    }];
+    for (MVItem *o in items) {
+        if (o == item || [self _isHidden:o]) continue;
+        if (wantImages ? o.type != MVItemTypeImage : (o.type == MVItemTypeImage || o.isBundle)) continue;
+        NSString *label;
+        if (wantImages) label = [NSString stringWithFormat:@"🖼 %@%lu ảnh · %@", o.title.length ? [o.title stringByAppendingString:@" · "] : @"",
+                                 (unsigned long)o.imageCount, [df stringFromDate:o.date]];
+        else {
+            NSString *t = o.title.length ? o.title : [[o.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
+            if (t.length > 42) t = [[t substringToIndex:42] stringByAppendingString:@"…"];
+            label = t ?: @"";
+        }
+        MVItem *text = wantImages ? item : o, *img = wantImages ? o : item;
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) {
+            [[MVStore shared] attachImagesOf:img toItem:text];
+        }]];
+        if (++n >= 15) break;
+    }
+    if (!n) sheet.message = wantImages ? @"Chưa có mục ảnh nào. Copy ảnh trước rồi gộp." : @"Chưa có mục chữ nào.";
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = source ?: self.view;
+    sheet.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 // "Đặt tên" for an item; empty name removes it
@@ -699,11 +869,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         BOOL group = !child && [store childrenOfFolder:f].count > 0;
         // groups: ▸/▾ in front; sub-folders: indented, slightly dimmer
         NSString *prefix = group ? ([MVExpanded() containsObject:f.uid] || tv.isEditing ? @"▾ " : @"▸ ") : @"";
-        c.textLabel.text = [prefix stringByAppendingString:f.name];
+        NSString *lock = (gLockPIN && f.locked) ? ([MVUnlocked() containsObject:f.uid] ? @"🔓 " : @"🔒 ") : @"";
+        c.textLabel.text = [NSString stringWithFormat:@"%@%@%@", prefix, lock, f.name];
         c.indentationLevel = child ? 1 : 0;
         c.indentationWidth = 14;
         if (child) c.textLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1];
-        NSInteger n = [store countInFolder:f];
+        NSInteger n = [self _folderNeedsPIN:f] ? 0 : [store countInFolder:f];
         c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%ld", (long)n] : nil;
     }
 
@@ -725,6 +896,17 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         }
         if (tv.isEditing) { [tv deselectRowAtIndexPath:ip animated:NO]; return; }
         MVFolder *f = [self _folderAtRow:ip.row];       // row 0 -> nil (Tất cả)
+        if ([self _folderNeedsPIN:f]) {
+            __weak typeof(self) ws = self;
+            [tv deselectRowAtIndexPath:ip animated:NO];
+            [self _reload];   // keep the old selection highlighted
+            [self _askPINFor:f then:^{
+                if ([[MVStore shared] childrenOfFolder:f].count) [MVExpanded() addObject:f.uid];
+                gLastFolderID = f.uid;
+                [ws _reload];
+            }];
+            return;
+        }
         if (f && [[MVStore shared] childrenOfFolder:f].count) {
             // group: first tap selects + opens, tapping it again while selected closes it
             BOOL wasSelected = [gLastFolderID isEqualToString:f.uid];
@@ -737,8 +919,17 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
     MVItem *picked = _data[ip.row];
-    if ([MVStore shared].isClient && self.pasteOnSelect) _pasteItem = picked; // SpringBoard copies + pastes after closing
-    else [[MVStore shared] copyItemToPasteboard:picked];
+    if (picked.templateFields.count) {
+        __weak typeof(self) ws = self;
+        [self _fillTemplate:picked completion:^(NSString *filled) { [ws _usePicked:picked text:filled]; }];
+        return;
+    }
+    [self _usePicked:picked text:nil];
+}
+
+- (void)_usePicked:(MVItem *)picked text:(NSString *)text {
+    if ([MVStore shared].isClient && self.pasteOnSelect) { _pasteItem = picked; _pasteText = text; } // SpringBoard copies + pastes after closing
+    else [[MVStore shared] copyItemToPasteboard:picked text:text];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self _closePasting:self.pasteOnSelect];
 }
@@ -899,6 +1090,25 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     [menu addObject:[UIMenu menuWithTitle:@"Đưa vào nhóm" image:[UIImage systemImageNamed:@"folder.fill.badge.plus"]
                                                identifier:nil options:0 children:targets]];
                 }
+                if (!isChild) {
+                    [menu addObject:[UIAction actionWithTitle:(f.locked ? @"Bỏ khoá" : @"Khoá bằng mã")
+                        image:[UIImage systemImageNamed:(f.locked ? @"lock.open" : @"lock")] identifier:nil handler:^(id _) {
+                            if (!gLockPIN) {
+                                UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Chưa đặt mã khoá"
+                                    message:@"Vào Cài đặt → CopyHTPN → Khoá thư mục, nhập mã (VD 4 số) rồi quay lại khoá thư mục."
+                                    preferredStyle:UIAlertControllerStyleAlert];
+                                [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                                [ws presentViewController:a animated:YES completion:nil];
+                                return;
+                            }
+                            if (f.locked && ![MVUnlocked() containsObject:f.uid]) {
+                                [ws _askPINFor:f then:^{ [store setLocked:NO forFolder:f]; }];
+                            } else {
+                                [store setLocked:!f.locked forFolder:f];
+                                if (f.locked) { [MVUnlocked() removeObject:f.uid]; gLastFolderID = nil; [ws _reload]; }
+                            }
+                        }]];
+                }
                 UIAction *del = [UIAction actionWithTitle:(isGroup ? @"Xoá nhóm" : @"Xoá thư mục") image:[UIImage systemImageNamed:@"trash"]
                     identifier:nil handler:^(id _) { [ws _confirmDeleteFolder:f]; }];
                 del.attributes = UIMenuElementAttributesDestructive;
@@ -932,6 +1142,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                 [folderActions addObject:[UIMenu menuWithTitle:top.name image:[UIImage systemImageNamed:@"folder.fill"]
                                                     identifier:nil options:0 children:inner]];
             }
+            MVFolder *sug = [store suggestedFolderForItem:item];
+            if (sug && ![sug.uid isEqualToString:item.folderID]) {
+                UIAction *a = [UIAction actionWithTitle:[@"Gợi ý: " stringByAppendingString:sug.name]
+                    image:[UIImage systemImageNamed:@"sparkles"] identifier:nil handler:^(id _) { [store moveItem:item toFolder:sug]; }];
+                [folderActions insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil
+                    options:UIMenuOptionsDisplayInline children:@[a]] atIndex:0];
+            }
             [folderActions addObject:[UIAction actionWithTitle:@"Thư mục mới…"
                 image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(id _) {
                     [ws _promptFolderName:nil completion:^(MVFolder *f) { [[MVStore shared] moveItem:item toFolder:f]; }];
@@ -948,6 +1165,35 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     identifier:nil handler:^(id _) { [ws _editItem:item]; }]];
             }
             [children addObject:move];
+            [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
+                image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
+            NSMutableArray *more = [NSMutableArray array];
+            UIView *cellView = [tv cellForRowAtIndexPath:ip];
+            if (item.isBundle) {
+                [more addObject:[UIAction actionWithTitle:@"Chỉ copy ảnh" image:[UIImage systemImageNamed:@"photo.on.rectangle"]
+                    identifier:nil handler:^(id _) { [[MVStore shared] copyImagesOfItem:item]; }]];
+                [more addObject:[UIAction actionWithTitle:@"Chỉ copy chữ" image:[UIImage systemImageNamed:@"text.alignleft"]
+                    identifier:nil handler:^(id _) { [UIPasteboard generalPasteboard].string = item.text ?: @"";
+                        if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount]; }]];
+                [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
+                    identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
+                [more addObject:[UIAction actionWithTitle:@"Tách ảnh ra" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
+                    identifier:nil handler:^(id _) { [[MVStore shared] detachImagesFrom:item]; }]];
+            } else if (item.type == MVItemTypeImage) {
+                [more addObject:[UIAction actionWithTitle:@"Gộp vào tin chữ…" image:[UIImage systemImageNamed:@"rectangle.stack.badge.plus"]
+                    identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
+            } else {
+                [more addObject:[UIAction actionWithTitle:@"Gộp ảnh vào tin…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
+                    identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
+            }
+            if (item.type != MVItemTypeImage && item.templateFields.count) {
+                [more addObject:[UIAction actionWithTitle:@"Copy nguyên mẫu" image:[UIImage systemImageNamed:@"curlybraces"]
+                    identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }]];
+            }
+            [more addObject:[UIAction actionWithTitle:(item.shortcut.length ? [NSString stringWithFormat:@"Cụm dán nhanh: %@", item.shortcut] : @"Cụm từ dán nhanh…")
+                image:[UIImage systemImageNamed:@"bolt"] identifier:nil handler:^(id _) { [ws _shortcutItem:item]; }]];
+            [children addObject:[UIMenu menuWithTitle:@"Thêm" image:[UIImage systemImageNamed:@"ellipsis.circle"]
+                                           identifier:nil options:0 children:more]];
             if (item.folderID) {
                 [children addObject:[UIAction actionWithTitle:@"Bỏ khỏi Yêu thích" image:[UIImage systemImageNamed:@"star.slash"]
                     identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:nil]; }]];

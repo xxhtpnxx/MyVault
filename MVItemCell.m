@@ -260,6 +260,22 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _text.numberOfLines = 3;
     [self.contentView bringSubviewToFront:_title];
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
+    // Small markers in front of the text: 📎 photos attached, 📝 private note, {} template, ⚡ shortcut
+    if (!isImage) {
+        NSMutableString *tags = [NSMutableString string];
+        if (item.isBundle) [tags appendFormat:@"📎%lu ảnh  ", (unsigned long)item.imageCount];
+        if (item.templateFields.count) [tags appendString:@"{mẫu}  "];
+        if (item.shortcut.length) [tags appendFormat:@"⚡%@  ", item.shortcut];
+        if (item.note.length) [tags appendString:@"📝  "];
+        if (tags.length) {
+            NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:tags attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:MAX(7, gFontSize - 2) weight:UIFontWeightSemibold],
+                NSForegroundColorAttributeName: UIColor.systemTealColor }];
+            [a appendAttributedString:[[NSAttributedString alloc] initWithString:item.text ?: @"" attributes:@{
+                NSFontAttributeName: _text.font, NSForegroundColorAttributeName: _text.textColor }]];
+            _text.attributedText = a;
+        }
+    }
 
     _pin.hidden = !item.pinned;
 

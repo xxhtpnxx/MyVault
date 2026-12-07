@@ -2,6 +2,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
+#import <Vision/Vision.h>
 #import "MVShared.h"
 
 // In the app process (in-app panel) the store is a client of SpringBoard
@@ -65,12 +66,13 @@ static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathCompo
 - (NSDictionary *)dictionary {
     NSMutableDictionary *d = [@{ @"uid": self.uid ?: @"", @"name": self.name ?: @"" } mutableCopy];
     if (self.parentID) d[@"parentID"] = self.parentID;
+    if (self.locked) d[@"locked"] = @YES;
     return d;
 }
 + (instancetype)folderWithDictionary:(NSDictionary *)d {
     if (![d isKindOfClass:NSDictionary.class] || !d[@"uid"] || !d[@"name"]) return nil;
     MVFolder *f = [MVFolder new];
-    f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"];
+    f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"]; f.locked = [d[@"locked"] boolValue];
     return f;
 }
 @end
@@ -91,13 +93,34 @@ static NSString *MVNormalize(NSString *s) {
 
 - (void)setText:(NSString *)text { _text = [text copy]; _searchKey = nil; }
 - (void)setTitle:(NSString *)title { _title = [title copy]; _searchKey = nil; }
+- (void)setNote:(NSString *)note { _note = [note copy]; _searchKey = nil; }
+- (void)setOcrText:(NSString *)t { _ocrText = [t copy]; _searchKey = nil; }
 
 - (NSString *)searchKey {
     if (!_searchKey) {
-        NSString *body = self.type == MVItemTypeImage ? @"hinh anh" : (self.text ?: @"");
-        _searchKey = MVNormalize(self.title.length ? [NSString stringWithFormat:@"%@ %@", self.title, body] : body);
+        NSMutableArray *parts = [NSMutableArray array];
+        if (self.title.length) [parts addObject:self.title];
+        if (self.type == MVItemTypeImage || self.isBundle) [parts addObject:@"hinh anh"];
+        if (self.type != MVItemTypeImage && self.text) [parts addObject:self.text];
+        if (self.note.length) [parts addObject:self.note];         // search by ghi chú too
+        if (self.ocrText.length) [parts addObject:self.ocrText];   // and by text inside photos
+        _searchKey = MVNormalize([parts componentsJoinedByString:@" "]);
     }
     return _searchKey;
+}
+
+- (BOOL)isBundle { return self.type != MVItemTypeImage && self.imageCount > 0; }
+
+- (NSArray<NSString *> *)templateFields {
+    if (self.type == MVItemTypeImage || ![self.text containsString:@"{"]) return @[];
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"\\{([^{}\\n]{1,30})\\}" options:0 error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSTextCheckingResult *m in [re matchesInString:self.text options:0 range:NSMakeRange(0, self.text.length)]) {
+        NSString *f = [self.text substringWithRange:[m rangeAtIndex:1]];
+        if (![out containsObject:f]) [out addObject:f];
+    }
+    return out;
 }
 
 - (NSDictionary *)dictionary {
@@ -115,6 +138,9 @@ static NSString *MVNormalize(NSString *s) {
     if (self.folderID) d[@"folderID"] = self.folderID;
     if (self.favoritedAt) d[@"favoritedAt"] = self.favoritedAt;
     if (self.pixelSize.width > 0) { d[@"pw"] = @(self.pixelSize.width); d[@"ph"] = @(self.pixelSize.height); }
+    if (self.note.length) d[@"note"] = self.note;
+    if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
+    if (self.ocrText) d[@"ocr"] = self.ocrText;
     return d;
 }
 
@@ -133,6 +159,9 @@ static NSString *MVNormalize(NSString *s) {
     i.folderID = d[@"folderID"];
     i.favoritedAt = d[@"favoritedAt"];
     i.pixelSize = CGSizeMake([d[@"pw"] doubleValue], [d[@"ph"] doubleValue]);
+    i.note = d[@"note"];
+    i.shortcut = d[@"shortcut"];
+    i.ocrText = d[@"ocr"];
     return i;
 }
 
@@ -212,9 +241,15 @@ static NSString *MVNormalize(NSString *s) {
     return nil;
 }
 
-- (void)pasteItem:(MVItem *)item {
-    if (gClient) { [self _send:@{ @"op": @"paste", @"uid": item.uid }]; return; }
-    [self copyItemToPasteboard:item];
+- (void)pasteItem:(MVItem *)item { [self pasteItem:item text:nil]; }
+
+- (void)pasteItem:(MVItem *)item text:(NSString *)text {
+    if (gClient) {
+        NSMutableDictionary *c = [@{ @"op": @"paste", @"uid": item.uid } mutableCopy];
+        if (text) c[@"text"] = text;
+        [self _send:c]; return;
+    }
+    [self copyItemToPasteboard:item text:text];
     notify_post(kMVNotifyPaste);
 }
 
@@ -229,8 +264,14 @@ static NSString *MVNormalize(NSString *s) {
     NSString *op = c[@"op"];
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
-    if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item]; }
-    else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item]; }
+    if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
+    else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
+    else if ([op isEqualToString:@"shortcut"])    { if (item) [self updateItem:item shortcut:c[@"shortcut"]]; }
+    else if ([op isEqualToString:@"attach"])      { MVItem *img = [self itemWithUID:c[@"image"]]; if (item && img) [self attachImagesOf:img toItem:item]; }
+    else if ([op isEqualToString:@"detach"])      { if (item) [self _detachImagesFrom:item newUID:c[@"new"]]; }
+    else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
     else if ([op isEqualToString:@"clear"])       { [self clearUnpinned]; }
@@ -252,7 +293,7 @@ static NSString *MVNormalize(NSString *s) {
 
 // Small JPEG thumbnail of the first image (SpringBoard), also records the pixel size
 - (NSString *)thumbnailPathForItem:(MVItem *)item {
-    if (item.type != MVItemTypeImage) return nil;
+    if (item.imageCount == 0) return nil;
     NSString *path = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", item.uid];
     if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return path;
     UIImage *full = item.image;
@@ -422,6 +463,18 @@ static NSString *MVNormalize(NSString *s) {
         }
         [out addObject:i];
     }
+    // "Cụm từ dán nhanh": an exact abbreviation match jumps to the top
+    NSString *nq = [MVNormalize(q) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (nq.length) {
+        NSMutableArray *hits = [NSMutableArray array];
+        for (MVItem *i in self.items) {
+            if (i.shortcut.length && [MVNormalize(i.shortcut) isEqualToString:nq]) [hits addObject:i];
+        }
+        if (hits.count) {
+            [out removeObjectsInArray:hits];
+            [out insertObjects:hits atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, hits.count)]];
+        }
+    }
     return out;
 }
 
@@ -461,6 +514,7 @@ static NSString *MVNormalize(NSString *s) {
         item.imageHash = hash;
         // small thumbnail for the in-app panel, made in the background
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
+        if (_ocrEnabled) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self recognizeTextInBackground]; });
     } else if (pb.hasURLs && pb.URL) {
         item.type = MVItemTypeURL;
         item.text = pb.URL.absoluteString;
@@ -560,20 +614,51 @@ static NSString *MVNormalize(NSString *s) {
 
 #pragma mark Item actions
 
-- (void)copyItemToPasteboard:(MVItem *)item {
-    if (gClient) { [self _send:@{ @"op": @"copy", @"uid": item.uid }]; return; }
+- (void)copyItemToPasteboard:(MVItem *)item { [self copyItemToPasteboard:item text:nil]; }
+
+- (NSArray *)_pasteboardImageItems:(MVItem *)item {
+    NSMutableArray *items = [NSMutableArray array];
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    for (NSString *name in names) {
+        NSData *d = MVImageData(name);
+        if (!d) continue;
+        NSString *uti = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.png";
+        [items addObject:@{ uti: d }];
+    }
+    return items;
+}
+
+- (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override {
+    if (gClient) {
+        NSMutableDictionary *c = [@{ @"op": @"copy", @"uid": item.uid } mutableCopy];
+        if (override) c[@"text"] = override;
+        [self _send:c]; return;
+    }
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    if (override || item.isBundle) {
+        // text first (it gets pasted), then the photos replace it on the clipboard,
+        // ready for the next paste / "Dán" in the photo picker
+        pb.string = override ?: item.text ?: @"";
+        _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+        item.date = [NSDate date];
+        [self _saveItems];
+        if (item.isBundle) {
+            NSInteger mine = pb.changeCount;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                UIPasteboard *p = [UIPasteboard generalPasteboard];
+                if (p.changeCount != mine) return;         // something else was copied meanwhile
+                NSArray *imgs = [self _pasteboardImageItems:item];
+                if (!imgs.count) return;
+                p.items = imgs;
+                self->_selfChangeCount = p.changeCount; self->_lastChangeCount = p.changeCount;
+            });
+        }
+        return;
+    }
     switch (item.type) {
         case MVItemTypeImage: {
             // Put every image back, each as its own pasteboard item, so all of them paste
-            NSMutableArray *items = [NSMutableArray array];
-            NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
-            for (NSString *name in names) {
-                NSData *d = MVImageData(name);
-                if (!d) continue;
-                NSString *uti = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.png";
-                [items addObject:@{ uti: d }];
-            }
+            NSArray *items = [self _pasteboardImageItems:item];
             if (items.count) pb.items = items;
             break;
         }
@@ -627,6 +712,201 @@ static NSString *MVNormalize(NSString *s) {
         if (!u.scheme) item.type = MVItemTypeText; // no longer a link
     }
     [self _saveItems];
+}
+
+- (void)updateItem:(MVItem *)item note:(NSString *)note {
+    if (!item) return;
+    note = [note stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [self _send:@{ @"op": @"note", @"uid": item.uid, @"note": note ?: @"" }];
+    item.note = note.length ? note : nil;
+    [self _saveItems];
+}
+
+- (void)updateItem:(MVItem *)item shortcut:(NSString *)sc {
+    if (!item) return;
+    sc = [sc stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [self _send:@{ @"op": @"shortcut", @"uid": item.uid, @"shortcut": sc ?: @"" }];
+    item.shortcut = sc.length ? sc : nil;
+    [self _saveItems];
+}
+
+- (void)attachImagesOf:(MVItem *)img toItem:(MVItem *)text {
+    if (!img || !text || img == text || img.type != MVItemTypeImage || text.type == MVItemTypeImage) return;
+    [self _send:@{ @"op": @"attach", @"uid": text.uid, @"image": img.uid }];
+    NSMutableArray *names = [NSMutableArray arrayWithArray:text.imageNames ?: @[]];
+    [names addObjectsFromArray:img.imageNames ?: (img.imageName ? @[img.imageName] : @[])];
+    text.imageNames = names;
+    text.imageName = names.firstObject;
+    if (text.pixelSize.width <= 0) text.pixelSize = img.pixelSize;
+    if (img.ocrText.length) text.ocrText = text.ocrText.length ? [text.ocrText stringByAppendingFormat:@" %@", img.ocrText] : img.ocrText;
+    if (!text.title.length && img.title.length) text.title = img.title;
+    // the bundle's thumbnail is the photo item's thumbnail
+    if (!gClient) {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *from = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", img.uid];
+        NSString *to = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", text.uid];
+        [fm removeItemAtPath:to error:nil];
+        [fm moveItemAtPath:from toPath:to error:nil];
+    }
+    [_items removeObject:img];     // files now belong to the bundle, keep them
+    [self _saveItems];
+}
+
+- (void)copyImagesOfItem:(MVItem *)item {
+    if (gClient) { [self _send:@{ @"op": @"copyImages", @"uid": item.uid }]; return; }
+    NSArray *imgs = [self _pasteboardImageItems:item];
+    if (!imgs.count) return;
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    pb.items = imgs;
+    _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+}
+
+- (void)detachImagesFrom:(MVItem *)bundle {
+    NSString *uid = [NSUUID UUID].UUIDString;
+    [self _send:@{ @"op": @"detach", @"uid": bundle.uid, @"new": uid }];
+    [self _detachImagesFrom:bundle newUID:uid];
+}
+
+- (void)_detachImagesFrom:(MVItem *)bundle newUID:(NSString *)uid {
+    if (!bundle.isBundle || !uid) return;
+    MVItem *img = [MVItem new];
+    img.uid = uid;
+    img.type = MVItemTypeImage;
+    img.imageNames = bundle.imageNames;
+    img.imageName = bundle.imageNames.firstObject;
+    img.pixelSize = bundle.pixelSize;
+    img.date = [NSDate date];
+    img.sourceApp = bundle.sourceApp;
+    img.folderID = bundle.folderID;
+    img.favoritedAt = bundle.folderID ? [NSDate date] : nil;
+    bundle.imageNames = nil; bundle.imageName = nil; bundle.pixelSize = CGSizeZero; bundle.ocrText = nil;
+    if (!gClient) {
+        [[NSFileManager defaultManager] removeItemAtPath:[MVThumbDir() stringByAppendingFormat:@"/%@.jpg", bundle.uid] error:nil];
+        // re-hash so duplicate checks keep working
+        NSMutableArray *datas = [NSMutableArray array];
+        for (NSString *n in img.imageNames) { NSData *d = MVImageData(n); if (d) [datas addObject:d]; }
+        img.imageHash = datas.count ? MVHashOfDatas(datas) : nil;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:img]; });
+    }
+    [_items addObject:img];
+    [self _saveItems];
+    if (!gClient && _ocrEnabled) [self recognizeTextInBackground];
+}
+
+- (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days {
+    if (gClient || days <= 0) return 0;
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0];
+    NSUInteger n = 0;
+    for (MVItem *i in [_items copy]) {
+        if (i.isFavorite || i.pinned || [i.date compare:limit] != NSOrderedAscending) continue;
+        [self _removeFiles:i];
+        [_items removeObject:i];
+        n++;
+    }
+    if (n) [self _saveItems];
+    return n;
+}
+
+// Words in a folder name that don't identify a place ("CC", "KĐT", "Nhà"...)
+static NSSet *MVFolderStopWords(void) {
+    static NSSet *s;
+    if (!s) s = [NSSet setWithArray:@[@"cc", @"chung", @"cu", @"kdt", @"khu", @"do", @"thi", @"nha", @"toa",
+                                      @"mbkd", @"nguyen", @"can", @"du", @"an", @"-", @"–", @"|", @"/"]];
+    return s;
+}
+
+- (MVFolder *)suggestedFolderForItem:(MVItem *)item {
+    NSString *hay = item.searchKey;
+    if (!hay.length) return nil;
+    MVFolder *best = nil; NSUInteger bestScore = 0;
+    for (MVFolder *f in _folders) {
+        if ([self childrenOfFolder:f].count) continue;             // suggest the exact sub-folder, not a group
+        NSString *name = MVNormalize(f.name);
+        NSMutableArray *words = [NSMutableArray array];
+        for (NSString *w in [name componentsSeparatedByCharactersInSet:
+                             [NSCharacterSet characterSetWithCharactersInString:@" -–|/,.()"]])
+            if (w.length && ![MVFolderStopWords() containsObject:w]) [words addObject:w];
+        if (!words.count) continue;
+        NSString *phrase = [words componentsJoinedByString:@" "];
+        if (![hay containsString:phrase]) continue;
+        // longer names win; a matching "cc"/"kdt" prefix in the text breaks ties
+        NSUInteger score = phrase.length * 10;
+        NSString *full = [name stringByReplacingOccurrencesOfString:@" - " withString:@" "];
+        if ([hay containsString:full]) score += 5;
+        if ([name hasPrefix:@"cc"] && ([hay containsString:@"chung cu"] || [hay containsString:@"cc "])) score += 3;
+        if ([name hasPrefix:@"kdt"] && ([hay containsString:@"kdt"] || [hay containsString:@"lien ke"] || [hay containsString:@"khu do thi"])) score += 3;
+        if (score > bestScore) { bestScore = score; best = f; }
+    }
+    return best;
+}
+
+- (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder {
+    if (!folder) return;
+    [self _send:@{ @"op": @"folderLock", @"folder": folder.uid, @"value": @(locked) }];
+    folder.locked = locked;
+    [self _saveFolders];
+}
+
+- (BOOL)isFolderLocked:(MVFolder *)folder {
+    if (!folder) return NO;
+    return folder.locked || [self folderWithID:folder.parentID].locked;
+}
+
++ (NSString *)normalize:(NSString *)s { return MVNormalize(s); }
+
+#pragma mark OCR (Đọc chữ trong ảnh)
+
+static NSString *MVRecognize(NSData *data) {
+    if (!data.length) return nil;
+    __block NSMutableArray *lines = [NSMutableArray array];
+    VNRecognizeTextRequest *req = [[VNRecognizeTextRequest alloc] initWithCompletionHandler:^(VNRequest *r, NSError *e) {
+        for (VNRecognizedTextObservation *o in r.results) {
+            NSString *t = [o topCandidates:1].firstObject.string;
+            if (t.length) [lines addObject:t];
+        }
+    }];
+    req.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
+    req.usesLanguageCorrection = YES;
+    static NSArray *langs;
+    if (!langs) {
+        NSArray *supported = [req supportedRecognitionLanguagesAndReturnError:nil] ?: @[];
+        NSMutableArray *want = [NSMutableArray array];
+        for (NSString *l in @[@"vi-VT", @"vi-VN", @"en-US"]) if ([supported containsObject:l]) [want addObject:l];
+        langs = want.count ? want : @[@"en-US"];
+    }
+    req.recognitionLanguages = langs;
+    VNImageRequestHandler *h = [[VNImageRequestHandler alloc] initWithData:data options:@{}];
+    @try { [h performRequests:@[req] error:nil]; } @catch (id e) { return nil; }
+    return [lines componentsJoinedByString:@" "];
+}
+
+- (void)recognizeTextInBackground {
+    if (gClient || !_ocrEnabled) return;
+    static BOOL running = NO;
+    if (running) return;
+    MVItem *next = nil;
+    for (MVItem *i in self.items) if (i.imageCount > 0 && i.ocrText == nil) { next = i; break; }
+    if (!next) return;
+    running = YES;
+    NSArray *names = [(next.imageNames ?: @[]) subarrayWithRange:NSMakeRange(0, MIN(next.imageNames.count, (NSUInteger)6))];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
+        NSMutableArray *parts = [NSMutableArray array];
+        for (NSString *n in names) {
+            @autoreleasepool {
+                NSString *t = MVRecognize(MVImageData(n));
+                if (t.length) [parts addObject:t];
+            }
+        }
+        NSString *all = [parts componentsJoinedByString:@" "];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            running = NO;
+            if ([self->_items containsObject:next]) { next.ocrText = all ?: @""; [self _saveItems]; }
+            // next one, gently
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self recognizeTextInBackground];
+            });
+        });
+    });
 }
 
 - (void)syncChangeCount {

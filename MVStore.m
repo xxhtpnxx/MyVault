@@ -254,7 +254,9 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
                       [NSDate date].timeIntervalSince1970 * 1000, (unsigned long)(++_cmdCounter % 100000)];
     NSString *path = [gClientRoot stringByAppendingFormat:@"/cmds/%@", name];
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:cmd format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    [data writeToFile:path atomically:YES];
+    BOOL ok = [data writeToFile:path atomically:YES];
+    if (![cmd[@"op"] isEqualToString:@"syncState"])
+        [MVStore log:@"send %@ %@%@", cmd[@"op"], cmd[@"name"] ?: cmd[@"uid"] ?: @"", ok ? @"" : @" WRITE FAILED"];
     notify_post(kMVNotifyCmd);
 }
 
@@ -284,6 +286,9 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 // SpringBoard: apply a change made in the in-app panel
 - (void)applyCommand:(NSDictionary *)c {
     NSString *op = c[@"op"];
+    if (![op isEqualToString:@"syncState"])
+        [MVStore log:@"apply %@ %@ (folders before: %lu)", op, c[@"name"] ?: c[@"uid"] ?: @"", (unsigned long)_folders.count];
+    if ([op isEqualToString:@"syncState"]) { [self _applyStateSync:c]; return; }
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
@@ -323,6 +328,40 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     }
     else if ([op isEqualToString:@"moveFolder"])  { [self moveFolderFromIndex:[c[@"from"] integerValue] toIndex:[c[@"to"] integerValue]]; }
     else if ([op isEqualToString:@"pref"])        { if (c[@"key"] && c[@"value"]) [self setSharedPref:c[@"key"] value:c[@"value"]]; }
+}
+
+// The app's view of folders + favourites when its panel closed. Anything SpringBoard
+// is missing (a lost command) is added back; nothing is deleted here.
+- (void)_applyStateSync:(NSDictionary *)c {
+    NSUInteger added = 0, moved = 0, fixed = 0;
+    NSMutableArray *pendingParents = [NSMutableArray array];
+    for (NSDictionary *d in c[@"folders"]) {
+        MVFolder *incoming = [MVFolder folderWithDictionary:d];
+        if (!incoming) continue;
+        MVFolder *mine = [self folderWithID:incoming.uid];
+        if (!mine) {
+            mine = [MVFolder new]; mine.uid = incoming.uid; mine.name = incoming.name;
+            mine.locked = incoming.locked; mine.scriptName = incoming.scriptName;
+            [_folders addObject:mine];
+            added++;
+        }
+        if (incoming.parentID) [pendingParents addObject:@[mine, incoming.parentID]];
+    }
+    for (NSArray *pp in pendingParents) {
+        MVFolder *f = pp[0]; MVFolder *parent = [self folderWithID:pp[1]];
+        if (parent && !f.parentID && ![parent.uid isEqualToString:f.uid] && !parent.parentID) { f.parentID = parent.uid; fixed++; }
+    }
+    NSDictionary *favs = c[@"favs"];
+    for (NSString *uid in favs) {
+        MVItem *i = [self itemWithUID:uid];
+        NSString *fid = favs[uid];
+        if (!i || ![self folderWithID:fid] || [i.folderID isEqualToString:fid]) continue;
+        if (!i.folderID) { i.folderID = fid; i.favoritedAt = i.favoritedAt ?: [NSDate date]; moved++; }
+    }
+    [MVStore log:@"sync: +%lu folders, %lu parents fixed, %lu favourites restored (now %lu folders)",
+        (unsigned long)added, (unsigned long)fixed, (unsigned long)moved, (unsigned long)_folders.count];
+    if (added || fixed) [self _saveFolders];
+    if (moved) [self _saveItems];
 }
 
 // Small JPEG thumbnail of the first image (SpringBoard), also records the pixel size
@@ -1083,6 +1122,33 @@ static NSSet *MVFolderStopWords(void) {
 
 + (NSString *)normalize:(NSString *)s { return MVNormalize(s); }
 + (NSString *)clientRoot { return gClientRoot; }
+
++ (void)log:(NSString *)format, ... {
+    va_list ap; va_start(ap, format);
+    NSString *msg = [[NSString alloc] initWithFormat:format arguments:ap];
+    va_end(ap);
+    static NSDateFormatter *df;
+    if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"dd/MM HH:mm:ss.SSS"; }
+    NSString *line = [NSString stringWithFormat:@"%@ [%@] %@\n", [df stringFromDate:[NSDate date]],
+                      gClient ? NSBundle.mainBundle.bundleIdentifier : @"SB", msg];
+    NSString *path = gClient ? [gClientRoot stringByAppendingPathComponent:@"client.log"]
+                             : [MVDir() stringByAppendingPathComponent:@"debug.log"];
+    NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!h) { [line writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil]; return; }
+    unsigned long long size = [h seekToEndOfFile];
+    if (size > 400 * 1024) { [h closeFile]; [line writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil]; return; }
+    [h writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+    [h closeFile];
+}
+
+- (void)sendStateSync {
+    if (!gClient) return;
+    NSMutableArray *folders = [NSMutableArray array];
+    for (MVFolder *f in _folders) [folders addObject:[f dictionary]];
+    NSMutableDictionary *favs = [NSMutableDictionary dictionary];
+    for (MVItem *i in _items) if (i.folderID) favs[i.uid] = i.folderID;
+    [self _send:@{ @"op": @"syncState", @"folders": folders, @"favs": favs }];
+}
 - (void)sendCommand:(NSDictionary *)cmd { [self _send:cmd]; }
 
 - (void)setScript:(NSString *)name forFolder:(MVFolder *)folder {
@@ -1228,6 +1294,7 @@ static NSSet *MVFolderStopWords(void) {
 
 - (void)_saveFolders {
     if (gClient) { [self _notify]; return; }
+    if (_folders.count == 0) [MVStore log:@"saving EMPTY folder list"];
     NSMutableArray *arr = [NSMutableArray array];
     for (MVFolder *f in _folders) [arr addObject:[f dictionary]];
     dispatch_async(_ioQueue, ^{ [arr writeToFile:MVFolderPath() atomically:YES]; });

@@ -108,7 +108,9 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;
 - (BOOL)isFolderLocked:(MVFolder *)folder;                   // itself or its group
 + (NSString *)normalize:(NSString *)s;
-+ (NSString *)clientRoot;                                    // app side: <tmp>/CopyHTPN
++ (NSString *)clientRoot;
++ (void)log:(NSString *)format, ... NS_FORMAT_FUNCTION(1,2);   // debug log (SpringBoard: data folder, app: its tmp)
+- (void)sendStateSync;                                       // app: full folder list + where each favourite is                                    // app side: <tmp>/CopyHTPN
 - (void)sendCommand:(NSDictionary *)cmd;                     // app side: queue a command for SpringBoard
 - (void)setScript:(NSString *)name forFolder:(MVFolder *)folder; // nil = none
 @property (nonatomic) BOOL refreshImages;                    // re-encode photos of scripted bundles on each paste

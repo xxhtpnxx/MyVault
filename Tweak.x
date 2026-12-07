@@ -304,6 +304,15 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"scriptImportPath", @"");
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyScriptImportDone);
+        } else if ([n isEqualToString:@kMVNotifyDebugExport]) {
+            NSString *path = [[MVStore dataDirectory] stringByAppendingPathComponent:@"debug.log"];
+            NSString *t = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] ?: @"(trống)";
+            if (t.length > 60000) t = [t substringFromIndex:t.length - 60000];
+            NSMutableString *info = [NSMutableString stringWithFormat:@"Thư mục trong SpringBoard: %lu\n", (unsigned long)[MVStore shared].folders.count];
+            for (MVFolder *f in [MVStore shared].folders) [info appendFormat:@"  %@%@\n", f.parentID ? @"  └ " : @"", f.name];
+            MVSetPref(@"debugLogText", [NSString stringWithFormat:@"%@\n%@", info, t]);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyDebugExportDone);
         } else if ([n isEqualToString:@kMVNotifyICloud]) {
             MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
@@ -654,5 +663,6 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

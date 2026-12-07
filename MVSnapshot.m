@@ -101,6 +101,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     }
 
     MVExported()[root] = @[ @(store.version), settings ?: @{} ];
+    [MVStore log:@"export %@: %lu items, %lu folders", bid, (unsigned long)items.count, (unsigned long)folders.count];
 
     [MVScriptRunner exportToClientRoot:root];   // "Script khi dán" runs inside the app too
     gActiveRoot = root;
@@ -108,6 +109,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
 }
 
 + (void)processCommands {
+    [MVStore log:@"cmd notify, front=%@ active=%@", [MVStore frontmostBundleID], gActiveRoot.lastPathComponent ? [[gActiveRoot stringByDeletingLastPathComponent] stringByDeletingLastPathComponent].lastPathComponent : @"-"];
     // the app may have opened its panel before SpringBoard heard about it:
     // also look in the frontmost app's folder
     NSString *front = MVHomeFor([MVStore frontmostBundleID]);
@@ -119,11 +121,18 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
 + (void)_processIn:(NSString *)root {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *dir = [root stringByAppendingPathComponent:@"cmds"];
-    NSArray *files = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
+    NSError *lsErr = nil;
+    NSArray *files = [[fm contentsOfDirectoryAtPath:dir error:&lsErr] sortedArrayUsingSelector:@selector(compare:)];
+    if (lsErr && lsErr.code != NSFileReadNoSuchFileError) [MVStore log:@"cannot list %@: %@", dir, lsErr.localizedDescription];
+    if (files.count) [MVStore log:@"process %lu file(s) in %@", (unsigned long)files.count, dir];
+    // the app's own log comes along
+    NSString *clog = [root stringByAppendingPathComponent:@"client.log"];
+    NSString *ctext = [NSString stringWithContentsOfFile:clog encoding:NSUTF8StringEncoding error:nil];
+    if (ctext.length) { [fm removeItemAtPath:clog error:nil]; [MVStore log:@"--- app log ---\n%@--- end app log ---", ctext]; }
     for (NSString *f in files) {
         NSString *path = [dir stringByAppendingPathComponent:f];
         // a command that was being applied when SpringBoard stopped: skip it (it may be what crashed)
-        if ([f.pathExtension isEqualToString:@"working"]) { [fm removeItemAtPath:path error:nil]; continue; }
+        if ([f.pathExtension isEqualToString:@"working"]) { [MVStore log:@"dropping unfinished %@", f]; [fm removeItemAtPath:path error:nil]; continue; }
         if (![f.pathExtension isEqualToString:@"plist"]) continue;
         NSData *data = [NSData dataWithContentsOfFile:path];
         NSDictionary *cmd = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;

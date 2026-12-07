@@ -32,6 +32,8 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyScriptImportDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyDebugExportDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
 }
 
 - (void)dealloc {
@@ -98,6 +100,12 @@ static id MVPrefValue(NSString *key) {
     notify_post(kMVNotifyICloud);
 }
 
+// "Gửi nhật ký lỗi"
+- (void)shareDebugLog:(PSSpecifier *)spec {
+    [self _showProgress:@"Đang lấy nhật ký"];
+    notify_post(kMVNotifyDebugExport);
+}
+
 // "Thêm script (.js)…"
 - (void)importScript:(PSSpecifier *)spec {
     _pickingScript = YES;
@@ -142,6 +150,18 @@ static id MVPrefValue(NSString *key) {
 }
 
 - (void)_backupFinished:(NSString *)name {
+    if ([name isEqualToString:@kMVNotifyDebugExportDone]) {
+        NSString *t = MVPrefValue(@"debugLogText") ?: @"(trống)";
+        [self _hideProgressThen:^{
+            NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN-nhat-ky.txt"];
+            [t writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+            share.popoverPresentationController.sourceView = self.view;
+            share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+            [self presentViewController:share animated:YES completion:nil];
+        }];
+        return;
+    }
     if ([name isEqualToString:@kMVNotifyScriptImportDone]) {
         NSString *r = MVPrefValue(@"scriptImportResult") ?: @"Xong.";
         [self _hideProgressThen:^{

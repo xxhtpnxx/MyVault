@@ -27,6 +27,8 @@
 #define kMVNotifyRestoreDone "com.htpn.copyhtpn/restore-done"
 #define kMVNotifyICloud      "com.htpn.copyhtpn/icloud"       // "Sao lưu lên iCloud ngay" (Settings -> SpringBoard)
 #define kMVNotifyICloudDone  "com.htpn.copyhtpn/icloud-done"
+#define kMVNotifyDebugExport     "com.htpn.copyhtpn/debug-export"
+#define kMVNotifyDebugExportDone "com.htpn.copyhtpn/debug-export-done"
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
 

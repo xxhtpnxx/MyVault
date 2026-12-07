@@ -136,6 +136,7 @@ static void MVToast(NSString *text) {
 
 + (void)show {
     if (gHostWindow) return;
+    [MVStore log:@"show (instant=%d)", (int)[MVStore shared].isClient];
 
     MVStore *store = [MVStore shared];
     if (!store.isClient) [MVStore enterClientModeWithRoot:[self _root]];

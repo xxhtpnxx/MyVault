@@ -447,6 +447,18 @@
 			<key>action</key><string>icloudNow:</string>
 		</dict>
 
+		<!-- ===== Nhật ký ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Hỗ trợ</string>
+			<key>footerText</key><string>Gửi file nhật ký cho người hỗ trợ khi có lỗi (VD: thư mục tạo xong bị mất).</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Gửi nhật ký lỗi</string>
+			<key>action</key><string>shareDebugLog:</string>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -462,7 +474,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta37</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta38</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

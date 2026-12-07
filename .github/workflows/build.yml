@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -33,3 +36,14 @@ jobs:
         with:
           name: CopyHTPN-deb
           path: packages/*.deb
+
+      # Direct .deb download (no zip): Releases → "Bản mới nhất"
+      - name: Publish latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEB=$(ls packages/*.deb | tail -1)
+          VER=$(grep '^Version:' control | cut -d' ' -f2)
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "$DEB#CopyHTPN-latest.deb" --title "CopyHTPN $VER (bản mới nhất)" \
+            --notes "Tải file .deb bên dưới, mở bằng Sileo / Filza để cài." --latest

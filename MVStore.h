@@ -134,10 +134,31 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)orderFolders:(NSArray<MVFolder *> *)siblings;            // new order among siblings
 - (NSInteger)countInFolder:(MVFolder *)folder;
 
+// Phone numbers ("Tách số điện thoại")
++ (NSArray<NSString *> *)phoneNumbersInText:(NSString *)text;   // 0xxxxxxxxx, unique, in order
+@property (nonatomic) BOOL autoPhoneNotes;                    // put numbers of new copies into Ghi chú
+@property (nonatomic, copy) NSArray<NSString *> *ownPhones;  // never extracted (your own number)
+- (void)addPhonesToNote:(MVItem *)item;
+
+// Manual order in Yêu thích (the list is sorted by this date)
+- (void)setFavoriteDate:(NSDate *)date forItem:(MVItem *)item;
+
+// Large photos for the viewer
+- (void)requestFullImagesForItem:(MVItem *)item;             // app: ask SpringBoard for big copies
+- (UIImage *)fullImageForItem:(MVItem *)item index:(NSUInteger)k;   // nil while not ready (app)
+
+// Thùng rác (7 days): deleted items, purged favourites and deleted folders
+@property (nonatomic, readonly) NSArray<NSDictionary *> *trash;   // newest first
+- (void)restoreTrashEntry:(NSString *)tid;
+- (void)deleteTrashEntry:(NSString *)tid;
+- (void)emptyTrash;
+- (void)purgeTrashOlderThanDays:(NSInteger)days;
+
 // Helpers
 + (UIImage *)iconForBundleID:(NSString *)bundleID;
 + (NSString *)frontmostBundleID;
 - (void)flushToDisk;      // wait for pending background writes
 - (void)mergeDuplicatesInBackground; // one pass: hash old images, merge 100% duplicates
+- (NSString *)mergeFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir; // folder backup import
 - (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end

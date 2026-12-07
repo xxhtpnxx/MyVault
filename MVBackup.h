@@ -11,4 +11,9 @@
 // Replaces history, folders, images and settings with the backup's content.
 // Returns a short summary ("Đã khôi phục 120 mục, 8 thư mục") or nil + error text.
 + (NSString *)restoreFromFile:(NSString *)path error:(NSString **)error;
+// One folder (with its sub-folders), the items in it and their photos, to share.
+// Written to `directory`; returns the file path.
++ (NSString *)createFolderBackup:(NSString *)folderUID inDirectory:(NSString *)directory error:(NSString **)error;
+// Peek at a file: YES = a single-folder backup (it gets merged in, nothing is replaced)
++ (BOOL)isFolderBackup:(NSString *)path;
 @end

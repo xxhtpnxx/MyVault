@@ -136,11 +136,19 @@ static id MVPrefValue(NSString *key) {
         notify_post(kMVNotifyScriptImport);
         return;
     }
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Khôi phục bản sao lưu?"
-        message:[NSString stringWithFormat:@"%@\n\nLịch sử, thư mục, ảnh và cài đặt hiện tại sẽ được thay bằng nội dung trong file. Key kích hoạt của máy này giữ nguyên.", url.lastPathComponent]
+    // a shared folder (from "Sao lưu / gửi thư mục này") is added, nothing is replaced
+    NSFileHandle *peek = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
+    NSData *head = [peek readDataOfLength:4096];
+    [peek closeFile];
+    BOOL folderOnly = head && [head rangeOfData:[@"kind" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, head.length)].location != NSNotFound
+                           && [head rangeOfData:[@"folder" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, head.length)].location != NSNotFound;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:(folderOnly ? @"Nhập thư mục?" : @"Khôi phục bản sao lưu?")
+        message:(folderOnly
+            ? [NSString stringWithFormat:@"%@\n\nThư mục, tin và ảnh trong file được THÊM vào Yêu thích. Dữ liệu đang có giữ nguyên.", url.lastPathComponent]
+            : [NSString stringWithFormat:@"%@\n\nLịch sử, thư mục, ảnh và cài đặt hiện tại sẽ được thay bằng nội dung trong file. Key kích hoạt của máy này giữ nguyên.", url.lastPathComponent])
         preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Khôi phục" style:UIAlertActionStyleDestructive handler:^(id _) {
+    [a addAction:[UIAlertAction actionWithTitle:(folderOnly ? @"Nhập" : @"Khôi phục") style:(folderOnly ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive) handler:^(id _) {
         CFPreferencesSetAppValue(CFSTR("restorePath"), (__bridge CFStringRef)url.path, (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         [self _showProgress:@"Đang khôi phục"];

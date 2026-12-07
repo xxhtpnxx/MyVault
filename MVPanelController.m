@@ -8,6 +8,8 @@
 #import "MVCardContainer.h"
 #import <notify.h>
 #import "MVScriptRunner.h"
+#import "MVExtras.h"
+#import "MVBackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -395,13 +397,86 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                         children:@[purgeMenu(NO), purgeMenu(YES)]];
 }
 
+- (UIAction *)_trashAction {
+    __weak typeof(self) ws = self;
+    NSUInteger n = [MVStore shared].trash.count;
+    return [UIAction actionWithTitle:(n ? [NSString stringWithFormat:@"Thùng rác (%lu)", (unsigned long)n] : @"Thùng rác")
+                               image:[UIImage systemImageNamed:@"trash.circle"] identifier:nil handler:^(id _) { [ws _showTrash]; }];
+}
+
+- (void)_showTrash {
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[MVTrashController new]];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    nav.topViewController.navigationItem.leftBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_dismissPresented)];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)_dismissPresented { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+// "Sao lưu / gửi thư mục này": one folder (+ sub-folders) with its items and photos
+- (void)_shareFolder:(MVFolder *)f {
+    MVStore *store = [MVStore shared];
+    UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Đang đóng gói thư mục"
+        message:f.name preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:wait animated:YES completion:nil];
+    __weak typeof(self) ws = self;
+    void (^share)(NSString *, NSString *) = ^(NSString *path, NSString *err) {
+        [wait dismissViewControllerAnimated:YES completion:^{
+            __strong typeof(ws) s = ws;
+            if (!s) return;
+            if (!path) {
+                UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không đóng gói được" message:err ?: @"Thử lại sau."
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [s presentViewController:a animated:YES completion:nil];
+                return;
+            }
+            UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+            sh.popoverPresentationController.sourceView = s.view;
+            sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(s.view.bounds), CGRectGetMidY(s.view.bounds), 1, 1);
+            [s presentViewController:sh animated:YES completion:nil];
+        }];
+    };
+    if (!store.isClient) {
+        NSString *dir = [[MVStore dataDirectory] stringByAppendingPathComponent:@"Backups/ThuMuc"];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *err = nil;
+            NSString *path = [MVBackup createFolderBackup:f.uid inDirectory:dir error:&err];
+            dispatch_async(dispatch_get_main_queue(), ^{ share(path, err); });
+        });
+        return;
+    }
+    // in an app: SpringBoard writes the file next to the snapshot, we wait for it
+    NSString *dir = [[MVStore clientRoot] stringByAppendingPathComponent:@"share"];
+    NSDate *asked = [NSDate date];
+    [store sendCommand:@{ @"op": @"folderBackup", @"folder": f.uid }];
+    __block NSInteger tries = 0;
+    __block void (^check)(void);
+    __block __weak void (^weakCheck)(void);
+    check = ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            if (![name.pathExtension isEqualToString:@"copyhtpn"]) continue;
+            NSString *p = [dir stringByAppendingPathComponent:name];
+            NSDate *m = [fm attributesOfItemAtPath:p error:nil].fileModificationDate;
+            if (m && [m timeIntervalSinceDate:asked] > -1) { share(p, nil); return; }
+        }
+        if (++tries > 240) { share(nil, @"SpringBoard chưa trả file (quá 60 giây)."); return; }
+        void (^again)(void) = weakCheck;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+    };
+    weakCheck = check;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), check);
+}
+
 // ☰ in Yêu thích: show/hide folders + delete by date
 - (UIMenu *)_favoritesMenu {
     __weak typeof(self) ws = self;
     UIAction *toggle = [UIAction actionWithTitle:@"Ẩn / hiện thư mục" image:[UIImage systemImageNamed:@"sidebar.left"]
                                       identifier:nil handler:^(id _) { [ws _toggleSidebar]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle]], [self _purgeMenu]]];
+                options:UIMenuOptionsDisplayInline children:@[toggle]], [self _purgeMenu], [self _trashAction]]];
 }
 
 - (UIMenu *)_historyMenu {
@@ -424,7 +499,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIMenu *filterMenu = [UIMenu menuWithTitle:@"Lọc" image:nil identifier:nil
                                        options:UIMenuOptionsDisplayInline children:filters];
     UIMenu *purge = [self _purgeMenu];
-    return [UIMenu menuWithTitle:@"" children:@[filterMenu, purge]];
+    return [UIMenu menuWithTitle:@"" children:@[filterMenu, purge, [self _trashAction]]];
 }
 
 - (void)_storeChanged {
@@ -732,6 +807,35 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         if (!first) first = f;
     }
     return first;
+}
+
+// "Số điện thoại": the numbers in the text, each with copy / call / Zalo
+- (UIMenu *)_phoneMenuFor:(MVItem *)item {
+    NSArray *phones = [MVStore phoneNumbersInText:item.text];
+    NSMutableArray *kids = [NSMutableArray array];
+    for (NSString *p in phones) {
+        NSString *pretty = p.length == 10 ? [NSString stringWithFormat:@"%@ %@ %@", [p substringToIndex:4], [p substringWithRange:NSMakeRange(4, 3)], [p substringFromIndex:7]] : p;
+        UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(id _) {
+            [UIPasteboard generalPasteboard].string = p;
+        }];
+        UIAction *call = [UIAction actionWithTitle:@"Gọi" image:[UIImage systemImageNamed:@"phone"] identifier:nil handler:^(id _) {
+            [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"tel:" stringByAppendingString:p]] options:@{} completionHandler:nil];
+        }];
+        UIAction *zalo = [UIAction actionWithTitle:@"Mở Zalo" image:[UIImage systemImageNamed:@"message"] identifier:nil handler:^(id _) {
+            [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:p]] options:@{} completionHandler:nil];
+        }];
+        [kids addObject:[UIMenu menuWithTitle:pretty image:[UIImage systemImageNamed:@"phone.circle"] identifier:nil options:0 children:@[copy, call, zalo]]];
+    }
+    if (phones.count) {
+        [kids addObject:[UIAction actionWithTitle:@"Lưu số vào Ghi chú" image:[UIImage systemImageNamed:@"note.text.badge.plus"] identifier:nil
+            handler:^(id _) { [[MVStore shared] addPhonesToNote:item]; }]];
+    } else {
+        UIAction *none = [UIAction actionWithTitle:@"Không thấy số điện thoại" image:nil identifier:nil handler:^(id _) {}];
+        none.attributes = UIMenuElementAttributesDisabled;
+        [kids addObject:none];
+    }
+    NSString *title = phones.count ? [NSString stringWithFormat:@"Tách số điện thoại (%lu)", (unsigned long)phones.count] : @"Tách số điện thoại";
+    return [UIMenu menuWithTitle:title image:[UIImage systemImageNamed:@"phone.badge.plus"] identifier:nil options:0 children:kids];
 }
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
@@ -1216,13 +1320,40 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list) return [self _canReorderList];
     return tv == _sidebar && [self _folderAtRow:ip.row] != nil;
+}
+
+// Yêu thích, no search: drag a row to put it where you want (the list is ordered by
+// the time each item was saved, so moving it gives it a time between its new neighbours)
+- (BOOL)_canReorderList { return [self _isFavorites] && !_searchBar.text.length; }
+
+- (void)_moveListItemFrom:(NSInteger)from to:(NSInteger)to {
+    if (from == to || from < 0 || from >= (NSInteger)_data.count) return;
+    NSMutableArray<MVItem *> *order = [_data mutableCopy];
+    MVItem *moving = order[from];
+    [order removeObjectAtIndex:from];
+    to = MIN(MAX(to, 0), (NSInteger)order.count);
+    [order insertObject:moving atIndex:to];
+    NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
+    MVItem *above = to > 0 ? order[to - 1] : nil;                       // newer
+    MVItem *below = to + 1 < (NSInteger)order.count ? order[to + 1] : nil; // older
+    NSDate *d;
+    if (above && below) {
+        NSTimeInterval a = when(above).timeIntervalSinceReferenceDate, b = when(below).timeIntervalSinceReferenceDate;
+        d = [NSDate dateWithTimeIntervalSinceReferenceDate:(a > b ? (a + b) / 2 : b + 0.001)];
+    } else if (above) d = [when(above) dateByAddingTimeInterval:-1];
+    else if (below) d = [NSDate dateWithTimeIntervalSinceReferenceDate:MAX(when(below).timeIntervalSinceReferenceDate + 1, [NSDate date].timeIntervalSinceReferenceDate)];
+    else return;
+    _data = order;
+    [[MVStore shared] setFavoriteDate:d forItem:moving];
 }
 
 // Folders can be reordered only next to their siblings (a group among groups,
 // a sub-folder inside its own group). Use "Đưa vào nhóm" to change the parent.
 - (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
        toProposedIndexPath:(NSIndexPath *)to {
+    if (tv == _list) return to;
     MVFolder *moving = [self _folderAtRow:from.row];
     MVFolder *target = [self _folderAtRow:to.row];
     NSString *p1 = moving.parentID ?: @"", *p2 = target.parentID ?: @"";
@@ -1231,6 +1362,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    if (tv == _list) { [self _moveListItemFrom:from.row to:to.row]; return; }
     MVStore *store = [MVStore shared];
     MVFolder *moving = [self _folderAtRow:from.row];
     MVFolder *target = [self _folderAtRow:to.row];
@@ -1350,6 +1482,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                                                identifier:nil options:0 children:targets]];
                 }
                 [menu addObject:[ws _scriptMenuForFolder:f]];
+                [menu addObject:[UIAction actionWithTitle:@"Sao lưu / gửi thư mục này" image:[UIImage systemImageNamed:@"square.and.arrow.up"]
+                    identifier:nil handler:^(id _) { [ws _shareFolder:f]; }]];
                 if (!isChild) {
                     [menu addObject:[UIAction actionWithTitle:(f.locked ? @"Bỏ khoá" : @"Khoá bằng mã")
                         image:[UIImage systemImageNamed:(f.locked ? @"lock.open" : @"lock")] identifier:nil handler:^(id _) {
@@ -1380,7 +1514,25 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     // Item: copy / save to folder / pin / delete
     MVItem *item = _data[ip.row];
     BOOL fav = [self _isFavorites];
-    return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:nil
+    // photos: long-press shows the photo big (tap it to open the viewer)
+    UIContextMenuContentPreviewProvider preview = nil;
+    if (item.type == MVItemTypeImage) {
+        preview = ^UIViewController *{
+            UIImage *img = [[MVStore shared] fullImageForItem:item index:0] ?: item.image;
+            if (!img) return nil;
+            UIViewController *vc = [UIViewController new];
+            UIImageView *iv = [[UIImageView alloc] initWithImage:img];
+            iv.contentMode = UIViewContentModeScaleAspectFit;
+            iv.backgroundColor = UIColor.blackColor;
+            vc.view = iv;
+            CGFloat w = UIScreen.mainScreen.bounds.size.width - 40;
+            CGFloat h = img.size.width > 0 ? w * img.size.height / img.size.width : w;
+            vc.preferredContentSize = CGSizeMake(w, MIN(h, UIScreen.mainScreen.bounds.size.height * 0.6));
+            return vc;
+        };
+        [[MVStore shared] requestFullImagesForItem:item];
+    }
+    return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:preview
         actionProvider:^UIMenu *(NSArray *s) {
             UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"]
                 identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }];
@@ -1432,6 +1584,19 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     [UIAction actionWithTitle:@"Dán bản gốc" image:[UIImage systemImageNamed:@"doc.plaintext"]
                         identifier:nil handler:^(id _) { [ws _finishPick:item text:item.text]; }]]] atIndex:0];
             }
+            if (item.imageCount) {
+                [children insertObject:[UIAction actionWithTitle:@"Xem ảnh lớn" image:[UIImage systemImageNamed:@"photo.on.rectangle.angled"]
+                    identifier:nil handler:^(id _) { [MVImageViewer presentForItem:item from:ws]; }] atIndex:1];
+            }
+            if (fav && [ws _canReorderList]) {
+                [children addObject:[UIAction actionWithTitle:@"Đưa lên đầu" image:[UIImage systemImageNamed:@"arrow.up.to.line"]
+                    identifier:nil handler:^(id _) {
+                        __strong typeof(ws) s = ws;
+                        NSUInteger k = [s->_data indexOfObject:item];
+                        if (k != NSNotFound) [s _moveListItemFrom:k to:0];
+                    }]];
+            }
+            if (item.type != MVItemTypeImage) [children addObject:[ws _phoneMenuFor:item]];
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
             NSMutableArray *more = [NSMutableArray array];
@@ -1489,6 +1654,16 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     p.backgroundColor = (tv == _sidebar) ? MVColorSidebar : MVColorCard;
     p.visiblePath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:12];
     return [[UITargetedPreview alloc] initWithView:cell parameters:p];
+}
+
+- (void)tableView:(UITableView *)tv willPerformPreviewActionForMenuWithConfiguration:(UIContextMenuConfiguration *)config
+        animator:(id<UIContextMenuInteractionCommitAnimating>)animator {
+    NSIndexPath *ip = (NSIndexPath *)config.identifier;
+    if (tv != _list || ![ip isKindOfClass:NSIndexPath.class] || ip.row >= (NSInteger)_data.count) return;
+    MVItem *item = _data[ip.row];
+    if (!item.imageCount) return;
+    __weak typeof(self) ws = self;
+    [animator addCompletion:^{ [MVImageViewer presentForItem:item from:ws]; }];
 }
 
 - (UITargetedPreview *)tableView:(UITableView *)tv previewForHighlightingContextMenuWithConfiguration:(UIContextMenuConfiguration *)config {

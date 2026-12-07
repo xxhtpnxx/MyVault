@@ -2,8 +2,10 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
+#import <ImageIO/ImageIO.h>
 #import "MVShared.h"
 #import "MVScriptRunner.h"
+#import "MVBackup.h"
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;
@@ -48,6 +50,7 @@ static NSString *MVDuplicateKey(MVItem *i) {
 
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
 static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathComponent:@"thumbs"]; }
+static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathComponent:@"trash.plist"]; }
 
 // Private APIs
 @interface SBApplication : NSObject
@@ -188,6 +191,7 @@ static NSString *MVNormalize(NSString *s) {
     dispatch_queue_t _ioQueue;
     NSUInteger _cmdCounter;
     NSString *_expectText;   // text the in-app panel just pasted itself (not a new copy)
+    NSMutableArray<NSDictionary *> *_trash;
 }
 
 + (instancetype)shared {
@@ -244,6 +248,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         MVFolder *f = [MVFolder folderWithDictionary:d];
         if (f) [_folders addObject:f];
     }
+    _trash = [([snap[@"trash"] isKindOfClass:NSArray.class] ? snap[@"trash"] : @[]) mutableCopy];
     [self _notify];
 }
 
@@ -306,6 +311,20 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"folderBackup"]) {
+        NSString *root = _commandRoot, *fid = c[@"folder"];
+        if (root && fid) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *dir = [root stringByAppendingPathComponent:@"share"];
+            [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+            NSString *err = nil;
+            if (![MVBackup createFolderBackup:fid inDirectory:dir error:&err]) [MVStore log:@"folder backup failed: %@", err];
+        });
+    }
+    else if ([op isEqualToString:@"trashRestore"]) { [self restoreTrashEntry:c[@"tid"]]; }
+    else if ([op isEqualToString:@"trashDelete"]) { [self deleteTrashEntry:c[@"tid"]]; }
+    else if ([op isEqualToString:@"trashEmpty"])  { [self emptyTrash]; }
+    else if ([op isEqualToString:@"favDate"])     { if (item && [c[@"date"] isKindOfClass:NSDate.class]) [self setFavoriteDate:c[@"date"] forItem:item]; }
+    else if ([op isEqualToString:@"fullImages"])  { if (item) [self _writeFullImages:item toRoot:_commandRoot]; }
     else if ([op isEqualToString:@"selfCopy"])    {
         _expectText = c[@"text"];
         if (item) { item.date = [NSDate date]; [self _saveItems]; }
@@ -410,6 +429,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         _maxItems = 200;
         _items = [NSMutableArray array];
         _folders = [NSMutableArray array];
+        _trash = [NSMutableArray array];
         if (gClient) return self; // filled by -reloadFromSnapshot
         _ioQueue = dispatch_queue_create("com.htpn.copyhtpn.io", DISPATCH_QUEUE_SERIAL);
         // Renamed from MyVault: carry the old history, folders and images over once
@@ -429,6 +449,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             if (f) [_folders addObject:f];
         }
         _selfChangeCount = -1;
+        _trash = [([NSArray arrayWithContentsOfFile:MVTrashPath()] ?: @[]) mutableCopy];
     }
     return self;
 }
@@ -490,6 +511,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 }
 
 - (void)reloadFromDisk {
+    _trash = [([NSArray arrayWithContentsOfFile:MVTrashPath()] ?: @[]) mutableCopy];
     if (gClient) return;
     if (![NSThread isMainThread]) { dispatch_sync(dispatch_get_main_queue(), ^{ [self reloadFromDisk]; }); return; }
     NSMutableArray *items = [NSMutableArray array];
@@ -635,6 +657,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [_items addObject:item];
     [self _trim];
     [self _saveItems];
+    if (_autoPhoneNotes && item.type != MVItemTypeImage) [self addPhonesToNote:item];
 }
 
 - (void)setMaxItems:(NSInteger)maxItems {
@@ -936,7 +959,7 @@ static NSData *MVFreshJPEG(NSData *src) {
 
 - (void)deleteItem:(MVItem *)item {
     [self _send:@{ @"op": @"delete", @"uid": item.uid }];
-    [self _removeFiles:item];
+    [self _trashItem:item];          // files stay until the trash is emptied
     [_items removeObject:item];
     [self _saveItems];
 }
@@ -1080,7 +1103,10 @@ static NSData *MVFreshJPEG(NSData *src) {
 - (NSUInteger)_purge:(BOOL)fav days:(NSInteger)days {
     [self _send:@{ @"op": @"purge", @"fav": @(fav), @"days": @(days) }];
     NSArray *list = [self _purgeList:fav days:days];
-    for (MVItem *i in list) { [self _removeFiles:i]; [_items removeObject:i]; }
+    for (MVItem *i in list) {
+        if (fav) [self _trashItem:i]; else [self _removeFiles:i];   // favourites go to the trash
+        [_items removeObject:i];
+    }
     if (list.count) [self _saveItems];
     return list.count;
 }
@@ -1169,6 +1195,236 @@ static NSSet *MVFolderStopWords(void) {
     [self _send:@{ @"op": @"folderScript", @"folder": folder.uid, @"name": name ?: @"" }];
     folder.scriptName = name.length ? name : nil;
     [self _saveFolders];
+}
+
+#pragma mark Folder import
+
+- (NSString *)mergeFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir {
+    if (![NSThread isMainThread]) {
+        __block NSString *r;
+        dispatch_sync(dispatch_get_main_queue(), ^{ r = [self mergeFolders:folders items:items imagesFrom:dir]; });
+        return r;
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSUInteger nf = 0, ni = 0, skipped = 0;
+    for (NSDictionary *d in folders) {
+        MVFolder *f = [MVFolder folderWithDictionary:d];
+        if (!f || [self folderWithID:f.uid]) continue;
+        if (f.parentID && ![self folderWithID:f.parentID]) f.parentID = nil;
+        [_folders addObject:f]; nf++;
+    }
+    for (NSDictionary *d in items) {
+        MVItem *i = [MVItem itemWithDictionary:d];
+        if ([self itemWithUID:i.uid]) { skipped++; continue; }
+        NSString *key = MVDuplicateKey(i);
+        BOOL dup = NO;
+        if (key) for (MVItem *o in _items) if ([MVDuplicateKey(o) isEqualToString:key]) { dup = YES; break; }
+        if (dup && i.type != MVItemTypeImage) { skipped++; continue; }
+        for (NSString *n in i.imageNames ?: (i.imageName ? @[i.imageName] : @[])) {
+            NSString *dest = [MVImageDir() stringByAppendingPathComponent:n];
+            if (![fm fileExistsAtPath:dest]) [fm moveItemAtPath:[dir stringByAppendingPathComponent:n] toPath:dest error:nil];
+        }
+        if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;
+        [_items addObject:i]; ni++;
+    }
+    [self _saveFolders];
+    [self _saveItems];
+    return [NSString stringWithFormat:@"Đã nhập %lu thư mục, %lu tin%@.", (unsigned long)nf, (unsigned long)ni,
+            skipped ? [NSString stringWithFormat:@" (bỏ qua %lu tin đã có)", (unsigned long)skipped] : @""];
+}
+
+#pragma mark Thùng rác
+
+- (NSArray<NSDictionary *> *)trash {
+    return [_trash sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [b[@"at"] compare:a[@"at"]]; }];
+}
+
+- (void)_saveTrash {
+    if (gClient) { [self _notify]; return; }
+    NSArray *copy = [_trash copy];
+    dispatch_async(_ioQueue, ^{ [copy writeToFile:MVTrashPath() atomically:YES]; });
+    [self _notify];
+}
+
+- (void)_addTrash:(NSDictionary *)entry {
+    NSString *tid = entry[@"tid"];
+    for (NSDictionary *e in [_trash copy]) if ([e[@"tid"] isEqualToString:tid]) [_trash removeObject:e];
+    [_trash addObject:entry];
+    [self _saveTrash];
+}
+
+- (void)_trashItem:(MVItem *)item {
+    [self _addTrash:@{ @"tid": [@"i-" stringByAppendingString:item.uid], @"kind": @"item", @"at": [NSDate date], @"item": [item dictionary] }];
+}
+
+- (NSDictionary *)_trashEntry:(NSString *)tid {
+    for (NSDictionary *e in _trash) if ([e[@"tid"] isEqualToString:tid]) return e;
+    return nil;
+}
+
+- (void)restoreTrashEntry:(NSString *)tid {
+    NSDictionary *e = [self _trashEntry:tid];
+    if (!e) return;
+    [self _send:@{ @"op": @"trashRestore", @"tid": tid }];
+    if ([e[@"kind"] isEqualToString:@"item"]) {
+        MVItem *i = [MVItem itemWithDictionary:e[@"item"]];
+        if (![self itemWithUID:i.uid]) {
+            if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;   // its folder is gone
+            [_items addObject:i];
+            [self _saveItems];
+        }
+    } else {
+        MVFolder *f = [MVFolder folderWithDictionary:e[@"folder"]];
+        if (f && ![self folderWithID:f.uid]) {
+            if (f.parentID && ![self folderWithID:f.parentID]) f.parentID = nil;
+            [_folders addObject:f];
+        }
+        f = [self folderWithID:f.uid];
+        for (NSString *u in e[@"members"]) { MVItem *i = [self itemWithUID:u]; if (i && !i.folderID) i.folderID = f.uid; }
+        for (NSString *u in e[@"children"]) { MVFolder *c = [self folderWithID:u]; if (c && !c.parentID) c.parentID = f.uid; }
+        [self _saveFolders];
+        [self _saveItems];
+    }
+    [_trash removeObject:e];
+    [self _saveTrash];
+}
+
+- (void)_dropTrashEntry:(NSDictionary *)e {
+    if ([e[@"kind"] isEqualToString:@"item"]) {
+        MVItem *i = [MVItem itemWithDictionary:e[@"item"]];
+        if (![self itemWithUID:i.uid]) [self _removeFiles:i];   // only when it wasn't restored
+    }
+    [_trash removeObject:e];
+}
+
+- (void)deleteTrashEntry:(NSString *)tid {
+    NSDictionary *e = [self _trashEntry:tid];
+    if (!e) return;
+    [self _send:@{ @"op": @"trashDelete", @"tid": tid }];
+    [self _dropTrashEntry:e];
+    [self _saveTrash];
+}
+
+- (void)emptyTrash {
+    [self _send:@{ @"op": @"trashEmpty" }];
+    for (NSDictionary *e in [_trash copy]) [self _dropTrashEntry:e];
+    [self _saveTrash];
+}
+
+- (void)purgeTrashOlderThanDays:(NSInteger)days {
+    if (gClient) return;
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0];
+    BOOL any = NO;
+    for (NSDictionary *e in [_trash copy])
+        if ([e[@"at"] compare:limit] == NSOrderedAscending) { [self _dropTrashEntry:e]; any = YES; }
+    if (any) [self _saveTrash];
+}
+
+#pragma mark Phone numbers
+
++ (NSArray<NSString *> *)phoneNumbersInText:(NSString *)text {
+    if (!text.length) return @[];
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:
+        @"(?<![\\d])(?:\\(?\\+?84\\)?|0)[\\s.\\-_]?(?:\\d[\\s.\\-_]?){8,9}\\d?(?![\\d])" options:0 error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSTextCheckingResult *m in [re matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+        NSString *raw = [text substringWithRange:m.range];
+        NSMutableString *d = [NSMutableString string];
+        for (NSUInteger k = 0; k < raw.length; k++) {
+            unichar c = [raw characterAtIndex:k];
+            if (c >= '0' && c <= '9') [d appendFormat:@"%C", c];
+        }
+        if ([d hasPrefix:@"84"]) [d replaceCharactersInRange:NSMakeRange(0, 2) withString:@"0"];
+        if (![d hasPrefix:@"0"]) continue;
+        BOOL mobile = d.length == 10 && [@"35789" containsString:[d substringWithRange:NSMakeRange(1, 1)]];
+        BOOL landline = d.length == 11 && [d hasPrefix:@"02"];
+        if ((mobile || landline) && ![out containsObject:d]) [out addObject:d];
+    }
+    return out;
+}
+
+static NSString *MVPrettyPhone(NSString *d) {
+    if (d.length == 10) return [NSString stringWithFormat:@"%@ %@ %@", [d substringToIndex:4], [d substringWithRange:NSMakeRange(4, 3)], [d substringFromIndex:7]];
+    return d;
+}
+
+- (void)addPhonesToNote:(MVItem *)item {
+    NSMutableArray *phones = [[MVStore phoneNumbersInText:item.text] mutableCopy];
+    for (NSString *own in _ownPhones) [phones removeObject:own];
+    NSString *note = item.note ?: @"";
+    NSString *noteDigits = [[note componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet] componentsJoinedByString:@""];
+    NSMutableArray *add = [NSMutableArray array];
+    for (NSString *p in phones) if (![noteDigits containsString:p]) [add addObject:p];
+    if (!add.count) return;
+    // both forms: "0977 003 393" reads well, "0977003393" is what gets searched
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSString *p in add) [parts addObject:[NSString stringWithFormat:@"%@ (%@)", MVPrettyPhone(p), p]];
+    NSString *line = [@"📞 " stringByAppendingString:[parts componentsJoinedByString:@", "]];
+    [self updateItem:item note:(note.length ? [NSString stringWithFormat:@"%@\n%@", note, line] : line)];
+}
+
+#pragma mark Manual order
+
+- (void)setFavoriteDate:(NSDate *)date forItem:(MVItem *)item {
+    if (!item || !date) return;
+    [self _send:@{ @"op": @"favDate", @"uid": item.uid, @"date": date }];
+    item.favoritedAt = date;
+    [self _saveItems];
+}
+
+#pragma mark Large photos
+
+static UIImage *MVDownsample(NSData *data, CGFloat maxPixel) {
+    if (!data) return nil;
+    CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!src) return nil;
+    NSDictionary *opt = @{ (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+                           (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+                           (id)kCGImageSourceThumbnailMaxPixelSize: @(maxPixel) };
+    CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opt);
+    CFRelease(src);
+    if (!cg) return nil;
+    UIImage *img = [UIImage imageWithCGImage:cg];
+    CGImageRelease(cg);
+    return img;
+}
+
+static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString stringWithFormat:@"%@-%lu.jpg", item.uid, (unsigned long)k]; }
+
+- (void)requestFullImagesForItem:(MVItem *)item {
+    if (gClient) [self _send:@{ @"op": @"fullImages", @"uid": item.uid }];
+}
+
+- (void)_writeFullImages:(MVItem *)item toRoot:(NSString *)root {
+    if (!root || !item) return;
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    NSString *dir = [root stringByAppendingPathComponent:@"full"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        // keep this folder small: only the photos asked for last
+        for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil])
+            if (![f hasPrefix:item.uid]) [fm removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSUInteger k = 0; k < names.count; k++) @autoreleasepool {
+            NSString *dest = [dir stringByAppendingPathComponent:MVFullName(item, k)];
+            if ([fm fileExistsAtPath:dest]) continue;
+            UIImage *img = MVDownsample(MVImageData(names[k]), 2048);
+            NSData *j = img ? UIImageJPEGRepresentation(img, 0.85) : nil;
+            [j writeToFile:[dest stringByAppendingString:@".part"] atomically:NO];
+            [fm moveItemAtPath:[dest stringByAppendingString:@".part"] toPath:dest error:nil];
+        }
+    });
+}
+
+- (UIImage *)fullImageForItem:(MVItem *)item index:(NSUInteger)k {
+    if (gClient) {
+        NSString *p = [gClientRoot stringByAppendingFormat:@"/full/%@", MVFullName(item, k)];
+        NSData *d = [NSData dataWithContentsOfFile:p];
+        return d ? [UIImage imageWithData:d] : nil;
+    }
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    return k < names.count ? MVDownsample(MVImageData(names[k]), 2048) : nil;
 }
 
 - (void)syncChangeCount {
@@ -1266,6 +1522,12 @@ static NSSet *MVFolderStopWords(void) {
 
 - (void)deleteFolder:(MVFolder *)folder {
     [self _send:@{ @"op": @"deleteFolder", @"folder": folder.uid }];
+    // into the trash: the folder, which items were in it, which sub-folders it had
+    NSMutableArray *members = [NSMutableArray array], *children = [NSMutableArray array];
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) [members addObject:i.uid];
+    for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) [children addObject:c.uid];
+    [self _addTrash:@{ @"tid": [@"f-" stringByAppendingString:folder.uid], @"kind": @"folder", @"at": [NSDate date],
+                       @"folder": [folder dictionary], @"members": members, @"children": children }];
     for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) i.folderID = nil;
     for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) c.parentID = nil; // sub-folders stay, at top level
     [_folders removeObject:folder];

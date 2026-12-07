@@ -113,6 +113,70 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
     return path;
 }
 
++ (NSString *)createFolderBackup:(NSString *)folderUID inDirectory:(NSString *)directory error:(NSString **)error {
+    MVStore *store = [MVStore shared];
+    // read the store on the main thread, write the file wherever we are
+    __block MVFolder *top = nil;
+    NSMutableArray *folders = [NSMutableArray array], *items = [NSMutableArray array], *images = [NSMutableArray array];
+    void (^collect)(void) = ^{
+        top = [store folderWithID:folderUID];
+        if (!top) return;
+        [folders addObject:[top dictionary]];
+        NSMutableSet *ids = [NSMutableSet setWithObject:top.uid];
+        for (MVFolder *c in [store childrenOfFolder:top]) { [folders addObject:[c dictionary]]; [ids addObject:c.uid]; }
+        // a sub-folder exported alone becomes a top-level folder on the other phone
+        NSMutableDictionary *first = [folders[0] mutableCopy];
+        [first removeObjectForKey:@"parentID"];
+        folders[0] = first;
+        for (MVItem *i in store.items) {
+            if (!i.folderID || ![ids containsObject:i.folderID]) continue;
+            [items addObject:[i dictionary]];
+            [images addObjectsFromArray:i.imageNames ?: (i.imageName ? @[i.imageName] : @[])];
+        }
+    };
+    if ([NSThread isMainThread]) collect(); else dispatch_sync(dispatch_get_main_queue(), collect);
+    if (!top) { if (error) *error = @"Không tìm thấy thư mục."; return nil; }
+    [store flushToDisk];
+
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *safe = [[top.name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|"]] componentsJoinedByString:@"-"];
+    NSString *path = [directory stringByAppendingFormat:@"/%@.copyhtpn", safe.length ? safe : @"ThuMuc"];
+    NSString *part = [path stringByAppendingString:@".part"];
+    [fm removeItemAtPath:part error:nil];
+    [fm createFileAtPath:part contents:nil attributes:nil];
+    NSFileHandle *out = [NSFileHandle fileHandleForWritingAtPath:part];
+    if (!out) { if (error) *error = @"Không tạo được file."; return nil; }
+    NSData *(^plist)(id) = ^NSData *(id o) {
+        return [NSPropertyListSerialization dataWithPropertyList:o format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    };
+    MVTarAdd(out, @"manifest.plist", plist(@{ @"app": @"CopyHTPN", @"format": @1, @"kind": @"folder", @"name": top.name,
+                                              @"created": [NSDate date], @"items": @(items.count), @"folders": @(folders.count) }));
+    MVTarAdd(out, @"history.plist", plist(items));
+    MVTarAdd(out, @"folders.plist", plist(folders));
+    NSString *imgDir = [[MVStore dataDirectory] stringByAppendingPathComponent:@"images"];
+    for (NSString *name in images) @autoreleasepool {
+        NSData *d = [NSData dataWithContentsOfFile:[imgDir stringByAppendingPathComponent:name] options:NSDataReadingMappedIfSafe error:nil];
+        if (d) MVTarAdd(out, [@"images/" stringByAppendingString:name], d);
+    }
+    [out writeData:[NSMutableData dataWithLength:1024]];
+    [out closeFile];
+    [fm removeItemAtPath:path error:nil];
+    [fm moveItemAtPath:part toPath:path error:nil];
+    return path;
+}
+
++ (BOOL)isFolderBackup:(NSString *)path {
+    NSFileHandle *in = [NSFileHandle fileHandleForReadingAtPath:path];
+    NSData *hd = [in readDataOfLength:512];
+    if (hd.length < 512) { [in closeFile]; return NO; }
+    unsigned long long size = MVParseOctal((const char *)hd.bytes + 124, 12);
+    NSData *data = size < 65536 ? [in readDataOfLength:(NSUInteger)size] : nil;
+    [in closeFile];
+    NSDictionary *m = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
+    return [m isKindOfClass:NSDictionary.class] && [m[@"kind"] isEqualToString:@"folder"];
+}
+
 + (NSString *)restoreFromFile:(NSString *)path error:(NSString **)error {
     NSFileHandle *in = [NSFileHandle fileHandleForReadingAtPath:path];
     if (!in) { if (error) *error = @"Không mở được file sao lưu."; return nil; }
@@ -168,6 +232,13 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
     }
     NSArray *items = plists[@"history.plist"];
     NSArray *folders = [plists[@"folders.plist"] isKindOfClass:NSArray.class] ? plists[@"folders.plist"] : @[];
+
+    if ([manifest[@"kind"] isEqualToString:@"folder"]) {
+        // A shared folder: add it next to what's here, replace nothing
+        NSString *summary = [store mergeFolders:folders items:items imagesFrom:[stage stringByAppendingPathComponent:@"images"]];
+        [fm removeItemAtPath:stage error:nil];
+        return summary;
+    }
 
     // Swap in: history, folders, images (thumbnails are rebuilt on demand)
     [items writeToFile:[dir stringByAppendingPathComponent:@"history.plist"] atomically:YES];

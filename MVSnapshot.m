@@ -87,7 +87,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     NSMutableArray *folders = [NSMutableArray array];
     for (MVFolder *f in store.folders) [folders addObject:[f dictionary]];
 
-    NSData *snap = [NSPropertyListSerialization dataWithPropertyList:@{ @"items": items, @"folders": folders }
+    NSData *snap = [NSPropertyListSerialization dataWithPropertyList:@{ @"items": items, @"folders": folders, @"trash": store.trash ?: @[] }
                                                               format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     if (![snap writeToFile:[root stringByAppendingPathComponent:@"snapshot.plist"] atomically:YES]) return nil;
     [settings writeToFile:[root stringByAppendingPathComponent:@"settings.plist"] atomically:YES];

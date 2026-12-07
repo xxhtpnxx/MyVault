@@ -334,7 +334,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tiện ích</string>
-			<key>footerText</key><string>Dán tin gộp: ảnh luôn được dán dạng JPEG để Facebook nhận. Tự dọn Lịch sử không đụng Yêu thích và mục đã ghim. Tự xoá tin Yêu thích tính từ lần cuối bạn lưu hoặc dán tin đó: tin vẫn đang dùng sẽ không bị xoá. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
+			<key>footerText</key><string>Dán tin gộp: ảnh luôn được dán dạng JPEG để Facebook nhận. Tự tách SĐT: tin mới copy có số điện thoại thì số đó được ghi vào Ghi chú riêng (bỏ qua SĐT của bạn), tìm theo số là ra. Tự dọn Lịch sử không đụng Yêu thích và mục đã ghim. Tự xoá tin Yêu thích tính từ lần cuối bạn lưu hoặc dán tin đó: tin vẫn đang dùng sẽ không bị xoá. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -374,6 +374,24 @@
 			<array><integer>0</integer><integer>30</integer><integer>45</integer><integer>60</integer><integer>90</integer><integer>120</integer></array>
 			<key>validTitles</key>
 			<array><string>Tắt</string><string>Sau 30 ngày</string><string>Sau 45 ngày</string><string>Sau 60 ngày</string><string>Sau 90 ngày</string><string>Sau 120 ngày</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Tự tách SĐT vào ghi chú</string>
+			<key>key</key><string>autoPhoneNotes</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSEditTextCell</string>
+			<key>label</key><string>SĐT của tôi (bỏ qua)</string>
+			<key>key</key><string>myPhone</string>
+			<key>default</key><string>0977003393</string>
+			<key>placeholder</key><string>0977003393</string>
+			<key>keyboard</key><string>phone</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSecureEditTextCell</string>
@@ -474,7 +492,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta39</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta40</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

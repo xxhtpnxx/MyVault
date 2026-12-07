@@ -113,6 +113,8 @@ static void MVLoadPrefs(void) {
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
     store.bundlePasteMode = [MVPref(@"bundlePasteMode", @0) integerValue];
     store.refreshImages = [MVPref(@"refreshImages", @YES) boolValue];
+    store.autoPhoneNotes = [MVPref(@"autoPhoneNotes", @YES) boolValue];
+    store.ownPhones = [MVStore phoneNumbersInText:[NSString stringWithFormat:@"%@", MVPref(@"myPhone", @"0977003393")]];
     MVHousekeeping();
 
     // Publish keyboard settings to every app
@@ -247,6 +249,7 @@ static void MVHousekeeping(void) {
     NSInteger days = [MVPref(@"autoCleanDays", @0) integerValue];
     if (days > 0) [store purgeHistoryOlderThanDays:days];
     [store warmAllPasteCopies];
+    [store purgeTrashOlderThanDays:7];   // Thùng rác keeps things 7 days
     NSInteger favDays = [MVPref(@"favCleanDays", @0) integerValue];
     if (favDays > 0 && !store.isClient) [store purgeFavoritesUnusedForDays:favDays];
     // iCloud: once a day

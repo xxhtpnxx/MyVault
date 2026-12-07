@@ -32,6 +32,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 // Folder row: the name gets all the width left of the count, aligned as set in Settings
 // ("Căn chữ thư mục"), and is cut with … before it reaches the count.
+static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
+
 @interface MVSidebarCell : UITableViewCell
 @end
 @implementation MVSidebarCell
@@ -82,7 +84,6 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
 
-static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
 + (void)setSidebarTextAlignment:(NSInteger)a { gSidebarAlign = MIN(MAX(a, 0), 2); }
 
 static NSString *gLockPIN = nil;

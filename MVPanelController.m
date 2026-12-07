@@ -795,14 +795,21 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     static NSDateFormatter *df;
     if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM"; }
     NSUInteger n = 0;
-    // newest first, same folder first
-    NSArray *items = [[MVStore shared].items sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
-        BOOL sa = item.folderID && [a.folderID isEqualToString:item.folderID];
-        BOOL sb = item.folderID && [b.folderID isEqualToString:item.folderID];
-        if (sa != sb) return sa ? NSOrderedAscending : NSOrderedDescending;
-        return [b.date compare:a.date];
+    // Only Yêu thích, and only the folder being viewed (a group includes its sub-folders;
+    // "Tất cả" = every favourite). Numbered like the list, newest first.
+    MVStore *store = [MVStore shared];
+    MVFolder *scopeFolder = [store folderWithID:gLastFolderID];
+    NSArray *pool = [store itemsWithFilter:(scopeFolder ? MVFilterFolder : MVFilterAll) folder:scopeFolder
+                             favoritesOnly:YES query:nil];
+    NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
+    NSArray *chrono = [pool sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        NSComparisonResult r = [when(a) compare:when(b)];
+        return r != NSOrderedSame ? r : [a.uid compare:b.uid];
     }];
-    for (MVItem *o in items) {
+    NSMutableDictionary *num = [NSMutableDictionary dictionary];
+    [chrono enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger idx, BOOL *stop) { num[i.uid] = @(idx + 1); }];
+    if (scopeFolder) sheet.title = [NSString stringWithFormat:@"%@ — %@", sheet.title, scopeFolder.name];
+    for (MVItem *o in chrono.reverseObjectEnumerator) {
         if (o == item || [self _isHidden:o]) continue;
         if (wantImages ? o.type != MVItemTypeImage : (o.type == MVItemTypeImage || o.isBundle)) continue;
         NSString *label;
@@ -810,16 +817,18 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                                  (unsigned long)o.imageCount, [df stringFromDate:o.date]];
         else {
             NSString *t = o.title.length ? o.title : [[o.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
-            if (t.length > 42) t = [[t substringToIndex:42] stringByAppendingString:@"…"];
+            if (t.length > 38) t = [[t substringToIndex:38] stringByAppendingString:@"…"];
             label = t ?: @"";
         }
+        label = [NSString stringWithFormat:@"%@. %@", num[o.uid], label];
         MVItem *text = wantImages ? item : o, *img = wantImages ? o : item;
         [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) {
             [[MVStore shared] attachImagesOf:img toItem:text];
         }]];
-        if (++n >= 15) break;
+        if (++n >= 40) break;
     }
-    if (!n) sheet.message = wantImages ? @"Chưa có mục ảnh nào. Copy ảnh trước rồi gộp." : @"Chưa có mục chữ nào.";
+    if (!n) sheet.message = wantImages ? @"Thư mục này chưa có mục ảnh nào trong Yêu thích. Lưu ảnh vào thư mục trước rồi gộp."
+                                       : @"Thư mục này chưa có tin chữ nào trong Yêu thích.";
     [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = source ?: self.view;
     sheet.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
@@ -1367,14 +1376,14 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                 [more addObject:[UIAction actionWithTitle:@"Chỉ copy chữ" image:[UIImage systemImageNamed:@"text.alignleft"]
                     identifier:nil handler:^(id _) { [UIPasteboard generalPasteboard].string = item.text ?: @"";
                         if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount]; }]];
-                [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
+                if (fav) [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
                 [more addObject:[UIAction actionWithTitle:@"Bỏ ảnh khỏi tin (thành mục riêng)" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
                     identifier:nil handler:^(id _) { [[MVStore shared] detachImagesFrom:item]; }]];
-            } else if (item.type == MVItemTypeImage) {
+            } else if (fav && item.type == MVItemTypeImage) {   // bundles are made in Yêu thích only
                 [more addObject:[UIAction actionWithTitle:@"Gộp vào tin chữ…" image:[UIImage systemImageNamed:@"rectangle.stack.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
-            } else {
+            } else if (fav && item.type != MVItemTypeImage) {
                 [more addObject:[UIAction actionWithTitle:@"Gộp ảnh vào tin…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
             }

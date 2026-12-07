@@ -36,6 +36,8 @@ static BOOL gClientShowingFlag = NO;   // an app is showing its own panel right 
 static CFAbsoluteTime gClientShownAt = 0;
 #define gClientShowing (gClientShowingFlag && CFAbsoluteTimeGetCurrent() - gClientShownAt < 600)
 
+static NSDictionary *MVPanelSettings(void);
+
 // Keep the frontmost app's snapshot fresh in the background, so the panel can open
 // instantly inside the app (no round trip to SpringBoard first)
 static void MVScheduleSnapshot(void) {

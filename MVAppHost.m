@@ -36,6 +36,7 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
     if (s[@"showNumbers"]) [MVItemCell setShowNumbers:[s[@"showNumbers"] boolValue]];
     if (s[@"sidebarWidth"])[MVPanelController setSidebarWidth:[s[@"sidebarWidth"] doubleValue]];
+    if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
 }
 

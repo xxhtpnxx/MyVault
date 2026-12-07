@@ -20,6 +20,7 @@ static NSString    *gLastFolderID = nil;
 static MVFilterKind gHistoryKind = MVFilterAll;
 static BOOL         gSidebarHidden = NO;
 static CGFloat      gSidebarWidth = 140;
+static CGFloat      gSidebarRowHeight = 46;   // "Chiều cao dòng thư mục"
 static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 @interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
@@ -43,6 +44,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSUInteger _favCount;                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
+
++ (void)setSidebarRowHeight:(CGFloat)h { gSidebarRowHeight = MIN(MAX(h, 26), 80); }
 
 + (void)setSidebarWidth:(CGFloat)width { gSidebarWidth = MIN(MAX(width, kSidebarMin), kSidebarMax); }
 
@@ -102,7 +105,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _sidebar.separatorColor = MVColorSeparator;
     _sidebar.separatorInset = UIEdgeInsetsMake(0, 12, 0, 12);
     _sidebar.tableFooterView = [UIView new]; // no lines under the last row
-    _sidebar.rowHeight = 28 + 1.5 * [MVItemCell fontSize];
+    _sidebar.rowHeight = gSidebarRowHeight;
     _sidebar.layer.cornerRadius = 12;
     _sidebar.allowsSelectionDuringEditing = YES;
 

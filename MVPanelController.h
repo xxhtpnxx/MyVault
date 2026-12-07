@@ -6,5 +6,6 @@
 @property (nonatomic) BOOL pasteOnSelect;
 // Folder sidebar width in Yêu thích (Settings slider / drag the sidebar edge)
 + (void)setSidebarWidth:(CGFloat)width;
++ (void)setSidebarRowHeight:(CGFloat)height;   // folder row height, 26–80pt
 - (void)closePanel;   // same as tapping Xong // opened from the keyboard: picking an item also pastes it
 @end

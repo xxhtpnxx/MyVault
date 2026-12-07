@@ -297,9 +297,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
     // ☰ button: filter menu in Lịch sử, show/hide folders in Yêu thích
     if (fav) {
-        _menuButton.menu = nil;
-        _menuButton.target = self;
-        _menuButton.action = @selector(_toggleSidebar);
+        _menuButton.target = nil;
+        _menuButton.action = nil;
+        _menuButton.menu = [self _favoritesMenu];
     } else {
         _menuButton.target = nil;
         _menuButton.action = nil;
@@ -337,6 +337,39 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [self _layoutSidebarAnimated:YES];
 }
 
+- (UIMenu *)_purgeMenu {
+    __weak typeof(self) ws = self;
+    // Xoá theo ngày: Lịch sử and Yêu thích, each "Tất cả" or older than 30–120 days
+    UIMenu *(^purgeMenu)(BOOL) = ^UIMenu *(BOOL fav) {
+        NSMutableArray *acts = [NSMutableArray array];
+        for (NSNumber *d in @[@30, @45, @60, @90, @120]) {
+            UIAction *a = [UIAction actionWithTitle:[NSString stringWithFormat:@"Cũ hơn %@ ngày", d] image:nil identifier:nil
+                handler:^(id _) { [ws _confirmPurgeFavorites:fav days:d.integerValue]; }];
+            a.attributes = UIMenuElementAttributesDestructive;
+            [acts addObject:a];
+        }
+        UIAction *all = [UIAction actionWithTitle:(fav ? @"Xoá toàn bộ Yêu thích" : @"Xoá toàn bộ") image:nil identifier:nil
+            handler:^(id _) { [ws _confirmPurgeFavorites:fav days:0]; }];
+        all.attributes = UIMenuElementAttributesDestructive;
+        [acts addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[all]]];
+        UIMenu *m = [UIMenu menuWithTitle:(fav ? @"Xoá trong Yêu thích" : @"Xoá lịch sử")
+                                    image:[UIImage systemImageNamed:(fav ? @"star.slash" : @"trash")]
+                               identifier:nil options:UIMenuOptionsDestructive children:acts];
+        return m;
+    };
+    return [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
+                        children:@[purgeMenu(NO), purgeMenu(YES)]];
+}
+
+// ☰ in Yêu thích: show/hide folders + delete by date
+- (UIMenu *)_favoritesMenu {
+    __weak typeof(self) ws = self;
+    UIAction *toggle = [UIAction actionWithTitle:@"Ẩn / hiện thư mục" image:[UIImage systemImageNamed:@"sidebar.left"]
+                                      identifier:nil handler:^(id _) { [ws _toggleSidebar]; }];
+    return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
+                options:UIMenuOptionsDisplayInline children:@[toggle]], [self _purgeMenu]]];
+}
+
 - (UIMenu *)_historyMenu {
     __weak typeof(self) ws = self;
     NSArray *titles = @[@"Tất cả", @"Văn bản", @"Hình ảnh", @"URL"];
@@ -356,10 +389,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     }
     UIMenu *filterMenu = [UIMenu menuWithTitle:@"Lọc" image:nil identifier:nil
                                        options:UIMenuOptionsDisplayInline children:filters];
-    UIAction *clear = [UIAction actionWithTitle:@"Xoá lịch sử" image:[UIImage systemImageNamed:@"trash"]
-                                     identifier:nil handler:^(id _) { [ws _clear]; }];
-    clear.attributes = UIMenuElementAttributesDestructive;
-    return [UIMenu menuWithTitle:@"" children:@[filterMenu, clear]];
+    UIMenu *purge = [self _purgeMenu];
+    return [UIMenu menuWithTitle:@"" children:@[filterMenu, purge]];
 }
 
 - (void)_storeChanged {
@@ -519,6 +550,33 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIViewController *card = self.navigationController.parentViewController;
     if ([card isKindOfClass:MVCardContainer.class]) [(MVCardContainer *)card dismissCardWithCompletion:finish];
     else [self.navigationController dismissViewControllerAnimated:YES completion:finish];
+}
+
+// days 0 = everything (history: except pinned; favourites: all of them)
+- (void)_confirmPurgeFavorites:(BOOL)fav days:(NSInteger)days {
+    MVStore *store = [MVStore shared];
+    NSUInteger n = fav ? [store countFavoritesUnusedForDays:days] : [store countHistoryOlderThanDays:days];
+    NSString *what = fav ? @"tin Yêu thích" : @"mục Lịch sử";
+    if (!n) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không có gì để xoá"
+            message:(days ? [NSString stringWithFormat:@"Không có %@ nào cũ hơn %ld ngày.", what, (long)days] : nil)
+            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    NSString *title = days ? [NSString stringWithFormat:@"Xoá %lu %@ cũ hơn %ld ngày?", (unsigned long)n, what, (long)days]
+                           : [NSString stringWithFormat:@"Xoá toàn bộ %lu %@?", (unsigned long)n, what];
+    NSString *msg = fav ? @"Tính từ lần cuối tin được lưu hoặc dán. Không thể hoàn tác."
+                        : @"Mục đã ghim và mục trong Yêu thích được giữ lại. Không thể hoàn tác.";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        if (fav) [store purgeFavoritesUnusedForDays:days];
+        else if (days) [store purgeHistoryOlderThanDays:days];
+        else [store clearUnpinned];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)_clear {

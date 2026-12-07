@@ -261,6 +261,7 @@ static NSString *MVNormalize(NSString *s) {
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"purge"])       { [self _purge:[c[@"fav"] boolValue] days:[c[@"days"] integerValue]]; }
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
     else if ([op isEqualToString:@"shortcut"])    { if (item) [self updateItem:item shortcut:c[@"shortcut"]]; }
@@ -810,37 +811,34 @@ static NSString *MVNormalize(NSString *s) {
     [self _saveItems];
 }
 
-- (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days {
-    if (gClient || days <= 0) return 0;
-    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0];
-    NSUInteger n = 0;
-    for (MVItem *i in [_items copy]) {
-        if (i.isFavorite || i.pinned || [i.date compare:limit] != NSOrderedAscending) continue;
-        [self _removeFiles:i];
-        [_items removeObject:i];
-        n++;
+// Which items "Xoá theo ngày" would remove. days 0 = all (history: not pinned; favourites: every one)
+- (NSArray<MVItem *> *)_purgeList:(BOOL)fav days:(NSInteger)days {
+    NSDate *limit = days > 0 ? [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0] : nil;
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVItem *i in _items) {
+        if (fav != i.isFavorite) continue;
+        if (!fav && i.pinned) continue;
+        NSDate *last = i.date;
+        if (fav && i.favoritedAt && [i.favoritedAt compare:last] == NSOrderedDescending) last = i.favoritedAt;
+        if (limit && [last compare:limit] != NSOrderedAscending) continue;
+        [out addObject:i];
     }
-    if (n) [self _saveItems];
-    return n;
+    return out;
 }
 
-- (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days {
-    if (gClient || days <= 0) return 0;
-    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0];
-    NSUInteger n = 0;
-    for (MVItem *i in [_items copy]) {
-        if (!i.isFavorite) continue;
-        // last time it was saved into the folder or copied/pasted
-        NSDate *last = i.date;
-        if (i.favoritedAt && [i.favoritedAt compare:last] == NSOrderedDescending) last = i.favoritedAt;
-        if ([last compare:limit] != NSOrderedAscending) continue;
-        [self _removeFiles:i];
-        [_items removeObject:i];
-        n++;
-    }
-    if (n) [self _saveItems];
-    return n;
+- (NSUInteger)countHistoryOlderThanDays:(NSInteger)days { return [self _purgeList:NO days:days].count; }
+- (NSUInteger)countFavoritesUnusedForDays:(NSInteger)days { return [self _purgeList:YES days:days].count; }
+
+- (NSUInteger)_purge:(BOOL)fav days:(NSInteger)days {
+    [self _send:@{ @"op": @"purge", @"fav": @(fav), @"days": @(days) }];
+    NSArray *list = [self _purgeList:fav days:days];
+    for (MVItem *i in list) { [self _removeFiles:i]; [_items removeObject:i]; }
+    if (list.count) [self _saveItems];
+    return list.count;
 }
+
+- (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days { return days > 0 ? [self _purge:NO days:days] : 0; }
+- (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days { return [self _purge:YES days:days]; }
 
 // Words in a folder name that don't identify a place ("CC", "KĐT", "Nhà"...)
 static NSSet *MVFolderStopWords(void) {

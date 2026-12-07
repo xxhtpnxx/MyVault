@@ -93,7 +93,9 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
-- (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long
+- (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long (0 = all)
+- (NSUInteger)countHistoryOlderThanDays:(NSInteger)days;     // 0 = all not pinned
+- (NSUInteger)countFavoritesUnusedForDays:(NSInteger)days;
 @property (nonatomic) NSInteger bundlePasteMode;             // 0 = text + photos in one paste, 1 = text, then photos
 - (MVFolder *)suggestedFolderForItem:(MVItem *)item;         // folder whose name appears in the text
 - (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;

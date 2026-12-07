@@ -222,7 +222,7 @@ static void MVHousekeeping(void) {
     NSInteger days = [MVPref(@"autoCleanDays", @0) integerValue];
     if (days > 0) [store purgeHistoryOlderThanDays:days];
     NSInteger favDays = [MVPref(@"favCleanDays", @0) integerValue];
-    if (favDays > 0) [store purgeFavoritesUnusedForDays:favDays];
+    if (favDays > 0 && !store.isClient) [store purgeFavoritesUnusedForDays:favDays];
     // iCloud: once a day
     if ([MVPref(@"icloudAuto", @NO) boolValue]) {
         NSDate *last = MVPref(@"icloudLast", nil);

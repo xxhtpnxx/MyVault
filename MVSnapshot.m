@@ -56,7 +56,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     }
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *root = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName];
-    for (NSString *sub in @[@"thumbs", @"icons", @"cmds"]) {
+    for (NSString *sub in @[@"thumbs", @"icons"]) {
         if (![fm createDirectoryAtPath:[root stringByAppendingPathComponent:sub]
            withIntermediateDirectories:YES attributes:nil error:nil]) return nil;
     }
@@ -120,20 +120,30 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
 
 + (void)_processIn:(NSString *)root {
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *dir = [root stringByAppendingPathComponent:@"cmds"];
-    NSError *lsErr = nil;
-    NSArray *files = [[fm contentsOfDirectoryAtPath:dir error:&lsErr] sortedArrayUsingSelector:@selector(compare:)];
-    if (lsErr && lsErr.code != NSFileReadNoSuchFileError) [MVStore log:@"cannot list %@: %@", dir, lsErr.localizedDescription];
-    if (files.count) [MVStore log:@"process %lu file(s) in %@", (unsigned long)files.count, dir];
     // the app's own log comes along
     NSString *clog = [root stringByAppendingPathComponent:@"client.log"];
     NSString *ctext = [NSString stringWithContentsOfFile:clog encoding:NSUTF8StringEncoding error:nil];
     if (ctext.length) { [fm removeItemAtPath:clog error:nil]; [MVStore log:@"--- app log ---\n%@--- end app log ---", ctext]; }
-    for (NSString *f in files) {
-        NSString *path = [dir stringByAppendingPathComponent:f];
-        // a command that was being applied when SpringBoard stopped: skip it (it may be what crashed)
-        if ([f.pathExtension isEqualToString:@"working"]) { [MVStore log:@"dropping unfinished %@", f]; [fm removeItemAtPath:path error:nil]; continue; }
-        if (![f.pathExtension isEqualToString:@"plist"]) continue;
+
+    // every queued command, wherever the app could write it: outbox/, cmds/ (older versions), cmd-*.plist
+    NSMutableArray<NSArray *> *queue = [NSMutableArray array];   // [sort key, full path]
+    for (NSString *sub in @[@"outbox", @"cmds"]) {
+        NSString *dir = [root stringByAppendingPathComponent:sub];
+        for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            NSString *path = [dir stringByAppendingPathComponent:f];
+            if ([f.pathExtension isEqualToString:@"working"]) { [MVStore log:@"dropping unfinished %@", f]; [fm removeItemAtPath:path error:nil]; continue; }
+            if ([f.pathExtension isEqualToString:@"plist"]) [queue addObject:@[f, path]];
+        }
+    }
+    for (NSString *f in [fm contentsOfDirectoryAtPath:root error:nil])
+        if ([f hasPrefix:@"cmd-"] && [f.pathExtension isEqualToString:@"plist"])
+            [queue addObject:@[[f substringFromIndex:4], [root stringByAppendingPathComponent:f]]];
+    if (!queue.count) return;
+    [queue sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] compare:b[0]]; }];
+    [MVStore log:@"process %lu command(s) from %@", (unsigned long)queue.count, root];
+
+    for (NSArray *q in queue) {
+        NSString *path = q[1];
         NSData *data = [NSData dataWithContentsOfFile:path];
         NSDictionary *cmd = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
         // keep the file until the change is applied, so nothing is lost if SpringBoard restarts
@@ -143,8 +153,6 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
         if ([cmd isKindOfClass:NSDictionary.class]) [[MVStore shared] applyCommand:cmd];
         [MVStore shared].commandRoot = nil;
         [fm removeItemAtPath:working error:nil];
-        continue;
-
     }
 }
 

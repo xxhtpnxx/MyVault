@@ -199,7 +199,7 @@ static NSString *MVNormalize(NSString *s) {
 + (void)enterClientModeWithRoot:(NSString *)root {
     gClient = YES;
     gClientRoot = [root copy];
-    [[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:@"cmds"]
+    [[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:@"outbox"]
                               withIntermediateDirectories:YES attributes:nil error:nil];
     [[self shared] reloadFromSnapshot];
 }
@@ -247,16 +247,29 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _notify];
 }
 
-// Client: queue a command for SpringBoard (one small file each, processed in order)
+// Client: queue a command for SpringBoard (one small file each, processed in order).
+// Written into "outbox", a folder the app creates itself: folders SpringBoard creates inside
+// the app's container can be read-only for the app (that silently lost changes before).
 - (void)_send:(NSDictionary *)cmd {
     if (!gClient) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
     NSString *name = [NSString stringWithFormat:@"%015.0f-%05lu.plist",
                       [NSDate date].timeIntervalSince1970 * 1000, (unsigned long)(++_cmdCounter % 100000)];
-    NSString *path = [gClientRoot stringByAppendingFormat:@"/cmds/%@", name];
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:cmd format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    BOOL ok = [data writeToFile:path atomically:YES];
-    if (![cmd[@"op"] isEqualToString:@"syncState"])
-        [MVStore log:@"send %@ %@%@", cmd[@"op"], cmd[@"name"] ?: cmd[@"uid"] ?: @"", ok ? @"" : @" WRITE FAILED"];
+    NSString *outbox = [gClientRoot stringByAppendingPathComponent:@"outbox"];
+    NSError *err = nil;
+    BOOL ok = NO;
+    for (int attempt = 0; attempt < 2 && !ok; attempt++) {
+        if (attempt == 1) { [fm removeItemAtPath:outbox error:nil]; }   // make it again, as ours
+        [fm createDirectoryAtPath:outbox withIntermediateDirectories:YES attributes:nil error:nil];
+        ok = [data writeToFile:[outbox stringByAppendingPathComponent:name] options:0 error:&err];
+    }
+    if (!ok) {   // last resort: next to the snapshot (the app can always write there)
+        ok = [data writeToFile:[gClientRoot stringByAppendingPathComponent:[@"cmd-" stringByAppendingString:name]] options:0 error:&err];
+    }
+    if (![cmd[@"op"] isEqualToString:@"syncState"] || !ok)
+        [MVStore log:@"send %@ %@%@", cmd[@"op"], cmd[@"name"] ?: cmd[@"uid"] ?: @"",
+            ok ? @"" : [@" WRITE FAILED: " stringByAppendingString:err.localizedDescription ?: @"?"]];
     notify_post(kMVNotifyCmd);
 }
 

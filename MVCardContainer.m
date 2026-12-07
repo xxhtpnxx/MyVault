@@ -150,6 +150,8 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
     _border.path = path.CGPath;
     if (_border.superlayer != _card.layer) [_card.layer addSublayer:_border];
     _border.zPosition = 1000;
+    // let the panel re-shape its sidebar corner (it depends on where the card sits)
+    for (UIViewController *c in self.childViewControllers) [c.view setNeedsLayout];
 }
 
 - (void)_keyboardWillChange:(NSNotification *)n {

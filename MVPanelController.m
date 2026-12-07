@@ -34,6 +34,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     UISearchBar *_searchBar;
     UILabel *_folderTitle;
     UITableView *_sidebar;
+    UIView *_sideBG;                      // sidebar background; bottom-left follows the screen curve
+    CAShapeLayer *_sideMask;
     UITableView *_list;
     NSLayoutConstraint *_sidebarWidth;
     NSArray<MVItem *> *_data;
@@ -54,6 +56,43 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 + (void)setSidebarWidth:(CGFloat)width { gSidebarWidth = MIN(MAX(width, kSidebarMin), kSidebarMax); }
 
 #pragma mark - Setup
+
+// Sidebar background: 12pt corners, except bottom-left which, when the panel sits on the
+// bottom edge, is concentric with the screen's corner (so it isn't cut by the card's curve).
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self _shapeSidebar];
+}
+
+- (void)_shapeSidebar {
+    if (!_sideBG) return;
+    CGRect b = _sideBG.bounds;
+    CGFloat r = 12, bl = 12;
+    static CGFloat screenR = -1;
+    if (screenR < 0) { screenR = 0; @try { screenR = [[UIScreen.mainScreen valueForKey:@"_displayCornerRadius"] doubleValue]; } @catch (id e) {} }
+    if (screenR > 0 && _sideBG.window) {
+        CGRect inScreen = [_sideBG convertRect:b toCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
+        CGFloat left = CGRectGetMinX(inScreen);
+        CGFloat bottom = UIScreen.mainScreen.bounds.size.height - CGRectGetMaxY(inScreen);
+        if (bottom < screenR) bl = MAX(r, screenR - MAX(left, bottom));
+    }
+    bl = MIN(bl, MIN(b.size.width, b.size.height) / 2);
+    r = MIN(r, MIN(b.size.width, b.size.height) / 2);
+    CGFloat x0 = CGRectGetMinX(b), x1 = CGRectGetMaxX(b), y0 = CGRectGetMinY(b), y1 = CGRectGetMaxY(b);
+    UIBezierPath *p = [UIBezierPath bezierPath];
+    [p moveToPoint:CGPointMake(x0 + r, y0)];
+    [p addLineToPoint:CGPointMake(x1 - r, y0)];
+    [p addArcWithCenter:CGPointMake(x1 - r, y0 + r) radius:r startAngle:-M_PI_2 endAngle:0 clockwise:YES];
+    [p addLineToPoint:CGPointMake(x1, y1 - r)];
+    [p addArcWithCenter:CGPointMake(x1 - r, y1 - r) radius:r startAngle:0 endAngle:M_PI_2 clockwise:YES];
+    [p addLineToPoint:CGPointMake(x0 + bl, y1)];
+    [p addArcWithCenter:CGPointMake(x0 + bl, y1 - bl) radius:bl startAngle:M_PI_2 endAngle:M_PI clockwise:YES];
+    [p addLineToPoint:CGPointMake(x0, y0 + r)];
+    [p addArcWithCenter:CGPointMake(x0 + r, y0 + r) radius:r startAngle:M_PI endAngle:-M_PI_2 clockwise:YES];
+    [p closePath];
+    _sideMask.frame = b;
+    _sideMask.path = p.CGPath;
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -101,7 +140,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
     // Sidebar (Yêu thích only)
     _sidebar = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _sidebar.backgroundColor = MVColorSidebar;
+    _sidebar.backgroundColor = UIColor.clearColor;   // colour comes from _sideBG (shaped)
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
     // thin lines between folders
@@ -125,10 +164,21 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_list registerClass:MVItemCell.class forCellReuseIdentifier:@"item"];
 
-    for (UIView *v in @[_sidebar, header, _list]) {
+    _sideBG = [UIView new];
+    _sideBG.backgroundColor = MVColorSidebar;
+    _sideBG.userInteractionEnabled = NO;
+    _sideMask = [CAShapeLayer layer];
+    _sideBG.layer.mask = _sideMask;
+    for (UIView *v in @[_sideBG, _sidebar, header, _list]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [self.view addSubview:v];
     }
+    [NSLayoutConstraint activateConstraints:@[
+        [_sideBG.leadingAnchor constraintEqualToAnchor:_sidebar.leadingAnchor],
+        [_sideBG.trailingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor],
+        [_sideBG.topAnchor constraintEqualToAnchor:_sidebar.topAnchor],
+        [_sideBG.bottomAnchor constraintEqualToAnchor:_sidebar.bottomAnchor],
+    ]];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[

@@ -569,6 +569,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"side"]
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
     c.backgroundColor = UIColor.clearColor;
+    c.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     c.textLabel.font = [UIFont systemFontOfSize:MAX(7, [MVItemCell fontSize])];
     c.textLabel.textColor = UIColor.labelColor;
     c.detailTextLabel.font = [UIFont systemFontOfSize:MAX(6, [MVItemCell fontSize] - 3)];
@@ -720,7 +721,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     if (tv == _sidebar) {
         MVFolder *f = [self _folderAtRow:ip.row];
         if (!f || tv.isEditing) return nil;
-        return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+        return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:nil
             actionProvider:^UIMenu *(NSArray *s) {
                 UIAction *rename = [UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
                     identifier:nil handler:^(id _) { [ws _promptFolderName:f completion:nil]; }];
@@ -734,7 +735,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     // Item: copy / save to folder / pin / delete
     MVItem *item = _data[ip.row];
     BOOL fav = [self _isFavorites];
-    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+    return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:nil
         actionProvider:^UIMenu *(NSArray *s) {
             UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"]
                 identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }];
@@ -777,6 +778,27 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
             [children addObject:del];
             return [UIMenu menuWithTitle:@"" children:children];
         }];
+}
+
+#pragma mark - Long-press preview (dark background instead of iOS's white platter)
+
+- (UITargetedPreview *)_previewIn:(UITableView *)tv configuration:(UIContextMenuConfiguration *)config {
+    NSIndexPath *ip = (NSIndexPath *)config.identifier;
+    if (![ip isKindOfClass:NSIndexPath.class]) return nil;
+    UITableViewCell *cell = [tv cellForRowAtIndexPath:ip];
+    if (!cell) return nil;
+    UIPreviewParameters *p = [UIPreviewParameters new];
+    p.backgroundColor = (tv == _sidebar) ? MVColorSidebar : MVColorCard;
+    p.visiblePath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:12];
+    return [[UITargetedPreview alloc] initWithView:cell parameters:p];
+}
+
+- (UITargetedPreview *)tableView:(UITableView *)tv previewForHighlightingContextMenuWithConfiguration:(UIContextMenuConfiguration *)config {
+    return [self _previewIn:tv configuration:config];
+}
+
+- (UITargetedPreview *)tableView:(UITableView *)tv previewForDismissingContextMenuWithConfiguration:(UIContextMenuConfiguration *)config {
+    return [self _previewIn:tv configuration:config];
 }
 
 #pragma mark - Drag & drop (item -> folder in the sidebar)

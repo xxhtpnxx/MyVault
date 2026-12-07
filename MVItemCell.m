@@ -63,6 +63,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     if (!(self = [super initWithStyle:style reuseIdentifier:rid])) return nil;
     UIView *cv = self.contentView;
     self.backgroundColor = UIColor.clearColor;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; // stays dark inside the long-press preview too
     UIView *hl = [UIView new];
     hl.backgroundColor = MVColorSidebar; // tap highlight
     self.selectedBackgroundView = hl;

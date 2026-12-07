@@ -6,6 +6,8 @@
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName;
 // "Chia sẻ" button on photo rows (and bundles); nil hides it
 @property (nonatomic, copy) void (^onShare)(UIView *sourceView);
+// Group colour of the item's folder: stripe on the left of the card, tinted folder label (nil = none)
+@property (nonatomic, strong) UIColor *accentColor;
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number;
 // Settings: "Hiện số thứ tự"
 + (void)setShowNumbers:(BOOL)show;

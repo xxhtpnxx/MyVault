@@ -37,13 +37,26 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
 
 @interface MVSidebarCell : UITableViewCell
+@property (nonatomic, strong) UIView *dot;   // group colour, on top-level folders
 @end
 @implementation MVSidebarCell
+- (UIView *)dot {
+    if (!_dot) {
+        _dot = [UIView new];
+        _dot.layer.cornerRadius = 4;
+        [self.contentView addSubview:_dot];
+    }
+    return _dot;
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     UILabel *t = self.textLabel, *d = self.detailTextLabel;
     CGRect cb = self.contentView.bounds;
     CGFloat left = 16 + self.indentationLevel * self.indentationWidth;
+    if (_dot && !_dot.hidden) {
+        _dot.frame = CGRectMake(left - 4, round((cb.size.height - 8) / 2), 8, 8);
+        left += 10;
+    }
     CGFloat right = cb.size.width - 10;
     if (d.text.length) {
         [d sizeToFit];
@@ -217,6 +230,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _list.dataSource = self; _list.delegate = self;
     _list.backgroundColor = UIColor.clearColor;
     _list.separatorColor = MVColorSeparator;
+    _list.separatorStyle = UITableViewCellSeparatorStyleNone;   // items are cards now
     _list.dragDelegate = self;              // drag items onto a folder
     _list.dragInteractionEnabled = YES;
     _list.rowHeight = UITableViewAutomaticDimension;
@@ -1233,6 +1247,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                       number:[_numbers[i.uid] integerValue]];
         __weak typeof(self) ws = self;
         c.onShare = i.imageCount ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
+        c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
         return c;
     }
 
@@ -1269,8 +1284,27 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%ld", (long)n] : nil;
     }
 
+    // group colour: dot on the group, soft tinted selection with a stripe
+    MVFolder *rowFolder = [self _folderAtRow:r];
+    UIColor *gc = rowFolder ? [[MVStore shared] colorForFolderID:rowFolder.uid] : nil;
+    BOOL topLevel = rowFolder && !(rowFolder.parentID && [[MVStore shared] folderWithID:rowFolder.parentID]);
+    if ([c isKindOfClass:MVSidebarCell.class]) {
+        UIView *dot = ((MVSidebarCell *)c).dot;
+        dot.hidden = !(topLevel && gc);
+        dot.backgroundColor = gc;
+    }
+    if (topLevel && gc && !tv.isEditing) {
+        CGFloat rr, gg, bb, al; [gc getRed:&rr green:&gg blue:&bb alpha:&al];
+        c.textLabel.textColor = [UIColor colorWithRed:rr + (1 - rr) * 0.45 green:gg + (1 - gg) * 0.45 blue:bb + (1 - bb) * 0.45 alpha:1];
+    }
+    UIColor *selColor = gc ?: UIColor.systemBlueColor;
     UIView *sel = [UIView new];
-    sel.backgroundColor = UIColor.systemBlueColor;
+    sel.backgroundColor = [selColor colorWithAlphaComponent:0.28];
+    UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 3, 1)];
+    bar.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    bar.backgroundColor = selColor;
+    [sel addSubview:bar];
+    sel.clipsToBounds = YES;
     c.selectedBackgroundView = sel;
     c.textLabel.highlightedTextColor = UIColor.whiteColor;
     if (r == [self _selectedSidebarRow] && !tv.isEditing)
@@ -1652,6 +1686,22 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     }
                     [menu addObject:[UIMenu menuWithTitle:@"Đưa vào nhóm" image:[UIImage systemImageNamed:@"folder.fill.badge.plus"]
                                                identifier:nil options:0 children:targets]];
+                }
+                if (!isChild) {
+                    NSMutableArray *colors = [NSMutableArray array];
+                    UIAction *autoC = [UIAction actionWithTitle:@"Tự động" image:nil identifier:nil
+                        handler:^(id _) { [store setColorIndex:-1 forFolder:f]; }];
+                    if (f.colorIndex < 0) autoC.state = UIMenuElementStateOn;
+                    [colors addObject:autoC];
+                    for (NSInteger k = 0; k < 8; k++) {
+                        UIImage *dotImg = [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:MVGroupColor(k) renderingMode:UIImageRenderingModeAlwaysOriginal];
+                        UIAction *a = [UIAction actionWithTitle:MVGroupColorNames()[k] image:dotImg identifier:nil
+                            handler:^(id _) { [store setColorIndex:k forFolder:f]; }];
+                        if (f.colorIndex == k) a.state = UIMenuElementStateOn;
+                        [colors addObject:a];
+                    }
+                    UIImage *cur = [[UIImage systemImageNamed:@"paintpalette"] imageWithTintColor:([store colorForFolderID:f.uid] ?: UIColor.whiteColor) renderingMode:UIImageRenderingModeAlwaysOriginal];
+                    [menu addObject:[UIMenu menuWithTitle:@"Đổi màu" image:cur identifier:nil options:0 children:colors]];
                 }
                 [menu addObject:[ws _scriptMenuForFolder:f]];
                 [menu addObject:[UIAction actionWithTitle:@"Sao lưu / gửi thư mục này" image:[UIImage systemImageNamed:@"square.and.arrow.up"]

@@ -7,6 +7,8 @@
 #import "MVScriptRunner.h"
 #import "MVBackup.h"
 
+int gMVTheme = 0;
+
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;
 static NSString *gClientRoot = nil;
@@ -67,6 +69,7 @@ static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathCompo
 
 @implementation MVFolder
 // Same folder = same uid, even when the object was re-made from a newer snapshot
+- (instancetype)init { if ((self = [super init])) _colorIndex = -1; return self; }
 - (BOOL)isEqual:(id)o { return self == o || ([o isKindOfClass:MVFolder.class] && [((MVFolder *)o).uid isEqualToString:self.uid]); }
 - (NSUInteger)hash { return self.uid.hash; }
 - (NSDictionary *)dictionary {
@@ -74,12 +77,14 @@ static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathCompo
     if (self.parentID) d[@"parentID"] = self.parentID;
     if (self.locked) d[@"locked"] = @YES;
     if (self.scriptName.length) d[@"script"] = self.scriptName;
+    if (self.colorIndex >= 0) d[@"color"] = @(self.colorIndex);
     return d;
 }
 + (instancetype)folderWithDictionary:(NSDictionary *)d {
     if (![d isKindOfClass:NSDictionary.class] || !d[@"uid"] || !d[@"name"]) return nil;
     MVFolder *f = [MVFolder new];
     f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"]; f.locked = [d[@"locked"] boolValue]; f.scriptName = d[@"script"];
+    f.colorIndex = d[@"color"] ? [d[@"color"] integerValue] : -1;
     return f;
 }
 @end
@@ -332,6 +337,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         _expectText = c[@"text"];
         if (item) { item.date = [NSDate date]; [self _saveItems]; }
     }
+    else if ([op isEqualToString:@"folderColor"]) { if (folder) [self setColorIndex:[c[@"value"] integerValue] forFolder:folder]; }
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
     else if ([op isEqualToString:@"scriptUsed"])  { [MVScriptRunner recordOutput:c[@"text"] forItemUID:c[@"uid"]]; }
     else if ([op isEqualToString:@"importScript"]) {
@@ -1192,6 +1198,22 @@ static NSSet *MVFolderStopWords(void) {
     [self _send:@{ @"op": @"syncState", @"folders": folders, @"favs": favs }];
 }
 - (void)sendCommand:(NSDictionary *)cmd { [self _send:cmd]; }
+
+- (void)setColorIndex:(NSInteger)idx forFolder:(MVFolder *)folder {
+    if (!folder) return;
+    [self _send:@{ @"op": @"folderColor", @"folder": folder.uid, @"value": @(idx) }];
+    folder.colorIndex = idx;
+    [self _saveFolders];
+}
+
+- (UIColor *)colorForFolderID:(NSString *)uid {
+    MVFolder *f = [self folderWithID:uid];
+    if (!f) return nil;
+    MVFolder *top = f.parentID ? ([self folderWithID:f.parentID] ?: f) : f;
+    if (top.colorIndex >= 0) return MVGroupColor(top.colorIndex);
+    NSUInteger k = [[self childrenOfFolder:nil] indexOfObject:top];
+    return MVGroupColor(k == NSNotFound ? 0 : (NSInteger)k);
+}
 
 - (void)setScript:(NSString *)name forFolder:(MVFolder *)folder {
     if (!folder) return;

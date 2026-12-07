@@ -77,8 +77,31 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 // CopyHTPN dark palette (charcoal, like the reference design)
 #import <UIKit/UIKit.h>
 #define MVRGB(r, g, b) [UIColor colorWithRed:(r) / 255.0 green:(g) / 255.0 blue:(b) / 255.0 alpha:1]
-#define MVColorCard       MVRGB(44, 44, 46)    // panel background
-#define MVColorSidebar    MVRGB(58, 58, 60)    // folder column
-#define MVColorField      MVRGB(64, 64, 68)    // search field
-#define MVColorSeparator  MVRGB(72, 72, 74)
-#define MVColorBadge      MVRGB(78, 78, 82)
+// Bộ màu nền ("Màu nền" in Settings): 0 Than chì, 1 Đen OLED, 2 Xanh đêm, 3 Nâu cà phê
+extern int gMVTheme;
+static inline UIColor *MVThemeColor(int role) {
+    static const unsigned char t[4][6][3] = {
+        {{44,44,46}, {58,58,60}, {64,64,68}, {72,72,74}, {78,78,82}, {54,54,57}},   // than chì
+        {{0,0,0},    {24,24,26}, {34,34,36}, {44,44,46}, {52,52,56}, {20,20,22}},   // đen OLED
+        {{16,24,40}, {27,39,62}, {35,49,76}, {45,59,86}, {52,68,98}, {25,36,57}},   // xanh đêm
+        {{38,30,26}, {55,45,38}, {63,52,45}, {75,63,55}, {84,70,60}, {49,40,35}},   // nâu cà phê
+    };
+    int th = (gMVTheme >= 0 && gMVTheme < 4) ? gMVTheme : 0;
+    return [UIColor colorWithRed:t[th][role][0] / 255.0 green:t[th][role][1] / 255.0 blue:t[th][role][2] / 255.0 alpha:1];
+}
+#define MVColorCard       MVThemeColor(0)   // panel background
+#define MVColorSidebar    MVThemeColor(1)   // folder column
+#define MVColorField      MVThemeColor(2)   // search field
+#define MVColorSeparator  MVThemeColor(3)
+#define MVColorBadge      MVThemeColor(4)
+#define MVColorItemCard   MVThemeColor(5)   // each item's card
+
+// Group colours ("Đổi màu" on a group); sub-folders use their group's colour
+static inline UIColor *MVGroupColor(NSInteger idx) {
+    static const unsigned int hex[8] = { 0x5DCAA5, 0xF0997B, 0xAFA9EC, 0xEF9F27, 0xED93B1, 0x85B7EB, 0x97C459, 0xF09595 };
+    unsigned int h = hex[((idx % 8) + 8) % 8];
+    return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
+}
+static inline NSArray<NSString *> *MVGroupColorNames(void) {
+    return @[@"Xanh ngọc", @"Cam san hô", @"Tím", @"Vàng hổ phách", @"Hồng", @"Xanh dương", @"Xanh lá", @"Đỏ"];
+}

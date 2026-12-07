@@ -48,6 +48,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_number; // 1, 2, 3… in list order
     UIView *_numberDivider; // vertical line between the number and the date/icon column
     UIButton *_shareButton;
+    UIView *_cardBG;      // each item sits on its own rounded card
+    UIView *_stripe;      // group colour
     NSLayoutConstraint *_textTrailing;
     NSLayoutConstraint *_columnLeading;
     UILabel *_day;    // date, above the icon
@@ -68,6 +70,29 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     return [super hitTest:p withEvent:e];
 }
 
+- (void)setHighlighted:(BOOL)h animated:(BOOL)a {
+    [super setHighlighted:h animated:a];
+    _cardBG.backgroundColor = h ? MVColorBadge : MVColorItemCard;
+}
+- (void)setSelected:(BOOL)sel animated:(BOOL)a {
+    [super setSelected:sel animated:a];
+    _cardBG.backgroundColor = sel ? MVColorBadge : MVColorItemCard;
+}
+
+- (void)setAccentColor:(UIColor *)c {
+    _accentColor = c;
+    _stripe.backgroundColor = c;
+    _stripe.hidden = c == nil;
+    if (c) {
+        _badge.backgroundColor = [c colorWithAlphaComponent:0.25];
+        CGFloat r, g, b, al; [c getRed:&r green:&g blue:&b alpha:&al];
+        _badge.textColor = [UIColor colorWithRed:r + (1 - r) * 0.45 green:g + (1 - g) * 0.45 blue:b + (1 - b) * 0.45 alpha:1];
+    } else {
+        _badge.backgroundColor = MVColorBadge;
+        _badge.textColor = UIColor.secondaryLabelColor;
+    }
+}
+
 - (void)_shareTapped {
     if (self.onShare) self.onShare(_shareButton);
 }
@@ -75,6 +100,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     self.onShare = nil;
+    self.accentColor = nil;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
@@ -83,8 +109,28 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     self.backgroundColor = UIColor.clearColor;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; // stays dark inside the long-press preview too
     UIView *hl = [UIView new];
-    hl.backgroundColor = MVColorSidebar; // tap highlight
+    hl.backgroundColor = UIColor.clearColor;   // the card itself lights up (see -setHighlighted:)
     self.selectedBackgroundView = hl;
+    _cardBG = [UIView new];
+    _cardBG.backgroundColor = MVColorItemCard;
+    _cardBG.layer.cornerRadius = 10;
+    _cardBG.layer.cornerCurve = kCACornerCurveContinuous;
+    _cardBG.clipsToBounds = YES;
+    _cardBG.translatesAutoresizingMaskIntoConstraints = NO;
+    [cv addSubview:_cardBG];
+    _stripe = [UIView new];
+    _stripe.translatesAutoresizingMaskIntoConstraints = NO;
+    [_cardBG addSubview:_stripe];
+    [NSLayoutConstraint activateConstraints:@[
+        [_cardBG.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:3],
+        [_cardBG.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-4],
+        [_cardBG.topAnchor constraintEqualToAnchor:cv.topAnchor constant:2],
+        [_cardBG.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-2],
+        [_stripe.leadingAnchor constraintEqualToAnchor:_cardBG.leadingAnchor],
+        [_stripe.topAnchor constraintEqualToAnchor:_cardBG.topAnchor],
+        [_stripe.bottomAnchor constraintEqualToAnchor:_cardBG.bottomAnchor],
+        [_stripe.widthAnchor constraintEqualToConstant:3],
+    ]];
 
     _icon = [UIImageView new];
     _icon.layer.cornerRadius = 6;

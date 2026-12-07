@@ -23,6 +23,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *parentID;   // nil = top level (a group when it has sub-folders)
 @property (nonatomic) BOOL locked;                // needs the PIN before its content is shown
 @property (nonatomic, copy) NSString *scriptName; // "Script khi dán" (file in Scripts), sub-folders inherit it
+@property (nonatomic) NSInteger colorIndex;       // group colour 0–7, -1 = automatic
 - (NSDictionary *)dictionary;
 + (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
@@ -113,6 +114,8 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)sendStateSync;                                       // app: full folder list + where each favourite is                                    // app side: <tmp>/CopyHTPN
 - (void)sendCommand:(NSDictionary *)cmd;                     // app side: queue a command for SpringBoard
 - (void)setScript:(NSString *)name forFolder:(MVFolder *)folder; // nil = none
+- (void)setColorIndex:(NSInteger)idx forFolder:(MVFolder *)folder;  // -1 = automatic
+- (UIColor *)colorForFolderID:(NSString *)uid;               // the group's colour (nil = no folder)
 @property (nonatomic) BOOL refreshImages;                    // re-encode photos of scripted bundles on each paste
 - (void)syncChangeCount;                                     // treat the current clipboard as already seen
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind

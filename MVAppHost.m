@@ -112,6 +112,7 @@ static void MVToast(NSString *text) {
     if (s[@"showNumbers"]) [MVItemCell setShowNumbers:[s[@"showNumbers"] boolValue]];
     if (s[@"sidebarWidth"])[MVPanelController setSidebarWidth:[s[@"sidebarWidth"] doubleValue]];
     if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];
+    if (s[@"sidebarAlign"]) [MVPanelController setSidebarTextAlignment:[s[@"sidebarAlign"] integerValue]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
     [MVPanelController setLockPIN:s[@"lockPIN"]];

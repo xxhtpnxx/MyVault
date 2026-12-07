@@ -242,6 +242,19 @@
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Căn chữ thư mục</string>
+			<key>key</key><string>sidebarAlign</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<key>validTitles</key>
+			<array><string>Bên trái</string><string>Ở giữa</string><string>Bên phải</string></array>
+		</dict>
 
 		<!-- ===== Bàn phím ===== -->
 		<dict>
@@ -449,7 +462,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta35</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta36</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

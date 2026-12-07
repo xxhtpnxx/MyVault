@@ -30,6 +30,32 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
                                  UITableViewDragDelegate, UITableViewDropDelegate>
 @end
 
+// Folder row: the name gets all the width left of the count, aligned as set in Settings
+// ("Căn chữ thư mục"), and is cut with … before it reaches the count.
+@interface MVSidebarCell : UITableViewCell
+@end
+@implementation MVSidebarCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UILabel *t = self.textLabel, *d = self.detailTextLabel;
+    CGRect cb = self.contentView.bounds;
+    CGFloat left = 16 + self.indentationLevel * self.indentationWidth;
+    CGFloat right = cb.size.width - 10;
+    if (d.text.length) {
+        [d sizeToFit];
+        CGRect df = d.frame;
+        df.origin.x = right - df.size.width;
+        df.origin.y = round((cb.size.height - df.size.height) / 2);
+        d.frame = df;
+        right = df.origin.x - 6;
+    }
+    CGFloat h = t.font.lineHeight + 2;
+    t.frame = CGRectMake(left, round((cb.size.height - h) / 2), MAX(0, right - left), h);
+    t.lineBreakMode = NSLineBreakByTruncatingTail;
+    t.textAlignment = gSidebarAlign == 1 ? NSTextAlignmentCenter : (gSidebarAlign == 2 ? NSTextAlignmentRight : NSTextAlignmentLeft);
+}
+@end
+
 @implementation MVPanelController {
     UISegmentedControl *_segment;
     UIBarButtonItem *_menuButton;
@@ -55,6 +81,9 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
+
+static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
++ (void)setSidebarTextAlignment:(NSInteger)a { gSidebarAlign = MIN(MAX(a, 0), 2); }
 
 static NSString *gLockPIN = nil;
 + (void)setLockPIN:(NSString *)pin {
@@ -956,7 +985,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     }
 
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"side"]
-        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
+        ?: [[MVSidebarCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"side"];
     c.backgroundColor = UIColor.clearColor;
     c.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     c.textLabel.font = [UIFont systemFontOfSize:MAX(7, [MVItemCell fontSize])];

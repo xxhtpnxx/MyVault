@@ -1,0 +1,14 @@
+#import <Foundation/Foundation.h>
+
+// Backup / restore of everything CopyHTPN keeps (SpringBoard side).
+// File format: a plain tar archive named *.copyhtpn, written and read one file at
+// a time so thousands of images don't need to sit in memory:
+//   manifest.plist  history.plist  folders.plist  prefs.plist  images/<files>
+// The activation key, device code and trial data are never included: keys are per device.
+@interface MVBackup : NSObject
+// Writes a new backup and returns its path (in <data folder>/Backups), or nil + error text.
++ (NSString *)createBackupError:(NSString **)error;
+// Replaces history, folders, images and settings with the backup's content.
+// Returns a short summary ("Đã khôi phục 120 mục, 8 thư mục") or nil + error text.
++ (NSString *)restoreFromFile:(NSString *)path error:(NSString **)error;
+@end

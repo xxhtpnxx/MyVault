@@ -12,6 +12,7 @@
 #import "MVAppHost.h"
 #import "MVCardContainer.h"
 #import "MVLicense.h"
+#import "MVBackup.h"
 #import <dlfcn.h>
 
 @interface SpringBoard : UIApplication
@@ -145,6 +146,39 @@ static void MVOpenPanelFromKeyboard(void) {
     [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
 }
 
+static void MVSetPref(NSString *key, id value) {
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, (__bridge CFStringRef)kMVPrefsDomain);
+}
+
+// Settings asked for a backup / restore: do the file work off the main thread
+static void MVRunBackup(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *err = nil;
+        NSString *path = [MVBackup createBackupError:&err];
+        MVSetPref(@"backupPath", path ?: @"");
+        MVSetPref(@"backupError", err ?: @"");
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyBackupDone);
+    });
+}
+
+static void MVRunRestore(void) {
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    NSString *file = MVPref(@"restorePath", @"");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *err = nil;
+        NSString *result = file.length ? [MVBackup restoreFromFile:file error:&err] : nil;
+        if (!file.length) err = @"Không tìm thấy file đã chọn.";
+        MVSetPref(@"restoreResult", result ?: [@"❌ " stringByAppendingString:err ?: @"Lỗi không rõ."]);
+        MVSetPref(@"restorePath", @"");
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MVLoadPrefs();                // apply restored display settings
+            notify_post(kMVNotifyRestoreDone);
+        });
+    });
+}
+
 static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     NSString *n = (__bridge NSString *)name;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -161,6 +195,10 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
         } else if ([n isEqualToString:@kMVNotifyOpenKB]) {
             if ([MVStore shared].paused) return;
             MVOpenPanelFromKeyboard();
+        } else if ([n isEqualToString:@kMVNotifyBackup]) {
+            MVRunBackup();
+        } else if ([n isEqualToString:@kMVNotifyRestore]) {
+            MVRunRestore();
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
             gShowAcked = YES;
         } else if ([n isEqualToString:@kMVNotifyCmd]) {
@@ -466,5 +504,7 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyShowAck), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

@@ -309,6 +309,23 @@
 			<array><string>Chậm</string><string>Vừa</string><string>Nhanh</string><string>Rất nhanh</string></array>
 		</dict>
 
+		<!-- ===== Sao lưu ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Sao lưu &amp; khôi phục</string>
+			<key>footerText</key><string>Sao lưu gói lịch sử, thư mục, ảnh, tên mục và cài đặt thành 1 file .copyhtpn để gửi sang máy khác (AirDrop, Zalo, Tệp…). Key kích hoạt không nằm trong file vì key gắn với từng máy. Bản sao lưu cũng được giữ 3 bản gần nhất trong /var/mobile/Library/CopyHTPN/Backups.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Sao lưu ngay</string>
+			<key>action</key><string>backupNow:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Khôi phục từ file…</string>
+			<key>action</key><string>restoreFromFile:</string>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -322,7 +339,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta17</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta18</string>
 		</dict>
 	</array>
 </dict>

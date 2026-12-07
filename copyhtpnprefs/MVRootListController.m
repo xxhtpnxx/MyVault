@@ -2,8 +2,17 @@
 #import <Preferences/PSSpecifier.h>
 #import <notify.h>
 #import "MVShared.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@implementation MVRootListController
+@interface MVRootListController () <UIDocumentPickerDelegate>
+- (void)_backupFinished:(NSString *)name;
+@end
+
+static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFStringRef name, const void *o, CFDictionaryRef i);
+
+@implementation MVRootListController {
+    UIAlertController *_progress;
+}
 
 - (NSArray *)specifiers {
     if (!_specifiers) _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
@@ -13,6 +22,15 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"CopyHTPN";
+    CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyBackupDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyRestoreDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+}
+
+- (void)dealloc {
+    CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge const void *)self);
 }
 
 #pragma mark Activation
@@ -50,6 +68,74 @@ static id MVPrefValue(NSString *key) {
     });
 }
 
+#pragma mark Backup / restore
+
+- (void)_showProgress:(NSString *)title {
+    _progress = [UIAlertController alertControllerWithTitle:title message:@"Vui lòng chờ…" preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:_progress animated:YES completion:nil];
+}
+
+- (void)_hideProgressThen:(void (^)(void))next {
+    if (_progress) { UIAlertController *p = _progress; _progress = nil; [p dismissViewControllerAnimated:YES completion:next]; }
+    else if (next) next();
+}
+
+// "Sao lưu ngay": SpringBoard writes the file, then we offer the share sheet
+- (void)backupNow:(PSSpecifier *)spec {
+    [self _showProgress:@"Đang sao lưu"];
+    notify_post(kMVNotifyBackup);
+}
+
+// "Khôi phục từ file…"
+- (void)restoreFromFile:(PSSpecifier *)spec {
+    UTType *t = [UTType typeWithFilenameExtension:@"copyhtpn"] ?: UTTypeData;
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[t, UTTypeData] asCopy:YES];
+    p.delegate = self;
+    p.allowsMultipleSelection = NO;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Khôi phục bản sao lưu?"
+        message:[NSString stringWithFormat:@"%@\n\nLịch sử, thư mục, ảnh và cài đặt hiện tại sẽ được thay bằng nội dung trong file. Key kích hoạt của máy này giữ nguyên.", url.lastPathComponent]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Khôi phục" style:UIAlertActionStyleDestructive handler:^(id _) {
+        CFPreferencesSetAppValue(CFSTR("restorePath"), (__bridge CFStringRef)url.path, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        [self _showProgress:@"Đang khôi phục"];
+        notify_post(kMVNotifyRestore);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_backupFinished:(NSString *)name {
+    if ([name isEqualToString:@kMVNotifyRestoreDone]) {
+        NSString *result = MVPrefValue(@"restoreResult") ?: @"Xong.";
+        [self _hideProgressThen:^{
+            [self reloadSpecifiers];
+            [self _toast:@"Khôi phục" message:result];
+        }];
+        return;
+    }
+    NSString *path = MVPrefValue(@"backupPath");
+    NSString *err = MVPrefValue(@"backupError");
+    [self _hideProgressThen:^{
+        if (!path.length) { [self _toast:@"Không sao lưu được" message:err.length ? err : @"Thử lại sau."]; return; }
+        NSURL *url = [NSURL fileURLWithPath:path];
+        if (![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
+            [self _toast:@"Đã sao lưu" message:[NSString stringWithFormat:@"File nằm ở:\n%@\n(mở bằng Filza để gửi đi)", path]];
+            return;
+        }
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+        share.popoverPresentationController.sourceView = self.view;
+        share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+        [self presentViewController:share animated:YES completion:nil];
+    }];
+}
+
 // PSButtonCell action from Root.plist
 - (void)clearHistory:(PSSpecifier *)spec {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá lịch sử?"
@@ -63,3 +149,9 @@ static id MVPrefValue(NSString *key) {
 }
 
 @end
+
+static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFStringRef name, const void *o, CFDictionaryRef i) {
+    MVRootListController *ctl = (__bridge MVRootListController *)observer;
+    NSString *n = [(__bridge NSString *)name copy];
+    dispatch_async(dispatch_get_main_queue(), ^{ [ctl _backupFinished:n]; });
+}

@@ -12,6 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Sao lưu & khôi phục (v1.0.0 beta 18)
+- Cài đặt → CopyHTPN → **Sao lưu ngay**: tạo file `CopyHTPN-<ngày>.copyhtpn` (lịch sử, thư mục, ảnh, tên mục, cài đặt) và mở bảng chia sẻ
+- **Khôi phục từ file…**: chọn file `.copyhtpn` → thay toàn bộ dữ liệu hiện tại; key/dùng thử của máy giữ nguyên
+- File là tar thường; ảnh ghi/đọc từng file nên không tốn bộ nhớ. Giữ 3 bản gần nhất ở `/var/mobile/Library/CopyHTPN/Backups`
+
 ### Đặt tên mục (v1.0.0 beta 8)
 - Nhấn giữ một mục → **Đặt tên** / **Đổi tên** (chữ, link, ảnh). Tên in đậm ở dòng đầu, nội dung bên dưới; tìm kiếm tìm cả theo tên. Để trống = xoá tên
 

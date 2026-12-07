@@ -93,5 +93,7 @@ extern NSString *const MVStoreDidChangeNotification;
 
 // Helpers
 + (UIImage *)iconForBundleID:(NSString *)bundleID;
-+ (NSString *)frontmostBundleID;                             // nil on the home screen
++ (NSString *)frontmostBundleID;
+- (void)flushToDisk;      // wait for pending background writes
+- (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end

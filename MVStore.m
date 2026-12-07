@@ -267,6 +267,29 @@ static NSString *MVNormalize(NSString *s) {
     return self;
 }
 
+- (void)flushToDisk {
+    if (_ioQueue) dispatch_sync(_ioQueue, ^{});
+}
+
+- (void)reloadFromDisk {
+    if (gClient) return;
+    if (![NSThread isMainThread]) { dispatch_sync(dispatch_get_main_queue(), ^{ [self reloadFromDisk]; }); return; }
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVDataPath()] ?: @[])
+        [items addObject:[MVItem itemWithDictionary:d]];
+    NSMutableArray *folders = [NSMutableArray array];
+    for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVFolderPath()] ?: @[]) {
+        MVFolder *f = [MVFolder new];
+        f.uid = d[@"uid"]; f.name = d[@"name"];
+        if (f.uid && f.name) [folders addObject:f];
+    }
+    _items = items;
+    _folders = folders;
+    [MVPendingImages() removeAllObjects];
+    [self syncChangeCount]; // whatever is on the clipboard now is not a new copy
+    [[NSNotificationCenter defaultCenter] postNotificationName:MVStoreDidChangeNotification object:self];
+}
+
 - (NSArray<MVFolder *> *)folders { return [_folders copy]; }
 
 - (NSArray<MVItem *> *)items {

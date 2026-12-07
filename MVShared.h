@@ -18,6 +18,12 @@
 #define kMVNotifyCmd        "com.htpn.copyhtpn/cmd"        // command files waiting    (App -> SpringBoard)
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
 
+// Backup / restore (Settings <-> SpringBoard); results travel in preferences
+#define kMVNotifyBackup      "com.htpn.copyhtpn/backup"
+#define kMVNotifyBackupDone  "com.htpn.copyhtpn/backup-done"
+#define kMVNotifyRestore     "com.htpn.copyhtpn/restore"
+#define kMVNotifyRestoreDone "com.htpn.copyhtpn/restore-done"
+
 // "Sửa nội dung" hand-off (text travels through the clipboard)
 #define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)
 #define kMVNotifyEditAck    "com.htpn.copyhtpn/edit-ack"     // app opened the editor  (App -> SpringBoard)

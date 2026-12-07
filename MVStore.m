@@ -824,6 +824,24 @@ static NSString *MVNormalize(NSString *s) {
     return n;
 }
 
+- (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days {
+    if (gClient || days <= 0) return 0;
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-days * 86400.0];
+    NSUInteger n = 0;
+    for (MVItem *i in [_items copy]) {
+        if (!i.isFavorite) continue;
+        // last time it was saved into the folder or copied/pasted
+        NSDate *last = i.date;
+        if (i.favoritedAt && [i.favoritedAt compare:last] == NSOrderedDescending) last = i.favoritedAt;
+        if ([last compare:limit] != NSOrderedAscending) continue;
+        [self _removeFiles:i];
+        [_items removeObject:i];
+        n++;
+    }
+    if (n) [self _saveItems];
+    return n;
+}
+
 // Words in a folder name that don't identify a place ("CC", "KĐT", "Nhà"...)
 static NSSet *MVFolderStopWords(void) {
     static NSSet *s;

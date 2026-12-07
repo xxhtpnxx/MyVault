@@ -74,9 +74,9 @@
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
-			<array><integer>50</integer><integer>100</integer><integer>200</integer><integer>500</integer><integer>1000</integer><integer>2000</integer><integer>5000</integer><integer>9999</integer></array>
+			<array><integer>50</integer><integer>100</integer><integer>200</integer><integer>500</integer><integer>1000</integer><integer>2000</integer><integer>5000</integer><integer>9999</integer><integer>20000</integer><integer>50000</integer><integer>99999</integer></array>
 			<key>validTitles</key>
-			<array><string>50 mục</string><string>100 mục</string><string>200 mục</string><string>500 mục</string><string>1000 mục</string><string>2000 mục</string><string>5000 mục</string><string>9999 mục</string></array>
+			<array><string>50 mục</string><string>100 mục</string><string>200 mục</string><string>500 mục</string><string>1000 mục</string><string>2000 mục</string><string>5000 mục</string><string>9999 mục</string><string>20000 mục</string><string>50000 mục</string><string>99999 mục</string></array>
 		</dict>
 
 		<!-- ===== Giao diện ===== -->
@@ -321,7 +321,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tiện ích</string>
-			<key>footerText</key><string>Dán tin gộp: "cùng lúc" đưa chữ và tất cả ảnh vào 1 lần dán (app nào chỉ nhận chữ thì dùng Thêm → Chỉ copy ảnh). Tự dọn chỉ xoá mục trong Lịch sử, không đụng Yêu thích và mục đã ghim. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
+			<key>footerText</key><string>Dán tin gộp: "cùng lúc" đưa chữ và tất cả ảnh vào 1 lần dán (app nào chỉ nhận chữ thì dùng Thêm → Chỉ copy ảnh). Tự dọn Lịch sử không đụng Yêu thích và mục đã ghim. Tự xoá tin Yêu thích tính từ lần cuối bạn lưu hoặc dán tin đó: tin vẫn đang dùng sẽ không bị xoá. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -348,6 +348,19 @@
 			<array><integer>0</integer><integer>1</integer><integer>3</integer><integer>7</integer><integer>30</integer></array>
 			<key>validTitles</key>
 			<array><string>Tắt</string><string>Sau 1 ngày</string><string>Sau 3 ngày</string><string>Sau 7 ngày</string><string>Sau 30 ngày</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Tự xoá tin Yêu thích</string>
+			<key>key</key><string>favCleanDays</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>30</integer><integer>45</integer><integer>60</integer><integer>90</integer><integer>120</integer></array>
+			<key>validTitles</key>
+			<array><string>Tắt</string><string>Sau 30 ngày</string><string>Sau 45 ngày</string><string>Sau 60 ngày</string><string>Sau 90 ngày</string><string>Sau 120 ngày</string></array>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSecureEditTextCell</string>
@@ -416,7 +429,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta26</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta27</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

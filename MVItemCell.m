@@ -61,6 +61,13 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     NSLayoutConstraint *_thumbHeight;
 }
 
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    // the small share button still takes taps from a 36pt area around it
+    if (!_shareButton.hidden && CGRectContainsPoint(CGRectInset([self convertRect:_shareButton.bounds fromView:_shareButton], -8, -8), p))
+        return _shareButton;
+    return [super hitTest:p withEvent:e];
+}
+
 - (void)_shareTapped {
     if (self.onShare) self.onShare(_shareButton);
 }
@@ -143,11 +150,11 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _imageInfo.numberOfLines = 2;
 
     _shareButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightSemibold];
     [_shareButton setImage:[UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:sc] forState:UIControlStateNormal];
     _shareButton.tintColor = UIColor.systemBlueColor;
     _shareButton.backgroundColor = MVColorBadge;
-    _shareButton.layer.cornerRadius = 15;
+    _shareButton.layer.cornerRadius = 10;
     _shareButton.translatesAutoresizingMaskIntoConstraints = NO;
     [_shareButton addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
 
@@ -213,10 +220,10 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:5],
 
         // share: right edge, level with the photo
-        [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
-        [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
-        [_shareButton.widthAnchor constraintEqualToConstant:30],
-        [_shareButton.heightAnchor constraintEqualToConstant:30],
+        [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
+        [_shareButton.widthAnchor constraintEqualToConstant:20],
+        [_shareButton.heightAnchor constraintEqualToConstant:20],
 
         [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:3],
         [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
@@ -266,7 +273,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
     _shareButton.hidden = item.imageCount == 0;
-    _textTrailing.constant = item.isBundle ? -44 : -8;   // keep the text clear of the share button
+    _textTrailing.constant = item.isBundle ? -30 : -8;   // keep the text clear of the share button
     _imageInfo.hidden = !isImage;
     _imageCount = isImage ? item.imageCount : 0;
     _countBadge.hidden = _imageCount < 2;

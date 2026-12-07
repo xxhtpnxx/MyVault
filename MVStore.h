@@ -27,6 +27,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) MVItemType type;
 @property (nonatomic, copy) NSString *text;       // text / URL string
 @property (nonatomic, copy) NSString *title;      // optional name given by the user ("Đặt tên")
+@property (nonatomic, copy) NSString *imageHash;  // SHA-256 of all image bytes (duplicate check)
 @property (nonatomic, copy) NSString *imageName;  // first image file (kept for older data)
 @property (nonatomic, copy) NSArray<NSString *> *imageNames; // all image files of this copy (several photos at once)
 @property (nonatomic, strong) NSDate *date;
@@ -95,5 +96,6 @@ extern NSString *const MVStoreDidChangeNotification;
 + (UIImage *)iconForBundleID:(NSString *)bundleID;
 + (NSString *)frontmostBundleID;
 - (void)flushToDisk;      // wait for pending background writes
+- (void)mergeDuplicatesInBackground; // one pass: hash old images, merge 100% duplicates
 - (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end

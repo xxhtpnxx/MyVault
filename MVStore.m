@@ -1,4 +1,5 @@
 #import "MVStore.h"
+#import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
 #import "MVShared.h"
@@ -23,6 +24,27 @@ static NSData *MVImageData(NSString *name) {
     NSData *d = [MVPendingImages() objectForKey:name];
     return d ?: [NSData dataWithContentsOfFile:[@"/var/mobile/Library/CopyHTPN/images" stringByAppendingPathComponent:name]];
 }
+static NSString *MVHexHash(CC_SHA256_CTX *ctx) {
+    unsigned char h[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(h, ctx);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:64];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", h[i]];
+    return hex;
+}
+
+static NSString *MVHashOfDatas(NSArray<NSData *> *datas) {
+    CC_SHA256_CTX ctx; CC_SHA256_Init(&ctx);
+    for (NSData *d in datas) CC_SHA256_Update(&ctx, d.bytes, (CC_LONG)d.length);
+    return MVHexHash(&ctx);
+}
+
+// Key that makes two items "100% the same"
+static NSString *MVDuplicateKey(MVItem *i) {
+    if (i.type == MVItemTypeImage) return i.imageHash ? [@"I:" stringByAppendingString:i.imageHash] : nil;
+    NSString *t = [i.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return t.length ? [@"T:" stringByAppendingString:t] : nil;
+}
+
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
 static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathComponent:@"thumbs"]; }
 
@@ -75,6 +97,7 @@ static NSString *MVNormalize(NSString *s) {
     d[@"pinned"] = @(self.pinned);
     if (self.text) d[@"text"] = self.text;
     if (self.title.length) d[@"title"] = self.title;
+    if (self.imageHash) d[@"imageHash"] = self.imageHash;
     if (self.imageName) d[@"imageName"] = self.imageName;
     if (self.imageNames.count) d[@"imageNames"] = self.imageNames;
     if (self.sourceApp) d[@"sourceApp"] = self.sourceApp;
@@ -90,6 +113,7 @@ static NSString *MVNormalize(NSString *s) {
     i.type = [d[@"type"] integerValue];
     i.text = d[@"text"];
     i.title = d[@"title"];
+    i.imageHash = d[@"imageHash"];
     i.imageName = d[@"imageName"];
     i.imageNames = d[@"imageNames"] ?: (i.imageName ? @[i.imageName] : nil);
     i.date = d[@"date"] ?: [NSDate date];
@@ -267,6 +291,58 @@ static NSString *MVNormalize(NSString *s) {
     return self;
 }
 
+- (void)mergeDuplicatesInBackground {
+    if (gClient) return;
+    NSArray *snapshot = [_items copy];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        // 1. hash images that don't have one yet (older versions)
+        NSMutableDictionary<NSString *, NSString *> *hashes = [NSMutableDictionary dictionary];
+        for (MVItem *i in snapshot) {
+            if (i.type != MVItemTypeImage || i.imageHash) continue;
+            @autoreleasepool {
+                NSMutableArray *datas = [NSMutableArray array];
+                for (NSString *n in (i.imageNames ?: (i.imageName ? @[i.imageName] : @[]))) {
+                    NSData *d = MVImageData(n);
+                    if (d) [datas addObject:d];
+                }
+                if (datas.count) hashes[i.uid] = MVHashOfDatas(datas);
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (MVItem *i in self->_items) if (hashes[i.uid]) i.imageHash = hashes[i.uid];
+            // 2. merge groups of identical items, keeping the most "important" one
+            NSMutableDictionary<NSString *, NSMutableArray<MVItem *> *> *groups = [NSMutableDictionary dictionary];
+            for (MVItem *i in self->_items) {
+                NSString *k = MVDuplicateKey(i);
+                if (!k) continue;
+                if (!groups[k]) groups[k] = [NSMutableArray array];
+                [groups[k] addObject:i];
+            }
+            BOOL changed = hashes.count > 0;
+            for (NSMutableArray<MVItem *> *g in groups.allValues) {
+                if (g.count < 2) continue;
+                [g sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+                    #define MVRANK(x) ((x.folderID ? 8 : 0) + (x.title.length ? 4 : 0) + (x.pinned ? 2 : 0))
+                    if (MVRANK(a) != MVRANK(b)) return MVRANK(a) > MVRANK(b) ? NSOrderedAscending : NSOrderedDescending;
+                    return [b.date compare:a.date];
+                }];
+                MVItem *keep = g.firstObject;
+                for (NSUInteger n = 1; n < g.count; n++) {
+                    MVItem *dup = g[n];
+                    if ([dup.date compare:keep.date] == NSOrderedDescending) keep.date = dup.date;
+                    keep.pinned = keep.pinned || dup.pinned;
+                    if (!keep.title.length && dup.title.length) keep.title = dup.title;
+                    if (!keep.folderID && dup.folderID) { keep.folderID = dup.folderID; keep.favoritedAt = dup.favoritedAt; }
+                    [self _removeFiles:dup];
+                    [self->_items removeObject:dup];
+                }
+                changed = YES;
+            }
+            if (changed) [self _saveItems];
+        });
+    });
+}
+
 - (void)flushToDisk {
     if (_ioQueue) dispatch_sync(_ioQueue, ^{});
 }
@@ -354,11 +430,13 @@ static NSString *MVNormalize(NSString *s) {
     item.sourceApp = [[UIApplication sharedApplication] _accessibilityFrontMostApplication].bundleIdentifier ?: @"com.apple.springboard";
 
     if (pb.hasImages) {
-        NSArray *names = [self _saveImagesFromPasteboard:pb uid:item.uid];
+        NSString *hash = nil;
+        NSArray *names = [self _saveImagesFromPasteboard:pb uid:item.uid hash:&hash];
         if (!names.count) return;
         item.type = MVItemTypeImage;
         item.imageNames = names;
         item.imageName = names.firstObject;
+        item.imageHash = hash;
         // small thumbnail for the in-app panel, made in the background
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
     } else if (pb.hasURLs && pb.URL) {
@@ -373,15 +451,16 @@ static NSString *MVNormalize(NSString *s) {
         return;
     }
 
-    // De-duplicate: same text already in history -> move it to top instead
-    if (item.text) {
-        for (MVItem *old in [_items copy]) {
-            if (old.type == item.type && [old.text isEqualToString:item.text]) {
-                old.date = item.date;
-                old.sourceApp = item.sourceApp;
-                [self _saveItems];
-                return;
-            }
+    // 100% duplicate (same text, or byte-identical image set): don't store it again,
+    // the existing item just becomes the latest copy
+    NSString *key = MVDuplicateKey(item);
+    if (key) {
+        for (MVItem *old in _items) {
+            if (![MVDuplicateKey(old) isEqualToString:key]) continue;
+            if (item.type == MVItemTypeImage) [self _removeFiles:item]; // drop the copy just written
+            old.date = item.date;
+            [self _saveItems];
+            return;
         }
     }
 
@@ -397,13 +476,15 @@ static NSString *MVNormalize(NSString *s) {
 
 // Save every image of the copy (5 photos copied together -> 5 files), keeping the
 // original bytes (HEIC/JPEG/PNG/GIF) instead of re-encoding, which is faster and lossless.
-- (NSArray<NSString *> *)_saveImagesFromPasteboard:(UIPasteboard *)pb uid:(NSString *)uid {
+- (NSArray<NSString *> *)_saveImagesFromPasteboard:(UIPasteboard *)pb uid:(NSString *)uid hash:(NSString **)hashOut {
     NSMutableArray *names = [NSMutableArray array];
+    NSMutableArray<NSData *> *datas = [NSMutableArray array];
     NSArray<NSArray<NSString *> *> *typesPerItem = [pb pasteboardTypesForItemSet:nil];
     NSArray *preferred = @[@"public.heic", @"public.jpeg", @"public.png", @"com.compuserve.gif", @"public.tiff"];
 
     void (^store)(NSData *, NSString *) = ^(NSData *data, NSString *ext) {
         NSString *name = [NSString stringWithFormat:@"%@-%lu.%@", uid, (unsigned long)names.count, ext];
+        [datas addObject:data];
         [MVPendingImages() setObject:data forKey:name];
         NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
         dispatch_async(self->_ioQueue, ^{
@@ -440,6 +521,7 @@ static NSString *MVNormalize(NSString *s) {
             if (png) store(png, @"png");
         }
     }
+    if (hashOut) *hashOut = datas.count ? MVHashOfDatas(datas) : nil;
     return names;
 }
 

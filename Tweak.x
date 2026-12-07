@@ -217,6 +217,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
     MVMigrateLegacyPrefs();
     [MVStore shared].captureAllowed = ^BOOL { return [MVLicense isUsable]; };
     [[MVStore shared] startMonitoring];
+    [[MVStore shared] mergeDuplicatesInBackground]; // tidy up duplicates saved by older versions
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [MVBubbleWindow shared].canOpen = ^BOOL { return MVCheckUsable(); };
         MVLoadPrefs();

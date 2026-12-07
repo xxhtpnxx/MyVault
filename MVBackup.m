@@ -189,6 +189,7 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
     CFPreferencesAppSynchronize(domain);
 
     [store reloadFromDisk];
+    [store mergeDuplicatesInBackground];
     return [NSString stringWithFormat:@"Đã khôi phục %lu mục, %lu thư mục, %lu ảnh.",
             (unsigned long)items.count, (unsigned long)folders.count, (unsigned long)imageCount];
 }

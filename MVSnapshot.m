@@ -18,6 +18,10 @@ static NSString *MVContainerForBundleID(NSString *bid) {
     return url.path;
 }
 
+@interface MVSnapshot ()
++ (void)_processIn:(NSString *)root;
+@end
+
 @implementation MVSnapshot
 
 static NSMutableDictionary<NSString *, NSString *> *MVHomes(void) {
@@ -42,6 +46,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     NSString *home = MVHomeFor(bid);
     if (!home.length) return nil;
     NSString *quickRoot = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName];
+    [self _processIn:quickRoot];   // changes made in the app that weren't applied yet come first
     NSArray *last = MVExported()[quickRoot];
     if (last && [last[0] unsignedIntegerValue] == [MVStore shared].version && [last[1] isEqual:settings ?: @{}] &&
         [[NSFileManager defaultManager] fileExistsAtPath:[quickRoot stringByAppendingPathComponent:@"snapshot.plist"]]) {
@@ -116,15 +121,21 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     NSString *dir = [root stringByAppendingPathComponent:@"cmds"];
     NSArray *files = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
     for (NSString *f in files) {
-        if (![f.pathExtension isEqualToString:@"plist"]) continue;
         NSString *path = [dir stringByAppendingPathComponent:f];
+        // a command that was being applied when SpringBoard stopped: skip it (it may be what crashed)
+        if ([f.pathExtension isEqualToString:@"working"]) { [fm removeItemAtPath:path error:nil]; continue; }
+        if (![f.pathExtension isEqualToString:@"plist"]) continue;
         NSData *data = [NSData dataWithContentsOfFile:path];
         NSDictionary *cmd = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
-        [fm removeItemAtPath:path error:nil];
-        if (![cmd isKindOfClass:NSDictionary.class]) continue;
+        // keep the file until the change is applied, so nothing is lost if SpringBoard restarts
+        NSString *working = [path stringByAppendingPathExtension:@"working"];
+        if (![fm moveItemAtPath:path toPath:working error:nil]) working = path;
         [MVStore shared].commandRoot = root;
-        [[MVStore shared] applyCommand:cmd];
+        if ([cmd isKindOfClass:NSDictionary.class]) [[MVStore shared] applyCommand:cmd];
         [MVStore shared].commandRoot = nil;
+        [fm removeItemAtPath:working error:nil];
+        continue;
+
     }
 }
 

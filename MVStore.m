@@ -869,7 +869,8 @@ static NSString *MVRecognize(NSData *data) {
     req.usesLanguageCorrection = YES;
     static NSArray *langs;
     if (!langs) {
-        NSArray *supported = [req supportedRecognitionLanguagesAndReturnError:nil] ?: @[];
+        NSArray *supported = @[];
+        if (@available(iOS 15.0, *)) supported = [req supportedRecognitionLanguagesAndReturnError:nil] ?: @[];
         NSMutableArray *want = [NSMutableArray array];
         for (NSString *l in @[@"vi-VT", @"vi-VN", @"en-US"]) if ([supported containsObject:l]) [want addObject:l];
         langs = want.count ? want : @[@"en-US"];

@@ -101,7 +101,8 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long (0 = all)
 - (NSUInteger)countHistoryOlderThanDays:(NSInteger)days;     // 0 = all not pinned
 - (NSUInteger)countFavoritesUnusedForDays:(NSInteger)days;
-@property (nonatomic) NSInteger bundlePasteMode;             // 0 = text + photos in one paste, 1 = text, then photos
+@property (nonatomic) NSInteger bundlePasteMode;             // see -_copyItem: 0 together, 1 text then photos, 2 save photos (Facebook), 3 auto second paste
+@property (nonatomic, copy) NSString *commandRoot;            // SpringBoard: app folder of the command being applied
 - (MVFolder *)suggestedFolderForItem:(MVItem *)item;         // folder whose name appears in the text
 - (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;
 - (BOOL)isFolderLocked:(MVFolder *)folder;                   // itself or its group

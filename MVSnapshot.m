@@ -121,7 +121,10 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
         NSData *data = [NSData dataWithContentsOfFile:path];
         NSDictionary *cmd = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
         [fm removeItemAtPath:path error:nil];
-        if ([cmd isKindOfClass:NSDictionary.class]) [[MVStore shared] applyCommand:cmd];
+        if (![cmd isKindOfClass:NSDictionary.class]) continue;
+        [MVStore shared].commandRoot = root;
+        [[MVStore shared] applyCommand:cmd];
+        [MVStore shared].commandRoot = nil;
     }
 }
 

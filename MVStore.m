@@ -272,7 +272,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         if (text) c[@"text"] = text;
         [self _send:c]; return;
     }
-    [self copyItemToPasteboard:item text:text completion:^{ notify_post(kMVNotifyPaste); }];
+    [self _copyItem:item text:text pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
 - (void)setSharedPref:(NSString *)key value:(id)value {
@@ -685,45 +685,81 @@ static NSData *MVFreshJPEG(NSData *src) {
 }
 
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override completion:(void (^)(void))done {
-    BOOL fresh = !gClient && _refreshImages && item.imageCount > 0 && [MVScriptRunner scriptForItem:item] != nil;
-    if (!fresh) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
-    NSArray *names = item.imageNames ?: @[];
-    NSString *text = override ?: item.text ?: @"";
-    NSInteger mode = _bundlePasteMode;
+    [self _copyItem:item text:override pasting:NO completion:done];
+}
+
+// Photos of an item as pasteboard items (+ raw bytes and file extensions), re-made when asked
+- (void)_photosOf:(MVItem *)item fresh:(BOOL)fresh completion:(void (^)(NSArray *pbItems, NSArray *datas, NSArray *exts))done {
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableArray *imgs = [NSMutableArray array];
+        NSMutableArray *pbItems = [NSMutableArray array], *datas = [NSMutableArray array], *exts = [NSMutableArray array];
         for (NSString *n in names) {
             @autoreleasepool {
                 NSData *d = MVImageData(n);
                 if (!d) continue;
-                NSData *j = MVFreshJPEG(d);
-                if (j) [imgs addObject:@{ @"public.jpeg": j }];
-                else [imgs addObject:@{ ([UTType typeWithFilenameExtension:n.pathExtension].identifier ?: @"public.png"): d }];
+                NSData *j = fresh ? MVFreshJPEG(d) : nil;
+                NSString *ext = j ? @"jpg" : (n.pathExtension.length ? n.pathExtension : @"png");
+                NSData *use = j ?: d;
+                NSString *uti = j ? @"public.jpeg" : ([UTType typeWithFilenameExtension:ext].identifier ?: @"public.png");
+                [pbItems addObject:@{ uti: use }];
+                [datas addObject:use];
+                [exts addObject:ext];
             }
         }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            UIPasteboard *pb = [UIPasteboard generalPasteboard];
-            if (mode == 0) {
-                NSMutableArray *all = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": text }];
-                [all addObjectsFromArray:imgs];
-                pb.items = all;
-                self->_selfChangeCount = pb.changeCount; self->_lastChangeCount = pb.changeCount;
+        dispatch_async(dispatch_get_main_queue(), ^{ done(pbItems, datas, exts); });
+    });
+}
+
+// Bundles (text + photos) and re-made photos. Modes ("Dán tin gộp"):
+//  0 text + photos in one clipboard (Zalo, Messages)
+//  1 text now, photos on the clipboard a moment later (paste them yourself)
+//  2 text pasted, photos saved into the Photos library by the app (Facebook)
+//  3 text pasted, then photos put on the clipboard and pasted automatically
+- (void)_copyItem:(MVItem *)item text:(NSString *)override pasting:(BOOL)pasting completion:(void (^)(void))done {
+    BOOL scripted = [MVScriptRunner scriptForItem:item] != nil;
+    BOOL fresh = _refreshImages && scripted && item.imageCount > 0;
+    if (gClient || (!item.isBundle && !fresh)) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
+    NSString *text = override ?: item.text ?: @"";
+    NSInteger mode = _bundlePasteMode;
+    NSString *appRoot = pasting ? _commandRoot : nil;           // set while applying a command from an app
+    if (mode == 2 && !appRoot) mode = 0;                         // no app to save the photos: all at once
+    if (item.type == MVItemTypeImage) mode = -1;                 // plain photo item, just re-made
+    [self _photosOf:item fresh:fresh completion:^(NSArray *imgs, NSArray *datas, NSArray *exts) {
+        UIPasteboard *pb = [UIPasteboard generalPasteboard];
+        void (^mark)(void) = ^{ self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount; };
+        if (mode == -1) { if (imgs.count) pb.items = imgs; mark(); }
+        else if (mode == 0) {
+            NSMutableArray *all = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": text }];
+            [all addObjectsFromArray:imgs];
+            pb.items = all; mark();
+        } else {
+            pb.string = text; mark();
+            if (mode == 2) {
+                // hand the full photos to the app, it saves them into Photos after pasting the text
+                NSFileManager *fm = [NSFileManager defaultManager];
+                NSString *out = [appRoot stringByAppendingPathComponent:@"out"];
+                [fm removeItemAtPath:out error:nil];
+                [fm createDirectoryAtPath:out withIntermediateDirectories:YES attributes:nil error:nil];
+                NSMutableArray *files = [NSMutableArray array];
+                for (NSUInteger k = 0; k < datas.count; k++) {
+                    NSString *f = [NSString stringWithFormat:@"%02lu.%@", (unsigned long)k, exts[k]];
+                    if ([datas[k] writeToFile:[out stringByAppendingPathComponent:f] atomically:NO]) [files addObject:f];
+                }
+                [@{ @"files": files, @"at": [NSDate date] } writeToFile:[out stringByAppendingPathComponent:@"ready.plist"] atomically:YES];
             } else {
-                pb.string = text;
-                self->_selfChangeCount = pb.changeCount; self->_lastChangeCount = pb.changeCount;
                 NSInteger mine = pb.changeCount;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((mode == 3 ? 0.7 : 1.2) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     UIPasteboard *p = [UIPasteboard generalPasteboard];
-                    if (p.changeCount != mine || !imgs.count) return;
-                    p.items = imgs;
-                    self->_selfChangeCount = p.changeCount; self->_lastChangeCount = p.changeCount;
+                    if (p.changeCount != mine || !imgs.count) return;   // something else was copied meanwhile
+                    p.items = imgs; mark();
+                    if (mode == 3 && pasting) notify_post(kMVNotifyPaste);  // second paste: the photos
                 });
             }
-            item.date = [NSDate date];
-            [self _saveItems];
-            if (done) done();
-        });
-    });
+        }
+        item.date = [NSDate date];
+        [self _saveItems];
+        if (done) done();
+    }];
 }
 
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override {
@@ -732,6 +768,7 @@ static NSData *MVFreshJPEG(NSData *src) {
         if (override) c[@"text"] = override;
         [self _send:c]; return;
     }
+    if (item.isBundle) { [self _copyItem:item text:override pasting:NO completion:nil]; return; }
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     if (item.isBundle && _bundlePasteMode == 0) {
         // "Chữ + ảnh cùng lúc": one clipboard with the text first, then every photo.

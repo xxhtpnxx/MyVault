@@ -110,7 +110,7 @@ static void MVLoadPrefs(void) {
     store.paused = !enabled || !usable;
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
-    store.bundlePasteMode = [MVPref(@"bundlePasteMode", @0) integerValue];
+    store.bundlePasteMode = [MVPref(@"bundlePasteMode", @2) integerValue];
     store.refreshImages = [MVPref(@"refreshImages", @YES) boolValue];
     MVHousekeeping();
 
@@ -480,11 +480,16 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
             MVReadKBState();
             return;
         }
-        // kMVNotifyPaste: only the process that opened the panel pastes
-        if (gPendingPaste == 0 || CFAbsoluteTimeGetCurrent() - gPendingPaste > 300) return;
-        gPendingPaste = 0;
+        // kMVNotifyPaste: only the process that opened the panel pastes.
+        // A second one within 3 s is the photos of a bundle ("Dán chữ rồi tự dán ảnh").
+        static CFAbsoluteTime secondUntil = 0;
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (gPendingPaste != 0 && now - gPendingPaste <= 300) { gPendingPaste = 0; secondUntil = now + 3; }
+        else if (secondUntil > now) secondUntil = 0;
+        else return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
+            [MVAppHost saveOutgoingPhotos];   // Facebook mode: photos into the library
         });
     });
 }

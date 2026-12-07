@@ -5,6 +5,7 @@
 #import "MVItemCell.h"
 #import "MVCardContainer.h"
 #import <notify.h>
+#import <dlfcn.h>
 
 static UIWindow *gHostWindow;
 static __weak UIWindow *gPreviousKey;
@@ -21,7 +22,81 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
 + (void)_cleanup;
 @end
 
+// Photos is loaded only when needed (this code runs inside every app)
+@interface NSObject (MVPhotos)
++ (instancetype)sharedPhotoLibrary;
++ (NSInteger)authorizationStatusForAccessLevel:(NSInteger)level;
++ (void)requestAuthorizationForAccessLevel:(NSInteger)level handler:(void (^)(NSInteger))handler;
+- (void)performChanges:(dispatch_block_t)changes completionHandler:(void (^)(BOOL, NSError *))done;
++ (id)creationRequestForAssetFromImageAtFileURL:(NSURL *)url;
+- (void)setCreationDate:(NSDate *)date;
+@end
+
+static void MVToast(NSString *text) {
+    UIWindow *w = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class])
+            for (UIWindow *x in ((UIWindowScene *)sc).windows) if (x.isKeyWindow) w = x;
+    if (!w) return;
+    UILabel *l = [UILabel new];
+    l.text = text;
+    l.numberOfLines = 0;
+    l.textAlignment = NSTextAlignmentCenter;
+    l.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    l.textColor = UIColor.whiteColor;
+    l.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.92];
+    l.layer.cornerRadius = 14;
+    l.clipsToBounds = YES;
+    CGSize sz = [l sizeThatFits:CGSizeMake(w.bounds.size.width - 80, 200)];
+    l.frame = CGRectMake(0, 0, sz.width + 28, sz.height + 18);
+    l.center = CGPointMake(CGRectGetMidX(w.bounds), w.safeAreaInsets.top + 60);
+    l.alpha = 0;
+    [w addSubview:l];
+    [UIView animateWithDuration:0.15 animations:^{ l.alpha = 1; }];
+    [UIView animateWithDuration:0.3 delay:2.5 options:0 animations:^{ l.alpha = 0; } completion:^(BOOL f) { [l removeFromSuperview]; }];
+}
+
 @implementation MVAppHost
+
++ (void)saveOutgoingPhotos {
+    NSString *out = [[self _root] stringByAppendingPathComponent:@"out"];
+    NSString *readyPath = [out stringByAppendingPathComponent:@"ready.plist"];
+    NSDictionary *ready = [NSDictionary dictionaryWithContentsOfFile:readyPath];
+    if (!ready) return;
+    [[NSFileManager defaultManager] removeItemAtPath:readyPath error:nil];   // once
+    NSDate *at = ready[@"at"];
+    NSArray *files = ready[@"files"];
+    if (!files.count || ([at isKindOfClass:NSDate.class] && -[at timeIntervalSinceNow] > 60)) return;
+
+    dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_LAZY);
+    Class lib = NSClassFromString(@"PHPhotoLibrary");
+    Class req = NSClassFromString(@"PHAssetChangeRequest");
+    if (!lib || !req) { MVToast(@"Không lưu được ảnh (thiếu Photos)"); return; }
+
+    void (^save)(void) = ^{
+        NSDate *base = [NSDate date];
+        [[lib sharedPhotoLibrary] performChanges:^{
+            for (NSUInteger k = 0; k < files.count; k++) {
+                id r = [req creationRequestForAssetFromImageAtFileURL:[NSURL fileURLWithPath:[out stringByAppendingPathComponent:files[k]]]];
+                // first photo = newest, so it shows first in the photo picker
+                if ([r respondsToSelector:@selector(setCreationDate:)]) [r setCreationDate:[base dateByAddingTimeInterval:-(NSTimeInterval)k]];
+            }
+        } completionHandler:^(BOOL ok, NSError *e) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [[NSFileManager defaultManager] removeItemAtPath:out error:nil];
+                if (ok) {
+                    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+                    MVToast([NSString stringWithFormat:@"📷 Đã lưu %lu ảnh vào Thư viện\nBấm Ảnh/Video để chọn (ảnh đầu tiên ở trên cùng)", (unsigned long)files.count]);
+                } else {
+                    MVToast(@"Không lưu được ảnh. Cho phép app truy cập Ảnh trong Cài đặt.");
+                }
+            });
+        }];
+    };
+    NSInteger st = [lib authorizationStatusForAccessLevel:1];   // add-only
+    if (st == 0) [lib requestAuthorizationForAccessLevel:1 handler:^(NSInteger s2) { if (s2 == 3 || s2 == 4) save(); }];
+    else save();
+}
 
 + (BOOL)isShowing { return gHostWindow != nil; }
 

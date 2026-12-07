@@ -8,6 +8,7 @@
 #import "MVBackup.h"
 
 int gMVTheme = 0;
+uint32_t gMVCustomColor[6] = {0};
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;

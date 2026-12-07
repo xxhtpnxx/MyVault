@@ -114,6 +114,8 @@ static void MVToast(NSString *text) {
     if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];
     if (s[@"sidebarAlign"]) [MVPanelController setSidebarTextAlignment:[s[@"sidebarAlign"] integerValue]];
     if (s[@"theme"]) gMVTheme = [s[@"theme"] intValue];
+    for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(s[MVCustomColorKeys()[k]]);
+    if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
     [MVPanelController setLockPIN:s[@"lockPIN"]];

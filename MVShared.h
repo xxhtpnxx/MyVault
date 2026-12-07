@@ -79,7 +79,11 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 #define MVRGB(r, g, b) [UIColor colorWithRed:(r) / 255.0 green:(g) / 255.0 blue:(b) / 255.0 alpha:1]
 // Bộ màu nền ("Màu nền" in Settings): 0 Than chì, 1 Đen OLED, 2 Xanh đêm, 3 Nâu cà phê
 extern int gMVTheme;
+// Own colours ("Màu riêng" in Settings), per role: 0 = use the theme, else 0x01RRGGBB
+extern uint32_t gMVCustomColor[6];
 static inline UIColor *MVThemeColor(int role) {
+    uint32_t c = gMVCustomColor[role];
+    if (c & 0x01000000) return [UIColor colorWithRed:((c >> 16) & 0xFF) / 255.0 green:((c >> 8) & 0xFF) / 255.0 blue:(c & 0xFF) / 255.0 alpha:1];
     static const unsigned char t[4][6][3] = {
         {{44,44,46}, {58,58,60}, {64,64,68}, {72,72,74}, {78,78,82}, {54,54,57}},   // than chì
         {{0,0,0},    {24,24,26}, {34,34,36}, {44,44,46}, {52,52,56}, {20,20,22}},   // đen OLED
@@ -102,6 +106,17 @@ static inline UIColor *MVGroupColor(NSInteger idx) {
     unsigned int h = hex[((idx % 8) + 8) % 8];
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
 }
+// pref keys of the own colours, in role order (card, sidebar, field, separator, badge, item card)
+static inline NSArray<NSString *> *MVCustomColorKeys(void) {
+    return @[@"colorCard", @"colorSidebar", @"colorField", @"colorSeparator", @"colorBadge", @"colorItem"];
+}
+static inline uint32_t MVParseHexColor(id v) {
+    if (![v isKindOfClass:NSString.class] || [(NSString *)v length] < 6) return 0;
+    unsigned int x = 0;
+    [[NSScanner scannerWithString:[(NSString *)v stringByReplacingOccurrencesOfString:@"#" withString:@""]] scanHexInt:&x];
+    return 0x01000000 | (x & 0xFFFFFF);
+}
+
 static inline NSArray<NSString *> *MVGroupColorNames(void) {
     return @[@"Xanh ngọc", @"Cam san hô", @"Tím", @"Vàng hổ phách", @"Hồng", @"Xanh dương", @"Xanh lá", @"Đỏ"];
 }

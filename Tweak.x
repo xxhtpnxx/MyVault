@@ -101,6 +101,8 @@ static void MVLoadPrefs(void) {
     [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @40) doubleValue]];
     [MVPanelController setSidebarTextAlignment:[MVPref(@"sidebarAlign", @0) integerValue]];
     gMVTheme = [MVPref(@"theme", @0) intValue];
+    for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
+    [MVItemCell setMetaStyle:[MVPref(@"metaStyle", @0) integerValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
     [MVPanelController setLockPIN:MVPref(@"lockPIN", @"")];
 
@@ -140,6 +142,11 @@ static NSDictionary *MVPanelSettings(void) {
         @"sidebarRowHeight": MVPref(@"sidebarRowHeight", @40),
         @"sidebarAlign": MVPref(@"sidebarAlign", @0),
         @"theme":        MVPref(@"theme", @0),
+        @"metaStyle":    MVPref(@"metaStyle", @0),
+        @"colorCard":    MVPref(@"colorCard", @""),
+        @"colorSidebar": MVPref(@"colorSidebar", @""),
+        @"colorField":   MVPref(@"colorField", @""),
+        @"colorItem":    MVPref(@"colorItem", @""),
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
         @"autoPaste":    @(gAutoPaste),
         @"heightRatio":  @([MVPref(@"panelHeight", @85) doubleValue] / 100.0),

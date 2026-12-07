@@ -38,7 +38,14 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     return d;
 }
 
+static NSInteger gMetaStyle = 0;
+
 @implementation MVItemCell {
+    UIImageView *_metaIcon;          // bottom-right line: [icon] 07/12 · 18:51
+    UILabel *_metaLabel;
+    NSLayoutConstraint *_dayWidthC, *_colBottomC, *_textBottomA, *_textBottomB;
+    NSLayoutConstraint *_metaToCV, *_metaToTitle, *_metaToShare, *_metaToEdge;
+    NSLayoutConstraint *_shareBottomC;
     UILabel *_imageInfo;
     UILabel *_countBadge;   // "×5" on the thumbnail when several images were copied
     NSLayoutConstraint *_thumbWidth;
@@ -204,6 +211,16 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _shareButton.translatesAutoresizingMaskIntoConstraints = NO;
     [_shareButton addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
 
+    _metaIcon = [UIImageView new];
+    _metaIcon.layer.cornerRadius = 3.5;
+    _metaIcon.clipsToBounds = YES;
+    _metaIcon.contentMode = UIViewContentModeScaleAspectFit;
+    _metaIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    _metaLabel = [UILabel new];
+    _metaLabel.textColor = UIColor.secondaryLabelColor;
+    _metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [_metaLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
     _numberDivider = [UIView new];
     _numberDivider.backgroundColor = MVColorSeparator;
 
@@ -214,9 +231,12 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
     [cv addSubview:_countBadge];
     [cv addSubview:_shareButton];
+    [cv addSubview:_metaIcon];
+    [cv addSubview:_metaLabel];
     _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
     _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
     NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:5];
+    _colBottomC = bottom;
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
@@ -228,7 +248,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
         [_numberDivider.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-4],
         (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:25]),
-        [_day.widthAnchor constraintEqualToConstant:42],
+        (_dayWidthC = [_day.widthAnchor constraintEqualToConstant:42]),
         [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:5],
 
         [_icon.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
@@ -250,7 +270,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10], // full content width, same size on every row
         (_titleHeightC = [_title.heightAnchor constraintEqualToConstant:gTitleHeight]),
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7],
-        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6],
+        (_textBottomA = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6]),
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
         [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor],
@@ -267,7 +287,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
         // share: right edge, level with the photo
         [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
-        [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
+        (_shareBottomC = [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5]),
         [_shareButton.widthAnchor constraintEqualToConstant:20],
         [_shareButton.heightAnchor constraintEqualToConstant:20],
 
@@ -279,6 +299,18 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_pin.centerYAnchor constraintEqualToAnchor:_icon.topAnchor],
         [_pin.widthAnchor constraintEqualToConstant:12],
         [_pin.heightAnchor constraintEqualToConstant:12],
+    ]];
+    // bottom-right info line (style 0)
+    _textBottomB = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:22];
+    _metaToCV    = [_metaLabel.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5];
+    _metaToTitle = [_metaLabel.bottomAnchor constraintEqualToAnchor:_title.topAnchor constant:-1];
+    _metaToShare = [_metaLabel.trailingAnchor constraintEqualToAnchor:_shareButton.leadingAnchor constant:-6];
+    _metaToEdge  = [_metaLabel.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10];
+    [NSLayoutConstraint activateConstraints:@[
+        [_metaIcon.trailingAnchor constraintEqualToAnchor:_metaLabel.leadingAnchor constant:-4],
+        [_metaIcon.centerYAnchor constraintEqualToAnchor:_metaLabel.centerYAnchor],
+        [_metaIcon.widthAnchor constraintEqualToConstant:14],
+        [_metaIcon.heightAnchor constraintEqualToConstant:14],
     ]];
     return self;
 }
@@ -309,6 +341,16 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UIImage *appIcon = [MVStore iconForBundleID:item.sourceApp];
     _icon.image = appIcon ?: [UIImage systemImageNamed:@"app.dashed"];
 
+    // "Vị trí ngày giờ": 0 = one small line at the bottom right, content gets the full width
+    BOOL corner = gMetaStyle == 0;
+    _day.hidden = _icon.hidden = _date.hidden = corner;
+    _metaIcon.hidden = _metaLabel.hidden = !corner;
+    _dayWidthC.constant = corner ? 0 : 42;
+    _colBottomC.active = !corner;
+    _metaIcon.image = _icon.image;
+    _metaLabel.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 4) weight:UIFontWeightRegular];
+    _metaLabel.text = [NSString stringWithFormat:@"%@ · %@", _day.text, _date.text];
+
     // Apply the font size chosen in Settings
     _text.font = [UIFont systemFontOfSize:gFontSize];
     _imageInfo.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 2)];
@@ -319,7 +361,16 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
     _shareButton.hidden = item.imageCount == 0;
-    _textTrailing.constant = item.isBundle ? -30 : -8;   // keep the text clear of the share button
+    // the share button sits at the bottom right; in the corner style the date line goes left of it
+    _textTrailing.constant = (item.isBundle && !corner) ? -30 : -8;
+    _textBottomA.active = !corner || isImage;
+    _textBottomB.active = corner && !isImage;
+    BOOL hasTitle = item.title.length > 0;
+    _metaToCV.active = corner && !hasTitle;
+    _metaToTitle.active = corner && hasTitle;
+    _metaToShare.active = corner && !_shareButton.hidden;
+    _metaToEdge.active = corner && _shareButton.hidden;
+    _shareBottomC.constant = (corner && hasTitle) ? -(gTitleHeight + 4) : -5;
     _imageInfo.hidden = !isImage;
     _imageCount = isImage ? item.imageCount : 0;
     _countBadge.hidden = _imageCount < 2;
@@ -369,6 +420,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     }
 }
 
++ (void)setMetaStyle:(NSInteger)style { gMetaStyle = style; }
 + (void)setShowNumbers:(BOOL)show { gShowNumbers = show; }
 
 + (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }

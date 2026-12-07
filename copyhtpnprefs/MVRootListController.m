@@ -4,7 +4,7 @@
 #import "MVShared.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@interface MVRootListController () <UIDocumentPickerDelegate>
+@interface MVRootListController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
 - (void)_backupFinished:(NSString *)name;
 @end
 
@@ -13,11 +13,70 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 @implementation MVRootListController {
     UIAlertController *_progress;
     BOOL _pickingScript;
+    NSString *_colorKey;   // which "Màu riêng" is being picked
 }
 
 - (NSArray *)specifiers {
-    if (!_specifiers) _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+    if (!_specifiers) {
+        _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+        [self _updateColorSwatches];
+    }
     return _specifiers;
+}
+
+static id MVPrefValue(NSString *key);
+static UIColor *MVPrefColor(NSString *key) {
+    uint32_t c = MVParseHexColor(MVPrefValue(key));
+    if (!c) return nil;
+    return [UIColor colorWithRed:((c >> 16) & 0xFF) / 255.0 green:((c >> 8) & 0xFF) / 255.0 blue:(c & 0xFF) / 255.0 alpha:1];
+}
+
+// a coloured circle in front of each "Màu riêng" row (hollow = not set)
+- (void)_updateColorSwatches {
+    for (PSSpecifier *sp in _specifiers) {
+        NSString *key = [sp propertyForKey:@"colorKey"];
+        if (!key) continue;
+        UIColor *c = MVPrefColor(key);
+        UIImage *img = c ? [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal]
+                         : [[UIImage systemImageNamed:@"circle.dashed"] imageWithTintColor:UIColor.systemGrayColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [sp setProperty:img forKey:@"iconImage"];
+    }
+}
+
+- (void)pickColor:(PSSpecifier *)spec {
+    _colorKey = [spec propertyForKey:@"colorKey"];
+    UIColorPickerViewController *p = [UIColorPickerViewController new];
+    p.supportsAlpha = NO;
+    p.title = spec.name;
+    p.selectedColor = MVPrefColor(_colorKey) ?: UIColor.darkGrayColor;
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
+- (void)_saveColor:(UIColor *)c {
+    if (!_colorKey || !c) return;
+    CGFloat r, g, b, a;
+    if (![c getRed:&r green:&g blue:&b alpha:&a]) return;
+    NSString *hex = [NSString stringWithFormat:@"%02X%02X%02X", (int)lround(MIN(MAX(r, 0), 1) * 255), (int)lround(MIN(MAX(g, 0), 1) * 255), (int)lround(MIN(MAX(b, 0), 1) * 255)];
+    CFPreferencesSetAppValue((__bridge CFStringRef)_colorKey, (__bridge CFStringRef)hex, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [self _updateColorSwatches];
+    [self reloadSpecifiers];
+}
+
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)vc { [self _saveColor:vc.selectedColor]; }
+- (void)colorPickerViewController:(UIColorPickerViewController *)vc didSelectColor:(UIColor *)color continuously:(BOOL)cont {
+    if (!cont) [self _saveColor:color];
+}
+
+- (void)resetColors:(PSSpecifier *)spec {
+    for (NSString *k in MVCustomColorKeys())
+        CFPreferencesSetAppValue((__bridge CFStringRef)k, NULL, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [self _updateColorSwatches];
+    [self reloadSpecifiers];
 }
 
 - (void)viewDidLoad {

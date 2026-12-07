@@ -245,6 +245,19 @@
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Vị trí ngày giờ</string>
+			<key>key</key><string>metaStyle</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer></array>
+			<key>validTitles</key>
+			<array><string>Góc dưới phải (gọn)</string><string>Cột bên trái</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
 			<key>label</key><string>Màu nền</string>
 			<key>key</key><string>theme</string>
 			<key>default</key><integer>0</integer>
@@ -254,6 +267,47 @@
 			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
 			<key>validTitles</key>
 			<array><string>Than chì</string><string>Đen OLED</string><string>Xanh đêm</string><string>Nâu cà phê</string></array>
+		</dict>
+
+		<!-- ===== Màu riêng ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Màu riêng</string>
+			<key>footerText</key><string>Chạm để chọn màu theo ý. Phần nào chưa chọn thì dùng theo "Màu nền". Mở lại bảng để thấy màu mới.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Nền bảng</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>colorCard</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Cột thư mục</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>colorSidebar</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Thẻ tin</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>colorItem</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Ô tìm kiếm</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>colorField</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Bỏ màu riêng (về mặc định)</string>
+			<key>action</key><string>resetColors:</string>
+		</dict>
+
+		<!-- ===== tiếp ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -505,7 +559,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta48</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta49</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

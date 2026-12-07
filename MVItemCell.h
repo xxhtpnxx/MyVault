@@ -11,6 +11,8 @@
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number;
 // Settings: "Hiện số thứ tự"
 + (void)setShowNumbers:(BOOL)show;
+// Settings: "Vị trí ngày giờ" — 0 small line at the bottom right (default), 1 column on the left
++ (void)setMetaStyle:(NSInteger)style;
 // Thumbnail height from Settings ("Cỡ ảnh"): Nhỏ 44 / Vừa 64 / Lớn 110
 + (void)setThumbnailHeight:(CGFloat)height;
 // Text size from Settings ("Cỡ chữ"), 7–15pt

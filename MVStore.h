@@ -69,6 +69,9 @@ extern NSString *const MVStoreDidChangeNotification;
 + (void)enterClientModeWithRoot:(NSString *)root;
 @property (nonatomic, readonly) BOOL isClient;
 - (void)reloadFromSnapshot;                                   // client
+- (BOOL)reloadFromSnapshotIfChanged;                          // client: only when the file is newer
+- (void)pasteLocally:(MVItem *)item text:(NSString *)text;    // client: text pasted by the app itself (instant)
+@property (nonatomic, copy) void (^beforeCapture)(void);      // SpringBoard: run before reading a new clipboard
 - (void)pasteItem:(MVItem *)item;                             // client: SpringBoard copies it, then the app pastes
 - (void)setSharedPref:(NSString *)key value:(id)value;        // writes a CopyHTPN setting (via SpringBoard in client)
 // SpringBoard side

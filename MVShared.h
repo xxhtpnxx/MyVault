@@ -16,6 +16,8 @@
 #define kMVNotifyShowAck    "com.htpn.copyhtpn/show-ack"   // app is showing the panel (App -> SpringBoard)
 #define kMVNotifyClosed     "com.htpn.copyhtpn/closed"     // app closed the panel     (App -> SpringBoard)
 #define kMVNotifyCmd        "com.htpn.copyhtpn/cmd"        // command files waiting    (App -> SpringBoard)
+#define kMVNotifyOpenInApp  "com.htpn.copyhtpn/open-inapp" // app opened its panel from its own snapshot (App -> SpringBoard)
+#define kMVNotifyRefreshedPrefix "com.htpn.copyhtpn/refreshed" // + "/<bundle id>": fresh snapshot written (SpringBoard -> app)
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
 
 // Backup / restore (Settings <-> SpringBoard); results travel in preferences
@@ -46,6 +48,7 @@ typedef NS_ENUM(NSInteger, MVKeyboardMode) {
 #define MVKBEnabled     (1ULL << 1)
 #define MVKBLongPress   (1ULL << 2)
 #define MVKBSwipe       (1ULL << 3)
+#define MVKBInstant     (1ULL << 4)   // activated + in-app panel on: apps may open the panel themselves
 #define MVKBModeShift   8
 #define MVKBSensShift   10
 
@@ -58,8 +61,9 @@ typedef NS_ENUM(NSInteger, MVSwipeSensitivity) {
 };
 
 static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress,
-                                       BOOL swipe, MVSwipeSensitivity sens) {
+                                       BOOL swipe, MVSwipeSensitivity sens, BOOL instant) {
     uint64_t s = MVKBPublished;
+    if (instant)   s |= MVKBInstant;
     if (enabled)   s |= MVKBEnabled;
     if (longPress) s |= MVKBLongPress;
     if (swipe)     s |= MVKBSwipe;

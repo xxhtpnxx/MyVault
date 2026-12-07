@@ -6,4 +6,6 @@
 @interface MVAppHost : NSObject
 + (void)show;
 + (BOOL)isShowing;
++ (BOOL)canShowInstantly;      // a snapshot from SpringBoard is already here
++ (void)snapshotRefreshed;     // SpringBoard wrote a newer one
 @end

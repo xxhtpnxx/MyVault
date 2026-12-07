@@ -32,6 +32,24 @@ static int  gStateToken = 0;
 static BOOL gAutoPaste = YES;
 static BOOL gInAppPanel = YES;   // show the panel inside the frontmost app (real keyboard)
 static BOOL gShowAcked = NO;
+static BOOL gClientShowingFlag = NO;   // an app is showing its own panel right now
+static CFAbsoluteTime gClientShownAt = 0;
+#define gClientShowing (gClientShowingFlag && CFAbsoluteTimeGetCurrent() - gClientShownAt < 600)
+
+// Keep the frontmost app's snapshot fresh in the background, so the panel can open
+// instantly inside the app (no round trip to SpringBoard first)
+static void MVScheduleSnapshot(void) {
+    static BOOL pending = NO;
+    if (pending) return;
+    pending = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        pending = NO;
+        if (!gInAppPanel || gClientShowing) return;
+        NSString *bid = [MVStore frontmostBundleID];
+        if (!bid || [bid isEqualToString:@"com.apple.springboard"]) return;
+        [MVSnapshot exportForBundleID:bid settings:MVPanelSettings()];
+    });
+}
 
 static id MVPref(NSString *key, id fallback) {
     CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)kMVPrefsDomain);
@@ -96,7 +114,8 @@ static void MVLoadPrefs(void) {
 
     // Publish keyboard settings to every app
     if (!gStateToken) notify_register_check(kMVNotifyKBState, &gStateToken);
-    notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress, swipe, (MVSwipeSensitivity)sens));
+    notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress, swipe, (MVSwipeSensitivity)sens,
+                                                  enabled && usable && gInAppPanel));
     notify_post(kMVNotifyKBState);
 }
 
@@ -284,6 +303,16 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
             gShowAcked = YES;
+            gClientShowingFlag = YES; gClientShownAt = CFAbsoluteTimeGetCurrent();
+        } else if ([n isEqualToString:@kMVNotifyClosed]) {
+            gClientShowingFlag = NO;
+            MVScheduleSnapshot();   // ready for the next open
+        } else if ([n isEqualToString:@kMVNotifyOpenInApp]) {
+            // The app is already showing its panel from the last snapshot: bring it up to date
+            gClientShowingFlag = YES; gClientShownAt = CFAbsoluteTimeGetCurrent();
+            NSString *bid = [MVStore frontmostBundleID];
+            if (bid && [MVSnapshot exportForBundleID:bid settings:MVPanelSettings()])
+                notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, bid].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyCmd]) {
             [MVSnapshot processCommands];
         }
@@ -297,6 +326,13 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
     %orig;
     MVMigrateLegacyPrefs();
     [MVStore shared].captureAllowed = ^BOOL { return [MVLicense isUsable]; };
+    // commands from the in-app panel are applied before looking at a new clipboard
+    [MVStore shared].beforeCapture = ^{ [MVSnapshot processCommands]; };
+    [[NSNotificationCenter defaultCenter] addObserverForName:MVStoreDidChangeNotification object:nil queue:nil
+                                                  usingBlock:^(NSNotification *n) { MVScheduleSnapshot(); }];
+    // switching apps: prepare the new app's snapshot
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"SBFrontmostDisplayChangedNotification" object:nil queue:nil
+                                                  usingBlock:^(NSNotification *n) { MVScheduleSnapshot(); }];
     [[MVStore shared] startMonitoring];
     [[MVStore shared] mergeDuplicatesInBackground]; // tidy up duplicates saved by older versions
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -362,6 +398,13 @@ static BOOL MVLongPressDictation(void) {
 
 - (void)_openPanel {
     gPendingPaste = CFAbsoluteTimeGetCurrent();
+    // Fast path: show the panel right away from this app's last snapshot,
+    // SpringBoard refreshes it in the background
+    if ((gKBState & MVKBInstant) && [MVAppHost canShowInstantly]) {
+        [MVAppHost show];
+        notify_post(kMVNotifyOpenInApp);
+        return;
+    }
     notify_post(kMVNotifyOpenKB);
 }
 
@@ -438,7 +481,7 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         // kMVNotifyPaste: only the process that opened the panel pastes
         if (gPendingPaste == 0 || CFAbsoluteTimeGetCurrent() - gPendingPaste > 300) return;
         gPendingPaste = 0;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
         });
     });
@@ -457,6 +500,11 @@ static void MVEditRequested(CFNotificationCenterRef c, void *o, CFStringRef name
             }
             onCancel:^{ notify_post(kMVNotifyEditCancel); }];
     });
+}
+
+// SpringBoard wrote a fresher snapshot while our panel is open
+static void MVRefreshed(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [MVAppHost snapshotRefreshed]; });
 }
 
 // SpringBoard prepared a snapshot for this app: show the panel here
@@ -576,6 +624,9 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         NSString *showName = [NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, main.bundleIdentifier];
         CFNotificationCenterAddObserver(dc, NULL, MVShowRequested, (__bridge CFStringRef)showName, NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
+        NSString *refName = [NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, main.bundleIdentifier];
+        CFNotificationCenterAddObserver(dc, NULL, MVRefreshed, (__bridge CFStringRef)refName, NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 
     if (isSB) {
@@ -587,6 +638,8 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyClear),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyShowAck), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyClosed), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenInApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

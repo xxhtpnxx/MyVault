@@ -20,9 +20,35 @@ static NSString *MVContainerForBundleID(NSString *bid) {
 
 @implementation MVSnapshot
 
+static NSMutableDictionary<NSString *, NSString *> *MVHomes(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+static NSString *MVHomeFor(NSString *bid) {
+    if (!bid) return nil;
+    NSString *h = MVHomes()[bid];
+    if (!h) { h = MVContainerForBundleID(bid); if (h.length) MVHomes()[bid] = h; }
+    return h;
+}
+// root -> what it last got (store version + settings): unchanged -> nothing to write
+static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
 + (NSString *)exportForBundleID:(NSString *)bid settings:(NSDictionary *)settings {
-    NSString *home = MVContainerForBundleID(bid);
+    NSString *home = MVHomeFor(bid);
     if (!home.length) return nil;
+    NSString *quickRoot = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName];
+    NSArray *last = MVExported()[quickRoot];
+    if (last && [last[0] unsignedIntegerValue] == [MVStore shared].version && [last[1] isEqual:settings ?: @{}] &&
+        [[NSFileManager defaultManager] fileExistsAtPath:[quickRoot stringByAppendingPathComponent:@"snapshot.plist"]]) {
+        [MVScriptRunner exportToClientRoot:quickRoot];
+        gActiveRoot = quickRoot;
+        return quickRoot;   // already up to date
+    }
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *root = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName];
     for (NSString *sub in @[@"thumbs", @"icons", @"cmds"]) {
@@ -69,9 +95,7 @@ static NSString *MVContainerForBundleID(NSString *bid) {
         if (icon) [UIImagePNGRepresentation(icon) writeToFile:dest atomically:YES];
     }
 
-    // Leftover commands from an earlier session would be stale
-    for (NSString *f in [fm contentsOfDirectoryAtPath:[root stringByAppendingPathComponent:@"cmds"] error:nil])
-        [fm removeItemAtPath:[root stringByAppendingFormat:@"/cmds/%@", f] error:nil];
+    MVExported()[root] = @[ @(store.version), settings ?: @{} ];
 
     [MVScriptRunner exportToClientRoot:root];   // "Script khi dán" runs inside the app too
     gActiveRoot = root;
@@ -79,9 +103,17 @@ static NSString *MVContainerForBundleID(NSString *bid) {
 }
 
 + (void)processCommands {
-    if (!gActiveRoot) return;
+    // the app may have opened its panel before SpringBoard heard about it:
+    // also look in the frontmost app's folder
+    NSString *front = MVHomeFor([MVStore frontmostBundleID]);
+    NSString *frontRoot = front ? [front stringByAppendingPathComponent:@"tmp/" kMVClientDirName] : nil;
+    if (frontRoot && ![frontRoot isEqualToString:gActiveRoot]) [self _processIn:frontRoot];
+    if (gActiveRoot) [self _processIn:gActiveRoot];
+}
+
++ (void)_processIn:(NSString *)root {
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *dir = [gActiveRoot stringByAppendingPathComponent:@"cmds"];
+    NSString *dir = [root stringByAppendingPathComponent:@"cmds"];
     NSArray *files = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
     for (NSString *f in files) {
         if (![f.pathExtension isEqualToString:@"plist"]) continue;

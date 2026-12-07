@@ -176,7 +176,7 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
     [super viewDidAppear:animated];
     if (_shown) return;
     _shown = YES;
-    [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0.4
+    [UIView animateWithDuration:0.2 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0.6
                         options:UIViewAnimationOptionAllowUserInteraction animations:^{
         self->_card.transform = CGAffineTransformIdentity;
         self->_dim.alpha = 1;
@@ -197,7 +197,7 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
 
 - (void)dismissCardWithCompletion:(void (^)(void))completion {
     [self.view endEditing:YES];
-    [UIView animateWithDuration:0.22 animations:^{
+    [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
         self->_card.transform = CGAffineTransformMakeTranslation(0, self.view.bounds.size.height);
         self->_dim.alpha = 0;
     } completion:^(BOOL f) {

@@ -47,12 +47,23 @@ static __weak UIResponder *gSavedResponder;   // the text field the user was typ
     return s[@"autoPaste"] ? [s[@"autoPaste"] boolValue] : YES;
 }
 
++ (BOOL)canShowInstantly {
+    return [[NSFileManager defaultManager] fileExistsAtPath:[[self _root] stringByAppendingPathComponent:@"snapshot.plist"]];
+}
+
++ (void)snapshotRefreshed {
+    MVStore *store = [MVStore shared];
+    if (!store.isClient) return;
+    [self _applySettings];
+    [store reloadFromSnapshotIfChanged];   // the open panel updates through the store notification
+}
+
 + (void)show {
     if (gHostWindow) return;
 
     MVStore *store = [MVStore shared];
     if (!store.isClient) [MVStore enterClientModeWithRoot:[self _root]];
-    else [store reloadFromSnapshot];
+    else [store reloadFromSnapshotIfChanged];
     [self _applySettings];
 
     // Remember where the user was typing so we can paste back into it

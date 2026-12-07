@@ -187,6 +187,7 @@ static NSString *MVNormalize(NSString *s) {
     NSTimer *_timer;
     dispatch_queue_t _ioQueue;
     NSUInteger _cmdCounter;
+    NSString *_expectText;   // text the in-app panel just pasted itself (not a new copy)
 }
 
 + (instancetype)shared {
@@ -207,8 +208,33 @@ static NSString *MVNormalize(NSString *s) {
 
 - (BOOL)isClient { return gClient; }
 
+static NSDate *gSnapshotDate;   // client: modification date of the snapshot last read
+
+- (BOOL)reloadFromSnapshotIfChanged {
+    if (!gClient) return NO;
+    NSString *path = [gClientRoot stringByAppendingPathComponent:@"snapshot.plist"];
+    NSDate *mod = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate;
+    if (mod && gSnapshotDate && [mod isEqualToDate:gSnapshotDate]) return NO;
+    [self reloadFromSnapshot];
+    return YES;
+}
+
+- (void)pasteLocally:(MVItem *)item text:(NSString *)text {
+    if (!gClient || !item) return;
+    NSString *t = text ?: item.text ?: @"";
+    // tell SpringBoard first, so it doesn't record this clipboard change as a new copy
+    [self _send:@{ @"op": @"selfCopy", @"uid": item.uid, @"text": t }];
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    pb.string = t;
+    item.date = [NSDate date];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
+    });
+}
+
 - (void)reloadFromSnapshot {
     if (!gClient) return;
+    gSnapshotDate = [[NSFileManager defaultManager] attributesOfItemAtPath:[gClientRoot stringByAppendingPathComponent:@"snapshot.plist"] error:nil].fileModificationDate;
     NSData *data = [NSData dataWithContentsOfFile:[gClientRoot stringByAppendingPathComponent:@"snapshot.plist"]];
     NSDictionary *snap = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
     _items = [NSMutableArray array];
@@ -262,6 +288,10 @@ static NSString *MVNormalize(NSString *s) {
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"selfCopy"])    {
+        _expectText = c[@"text"];
+        if (item) { item.date = [NSDate date]; [self _saveItems]; }
+    }
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
     else if ([op isEqualToString:@"scriptUsed"])  { [MVScriptRunner recordOutput:c[@"text"] forItemUID:c[@"uid"]]; }
     else if ([op isEqualToString:@"importScript"]) {
@@ -497,6 +527,12 @@ static NSString *MVNormalize(NSString *s) {
     if (cc == _lastChangeCount) return;
     _lastChangeCount = cc;
     if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
+    if (_beforeCapture) _beforeCapture();
+    if (_expectText) {
+        NSString *t = _expectText;
+        _expectText = nil;
+        if (pb.hasStrings && [pb.string isEqualToString:t]) { _selfChangeCount = cc; return; } // pasted from the panel
+    }
     // Licence checked at the moment of copying: an expired key stops recording right away
     if (_captureAllowed && !_captureAllowed()) { _paused = YES; return; }
     [self _captureFrom:pb];

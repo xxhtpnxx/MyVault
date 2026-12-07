@@ -547,7 +547,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     void (^finish)(void) = ^{
         if (self.onDismiss) self.onDismiss();   // in-app: restores the text field first
         if (!paste) return;
-        if (client) { if (pending) [[MVStore shared] pasteItem:pending text:pendingText]; }
+        if (client) {
+            if (!pending) return;
+            // Text: the app pastes it itself right away. Photos need SpringBoard (full-size files).
+            if (pending.type != MVItemTypeImage && !pending.isBundle) [[MVStore shared] pasteLocally:pending text:pendingText];
+            else [[MVStore shared] pasteItem:pending text:pendingText];
+        }
         else notify_post(kMVNotifyPaste);       // the app that tapped the keyboard button pastes
     };
     UIViewController *card = self.navigationController.parentViewController;

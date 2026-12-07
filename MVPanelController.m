@@ -602,9 +602,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục / nhóm mới" style:UIAlertActionStyleDefault handler:^(id _) {
         [ws _promptFolderName:nil completion:^(MVFolder *f) { gLastFolderID = f.uid; [ws _reload]; }];
     }]];
-    MVFolder *sel = [[MVStore shared] folderWithID:gLastFolderID];
-    MVFolder *group = sel.parentID ? [[MVStore shared] folderWithID:sel.parentID] : sel;
-    if (group) {
+    // "+ Thư mục con trong …" for every top-level folder (Chung Cư, Nguyên Căn, MBKD…)
+    for (MVFolder *group in [[MVStore shared] childrenOfFolder:nil]) {
         [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"＋ Thư mục con trong “%@”", group.name]
                                                   style:UIAlertActionStyleDefault handler:^(id _) {
             [MVExpanded() addObject:group.uid];

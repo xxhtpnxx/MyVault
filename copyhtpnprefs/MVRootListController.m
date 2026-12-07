@@ -136,6 +136,30 @@ static id MVPrefValue(NSString *key) {
     }];
 }
 
+#pragma mark Author
+
+- (id)authorName:(PSSpecifier *)spec { return @"Phạm Tư Huynh"; }
+
+// Tap "Liên hệ": call, open Zalo, or copy the number
+- (void)contactAuthor:(PSSpecifier *)spec {
+    NSString *phone = @"0977003393";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Phạm Tư Huynh" message:phone
+                                                        preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"Gọi điện" style:UIAlertActionStyleDefault handler:^(id _) {
+        [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"tel:" stringByAppendingString:phone]] options:@{} completionHandler:nil];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Nhắn Zalo" style:UIAlertActionStyleDefault handler:^(id _) {
+        [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:phone]] options:@{} completionHandler:nil];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Sao chép số" style:UIAlertActionStyleDefault handler:^(id _) {
+        [UIPasteboard generalPasteboard].string = phone;
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMaxY(self.view.bounds) - 40, 1, 1);
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // PSButtonCell action from Root.plist
 - (void)clearHistory:(PSSpecifier *)spec {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá lịch sử?"

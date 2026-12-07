@@ -79,6 +79,7 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     NSString *_pasteText;                 // filled template to paste instead of the item text
     MVFolder *_newFolderParent;           // group the folder(s) being created go into
     MVFolder *_scriptFolder;              // folder waiting for a picked .js
+    BOOL _sortMode;                       // "Sắp xếp thư mục": ≡ handles only, no delete buttons
     NSUInteger _favCount;
     NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
@@ -329,6 +330,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     BOOL fav = [self _isFavorites];
     gLastTab = _segment.selectedSegmentIndex;
     if (_sidebar.isEditing) [_sidebar setEditing:NO animated:NO];
+    _sortMode = NO;
     [self.view endEditing:YES];
     [self _hideSearchKeyboard];
     _searchBar.text = @"";
@@ -368,6 +370,17 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         // Save so Settings and the next opening use the same width
         [[MVStore shared] setSharedPref:@"sidebarWidth" value:@(gSidebarWidth)];
     }
+}
+
+// "Sắp xếp thư mục" on: every folder shows a ≡ handle, drag it up/down.
+// Dropping it among a group's sub-folders puts it in that group; among the top folders takes it out.
+- (void)_setSortMode:(BOOL)on {
+    _sortMode = on;
+    if (on && gSidebarHidden) { gSidebarHidden = NO; [self _layoutSidebarAnimated:YES]; }
+    [_sidebar setEditing:on animated:YES];
+    [self _rebuildSidebarRows];      // sub-folders of every group are shown while sorting
+    [_sidebar reloadData];
+    _menuButton.menu = [self _favoritesMenu];
 }
 
 - (void)_toggleSidebar {
@@ -477,8 +490,11 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     __weak typeof(self) ws = self;
     UIAction *toggle = [UIAction actionWithTitle:@"Ẩn / hiện thư mục" image:[UIImage systemImageNamed:@"sidebar.left"]
                                       identifier:nil handler:^(id _) { [ws _toggleSidebar]; }];
+    UIAction *sort = [UIAction actionWithTitle:@"Sắp xếp thư mục" image:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
+                                    identifier:nil handler:^(id _) { [ws _setSortMode:!self->_sortMode]; }];
+    if (_sortMode) sort.state = UIMenuElementStateOn;
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle]], [self _purgeMenu], [self _trashAction]]];
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort]], [self _purgeMenu], [self _trashAction]]];
 }
 
 - (UIMenu *)_historyMenu {
@@ -708,6 +724,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 // "+/-" row: add a folder, or enter edit mode to delete / reorder folders
 - (void)_folderActionsFromView:(UIView *)source {
     if (_sidebar.isEditing) {
+        if (_sortMode) { [self _setSortMode:NO]; [self _reload]; return; }
         [_sidebar setEditing:NO animated:YES];
         [self _reload];
         return;
@@ -1106,7 +1123,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         c.textLabel.text = @"Tất cả";
         c.detailTextLabel.text = _favCount ? [NSString stringWithFormat:@"%lu", (unsigned long)_favCount] : nil;
     } else if ([self _isActionRow:r]) {
-        c.textLabel.text = tv.isEditing ? @"Xong" : @"+/-";
+        c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : @"+/-";
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
         MVFolder *f = [self _folderAtRow:r];
@@ -1306,11 +1323,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
-    if (tv == _sidebar) return [self _folderAtRow:ip.row] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
+    if (tv == _sidebar) return (!_sortMode && [self _folderAtRow:ip.row]) ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
     return UITableViewCellEditingStyleDelete;
 }
 
 - (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _sidebar && _sortMode) return NO;
     return tv == _list || [self _folderAtRow:ip.row] != nil;
 }
 
@@ -1356,7 +1374,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
        toProposedIndexPath:(NSIndexPath *)to {
     if (tv == _list) return to;
-    if (!tv.isEditing) {   // drag & drop: anywhere between "Tất cả" and "+/-"
+    {   // anywhere between "Tất cả" and "+/-" (the level follows where it lands)
         NSInteger r = MIN(MAX(to.row, 1), (NSInteger)_sideRows.count - 2);
         return [NSIndexPath indexPathForRow:r inSection:0];
     }
@@ -1369,7 +1387,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 - (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
     if (tv == _list) { [self _moveListItemFrom:from.row to:to.row]; return; }
-    if (!tv.isEditing) {
+    {
         MVFolder *m = [self _folderAtRow:from.row];
         NSIndexPath *dest = to;
         __weak typeof(self) ws = self;

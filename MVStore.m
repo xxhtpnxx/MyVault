@@ -66,6 +66,9 @@ static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathCompo
 #pragma mark - MVFolder
 
 @implementation MVFolder
+// Same folder = same uid, even when the object was re-made from a newer snapshot
+- (BOOL)isEqual:(id)o { return self == o || ([o isKindOfClass:MVFolder.class] && [((MVFolder *)o).uid isEqualToString:self.uid]); }
+- (NSUInteger)hash { return self.uid.hash; }
 - (NSDictionary *)dictionary {
     NSMutableDictionary *d = [@{ @"uid": self.uid ?: @"", @"name": self.name ?: @"" } mutableCopy];
     if (self.parentID) d[@"parentID"] = self.parentID;
@@ -1485,7 +1488,7 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     // put these folders, in this order, into the slots they already occupy
     NSMutableArray<NSNumber *> *slots = [NSMutableArray array];
     for (MVFolder *f in siblings) { NSUInteger k = [_folders indexOfObject:f]; if (k != NSNotFound) [slots addObject:@(k)]; }
-    if (slots.count != siblings.count) return;
+    if (slots.count != siblings.count) { [MVStore log:@"orderFolders: %lu of %lu folders found, skipped", (unsigned long)slots.count, (unsigned long)siblings.count]; return; }
     [slots sortUsingSelector:@selector(compare:)];
     NSMutableArray *uids = [NSMutableArray array];
     for (NSUInteger k = 0; k < siblings.count; k++) {

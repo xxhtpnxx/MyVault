@@ -376,6 +376,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 // Dropping it among a group's sub-folders puts it in that group; among the top folders takes it out.
 - (void)_setSortMode:(BOOL)on {
     _sortMode = on;
+    // ≡ handles use the classic reorder; drag & drop would take over the touch
+    _sidebar.dragInteractionEnabled = !on;
     if (on && gSidebarHidden) { gSidebarHidden = NO; [self _layoutSidebarAnimated:YES]; }
     [_sidebar setEditing:on animated:YES];
     [self _rebuildSidebarRows];      // sub-folders of every group are shown while sorting
@@ -521,7 +523,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (void)_storeChanged {
-    if (_sidebar.isEditing) { [self _updateCounts]; [self _reloadListOnly]; return; } // don't fight row moves
+    if (_sidebar.isEditing) { [self _updateCounts]; [self _rebuildSidebarRows]; [self _reloadListOnly]; [_sidebar reloadData]; return; }
     [self _reload];
 }
 
@@ -1390,6 +1392,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     {
         MVFolder *m = [self _folderAtRow:from.row];
         NSIndexPath *dest = to;
+        [MVStore log:@"move row %ld -> %ld (%@)", (long)from.row, (long)to.row, m.name];
         __weak typeof(self) ws = self;
         if (m) dispatch_async(dispatch_get_main_queue(), ^{ [ws _dropFolder:m at:dest into:NO]; });
         return;
@@ -1743,8 +1746,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if (tv == _list) // reorder inside the list
         return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
     if ([obj isKindOfClass:MVFolder.class]) {
-        // between rows = new position; on a group = put it inside that group
-        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentAutomatic];
+        // a folder goes between rows; where it lands decides its level (inside a group or not)
+        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
     }
     BOOL onFolder = ip && [self _folderAtRow:ip.row] != nil;
     return [[UITableViewDropProposal alloc] initWithDropOperation:(onFolder ? UIDropOperationMove : UIDropOperationForbidden)
@@ -1775,6 +1778,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 // (inside a group or top level).
 - (void)_dropFolder:(MVFolder *)m at:(NSIndexPath *)ip into:(BOOL)into {
     MVStore *store = [MVStore shared];
+    m = [store folderWithID:m.uid] ?: m;   // the live object
+    [MVStore log:@"drop folder %@ at row %ld into=%d", m.name, (long)(ip ? ip.row : -1), into];
     BOOL isGroup = [store childrenOfFolder:m].count > 0;
     MVFolder *target = ip ? [self _folderAtRow:ip.row] : nil;
 
@@ -1830,6 +1835,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         if (!anchor && !newParent) before = 0;
     }
     [siblings insertObject:m atIndex:MIN(before, siblings.count)];
+    [MVStore log:@"  -> parent %@, position %lu of %lu", [store folderWithID:newParent].name ?: @"(ngoài cùng)", (unsigned long)MIN(before, siblings.count - 1) + 1, (unsigned long)siblings.count];
     [store orderFolders:siblings];
     [[UIImpactFeedbackGenerator new] impactOccurred];
     [self _reload];

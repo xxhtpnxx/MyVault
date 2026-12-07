@@ -554,6 +554,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         item.imageHash = hash;
         // small thumbnail for the in-app panel, made in the background
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _warmPasteCopies:item]; });
     } else if (pb.hasURLs && pb.URL) {
         item.type = MVItemTypeURL;
         item.text = pb.URL.absoluteString;
@@ -595,7 +596,8 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     NSMutableArray *names = [NSMutableArray array];
     NSMutableArray<NSData *> *datas = [NSMutableArray array];
     NSArray<NSArray<NSString *> *> *typesPerItem = [pb pasteboardTypesForItemSet:nil];
-    NSArray *preferred = @[@"public.heic", @"public.jpeg", @"public.png", @"com.compuserve.gif", @"public.tiff"];
+    // JPEG first: it pastes everywhere (HEIC is dropped by some apps, e.g. Facebook)
+    NSArray *preferred = @[@"public.jpeg", @"public.png", @"com.compuserve.gif", @"public.heic", @"public.tiff"];
 
     void (^store)(NSData *, NSString *) = ^(NSData *data, NSString *ext) {
         NSString *name = [NSString stringWithFormat:@"%@-%lu.%@", uid, (unsigned long)names.count, ext];
@@ -655,13 +657,65 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
 - (void)copyItemToPasteboard:(MVItem *)item { [self copyItemToPasteboard:item text:nil]; }
 
+// Photo bytes as apps accept them when pasting. Many apps (Facebook among them) take
+// JPEG/PNG/GIF but silently drop HEIC, so HEIC/TIFF/WebP photos are pasted as a JPEG
+// copy (made once, kept in pastejpg/).
+static NSString *MVPasteJPEGDir(void) { return [MVDir() stringByAppendingPathComponent:@"pastejpg"]; }
+static BOOL MVPasteFriendly(NSString *ext) {
+    ext = ext.lowercaseString;
+    return [@[@"jpg", @"jpeg", @"png", @"gif"] containsObject:ext];
+}
+static NSData *MVPasteData(NSString *name, NSString **utiOut) {
+    NSData *d = MVImageData(name);
+    if (!d) return nil;
+    if (MVPasteFriendly(name.pathExtension)) {
+        if (utiOut) *utiOut = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.jpeg";
+        return d;
+    }
+    NSString *cache = [MVPasteJPEGDir() stringByAppendingPathComponent:[[name stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"]];
+    NSData *j = [NSData dataWithContentsOfFile:cache];
+    if (!j) {
+        @autoreleasepool {
+            UIImage *img = [UIImage imageWithData:d];
+            j = img ? UIImageJPEGRepresentation(img, 0.92) : nil;
+        }
+        if (j) {
+            [[NSFileManager defaultManager] createDirectoryAtPath:MVPasteJPEGDir() withIntermediateDirectories:YES attributes:nil error:nil];
+            [j writeToFile:cache atomically:YES];
+        }
+    }
+    if (!j) { if (utiOut) *utiOut = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.heic"; return d; }
+    if (utiOut) *utiOut = @"public.jpeg";
+    return j;
+}
+
+// Make the JPEG copies ahead of time so pasting stays instant
+- (void)_warmPasteCopies:(MVItem *)item {
+    NSArray *names = [item.imageNames copy] ?: (item.imageName ? @[item.imageName] : @[]);
+    BOOL need = NO;
+    for (NSString *n in names) if (!MVPasteFriendly(n.pathExtension)) need = YES;
+    if (!need) return;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        for (NSString *n in names) @autoreleasepool {
+            if (MVPasteFriendly(n.pathExtension)) continue;
+            NSString *cache = [MVPasteJPEGDir() stringByAppendingPathComponent:[[n stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"]];
+            if (![[NSFileManager defaultManager] fileExistsAtPath:cache]) MVPasteData(n, NULL);
+        }
+    });
+}
+
+- (void)warmAllPasteCopies {
+    if (gClient) return;
+    for (MVItem *i in _items) if (i.imageCount && (i.isFavorite || i.isBundle)) [self _warmPasteCopies:i];
+}
+
 - (NSArray *)_pasteboardImageItems:(MVItem *)item {
     NSMutableArray *items = [NSMutableArray array];
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
     for (NSString *name in names) {
-        NSData *d = MVImageData(name);
+        NSString *uti = nil;
+        NSData *d = MVPasteData(name, &uti);
         if (!d) continue;
-        NSString *uti = [UTType typeWithFilenameExtension:name.pathExtension].identifier ?: @"public.png";
         [items addObject:@{ uti: d }];
     }
     return items;
@@ -695,12 +749,13 @@ static NSData *MVFreshJPEG(NSData *src) {
         NSMutableArray *pbItems = [NSMutableArray array], *datas = [NSMutableArray array], *exts = [NSMutableArray array];
         for (NSString *n in names) {
             @autoreleasepool {
-                NSData *d = MVImageData(n);
+                NSString *pUti = nil;
+                NSData *d = MVPasteData(n, &pUti);
                 if (!d) continue;
                 NSData *j = fresh ? MVFreshJPEG(d) : nil;
-                NSString *ext = j ? @"jpg" : (n.pathExtension.length ? n.pathExtension : @"png");
+                NSString *ext = j ? @"jpg" : ([pUti isEqualToString:@"public.jpeg"] ? @"jpg" : (n.pathExtension.length ? n.pathExtension : @"png"));
                 NSData *use = j ?: d;
-                NSString *uti = j ? @"public.jpeg" : ([UTType typeWithFilenameExtension:ext].identifier ?: @"public.png");
+                NSString *uti = j ? @"public.jpeg" : pUti;
                 [pbItems addObject:@{ uti: use }];
                 [datas addObject:use];
                 [exts addObject:ext];
@@ -722,7 +777,7 @@ static NSData *MVFreshJPEG(NSData *src) {
     NSString *text = override ?: item.text ?: @"";
     NSInteger mode = _bundlePasteMode;
     NSString *appRoot = pasting ? _commandRoot : nil;           // set while applying a command from an app
-    if (mode == 2 && !appRoot) mode = 0;                         // no app to save the photos: all at once
+    if (mode == 2) mode = 0;                                     // "save to Photos" mode was removed
     if (item.type == MVItemTypeImage) mode = -1;                 // plain photo item, just re-made
     [self _photosOf:item fresh:fresh completion:^(NSArray *imgs, NSArray *datas, NSArray *exts) {
         UIPasteboard *pb = [UIPasteboard generalPasteboard];
@@ -900,6 +955,7 @@ static NSData *MVFreshJPEG(NSData *src) {
     }
     text.imageNames = names;
     text.imageName = names.firstObject;
+    if (!gClient) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _warmPasteCopies:text]; });
     if (text.pixelSize.width <= 0) text.pixelSize = img.pixelSize;
     if (!text.title.length && img.title.length) text.title = img.title;
     if (!gClient) {
@@ -1156,6 +1212,8 @@ static NSSet *MVFolderStopWords(void) {
     for (NSString *name in names) {
         [MVPendingImages() removeObjectForKey:name];
         NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
+        NSString *pj = [MVPasteJPEGDir() stringByAppendingPathComponent:[[name stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"]];
+        dispatch_async(_ioQueue, ^{ [[NSFileManager defaultManager] removeItemAtPath:pj error:nil]; });
         dispatch_async(_ioQueue, ^{ [[NSFileManager defaultManager] removeItemAtPath:path error:nil]; });
     }
 }

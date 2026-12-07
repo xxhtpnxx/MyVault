@@ -110,7 +110,7 @@ static void MVLoadPrefs(void) {
     store.paused = !enabled || !usable;
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
-    store.bundlePasteMode = [MVPref(@"bundlePasteMode", @2) integerValue];
+    store.bundlePasteMode = [MVPref(@"bundlePasteMode", @0) integerValue];
     store.refreshImages = [MVPref(@"refreshImages", @YES) boolValue];
     MVHousekeeping();
 
@@ -244,6 +244,7 @@ static void MVHousekeeping(void) {
     // Tự dọn Lịch sử
     NSInteger days = [MVPref(@"autoCleanDays", @0) integerValue];
     if (days > 0) [store purgeHistoryOlderThanDays:days];
+    [store warmAllPasteCopies];
     NSInteger favDays = [MVPref(@"favCleanDays", @0) integerValue];
     if (favDays > 0 && !store.isClient) [store purgeFavoritesUnusedForDays:favDays];
     // iCloud: once a day
@@ -489,7 +490,6 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         else return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
-            [MVAppHost saveOutgoingPhotos];   // Facebook mode: photos into the library
         });
     });
 }

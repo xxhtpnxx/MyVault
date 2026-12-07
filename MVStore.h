@@ -93,7 +93,8 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)updateItem:(MVItem *)item shortcut:(NSString *)sc;   // abbreviation (empty = remove)
 - (void)attachImagesOf:(MVItem *)imageItem toItem:(MVItem *)textItem; // makes a bundle
 - (void)detachImagesFrom:(MVItem *)bundle;
-- (void)copyImagesOfItem:(MVItem *)item;                     // only the photos of a bundle                   // photos become their own item again
+- (void)copyImagesOfItem:(MVItem *)item;
+- (void)warmAllPasteCopies;                                  // JPEG copies of HEIC photos, made ahead of time                     // only the photos of a bundle                   // photos become their own item again
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text completion:(void (^)(void))done; // may re-make photos first
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;

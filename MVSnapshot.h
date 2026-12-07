@@ -10,4 +10,5 @@
 + (NSString *)exportForBundleID:(NSString *)bundleID settings:(NSDictionary *)settings;
 // Applies and deletes pending command files from the last exported app.
 + (void)processCommands;
++ (void)collectAllAppLogs;   // pull in app logs (and pending changes) from every app seen so far
 @end

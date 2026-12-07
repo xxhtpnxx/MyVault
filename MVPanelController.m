@@ -372,6 +372,71 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     }
 }
 
+// Sort mode: tap a folder -> move it with buttons (works even when dragging is awkward)
+- (void)_moveSheetFor:(MVFolder *)f fromView:(UIView *)source {
+    MVStore *store = [MVStore shared];
+    __weak typeof(self) ws = self;
+    MVFolder *parent = [store folderWithID:f.parentID];
+    NSMutableArray *siblings = [[store childrenOfFolder:parent] mutableCopy];
+    NSUInteger k = [siblings indexOfObject:f];
+    if (k == NSNotFound) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:f.name
+        message:[NSString stringWithFormat:@"Vị trí %lu / %lu%@", (unsigned long)k + 1, (unsigned long)siblings.count,
+                 parent ? [NSString stringWithFormat:@" trong %@", parent.name] : @""]
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    void (^place)(NSInteger) = ^(NSInteger to) {
+        NSMutableArray *list = [[store childrenOfFolder:[store folderWithID:f.parentID]] mutableCopy];
+        [list removeObject:f];
+        to = MIN(MAX(to, 0), (NSInteger)list.count);
+        [list insertObject:f atIndex:to];
+        [MVStore log:@"move sheet: %@ -> %ld", f.name, (long)to + 1];
+        [store orderFolders:list];
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        __strong typeof(ws) s = ws;
+        [s _rebuildSidebarRows];
+        [s->_sidebar reloadData];
+        // keep going: show the sheet again for the same folder
+        NSUInteger row = [s->_sideRows indexOfObject:f];
+        if (row != NSNotFound) {
+            NSIndexPath *ip = [NSIndexPath indexPathForRow:row inSection:0];
+            [s->_sidebar scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+            dispatch_async(dispatch_get_main_queue(), ^{ [s _moveSheetFor:f fromView:[s->_sidebar cellForRowAtIndexPath:ip]]; });
+        }
+    };
+    if (k > 0) {
+        [a addAction:[UIAlertAction actionWithTitle:@"⬆︎ Lên 1 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place((NSInteger)k - 1); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"⏫ Lên đầu" style:UIAlertActionStyleDefault handler:^(id _) { place(0); }]];
+    }
+    if (k + 1 < siblings.count) {
+        [a addAction:[UIAlertAction actionWithTitle:@"⬇︎ Xuống 1 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place((NSInteger)k + 1); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"⏬ Xuống cuối" style:UIAlertActionStyleDefault handler:^(id _) { place((NSInteger)siblings.count); }]];
+    }
+    // change group
+    BOOL isGroup = [store childrenOfFolder:f].count > 0;
+    if (!isGroup) {
+        for (MVFolder *g in [store childrenOfFolder:nil]) {
+            if (g == f || [g isEqual:parent]) continue;
+            [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"📁 Chuyển vào %@", g.name] style:UIAlertActionStyleDefault handler:^(id _) {
+                [store setParent:g forFolder:f];
+                [MVExpanded() addObject:g.uid];
+                __strong typeof(ws) s = ws;
+                [s _rebuildSidebarRows]; [s->_sidebar reloadData];
+            }]];
+        }
+        if (parent) {
+            [a addAction:[UIAlertAction actionWithTitle:@"↖︎ Ra ngoài cùng" style:UIAlertActionStyleDefault handler:^(id _) {
+                [store setParent:nil forFolder:f];
+                __strong typeof(ws) s = ws;
+                [s _rebuildSidebarRows]; [s->_sidebar reloadData];
+            }]];
+        }
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = source ?: self.view;
+    a.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // "Sắp xếp thư mục" on: every folder shows a ≡ handle, drag it up/down.
 // Dropping it among a group's sub-folders puts it in that group; among the top folders takes it out.
 - (void)_setSortMode:(BOOL)on {
@@ -1159,7 +1224,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
             [self _folderActionsFromView:[tv cellForRowAtIndexPath:ip]];
             return;
         }
-        if (tv.isEditing) { [tv deselectRowAtIndexPath:ip animated:NO]; return; }
+        if (tv.isEditing) {
+            [tv deselectRowAtIndexPath:ip animated:NO];
+            MVFolder *f = [self _folderAtRow:ip.row];
+            if (_sortMode && f) [self _moveSheetFor:f fromView:[tv cellForRowAtIndexPath:ip]];
+            return;
+        }
         MVFolder *f = [self _folderAtRow:ip.row];       // row 0 -> nil (Tất cả)
         if ([self _folderNeedsPIN:f]) {
             __weak typeof(self) ws = self;
@@ -1339,6 +1409,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         MVFolder *f = [self _folderAtRow:ip.row];
         if (f) [self _confirmDeleteFolder:f];
     }
+}
+
+- (void)tableView:(UITableView *)tv willBeginReorderingRowAtIndexPath:(NSIndexPath *)ip {
+    [MVStore log:@"reorder begins at row %ld", (long)ip.row];
+}
+- (void)tableView:(UITableView *)tv didEndReorderingRowAtIndexPath:(NSIndexPath *)ip {
+    [MVStore log:@"reorder ended at row %ld", (long)ip.row];
 }
 
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip {

@@ -108,6 +108,11 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     return root;
 }
 
++ (void)collectAllAppLogs {
+    for (NSString *home in MVHomes().allValues)
+        [self _processIn:[home stringByAppendingPathComponent:@"tmp/" kMVClientDirName]];
+}
+
 + (void)processCommands {
     [MVStore log:@"cmd notify, front=%@ active=%@", [MVStore frontmostBundleID], gActiveRoot.lastPathComponent ? [[gActiveRoot stringByDeletingLastPathComponent] stringByDeletingLastPathComponent].lastPathComponent : @"-"];
     // the app may have opened its panel before SpringBoard heard about it:

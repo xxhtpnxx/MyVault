@@ -308,6 +308,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyScriptImportDone);
         } else if ([n isEqualToString:@kMVNotifyDebugExport]) {
+            [MVSnapshot collectAllAppLogs];
             NSString *path = [[MVStore dataDirectory] stringByAppendingPathComponent:@"debug.log"];
             NSString *t = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] ?: @"(trống)";
             if (t.length > 60000) t = [t substringFromIndex:t.length - 60000];

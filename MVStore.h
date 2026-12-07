@@ -42,7 +42,6 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 @property (nonatomic, copy) NSString *note;       // private note, never pasted
 @property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
-@property (nonatomic, copy) NSString *ocrText;    // text read from the image(s); @"" = read, nothing found
 - (BOOL)isBundle;            // text with photos attached ("cả bộ tin")
 - (NSArray<NSString *> *)templateFields; // {ô} names in the text, in order, unique
 - (NSDictionary *)dictionary;
@@ -94,8 +93,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
-- (void)recognizeTextInBackground;                          // OCR images not read yet
-@property (nonatomic) BOOL ocrEnabled;
+@property (nonatomic) NSInteger bundlePasteMode;             // 0 = text + photos in one paste, 1 = text, then photos
 - (MVFolder *)suggestedFolderForItem:(MVItem *)item;         // folder whose name appears in the text
 - (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;
 - (BOOL)isFolderLocked:(MVFolder *)folder;                   // itself or its group

@@ -89,7 +89,7 @@ static void MVLoadPrefs(void) {
     store.paused = !enabled || !usable;
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
-    store.ocrEnabled = [MVPref(@"ocrEnabled", @YES) boolValue];
+    store.bundlePasteMode = [MVPref(@"bundlePasteMode", @0) integerValue];
     MVHousekeeping();
 
     // Publish keyboard settings to every app
@@ -221,8 +221,6 @@ static void MVHousekeeping(void) {
     // Tự dọn Lịch sử
     NSInteger days = [MVPref(@"autoCleanDays", @0) integerValue];
     if (days > 0) [store purgeHistoryOlderThanDays:days];
-    // Đọc chữ trong ảnh: catch up on photos not read yet
-    if (store.ocrEnabled) [store recognizeTextInBackground];
     // iCloud: once a day
     if ([MVPref(@"icloudAuto", @NO) boolValue]) {
         NSDate *last = MVPref(@"icloudLast", nil);

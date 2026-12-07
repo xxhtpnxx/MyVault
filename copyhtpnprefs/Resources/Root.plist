@@ -321,15 +321,20 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tiện ích</string>
-			<key>footerText</key><string>Đọc chữ trong ảnh: tìm được cả chữ nằm trong ảnh đã copy (chạy ngầm, không cần mạng). Tự dọn chỉ xoá mục trong Lịch sử, không đụng Yêu thích và mục đã ghim. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
+			<key>footerText</key><string>Dán tin gộp: "cùng lúc" đưa chữ và tất cả ảnh vào 1 lần dán (app nào chỉ nhận chữ thì dùng Thêm → Chỉ copy ảnh). Tự dọn chỉ xoá mục trong Lịch sử, không đụng Yêu thích và mục đã ghim. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Đọc chữ trong ảnh</string>
-			<key>key</key><string>ocrEnabled</string>
-			<key>default</key><true/>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Dán tin gộp (chữ + ảnh)</string>
+			<key>key</key><string>bundlePasteMode</string>
+			<key>default</key><integer>0</integer>
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer></array>
+			<key>validTitles</key>
+			<array><string>Chữ + ảnh cùng lúc</string><string>Chữ trước, ảnh dán lần sau</string></array>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -411,7 +416,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta24</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta25</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

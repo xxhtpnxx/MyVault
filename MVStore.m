@@ -2,7 +2,6 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
-#import <Vision/Vision.h>
 #import "MVShared.h"
 
 // In the app process (in-app panel) the store is a client of SpringBoard
@@ -94,7 +93,6 @@ static NSString *MVNormalize(NSString *s) {
 - (void)setText:(NSString *)text { _text = [text copy]; _searchKey = nil; }
 - (void)setTitle:(NSString *)title { _title = [title copy]; _searchKey = nil; }
 - (void)setNote:(NSString *)note { _note = [note copy]; _searchKey = nil; }
-- (void)setOcrText:(NSString *)t { _ocrText = [t copy]; _searchKey = nil; }
 
 - (NSString *)searchKey {
     if (!_searchKey) {
@@ -103,7 +101,6 @@ static NSString *MVNormalize(NSString *s) {
         if (self.type == MVItemTypeImage || self.isBundle) [parts addObject:@"hinh anh"];
         if (self.type != MVItemTypeImage && self.text) [parts addObject:self.text];
         if (self.note.length) [parts addObject:self.note];         // search by ghi chú too
-        if (self.ocrText.length) [parts addObject:self.ocrText];   // and by text inside photos
         _searchKey = MVNormalize([parts componentsJoinedByString:@" "]);
     }
     return _searchKey;
@@ -140,7 +137,6 @@ static NSString *MVNormalize(NSString *s) {
     if (self.pixelSize.width > 0) { d[@"pw"] = @(self.pixelSize.width); d[@"ph"] = @(self.pixelSize.height); }
     if (self.note.length) d[@"note"] = self.note;
     if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
-    if (self.ocrText) d[@"ocr"] = self.ocrText;
     return d;
 }
 
@@ -161,7 +157,6 @@ static NSString *MVNormalize(NSString *s) {
     i.pixelSize = CGSizeMake([d[@"pw"] doubleValue], [d[@"ph"] doubleValue]);
     i.note = d[@"note"];
     i.shortcut = d[@"shortcut"];
-    i.ocrText = d[@"ocr"];
     return i;
 }
 
@@ -514,7 +509,6 @@ static NSString *MVNormalize(NSString *s) {
         item.imageHash = hash;
         // small thumbnail for the in-app panel, made in the background
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
-        if (_ocrEnabled) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self recognizeTextInBackground]; });
     } else if (pb.hasURLs && pb.URL) {
         item.type = MVItemTypeURL;
         item.text = pb.URL.absoluteString;
@@ -635,9 +629,20 @@ static NSString *MVNormalize(NSString *s) {
         [self _send:c]; return;
     }
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    if (item.isBundle && _bundlePasteMode == 0) {
+        // "Chữ + ảnh cùng lúc": one clipboard with the text first, then every photo.
+        // Apps that accept several items (Facebook, Zalo, Messages, Notes…) get all of it in one paste.
+        NSMutableArray *items = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": override ?: item.text ?: @"" }];
+        [items addObjectsFromArray:[self _pasteboardImageItems:item]];
+        pb.items = items;
+        _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+        item.date = [NSDate date];
+        [self _saveItems];
+        return;
+    }
     if (override || item.isBundle) {
-        // text first (it gets pasted), then the photos replace it on the clipboard,
-        // ready for the next paste / "Dán" in the photo picker
+        // text first (it gets pasted); for a bundle in "Chữ trước, ảnh sau" mode the photos
+        // replace it on the clipboard a moment later, ready for the next paste
         pb.string = override ?: item.text ?: @"";
         _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
         item.date = [NSDate date];
@@ -738,7 +743,6 @@ static NSString *MVNormalize(NSString *s) {
     text.imageNames = names;
     text.imageName = names.firstObject;
     if (text.pixelSize.width <= 0) text.pixelSize = img.pixelSize;
-    if (img.ocrText.length) text.ocrText = text.ocrText.length ? [text.ocrText stringByAppendingFormat:@" %@", img.ocrText] : img.ocrText;
     if (!text.title.length && img.title.length) text.title = img.title;
     // the bundle's thumbnail is the photo item's thumbnail
     if (!gClient) {
@@ -779,7 +783,7 @@ static NSString *MVNormalize(NSString *s) {
     img.sourceApp = bundle.sourceApp;
     img.folderID = bundle.folderID;
     img.favoritedAt = bundle.folderID ? [NSDate date] : nil;
-    bundle.imageNames = nil; bundle.imageName = nil; bundle.pixelSize = CGSizeZero; bundle.ocrText = nil;
+    bundle.imageNames = nil; bundle.imageName = nil; bundle.pixelSize = CGSizeZero;
     if (!gClient) {
         [[NSFileManager defaultManager] removeItemAtPath:[MVThumbDir() stringByAppendingFormat:@"/%@.jpg", bundle.uid] error:nil];
         // re-hash so duplicate checks keep working
@@ -790,7 +794,6 @@ static NSString *MVNormalize(NSString *s) {
     }
     [_items addObject:img];
     [self _saveItems];
-    if (!gClient && _ocrEnabled) [self recognizeTextInBackground];
 }
 
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days {
@@ -853,62 +856,6 @@ static NSSet *MVFolderStopWords(void) {
 }
 
 + (NSString *)normalize:(NSString *)s { return MVNormalize(s); }
-
-#pragma mark OCR (Đọc chữ trong ảnh)
-
-static NSString *MVRecognize(NSData *data) {
-    if (!data.length) return nil;
-    __block NSMutableArray *lines = [NSMutableArray array];
-    VNRecognizeTextRequest *req = [[VNRecognizeTextRequest alloc] initWithCompletionHandler:^(VNRequest *r, NSError *e) {
-        for (VNRecognizedTextObservation *o in r.results) {
-            NSString *t = [o topCandidates:1].firstObject.string;
-            if (t.length) [lines addObject:t];
-        }
-    }];
-    req.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
-    req.usesLanguageCorrection = YES;
-    static NSArray *langs;
-    if (!langs) {
-        NSArray *supported = @[];
-        if (@available(iOS 15.0, *)) supported = [req supportedRecognitionLanguagesAndReturnError:nil] ?: @[];
-        NSMutableArray *want = [NSMutableArray array];
-        for (NSString *l in @[@"vi-VT", @"vi-VN", @"en-US"]) if ([supported containsObject:l]) [want addObject:l];
-        langs = want.count ? want : @[@"en-US"];
-    }
-    req.recognitionLanguages = langs;
-    VNImageRequestHandler *h = [[VNImageRequestHandler alloc] initWithData:data options:@{}];
-    @try { [h performRequests:@[req] error:nil]; } @catch (id e) { return nil; }
-    return [lines componentsJoinedByString:@" "];
-}
-
-- (void)recognizeTextInBackground {
-    if (gClient || !_ocrEnabled) return;
-    static BOOL running = NO;
-    if (running) return;
-    MVItem *next = nil;
-    for (MVItem *i in self.items) if (i.imageCount > 0 && i.ocrText == nil) { next = i; break; }
-    if (!next) return;
-    running = YES;
-    NSArray *names = [(next.imageNames ?: @[]) subarrayWithRange:NSMakeRange(0, MIN(next.imageNames.count, (NSUInteger)6))];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
-        NSMutableArray *parts = [NSMutableArray array];
-        for (NSString *n in names) {
-            @autoreleasepool {
-                NSString *t = MVRecognize(MVImageData(n));
-                if (t.length) [parts addObject:t];
-            }
-        }
-        NSString *all = [parts componentsJoinedByString:@" "];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            running = NO;
-            if ([self->_items containsObject:next]) { next.ocrText = all ?: @""; [self _saveItems]; }
-            // next one, gently
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [self recognizeTextInBackground];
-            });
-        });
-    });
-}
 
 - (void)syncChangeCount {
     _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;

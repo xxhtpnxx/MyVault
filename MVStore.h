@@ -49,6 +49,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) NSInteger maxItems;                     // limit for items not pinned / not in a folder
 @property (nonatomic) BOOL paused;                            // master switch off -> stop recording
 @property (nonatomic) BOOL captureSuspended;                  // temporarily ignore clipboard changes (edit hand-off)
+@property (nonatomic, copy) BOOL (^captureAllowed)(void);     // checked on every copy (activation / expiry)
 + (instancetype)shared;
 - (void)startMonitoring;
 

@@ -319,6 +319,8 @@ static NSString *MVNormalize(NSString *s) {
     if (cc == _lastChangeCount) return;
     _lastChangeCount = cc;
     if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
+    // Licence checked at the moment of copying: an expired key stops recording right away
+    if (_captureAllowed && !_captureAllowed()) { _paused = YES; return; }
     [self _captureFrom:pb];
 }
 

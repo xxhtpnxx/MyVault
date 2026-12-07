@@ -62,6 +62,17 @@ static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathCompo
 #pragma mark - MVFolder
 
 @implementation MVFolder
+- (NSDictionary *)dictionary {
+    NSMutableDictionary *d = [@{ @"uid": self.uid ?: @"", @"name": self.name ?: @"" } mutableCopy];
+    if (self.parentID) d[@"parentID"] = self.parentID;
+    return d;
+}
++ (instancetype)folderWithDictionary:(NSDictionary *)d {
+    if (![d isKindOfClass:NSDictionary.class] || !d[@"uid"] || !d[@"name"]) return nil;
+    MVFolder *f = [MVFolder new];
+    f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"];
+    return f;
+}
 @end
 
 #pragma mark - MVItem
@@ -178,9 +189,8 @@ static NSString *MVNormalize(NSString *s) {
     for (NSDictionary *d in snap[@"items"]) [_items addObject:[MVItem itemWithDictionary:d]];
     _folders = [NSMutableArray array];
     for (NSDictionary *d in snap[@"folders"]) {
-        MVFolder *f = [MVFolder new];
-        f.uid = d[@"uid"]; f.name = d[@"name"];
-        if (f.uid && f.name) [_folders addObject:f];
+        MVFolder *f = [MVFolder folderWithDictionary:d];
+        if (f) [_folders addObject:f];
     }
     [self _notify];
 }
@@ -230,6 +240,12 @@ static NSString *MVNormalize(NSString *s) {
     else if ([op isEqualToString:@"addFolder"])   { [self addFolderNamed:c[@"name"] uid:c[@"uid"]]; }
     else if ([op isEqualToString:@"renameFolder"]){ if (folder) [self renameFolder:folder to:c[@"name"]]; }
     else if ([op isEqualToString:@"deleteFolder"]){ if (folder) [self deleteFolder:folder]; }
+    else if ([op isEqualToString:@"folderParent"]){ if (folder) [self setParent:[self folderWithID:c[@"parent"]] forFolder:folder]; }
+    else if ([op isEqualToString:@"orderFolders"]){
+        NSMutableArray *list = [NSMutableArray array];
+        for (NSString *u in c[@"uids"]) { MVFolder *f = [self folderWithID:u]; if (f) [list addObject:f]; }
+        [self orderFolders:list];
+    }
     else if ([op isEqualToString:@"moveFolder"])  { [self moveFolderFromIndex:[c[@"from"] integerValue] toIndex:[c[@"to"] integerValue]]; }
     else if ([op isEqualToString:@"pref"])        { if (c[@"key"] && c[@"value"]) [self setSharedPref:c[@"key"] value:c[@"value"]]; }
 }
@@ -282,9 +298,8 @@ static NSString *MVNormalize(NSString *s) {
 
         _folders = [NSMutableArray array];
         for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVFolderPath()] ?: @[]) {
-            MVFolder *f = [MVFolder new];
-            f.uid = d[@"uid"]; f.name = d[@"name"];
-            if (f.uid && f.name) [_folders addObject:f];
+            MVFolder *f = [MVFolder folderWithDictionary:d];
+            if (f) [_folders addObject:f];
         }
         _selfChangeCount = -1;
     }
@@ -355,9 +370,8 @@ static NSString *MVNormalize(NSString *s) {
         [items addObject:[MVItem itemWithDictionary:d]];
     NSMutableArray *folders = [NSMutableArray array];
     for (NSDictionary *d in [NSArray arrayWithContentsOfFile:MVFolderPath()] ?: @[]) {
-        MVFolder *f = [MVFolder new];
-        f.uid = d[@"uid"]; f.name = d[@"name"];
-        if (f.uid && f.name) [folders addObject:f];
+        MVFolder *f = [MVFolder folderWithDictionary:d];
+        if (f) [folders addObject:f];
     }
     _items = items;
     _folders = folders;
@@ -375,8 +389,16 @@ static NSString *MVNormalize(NSString *s) {
     }];
 }
 
+- (NSSet<NSString *> *)_idsWithin:(MVFolder *)folder {
+    if (!folder) return [NSSet set];
+    NSMutableSet *ids = [NSMutableSet setWithObject:folder.uid];
+    for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) [ids addObject:c.uid];
+    return ids;
+}
+
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind folder:(MVFolder *)folder
                          favoritesOnly:(BOOL)fav query:(NSString *)q {
+    NSSet<NSString *> *folderIDs = [self _idsWithin:folder];   // a group includes its sub-folders
     NSMutableArray<NSString *> *terms = [NSMutableArray array];
     for (NSString *t in [MVNormalize(q) componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet])
         if (t.length) [terms addObject:t];
@@ -387,7 +409,7 @@ static NSString *MVNormalize(NSString *s) {
             case MVFilterText:   if (i.type != MVItemTypeText)  continue; break;
             case MVFilterImage:  if (i.type != MVItemTypeImage) continue; break;
             case MVFilterURL:    if (i.type != MVItemTypeURL)   continue; break;
-            case MVFilterFolder: if (![i.folderID isEqualToString:folder.uid]) continue; break;
+            case MVFilterFolder: if (!i.folderID || ![folderIDs containsObject:i.folderID]) continue; break;
             default: break;
         }
         if (terms.count) {
@@ -632,9 +654,48 @@ static NSString *MVNormalize(NSString *s) {
 }
 
 - (NSInteger)countInFolder:(MVFolder *)folder {
+    NSSet *ids = [self _idsWithin:folder];
     NSInteger n = 0;
-    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) n++;
+    for (MVItem *i in _items) if (i.folderID && [ids containsObject:i.folderID]) n++;
     return n;
+}
+
+- (NSArray<MVFolder *> *)childrenOfFolder:(MVFolder *)parent {
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVFolder *f in _folders) {
+        BOOL top = !f.parentID || ![self folderWithID:f.parentID]; // orphans count as top level
+        if (parent ? [f.parentID isEqualToString:parent.uid] : top) [out addObject:f];
+    }
+    return out;
+}
+
+- (MVFolder *)addFolderNamed:(NSString *)name parent:(MVFolder *)parent {
+    MVFolder *f = [self addFolderNamed:name uid:[NSUUID UUID].UUIDString];
+    if (f && parent) [self setParent:parent forFolder:f];
+    return f;
+}
+
+- (void)setParent:(MVFolder *)parent forFolder:(MVFolder *)folder {
+    if (!folder || parent == folder) return;
+    if (parent && (parent.parentID || [self childrenOfFolder:folder].count)) return; // keep it one level deep
+    [self _send:@{ @"op": @"folderParent", @"folder": folder.uid, @"parent": parent.uid ?: @"" }];
+    folder.parentID = parent.uid;
+    [self _saveFolders];
+}
+
+- (void)orderFolders:(NSArray<MVFolder *> *)siblings {
+    // put these folders, in this order, into the slots they already occupy
+    NSMutableArray<NSNumber *> *slots = [NSMutableArray array];
+    for (MVFolder *f in siblings) { NSUInteger k = [_folders indexOfObject:f]; if (k != NSNotFound) [slots addObject:@(k)]; }
+    if (slots.count != siblings.count) return;
+    [slots sortUsingSelector:@selector(compare:)];
+    NSMutableArray *uids = [NSMutableArray array];
+    for (NSUInteger k = 0; k < siblings.count; k++) {
+        _folders[slots[k].unsignedIntegerValue] = siblings[k];
+        [uids addObject:siblings[k].uid];
+    }
+    [self _send:@{ @"op": @"orderFolders", @"uids": uids }];
+    [self _saveFolders];
 }
 
 - (MVFolder *)addFolderNamed:(NSString *)name {
@@ -664,6 +725,7 @@ static NSString *MVNormalize(NSString *s) {
 - (void)deleteFolder:(MVFolder *)folder {
     [self _send:@{ @"op": @"deleteFolder", @"folder": folder.uid }];
     for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) i.folderID = nil;
+    for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) c.parentID = nil; // sub-folders stay, at top level
     [_folders removeObject:folder];
     [self _saveItems];
     [self _saveFolders];
@@ -702,7 +764,7 @@ static NSString *MVNormalize(NSString *s) {
 - (void)_saveFolders {
     if (gClient) { [self _notify]; return; }
     NSMutableArray *arr = [NSMutableArray array];
-    for (MVFolder *f in _folders) [arr addObject:@{ @"uid": f.uid, @"name": f.name }];
+    for (MVFolder *f in _folders) [arr addObject:[f dictionary]];
     dispatch_async(_ioQueue, ^{ [arr writeToFile:MVFolderPath() atomically:YES]; });
     [self _notify];
 }

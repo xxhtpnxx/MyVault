@@ -53,7 +53,7 @@ static NSString *MVContainerForBundleID(NSString *bid) {
         [items addObject:[i dictionary]];
     }
     NSMutableArray *folders = [NSMutableArray array];
-    for (MVFolder *f in store.folders) [folders addObject:@{ @"uid": f.uid, @"name": f.name }];
+    for (MVFolder *f in store.folders) [folders addObject:[f dictionary]];
 
     NSData *snap = [NSPropertyListSerialization dataWithPropertyList:@{ @"items": items, @"folders": folders }
                                                               format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];

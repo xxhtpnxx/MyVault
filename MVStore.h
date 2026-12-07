@@ -20,6 +20,9 @@ extern NSString *const MVStoreDidChangeNotification;
 @interface MVFolder : NSObject
 @property (nonatomic, copy) NSString *uid;
 @property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *parentID;   // nil = top level (a group when it has sub-folders)
+- (NSDictionary *)dictionary;
++ (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
 
 @interface MVItem : NSObject
@@ -90,6 +93,11 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)deleteFolder:(MVFolder *)folder;                     // items inside go back to plain history
 - (void)moveFolderFromIndex:(NSInteger)from toIndex:(NSInteger)to;
 - (MVFolder *)folderWithID:(NSString *)uid;
+// Nested folders (one level: group -> sub-folders)
+- (NSArray<MVFolder *> *)childrenOfFolder:(MVFolder *)parent;    // nil = top-level folders
+- (MVFolder *)addFolderNamed:(NSString *)name parent:(MVFolder *)parent;
+- (void)setParent:(MVFolder *)parent forFolder:(MVFolder *)folder; // nil = move to top level
+- (void)orderFolders:(NSArray<MVFolder *> *)siblings;            // new order among siblings
 - (NSInteger)countInFolder:(MVFolder *)folder;
 
 // Helpers

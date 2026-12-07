@@ -42,7 +42,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     MVItem *_pasteItem;
-    NSUInteger _favCount;                   // in-app: item to paste once the panel is closed
+    NSUInteger _favCount;
+    NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
 
@@ -181,15 +182,39 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (NSArray<MVFolder *> *)_folders { return [MVStore shared].folders; }
 
-// Sidebar rows: 0 = "Tất cả", 1...n = folders, n+1 = "+/-"
-- (MVFolder *)_folderAtRow:(NSInteger)row {
-    NSArray *f = [self _folders];
-    return (row >= 1 && row <= (NSInteger)f.count) ? f[row - 1] : nil;
+// Sidebar rows: "Tất cả", then groups (top-level folders) each followed by their
+// sub-folders when expanded, then "+/-". Rebuilt by -_rebuildSidebarRows.
+static NSMutableSet<NSString *> *MVExpanded(void) {
+    static NSMutableSet *s; static dispatch_once_t o;
+    dispatch_once(&o, ^{ s = [NSMutableSet set]; });
+    return s;
 }
-- (BOOL)_isActionRow:(NSInteger)row { return row == (NSInteger)[self _folders].count + 1; }
+
+- (void)_rebuildSidebarRows {
+    MVStore *store = [MVStore shared];
+    NSMutableArray *rows = [NSMutableArray arrayWithObject:NSNull.null];
+    // keep the selected sub-folder visible
+    MVFolder *sel = [store folderWithID:gLastFolderID];
+    if (sel.parentID) [MVExpanded() addObject:sel.parentID];
+    for (MVFolder *top in [store childrenOfFolder:nil]) {
+        [rows addObject:top];
+        if (_sidebar.isEditing || [MVExpanded() containsObject:top.uid])
+            [rows addObjectsFromArray:[store childrenOfFolder:top]];
+    }
+    [rows addObject:@"+"];
+    _sideRows = rows;
+}
+
+- (MVFolder *)_folderAtRow:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)_sideRows.count) return nil;
+    id o = _sideRows[row];
+    return [o isKindOfClass:MVFolder.class] ? o : nil;
+}
+- (BOOL)_isActionRow:(NSInteger)row { return row == (NSInteger)_sideRows.count - 1; }
 - (NSInteger)_selectedSidebarRow {
     MVFolder *f = [[MVStore shared] folderWithID:gLastFolderID];
-    return f ? (NSInteger)[[self _folders] indexOfObject:f] + 1 : 0;
+    NSUInteger k = f ? [_sideRows indexOfObject:f] : NSNotFound;
+    return k == NSNotFound ? 0 : (NSInteger)k;
 }
 
 - (void)_applyMode {
@@ -325,6 +350,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (void)_reload {
     [self _updateCounts];
+    [self _rebuildSidebarRows];
     [self _reloadListOnly];
     [_sidebar reloadData];
 }
@@ -436,14 +462,24 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     __weak typeof(self) ws = self;
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới" style:UIAlertActionStyleDefault handler:^(id _) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục / nhóm mới" style:UIAlertActionStyleDefault handler:^(id _) {
         [ws _promptFolderName:nil completion:^(MVFolder *f) { gLastFolderID = f.uid; [ws _reload]; }];
     }]];
+    MVFolder *sel = [[MVStore shared] folderWithID:gLastFolderID];
+    MVFolder *group = sel.parentID ? [[MVStore shared] folderWithID:sel.parentID] : sel;
+    if (group) {
+        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"＋ Thư mục con trong “%@”", group.name]
+                                                  style:UIAlertActionStyleDefault handler:^(id _) {
+            [MVExpanded() addObject:group.uid];
+            [ws _promptFolderName:nil parent:group completion:^(MVFolder *f) { gLastFolderID = f.uid; [ws _reload]; }];
+        }]];
+    }
     if ([self _folders].count) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"− Sắp xếp / xoá thư mục" style:UIAlertActionStyleDefault handler:^(id _) {
             __strong typeof(ws) s = ws;
             if (!s) return;
             [s->_sidebar setEditing:YES animated:YES];
+            [s _rebuildSidebarRows];
             [s->_sidebar reloadData];
         }]];
     }
@@ -458,11 +494,16 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     __weak typeof(self) ws = self;
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Lưu vào Yêu thích" message:nil
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
-    for (MVFolder *f in [self _folders]) {
-        NSString *title = [item.folderID isEqualToString:f.uid] ? [@"✓ " stringByAppendingString:f.name] : f.name;
+    MVStore *store = [MVStore shared];
+    void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *label) {
+        NSString *title = [item.folderID isEqualToString:f.uid] ? [@"✓ " stringByAppendingString:label] : label;
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(id _) {
-            [[MVStore shared] moveItem:item toFolder:f];
+            [store moveItem:item toFolder:f];
         }]];
+    };
+    for (MVFolder *top in [store childrenOfFolder:nil]) {
+        add(top, top.name);
+        for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới…" style:UIAlertActionStyleDefault handler:^(id _) {
         [ws _promptFolderName:nil completion:^(MVFolder *f) { [[MVStore shared] moveItem:item toFolder:f]; }];
@@ -471,6 +512,14 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     sheet.popoverPresentationController.sourceView = source;
     sheet.popoverPresentationController.sourceRect = source.bounds;
     [self presentViewController:sheet animated:YES completion:nil];
+}
+
+// New folder inside a group (parent nil = top level)
+- (void)_promptFolderName:(MVFolder *)folder parent:(MVFolder *)parent completion:(void (^)(MVFolder *))completion {
+    [self _promptFolderName:folder completion:^(MVFolder *f) {
+        if (parent) [[MVStore shared] setParent:parent forFolder:f];
+        if (completion) completion(f);
+    }];
 }
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
@@ -550,7 +599,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 - (void)_confirmDeleteFolder:(MVFolder *)folder {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá \"%@\"?", folder.name]
-        message:@"Nội dung bên trong không bị xoá, chỉ trở về Lịch sử." preferredStyle:UIAlertControllerStyleAlert];
+        message:([[MVStore shared] childrenOfFolder:folder].count ? @"Các thư mục con được giữ lại (đưa ra cấp trên cùng). Mục nằm trực tiếp trong nhóm trở về Lịch sử." : @"Nội dung bên trong không bị xoá, chỉ trở về Lịch sử.") preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
         [[MVStore shared] deleteFolder:folder];
@@ -561,7 +610,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 #pragma mark - Table data
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    if (tv == _sidebar) return [self _folders].count + 2;
+    if (tv == _sidebar) { if (!_sideRows) [self _rebuildSidebarRows]; return _sideRows.count; }
     return _data.count;
 }
 
@@ -584,6 +633,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     c.textLabel.textColor = UIColor.labelColor;
     c.detailTextLabel.font = [UIFont systemFontOfSize:MAX(6, [MVItemCell fontSize] - 3)];
     c.detailTextLabel.text = nil;
+    c.indentationLevel = 0;
 
     NSInteger r = ip.row;
     if (r == 0) {
@@ -594,8 +644,16 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
         MVFolder *f = [self _folderAtRow:r];
-        c.textLabel.text = f.name;
-        NSInteger n = [[MVStore shared] countInFolder:f];
+        MVStore *store = [MVStore shared];
+        BOOL child = f.parentID && [store folderWithID:f.parentID];
+        BOOL group = !child && [store childrenOfFolder:f].count > 0;
+        // groups: ▸/▾ in front; sub-folders: indented, slightly dimmer
+        NSString *prefix = group ? ([MVExpanded() containsObject:f.uid] || tv.isEditing ? @"▾ " : @"▸ ") : @"";
+        c.textLabel.text = [prefix stringByAppendingString:f.name];
+        c.indentationLevel = child ? 1 : 0;
+        c.indentationWidth = 14;
+        if (child) c.textLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1];
+        NSInteger n = [store countInFolder:f];
         c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%ld", (long)n] : nil;
     }
 
@@ -616,7 +674,14 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
             return;
         }
         if (tv.isEditing) { [tv deselectRowAtIndexPath:ip animated:NO]; return; }
-        gLastFolderID = [self _folderAtRow:ip.row].uid; // row 0 -> nil (Tất cả)
+        MVFolder *f = [self _folderAtRow:ip.row];       // row 0 -> nil (Tất cả)
+        if (f && [[MVStore shared] childrenOfFolder:f].count) {
+            // group: first tap selects + opens, tapping it again while selected closes it
+            BOOL wasSelected = [gLastFolderID isEqualToString:f.uid];
+            if (wasSelected && [MVExpanded() containsObject:f.uid]) [MVExpanded() removeObject:f.uid];
+            else [MVExpanded() addObject:f.uid];
+        }
+        gLastFolderID = f.uid;
         [self _reload];
         return;
     }
@@ -654,15 +719,30 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     return tv == _sidebar && [self _folderAtRow:ip.row] != nil;
 }
 
+// Folders can be reordered only next to their siblings (a group among groups,
+// a sub-folder inside its own group). Use "Đưa vào nhóm" to change the parent.
 - (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
        toProposedIndexPath:(NSIndexPath *)to {
-    NSInteger last = [self _folders].count;
-    NSInteger row = MIN(MAX(to.row, 1), last); // stay between "Tất cả" and "+/-"
-    return [NSIndexPath indexPathForRow:row inSection:0];
+    MVFolder *moving = [self _folderAtRow:from.row];
+    MVFolder *target = [self _folderAtRow:to.row];
+    NSString *p1 = moving.parentID ?: @"", *p2 = target.parentID ?: @"";
+    if (!target || ![p1 isEqualToString:p2]) return from;
+    return to;
 }
 
 - (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
-    [[MVStore shared] moveFolderFromIndex:from.row - 1 toIndex:to.row - 1];
+    MVStore *store = [MVStore shared];
+    MVFolder *moving = [self _folderAtRow:from.row];
+    MVFolder *target = [self _folderAtRow:to.row];
+    if (!moving || !target || moving == target) return;
+    NSMutableArray *siblings = [[store childrenOfFolder:[store folderWithID:moving.parentID]] mutableCopy];
+    NSUInteger targetIdx = [siblings indexOfObject:target];
+    [siblings removeObject:moving];
+    if (targetIdx == NSNotFound) return;
+    NSUInteger insertAt = MIN(targetIdx, siblings.count);
+    [siblings insertObject:moving atIndex:insertAt];
+    [store orderFolders:siblings];
+    [self _rebuildSidebarRows];
 }
 
 #pragma mark - Swipe actions (item list)
@@ -733,12 +813,47 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         if (!f || tv.isEditing) return nil;
         return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:nil
             actionProvider:^UIMenu *(NSArray *s) {
-                UIAction *rename = [UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
-                    identifier:nil handler:^(id _) { [ws _promptFolderName:f completion:nil]; }];
-                UIAction *del = [UIAction actionWithTitle:@"Xoá thư mục" image:[UIImage systemImageNamed:@"trash"]
+                MVStore *store = [MVStore shared];
+                NSMutableArray *menu = [NSMutableArray array];
+                [menu addObject:[UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
+                    identifier:nil handler:^(id _) { [ws _promptFolderName:f completion:nil]; }]];
+                BOOL isChild = f.parentID && [store folderWithID:f.parentID];
+                BOOL isGroup = [store childrenOfFolder:f].count > 0;
+                if (!isChild) {
+                    [menu addObject:[UIAction actionWithTitle:@"Thư mục con mới…" image:[UIImage systemImageNamed:@"folder.badge.plus"]
+                        identifier:nil handler:^(id _) {
+                            [MVExpanded() addObject:f.uid];
+                            [ws _promptFolderName:nil parent:f completion:^(MVFolder *nf) { gLastFolderID = nf.uid; [ws _reload]; }];
+                        }]];
+                }
+                if (!isGroup) {
+                    // put this folder inside a group (or take it out)
+                    NSMutableArray *targets = [NSMutableArray array];
+                    for (MVFolder *g in [store childrenOfFolder:nil]) {
+                        if (g == f) continue;
+                        UIAction *a = [UIAction actionWithTitle:g.name image:[UIImage systemImageNamed:@"folder"] identifier:nil
+                            handler:^(id _) { [MVExpanded() addObject:g.uid]; [store setParent:g forFolder:f]; }];
+                        if ([f.parentID isEqualToString:g.uid]) a.state = UIMenuElementStateOn;
+                        [targets addObject:a];
+                    }
+                    [targets addObject:[UIAction actionWithTitle:@"Nhóm mới…" image:[UIImage systemImageNamed:@"folder.badge.plus"]
+                        identifier:nil handler:^(id _) {
+                            [ws _promptFolderName:nil parent:nil completion:^(MVFolder *g) {
+                                [MVExpanded() addObject:g.uid]; [store setParent:g forFolder:f];
+                            }];
+                        }]];
+                    if (isChild) {
+                        [targets addObject:[UIAction actionWithTitle:@"Ra ngoài (cấp trên cùng)" image:[UIImage systemImageNamed:@"arrow.up.left"]
+                            identifier:nil handler:^(id _) { [store setParent:nil forFolder:f]; }]];
+                    }
+                    [menu addObject:[UIMenu menuWithTitle:@"Đưa vào nhóm" image:[UIImage systemImageNamed:@"folder.fill.badge.plus"]
+                                               identifier:nil options:0 children:targets]];
+                }
+                UIAction *del = [UIAction actionWithTitle:(isGroup ? @"Xoá nhóm" : @"Xoá thư mục") image:[UIImage systemImageNamed:@"trash"]
                     identifier:nil handler:^(id _) { [ws _confirmDeleteFolder:f]; }];
                 del.attributes = UIMenuElementAttributesDestructive;
-                return [UIMenu menuWithTitle:f.name children:@[rename, del]];
+                [menu addObject:del];
+                return [UIMenu menuWithTitle:f.name children:menu];
             }];
     }
 
@@ -750,12 +865,22 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
             UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"]
                 identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }];
 
-            NSMutableArray *folderActions = [NSMutableArray array];
-            for (MVFolder *f in [MVStore shared].folders) {
-                UIAction *a = [UIAction actionWithTitle:f.name image:[UIImage systemImageNamed:@"folder"]
-                    identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:f]; }];
+            MVStore *store = [MVStore shared];
+            UIAction *(^folderAction)(MVFolder *, NSString *) = ^UIAction *(MVFolder *f, NSString *title) {
+                UIAction *a = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:@"folder"]
+                    identifier:nil handler:^(id _) { [store moveItem:item toFolder:f]; }];
                 if ([item.folderID isEqualToString:f.uid]) a.state = UIMenuElementStateOn;
-                [folderActions addObject:a];
+                return a;
+            };
+            NSMutableArray *folderActions = [NSMutableArray array];
+            for (MVFolder *top in [store childrenOfFolder:nil]) {
+                NSArray *subs = [store childrenOfFolder:top];
+                if (!subs.count) { [folderActions addObject:folderAction(top, top.name)]; continue; }
+                NSMutableArray *inner = [NSMutableArray array];
+                for (MVFolder *c in subs) [inner addObject:folderAction(c, c.name)];
+                [inner addObject:folderAction(top, [NSString stringWithFormat:@"%@ (chung)", top.name])];
+                [folderActions addObject:[UIMenu menuWithTitle:top.name image:[UIImage systemImageNamed:@"folder.fill"]
+                                                    identifier:nil options:0 children:inner]];
             }
             [folderActions addObject:[UIAction actionWithTitle:@"Thư mục mới…"
                 image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(id _) {

@@ -104,6 +104,14 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Ẩn mục đã lưu Yêu thích khỏi Lịch sử</string>
+			<key>key</key><string>hideFavoritesInHistory</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
 			<key>label</key><string>Hiện số thứ tự</string>
 			<key>key</key><string>showNumbers</string>
 			<key>default</key><true/>
@@ -339,7 +347,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta18</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta19</string>
 		</dict>
 	</array>
 </dict>

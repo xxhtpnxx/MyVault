@@ -21,6 +21,7 @@ static MVFilterKind gHistoryKind = MVFilterAll;
 static BOOL         gSidebarHidden = NO;
 static CGFloat      gSidebarWidth = 140;
 static CGFloat      gSidebarRowHeight = 46;   // "Chiều cao dòng thư mục"
+static BOOL         gHideFavoritesInHistory = YES; // items saved to a folder leave Lịch sử
 static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 @interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
@@ -44,6 +45,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSUInteger _favCount;                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
 }
+
++ (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
 
 + (void)setSidebarRowHeight:(CGFloat)h { gSidebarRowHeight = MIN(MAX(h, 26), 80); }
 
@@ -289,6 +292,12 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
         when = ^NSDate *(MVItem *i) { return i.date; };
         scope = [store itemsWithFilter:MVFilterAll folder:nil favoritesOnly:NO query:nil];
         _data = [store itemsWithFilter:gHistoryKind folder:nil favoritesOnly:NO query:q];
+        if (gHideFavoritesInHistory) {
+            // already saved into Yêu thích -> not shown in Lịch sử
+            NSPredicate *notSaved = [NSPredicate predicateWithFormat:@"folderID == nil"];
+            scope = [scope filteredArrayUsingPredicate:notSaved];
+            _data = [_data filteredArrayUsingPredicate:notSaved];
+        }
     }
 
     // Sequence numbers over the whole tab/folder (not just search results):
@@ -307,7 +316,8 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSArray *all = [MVStore shared].items;
     NSUInteger fav = 0;
     for (MVItem *i in all) if (i.isFavorite) fav++;
-    [_segment setTitle:[NSString stringWithFormat:@"Lịch sử (%lu)", (unsigned long)all.count] forSegmentAtIndex:kTabHistory];
+    NSUInteger historyCount = gHideFavoritesInHistory ? all.count - fav : all.count;
+    [_segment setTitle:[NSString stringWithFormat:@"Lịch sử (%lu)", (unsigned long)historyCount] forSegmentAtIndex:kTabHistory];
     [_segment setTitle:[NSString stringWithFormat:@"Yêu thích (%lu)", (unsigned long)fav] forSegmentAtIndex:kTabFavorites];
     [_segment sizeToFit];
     _favCount = fav;

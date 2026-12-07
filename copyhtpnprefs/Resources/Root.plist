@@ -228,12 +228,12 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Chiều cao dòng thư mục (pt)</string>
-			<key>footerText</key><string>Độ cao mỗi dòng trong khung thư mục ở tab Yêu thích. Mặc định 46.</string>
+			<key>footerText</key><string>Độ cao mỗi dòng trong khung thư mục ở tab Yêu thích. Mặc định 40.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSliderCell</string>
 			<key>key</key><string>sidebarRowHeight</string>
-			<key>default</key><real>46</real>
+			<key>default</key><real>40</real>
 			<key>min</key><real>26</real>
 			<key>max</key><real>80</real>
 			<key>showValue</key><true/>
@@ -492,7 +492,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta44</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta45</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

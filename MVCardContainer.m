@@ -80,7 +80,7 @@ static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
         [_card.topAnchor constraintGreaterThanOrEqualToAnchor:safe.topAnchor constant:4],
         height,
 
-        [_content.view.topAnchor constraintEqualToAnchor:_card.topAnchor constant:10],
+        [_content.view.topAnchor constraintEqualToAnchor:_card.topAnchor constant:6],
         [_content.view.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor],
         [_content.view.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor],
         [_content.view.bottomAnchor constraintEqualToAnchor:_card.bottomAnchor],

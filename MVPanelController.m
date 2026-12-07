@@ -189,6 +189,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _searchBar.delegate = self;
     _searchBar.returnKeyType = UIReturnKeyDone;
     _searchBar.searchTextField.backgroundColor = MVColorField;
+    [_searchBar.heightAnchor constraintEqualToConstant:42].active = YES;   // slimmer than the default 56
 
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_folderTitle, _searchBar]];
     header.axis = UILayoutConstraintAxisHorizontal;
@@ -242,7 +243,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
-        [_sidebar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
+        [_sidebar.topAnchor constraintEqualToAnchor:g.topAnchor constant:2],
         [_sidebar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-6],
         _sidebarWidth,
 
@@ -252,7 +253,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 
         [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
-        [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:2],
+        [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:0],
     ]];
     _listBottom = [_list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
     _listBottom.active = YES;

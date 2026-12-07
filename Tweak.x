@@ -98,7 +98,7 @@ static void MVLoadPrefs(void) {
     [MVItemCell setTitleHeight:[MVPref(@"titleHeight", @22) doubleValue]];
     [MVItemCell setTitleOpacity:[MVPref(@"titleOpacity", @72) doubleValue]];
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
-    [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @46) doubleValue]];
+    [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @40) doubleValue]];
     [MVPanelController setSidebarTextAlignment:[MVPref(@"sidebarAlign", @0) integerValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
     [MVPanelController setLockPIN:MVPref(@"lockPIN", @"")];
@@ -136,7 +136,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"thumbHeight":  @(thumbHeights[thumb]),
         @"showNumbers":  MVPref(@"showNumbers", @YES),
         @"sidebarWidth": MVPref(@"sidebarWidth", @140),
-        @"sidebarRowHeight": MVPref(@"sidebarRowHeight", @46),
+        @"sidebarRowHeight": MVPref(@"sidebarRowHeight", @40),
         @"sidebarAlign": MVPref(@"sidebarAlign", @0),
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
         @"autoPaste":    @(gAutoPaste),

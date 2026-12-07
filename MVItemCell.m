@@ -69,7 +69,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     self.selectedBackgroundView = hl;
 
     _icon = [UIImageView new];
-    _icon.layer.cornerRadius = 7;
+    _icon.layer.cornerRadius = 6;
     _icon.clipsToBounds = YES;
     _icon.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -142,56 +142,56 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     [cv addSubview:_countBadge];
     _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
     _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
-    NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:8];
+    NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:5];
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
         [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:2],
-        [_number.widthAnchor constraintEqualToConstant:28],
+        [_number.widthAnchor constraintEqualToConstant:22],
         [_number.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
         [_numberDivider.leadingAnchor constraintEqualToAnchor:_number.trailingAnchor],
         [_numberDivider.widthAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
-        [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
-        [_numberDivider.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
-        (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:30]),
-        [_day.widthAnchor constraintEqualToConstant:52],
-        [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
+        [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
+        [_numberDivider.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-4],
+        (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:25]),
+        [_day.widthAnchor constraintEqualToConstant:42],
+        [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:5],
 
         [_icon.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
-        [_icon.topAnchor constraintEqualToAnchor:_day.bottomAnchor constant:3],
-        [_icon.widthAnchor constraintEqualToConstant:30],
-        [_icon.heightAnchor constraintEqualToConstant:30],
+        [_icon.topAnchor constraintEqualToAnchor:_day.bottomAnchor constant:1],
+        [_icon.widthAnchor constraintEqualToConstant:24],
+        [_icon.heightAnchor constraintEqualToConstant:24],
 
         [_date.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
-        [_date.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:3],
-        [_date.widthAnchor constraintEqualToConstant:52],
+        [_date.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:1],
+        [_date.widthAnchor constraintEqualToConstant:42],
         bottom,
 
-        [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:8],
-        [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10],
+        [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:6],
+        [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
         // Name floats over the bottom of the row (content stays readable at the top);
         // a named row is exactly as tall as an unnamed one
-        [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
+        [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-3],
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
         [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10], // full content width, same size on every row
         (_titleHeightC = [_title.heightAnchor constraintEqualToConstant:gTitleHeight]),
-        [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
-        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
+        [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7],
+        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6],
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
         [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor],
         _thumbHeight,
         _thumbWidth,
-        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:10],
+        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:8],
         [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:-3],
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
         [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
-        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:8],
+        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:5],
 
-        [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
+        [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:3],
         [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
         [_badge.widthAnchor constraintLessThanOrEqualToConstant:140],
 
@@ -213,7 +213,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     _numberDivider.hidden = !showNumber;
     _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
     _number.font = [UIFont monospacedDigitSystemFontOfSize:MAX(8, gFontSize - 1) weight:UIFontWeightBold];
-    _columnLeading.constant = showNumber ? 33 : 6;
+    _columnLeading.constant = showNumber ? 25 : 3;
 
     static NSDateFormatter *day, *year, *time;
     if (!day) {

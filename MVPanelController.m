@@ -47,6 +47,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     MVItem *_pasteItem;
     NSString *_pasteText;                 // filled template to paste instead of the item text
+    MVFolder *_newFolderParent;           // group the folder(s) being created go into
     MVFolder *_scriptFolder;              // folder waiting for a picked .js
     NSUInteger _favCount;
     NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
@@ -662,10 +663,45 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 // New folder inside a group (parent nil = top level)
 - (void)_promptFolderName:(MVFolder *)folder parent:(MVFolder *)parent completion:(void (^)(MVFolder *))completion {
+    _newFolderParent = parent;
+    __weak typeof(self) ws = self;
     [self _promptFolderName:folder completion:^(MVFolder *f) {
-        if (parent) [[MVStore shared] setParent:parent forFolder:f];
+        __strong typeof(ws) s = ws;
+        if (s) s->_newFolderParent = nil;
         if (completion) completion(f);
     }];
+}
+
+// "NC - Trung Văn, Nguyễn Văn Lộc, Hà Trì" -> NC - Trung Văn, NC - Nguyễn Văn Lộc, NC - Hà Trì.
+// The prefix ("NC - ") is taken from the first name; names that have their own " - " keep it.
+// Returns the first folder created.
+- (MVFolder *)_createFoldersFrom:(NSString *)input {
+    MVStore *store = [MVStore shared];
+    MVFolder *parent = _newFolderParent;
+    _newFolderParent = nil;
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *part in [input componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@",;\n"]]) {
+        NSString *t = [part stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length) [names addObject:t];
+    }
+    if (!names.count) return nil;
+    NSString *prefix = @"";
+    NSRange dash = [names[0] rangeOfString:@" - "];
+    if (dash.location != NSNotFound && dash.location > 0) prefix = [names[0] substringToIndex:NSMaxRange(dash)];
+    MVFolder *first = nil;
+    for (NSUInteger k = 0; k < names.count; k++) {
+        NSString *name = names[k];
+        if (k > 0 && prefix.length && [name rangeOfString:@" - "].location == NSNotFound) name = [prefix stringByAppendingString:name];
+        // skip a name that already exists in the same place
+        BOOL exists = NO;
+        for (MVFolder *f in [store childrenOfFolder:parent])
+            if ([[MVStore normalize:f.name] isEqualToString:[MVStore normalize:name]]) { exists = YES; if (!first) first = f; }
+        if (exists) continue;
+        MVFolder *f = [store addFolderNamed:name];
+        if (f && parent) [store setParent:parent forFolder:f];
+        if (!first) first = f;
+    }
+    return first;
 }
 
 // Asks for a folder name. folder == nil -> create; otherwise rename. completion gets the folder.
@@ -673,8 +709,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if ([MVStore shared].isClient) { [self _alertFolderName:folder completion:completion]; return; }
     NSString *clip = [self _clipboardName];
     NSString *other = clip.length ? [NSString stringWithFormat:@"Dùng chữ đã copy: \"%@\"", clip] : nil;
-    [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
-                        message:nil placeholder:@"VD: CC - MỖ LAO"
+    [MVTextPrompt showWithTitle:(folder ? @"Đổi tên thư mục" : (_newFolderParent ? [NSString stringWithFormat:@"Thư mục con trong “%@”", _newFolderParent.name] : @"Thư mục mới"))
+                        message:(folder ? nil : @"Tạo nhiều thư mục: cách nhau bằng dấu phẩy, VD: NC - Trung Văn, Nguyễn Văn Lộc, Hà Trì") placeholder:@"VD: CC - MỖ LAO"
                            text:folder.name okButton:@"Lưu" otherButton:other
                      hideWindow:self.view.window
                      completion:^(NSInteger button, NSString *text) {
@@ -682,7 +718,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         NSString *name = (button == 2) ? clip : text;
         MVFolder *f = folder;
         if (f) [[MVStore shared] renameFolder:f to:name];
-        else f = [[MVStore shared] addFolderNamed:name];
+        else f = [self _createFoldersFrom:name];
         if (f && completion) completion(f);
     }];
 }
@@ -864,7 +900,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 // Inside an app the normal alert with a text field gets the real keyboard
 - (void)_alertFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:(folder ? @"Đổi tên thư mục" : @"Thư mục mới")
-                                                               message:nil preferredStyle:UIAlertControllerStyleAlert];
+        message:(folder ? nil : @"Tạo nhiều thư mục: cách nhau bằng dấu phẩy\nVD: NC - Trung Văn, Nguyễn Văn Lộc, Hà Trì") preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"VD: CC - MỖ LAO";
         tf.text = folder.name;
@@ -876,7 +912,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         NSString *name = a.textFields.firstObject.text;
         MVFolder *f = folder;
         if (f) [[MVStore shared] renameFolder:f to:name];
-        else f = [[MVStore shared] addFolderNamed:name];
+        else f = [self _createFoldersFrom:name];
         if (f && completion) completion(f);
     }]];
     [self presentViewController:a animated:YES completion:nil];

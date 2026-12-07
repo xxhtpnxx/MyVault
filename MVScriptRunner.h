@@ -1,0 +1,26 @@
+#import <Foundation/Foundation.h>
+@class MVItem, MVFolder;
+
+// "Script khi dán": a SquidExtender-style JavaScript file (function main(text) -> string,
+// may be async) attached to a folder. Each paste of an item in that folder runs the
+// script on the item's original text, so every paste is a new random version.
+//
+// Scripts live in <data>/Scripts (SpringBoard). The in-app panel gets a copy in
+// <app tmp>/CopyHTPN/scripts with every snapshot.
+@interface MVScriptRunner : NSObject
++ (NSString *)scriptsDirectory;                       // depends on client / SpringBoard
++ (NSArray<NSString *> *)availableScripts;            // file names, sorted
++ (NSString *)scriptForItem:(MVItem *)item;           // folder's script, or its group's; nil = none
++ (NSString *)scriptForFolder:(MVFolder *)folder;
+// Runs the script on text. nil + error when the script fails or returns an error message.
++ (NSString *)run:(NSString *)scriptName input:(NSString *)text error:(NSString **)error;
+// Runs it until the result differs from the last 10 pastes of this item (max 8 tries).
++ (NSString *)freshOutputForItem:(MVItem *)item error:(NSString **)error;
+// Remember a pasted output (SpringBoard writes it; the app sends a command).
++ (void)recordOutput:(NSString *)text forItemUID:(NSString *)uid;
+// SpringBoard: copy a picked .js into Scripts (returns the stored name)
++ (NSString *)importScriptAtPath:(NSString *)path name:(NSString *)name error:(NSString **)error;
++ (NSString *)importScriptText:(NSString *)text name:(NSString *)name error:(NSString **)error;
+// SpringBoard: mirror Scripts into an app's panel folder
++ (void)exportToClientRoot:(NSString *)root;
+@end

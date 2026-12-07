@@ -13,6 +13,7 @@
 #import "MVCardContainer.h"
 #import "MVLicense.h"
 #import "MVBackup.h"
+#import "MVScriptRunner.h"
 #import <dlfcn.h>
 
 @interface SpringBoard : UIApplication
@@ -90,6 +91,7 @@ static void MVLoadPrefs(void) {
     store.maxItems = MAX(10, maxItems);
     [MVBubbleWindow shared].bubbleEnabled = enabled && showBubble;
     store.bundlePasteMode = [MVPref(@"bundlePasteMode", @0) integerValue];
+    store.refreshImages = [MVPref(@"refreshImages", @YES) boolValue];
     MVHousekeeping();
 
     // Publish keyboard settings to every app
@@ -267,6 +269,17 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunBackup();
         } else if ([n isEqualToString:@kMVNotifyRestore]) {
             MVRunRestore();
+        } else if ([n isEqualToString:@kMVNotifyScriptImport]) {
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *path = MVPref(@"scriptImportPath", @"");
+            NSString *err = nil;
+            NSString *name = path.length ? [MVScriptRunner importScriptAtPath:path name:nil error:&err] : nil;
+            MVSetPref(@"scriptImportResult", name ? (err ? [NSString stringWithFormat:@"⚠️ Đã lưu %@ nhưng: %@", name, err]
+                                                         : [NSString stringWithFormat:@"✅ Đã thêm %@", name])
+                                                  : [@"❌ " stringByAppendingString:err ?: @"Không đọc được file."]);
+            MVSetPref(@"scriptImportPath", @"");
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyScriptImportDone);
         } else if ([n isEqualToString:@kMVNotifyICloud]) {
             MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
@@ -578,5 +591,6 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

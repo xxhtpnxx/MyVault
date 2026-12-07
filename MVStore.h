@@ -22,6 +22,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSString *parentID;   // nil = top level (a group when it has sub-folders)
 @property (nonatomic) BOOL locked;                // needs the PIN before its content is shown
+@property (nonatomic, copy) NSString *scriptName; // "Script khi dán" (file in Scripts), sub-folders inherit it
 - (NSDictionary *)dictionary;
 + (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
@@ -91,6 +92,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)detachImagesFrom:(MVItem *)bundle;
 - (void)copyImagesOfItem:(MVItem *)item;                     // only the photos of a bundle                   // photos become their own item again
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
+- (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text completion:(void (^)(void))done; // may re-make photos first
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
 - (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long (0 = all)
@@ -101,6 +103,10 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)setLocked:(BOOL)locked forFolder:(MVFolder *)folder;
 - (BOOL)isFolderLocked:(MVFolder *)folder;                   // itself or its group
 + (NSString *)normalize:(NSString *)s;
++ (NSString *)clientRoot;                                    // app side: <tmp>/CopyHTPN
+- (void)sendCommand:(NSDictionary *)cmd;                     // app side: queue a command for SpringBoard
+- (void)setScript:(NSString *)name forFolder:(MVFolder *)folder; // nil = none
+@property (nonatomic) BOOL refreshImages;                    // re-encode photos of scripted bundles on each paste
 - (void)syncChangeCount;                                     // treat the current clipboard as already seen
 - (NSArray<MVItem *> *)itemsWithFilter:(MVFilterKind)kind
                                 folder:(MVFolder *)folder

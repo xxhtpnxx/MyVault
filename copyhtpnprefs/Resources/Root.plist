@@ -372,6 +372,26 @@
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 
+		<!-- ===== Script khi dán ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Script khi dán (chống trùng tin)</string>
+			<key>footerText</key><string>Thêm file .js kiểu SquidExtender (có hàm main(text)). Sau đó nhấn giữ thư mục trong bảng → Script khi dán → chọn script. Mỗi lần bấm dán 1 tin trong thư mục đó, tweak chạy script trên tin gốc và dán bản mới, không trùng 10 lần dán gần nhất. Làm mới ảnh: cắt 1–2px mép và lưu lại ảnh của tin gộp để mỗi lần đăng ảnh không giống hệt nhau.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Thêm script (.js)…</string>
+			<key>action</key><string>importScript:</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Làm mới ảnh khi dán</string>
+			<key>key</key><string>refreshImages</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
 		<!-- ===== Sao lưu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -429,7 +449,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta29</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta30</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

@@ -1,6 +1,7 @@
 #import "MVSnapshot.h"
 #import "MVStore.h"
 #import "MVShared.h"
+#import "MVScriptRunner.h"
 #import <objc/message.h>
 
 static NSString *gActiveRoot;   // folder of the app currently showing the panel
@@ -72,6 +73,7 @@ static NSString *MVContainerForBundleID(NSString *bid) {
     for (NSString *f in [fm contentsOfDirectoryAtPath:[root stringByAppendingPathComponent:@"cmds"] error:nil])
         [fm removeItemAtPath:[root stringByAppendingFormat:@"/cmds/%@", f] error:nil];
 
+    [MVScriptRunner exportToClientRoot:root];   // "Script khi dán" runs inside the app too
     gActiveRoot = root;
     return root;
 }

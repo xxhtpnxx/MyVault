@@ -3,6 +3,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
 #import "MVShared.h"
+#import "MVScriptRunner.h"
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;
@@ -66,12 +67,13 @@ static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathCompo
     NSMutableDictionary *d = [@{ @"uid": self.uid ?: @"", @"name": self.name ?: @"" } mutableCopy];
     if (self.parentID) d[@"parentID"] = self.parentID;
     if (self.locked) d[@"locked"] = @YES;
+    if (self.scriptName.length) d[@"script"] = self.scriptName;
     return d;
 }
 + (instancetype)folderWithDictionary:(NSDictionary *)d {
     if (![d isKindOfClass:NSDictionary.class] || !d[@"uid"] || !d[@"name"]) return nil;
     MVFolder *f = [MVFolder new];
-    f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"]; f.locked = [d[@"locked"] boolValue];
+    f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"]; f.locked = [d[@"locked"] boolValue]; f.scriptName = d[@"script"];
     return f;
 }
 @end
@@ -244,8 +246,7 @@ static NSString *MVNormalize(NSString *s) {
         if (text) c[@"text"] = text;
         [self _send:c]; return;
     }
-    [self copyItemToPasteboard:item text:text];
-    notify_post(kMVNotifyPaste);
+    [self copyItemToPasteboard:item text:text completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
 - (void)setSharedPref:(NSString *)key value:(id)value {
@@ -260,7 +261,14 @@ static NSString *MVNormalize(NSString *s) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
-    else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"]]; }
+    else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
+    else if ([op isEqualToString:@"scriptUsed"])  { [MVScriptRunner recordOutput:c[@"text"] forItemUID:c[@"uid"]]; }
+    else if ([op isEqualToString:@"importScript"]) {
+        NSString *err = nil;
+        NSString *name = [MVScriptRunner importScriptText:c[@"text"] name:c[@"name"] error:&err];
+        if (name && folder) [self setScript:name forFolder:folder];
+    }
     else if ([op isEqualToString:@"purge"])       { [self _purge:[c[@"fav"] boolValue] days:[c[@"days"] integerValue]]; }
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
@@ -623,6 +631,65 @@ static NSString *MVNormalize(NSString *s) {
     return items;
 }
 
+// Same photo, new file: crop 1–2 px from the edges and re-save as JPEG with a slightly
+// different quality, so every post carries photos that aren't byte-identical.
+static NSData *MVFreshJPEG(NSData *src) {
+    UIImage *img = [UIImage imageWithData:src];
+    CGImageRef cg = img.CGImage;
+    if (!cg) return nil;
+    size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+    if (w < 50 || h < 50) return nil;
+    CGFloat l = arc4random_uniform(3), t = arc4random_uniform(3), r = 1 + arc4random_uniform(2), b = 1 + arc4random_uniform(2);
+    CGImageRef cut = CGImageCreateWithImageInRect(cg, CGRectMake(l, t, w - l - r, h - t - b));
+    if (!cut) return nil;
+    UIImage *out = [UIImage imageWithCGImage:cut scale:img.scale orientation:img.imageOrientation];
+    CGImageRelease(cut);
+    CGFloat q = 0.86 + arc4random_uniform(9) / 100.0;   // 0.86–0.94
+    return UIImageJPEGRepresentation(out, q);
+}
+
+- (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override completion:(void (^)(void))done {
+    BOOL fresh = !gClient && _refreshImages && item.imageCount > 0 && [MVScriptRunner scriptForItem:item] != nil;
+    if (!fresh) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
+    NSArray *names = item.imageNames ?: @[];
+    NSString *text = override ?: item.text ?: @"";
+    NSInteger mode = _bundlePasteMode;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray *imgs = [NSMutableArray array];
+        for (NSString *n in names) {
+            @autoreleasepool {
+                NSData *d = MVImageData(n);
+                if (!d) continue;
+                NSData *j = MVFreshJPEG(d);
+                if (j) [imgs addObject:@{ @"public.jpeg": j }];
+                else [imgs addObject:@{ ([UTType typeWithFilenameExtension:n.pathExtension].identifier ?: @"public.png"): d }];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIPasteboard *pb = [UIPasteboard generalPasteboard];
+            if (mode == 0) {
+                NSMutableArray *all = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": text }];
+                [all addObjectsFromArray:imgs];
+                pb.items = all;
+                self->_selfChangeCount = pb.changeCount; self->_lastChangeCount = pb.changeCount;
+            } else {
+                pb.string = text;
+                self->_selfChangeCount = pb.changeCount; self->_lastChangeCount = pb.changeCount;
+                NSInteger mine = pb.changeCount;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    UIPasteboard *p = [UIPasteboard generalPasteboard];
+                    if (p.changeCount != mine || !imgs.count) return;
+                    p.items = imgs;
+                    self->_selfChangeCount = p.changeCount; self->_lastChangeCount = p.changeCount;
+                });
+            }
+            item.date = [NSDate date];
+            [self _saveItems];
+            if (done) done();
+        });
+    });
+}
+
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override {
     if (gClient) {
         NSMutableDictionary *c = [@{ @"op": @"copy", @"uid": item.uid } mutableCopy];
@@ -886,6 +953,15 @@ static NSSet *MVFolderStopWords(void) {
 }
 
 + (NSString *)normalize:(NSString *)s { return MVNormalize(s); }
++ (NSString *)clientRoot { return gClientRoot; }
+- (void)sendCommand:(NSDictionary *)cmd { [self _send:cmd]; }
+
+- (void)setScript:(NSString *)name forFolder:(MVFolder *)folder {
+    if (!folder) return;
+    [self _send:@{ @"op": @"folderScript", @"folder": folder.uid, @"name": name ?: @"" }];
+    folder.scriptName = name.length ? name : nil;
+    [self _saveFolders];
+}
 
 - (void)syncChangeCount {
     _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;

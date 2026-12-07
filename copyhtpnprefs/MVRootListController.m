@@ -12,6 +12,7 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 
 @implementation MVRootListController {
     UIAlertController *_progress;
+    BOOL _pickingScript;
 }
 
 - (NSArray *)specifiers {
@@ -28,6 +29,8 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyRestoreDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyICloudDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyScriptImportDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 }
 
@@ -95,8 +98,18 @@ static id MVPrefValue(NSString *key) {
     notify_post(kMVNotifyICloud);
 }
 
+// "Thêm script (.js)…"
+- (void)importScript:(PSSpecifier *)spec {
+    _pickingScript = YES;
+    NSArray *types = @[[UTType typeWithFilenameExtension:@"js"] ?: UTTypeSourceCode, UTTypePlainText, UTTypeData];
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
 // "Khôi phục từ file…"
 - (void)restoreFromFile:(PSSpecifier *)spec {
+    _pickingScript = NO;
     UTType *t = [UTType typeWithFilenameExtension:@"copyhtpn"] ?: UTTypeData;
     UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[t, UTTypeData] asCopy:YES];
     p.delegate = self;
@@ -107,6 +120,14 @@ static id MVPrefValue(NSString *key) {
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *url = urls.firstObject;
     if (!url) return;
+    if (_pickingScript) {
+        _pickingScript = NO;
+        CFPreferencesSetAppValue(CFSTR("scriptImportPath"), (__bridge CFStringRef)url.path, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        [self _showProgress:@"Đang thêm script"];
+        notify_post(kMVNotifyScriptImport);
+        return;
+    }
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Khôi phục bản sao lưu?"
         message:[NSString stringWithFormat:@"%@\n\nLịch sử, thư mục, ảnh và cài đặt hiện tại sẽ được thay bằng nội dung trong file. Key kích hoạt của máy này giữ nguyên.", url.lastPathComponent]
         preferredStyle:UIAlertControllerStyleAlert];
@@ -121,6 +142,14 @@ static id MVPrefValue(NSString *key) {
 }
 
 - (void)_backupFinished:(NSString *)name {
+    if ([name isEqualToString:@kMVNotifyScriptImportDone]) {
+        NSString *r = MVPrefValue(@"scriptImportResult") ?: @"Xong.";
+        [self _hideProgressThen:^{
+            [self _toast:@"Script" message:[r hasPrefix:@"✅"]
+                ? [r stringByAppendingString:@"\n\nGiờ mở bảng CopyHTPN → nhấn giữ thư mục (VD: NGUYÊN CĂN) → Script khi dán → chọn script này."] : r];
+        }];
+        return;
+    }
     if ([name isEqualToString:@kMVNotifyICloudDone]) {
         NSString *status = MVPrefValue(@"icloudStatus") ?: @"Xong.";
         [self _hideProgressThen:^{

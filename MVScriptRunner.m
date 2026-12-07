@@ -1,0 +1,197 @@
+#import "MVScriptRunner.h"
+#import "MVStore.h"
+#import <JavaScriptCore/JavaScriptCore.h>
+#import <CommonCrypto/CommonDigest.h>
+
+static NSString *const kRecentFile = @".recent.plist";
+static const NSUInteger kRecentKeep = 10;
+
+@implementation MVScriptRunner
+
++ (NSString *)scriptsDirectory {
+    MVStore *s = [MVStore shared];
+    if (s.isClient) return [[MVStore clientRoot] stringByAppendingPathComponent:@"scripts"];
+    return [[MVStore dataDirectory] stringByAppendingPathComponent:@"Scripts"];
+}
+
++ (NSArray<NSString *> *)availableScripts {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self scriptsDirectory] error:nil])
+        if ([f.pathExtension.lowercaseString isEqualToString:@"js"] || [f.pathExtension.lowercaseString isEqualToString:@"txt"])
+            [out addObject:f];
+    return [out sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+}
+
++ (NSString *)scriptForFolder:(MVFolder *)folder {
+    MVStore *s = [MVStore shared];
+    for (MVFolder *f = folder; f; f = [s folderWithID:f.parentID]) {
+        if (f.scriptName.length) return f.scriptName;
+        if (!f.parentID) break;
+    }
+    return nil;
+}
+
++ (NSString *)scriptForItem:(MVItem *)item {
+    if (!item.folderID || item.type == MVItemTypeImage) return nil;
+    NSString *name = [self scriptForFolder:[[MVStore shared] folderWithID:item.folderID]];
+    if (!name) return nil;
+    NSString *path = [[self scriptsDirectory] stringByAppendingPathComponent:name];
+    return [[NSFileManager defaultManager] fileExistsAtPath:path] ? name : nil;
+}
+
+#pragma mark Running
+
+// One JS context per script file (re-made when the file changes)
+static NSMutableDictionary<NSString *, NSDictionary *> *MVContexts(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
++ (JSContext *)_contextFor:(NSString *)name error:(NSString **)error {
+    NSString *path = [[self scriptsDirectory] stringByAppendingPathComponent:name];
+    NSDate *mod = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate;
+    NSDictionary *cached = MVContexts()[name];
+    if (cached && [cached[@"mod"] isEqual:mod]) return cached[@"ctx"];
+
+    NSString *src = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    if (!src.length) { if (error) *error = @"Không đọc được file script."; return nil; }
+    JSContext *ctx = [JSContext new];
+    __block NSString *jsError = nil;
+    ctx.exceptionHandler = ^(JSContext *c, JSValue *e) { jsError = [e toString]; };
+    // what SquidExtender scripts expect
+    [ctx evaluateScript:@"var console = { log: function(){}, warn: function(){}, error: function(){} };"
+                         "var $pb = { _s: '', readString: function(){ return this._s; }, writeString: function(s){ this._s = String(s); } };"];
+    [ctx evaluateScript:src withSourceURL:[NSURL fileURLWithPath:path]];
+    if (jsError) { if (error) *error = [@"Script lỗi: " stringByAppendingString:jsError]; return nil; }
+    if ([ctx[@"main"] isUndefined]) { if (error) *error = @"Script không có hàm main(text)."; return nil; }
+    MVContexts()[name] = @{ @"ctx": ctx, @"mod": mod ?: [NSDate date] };
+    return ctx;
+}
+
++ (NSString *)run:(NSString *)name input:(NSString *)text error:(NSString **)error {
+    if (!name.length || !text.length) return nil;
+    JSContext *ctx = [self _contextFor:name error:error];
+    if (!ctx) return nil;
+    __block NSString *jsError = nil;
+    ctx.exceptionHandler = ^(JSContext *c, JSValue *e) { jsError = [e toString]; };
+    ctx[@"$pb"][@"_s"] = text;
+
+    JSValue *ret = [ctx[@"main"] callWithArguments:@[text]];
+    __block NSString *out = nil;
+    if (ret.isObject && [ret hasProperty:@"then"]) {
+        // async main(): the promise settles when JavaScriptCore drains its job queue,
+        // which happens before this API call returns
+        void (^ok)(JSValue *) = ^(JSValue *v) { out = v.isString ? [v toString] : nil; };
+        void (^fail)(JSValue *) = ^(JSValue *v) { jsError = [v toString]; };
+        [ret invokeMethod:@"then" withArguments:@[ok, fail]];
+    } else if (ret.isString) {
+        out = [ret toString];
+    }
+    if (jsError || !out.length || [out hasPrefix:@"❌"] || [out hasPrefix:@"⚠️"]) {
+        if (error) *error = jsError ? [@"Script lỗi: " stringByAppendingString:jsError] : (out.length ? out : @"Script không trả về nội dung.");
+        return nil;
+    }
+    return out;
+}
+
+#pragma mark Recent outputs (no repeats)
+
+static NSString *MVHash(NSString *s) {
+    // ignore spacing so "same text, other line breaks" still counts as the same
+    NSString *k = [[s componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@""];
+    NSData *d = [k dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char h[CC_SHA1_DIGEST_LENGTH];
+    CC_SHA1(d.bytes, (CC_LONG)d.length, h);
+    NSMutableString *x = [NSMutableString string];
+    for (int i = 0; i < 8; i++) [x appendFormat:@"%02x", h[i]];
+    return x;
+}
+
++ (NSMutableDictionary *)_recent {
+    NSString *p = [[self scriptsDirectory] stringByAppendingPathComponent:kRecentFile];
+    NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
+    return d ? [d mutableCopy] : [NSMutableDictionary dictionary];
+}
+
++ (NSString *)freshOutputForItem:(MVItem *)item error:(NSString **)error {
+    NSString *name = [self scriptForItem:item];
+    if (!name) return nil;
+    NSArray *seen = [self _recent][item.uid] ?: @[];
+    NSString *out = nil;
+    for (int tries = 0; tries < 8; tries++) {
+        out = [self run:name input:item.text error:error];
+        if (!out) return nil;
+        if (![seen containsObject:MVHash(out)]) break;
+    }
+    return out;
+}
+
++ (void)recordOutput:(NSString *)text forItemUID:(NSString *)uid {
+    if (!text.length || !uid) return;
+    MVStore *s = [MVStore shared];
+    if (s.isClient) { [s sendCommand:@{ @"op": @"scriptUsed", @"uid": uid, @"text": text }]; return; }
+    NSString *dir = [self scriptsDirectory];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSMutableDictionary *all = [self _recent];
+    NSMutableArray *list = [all[uid] mutableCopy] ?: [NSMutableArray array];
+    [list addObject:MVHash(text)];
+    while (list.count > kRecentKeep) [list removeObjectAtIndex:0];
+    all[uid] = list;
+    // forget items that no longer exist
+    for (NSString *k in all.allKeys) if (![s itemWithUID:k]) [all removeObjectForKey:k];
+    [all writeToFile:[dir stringByAppendingPathComponent:kRecentFile] atomically:YES];
+}
+
+#pragma mark Import / export (SpringBoard)
+
++ (NSString *)_safeName:(NSString *)name {
+    NSString *n = name.lastPathComponent;
+    NSCharacterSet *bad = [NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|"];
+    n = [[n componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@"_"];
+    if (!n.length || [n hasPrefix:@"."]) n = [@"script" stringByAppendingString:n ?: @""];
+    if (![n.pathExtension.lowercaseString isEqualToString:@"js"]) n = [[n stringByDeletingPathExtension] stringByAppendingPathExtension:@"js"];
+    return n;
+}
+
++ (NSString *)importScriptText:(NSString *)text name:(NSString *)name error:(NSString **)error {
+    if (!text.length) { if (error) *error = @"File rỗng."; return nil; }
+    NSString *dir = [self scriptsDirectory];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *safe = [self _safeName:name];
+    if (![text writeToFile:[dir stringByAppendingPathComponent:safe] atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+        if (error) *error = @"Không lưu được script.";
+        return nil;
+    }
+    [MVContexts() removeObjectForKey:safe];
+    // check it loads
+    NSString *err = nil;
+    if (![self _contextFor:safe error:&err]) { if (error) *error = err; }
+    return safe;
+}
+
++ (NSString *)importScriptAtPath:(NSString *)path name:(NSString *)name error:(NSString **)error {
+    NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    if (!text) { if (error) *error = @"Không đọc được file (cần file văn bản UTF-8)."; return nil; }
+    return [self importScriptText:text name:name ?: path.lastPathComponent error:error];
+}
+
++ (void)exportToClientRoot:(NSString *)root {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *src = [[MVStore dataDirectory] stringByAppendingPathComponent:@"Scripts"];
+    NSString *dst = [root stringByAppendingPathComponent:@"scripts"];
+    [fm createDirectoryAtPath:dst withIntermediateDirectories:YES attributes:nil error:nil];
+    NSArray *have = [fm contentsOfDirectoryAtPath:src error:nil] ?: @[];
+    for (NSString *old in [fm contentsOfDirectoryAtPath:dst error:nil])
+        if (![have containsObject:old]) [fm removeItemAtPath:[dst stringByAppendingPathComponent:old] error:nil];
+    for (NSString *f in have) {
+        NSString *a = [src stringByAppendingPathComponent:f], *b = [dst stringByAppendingPathComponent:f];
+        NSDate *ma = [fm attributesOfItemAtPath:a error:nil].fileModificationDate;
+        NSDate *mb = [fm attributesOfItemAtPath:b error:nil].fileModificationDate;
+        if (mb && ma && [mb compare:ma] != NSOrderedAscending && ![f isEqualToString:kRecentFile]) continue;
+        [fm removeItemAtPath:b error:nil];
+        [fm copyItemAtPath:a toPath:b error:nil];
+    }
+}
+
+@end

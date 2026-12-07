@@ -7,6 +7,8 @@
 #import "MVSearchKeyboard.h"
 #import "MVCardContainer.h"
 #import <notify.h>
+#import "MVScriptRunner.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
 //  - Lịch sử:   full-width list of everything copied, filter menu on the ☰ button
@@ -24,7 +26,7 @@ static CGFloat      gSidebarRowHeight = 46;   // "Chiều cao dòng thư mục"
 static BOOL         gHideFavoritesInHistory = YES; // items saved to a folder leave Lịch sử
 static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
-@interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
+@interface MVPanelController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, UIDocumentPickerDelegate,
                                  UITableViewDragDelegate, UITableViewDropDelegate>
 @end
 
@@ -45,6 +47,7 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     MVItem *_pasteItem;
     NSString *_pasteText;                 // filled template to paste instead of the item text
+    MVFolder *_scriptFolder;              // folder waiting for a picked .js
     NSUInteger _favCount;
     NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
@@ -985,10 +988,130 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (void)_usePicked:(MVItem *)picked text:(NSString *)text {
-    if ([MVStore shared].isClient && self.pasteOnSelect) { _pasteItem = picked; _pasteText = text; } // SpringBoard copies + pastes after closing
-    else [[MVStore shared] copyItemToPasteboard:picked text:text];
+    // "Script khi dán": a new random version of the post every time
+    if (!text && [MVScriptRunner scriptForItem:picked]) {
+        NSString *err = nil;
+        NSString *out = [MVScriptRunner freshOutputForItem:picked error:&err];
+        if (!out) { [self _scriptFailed:err item:picked]; return; }
+        [MVScriptRunner recordOutput:out forItemUID:picked.uid];
+        text = out;
+    }
+    [self _finishPick:picked text:text];
+}
+
+- (void)_finishPick:(MVItem *)picked text:(NSString *)text {
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    [self _closePasting:self.pasteOnSelect];
+    if ([MVStore shared].isClient && self.pasteOnSelect) { // SpringBoard copies + pastes after closing
+        _pasteItem = picked; _pasteText = text;
+        [self _closePasting:YES];
+        return;
+    }
+    // SpringBoard may re-make photos first: close (and paste) once the clipboard is ready
+    BOOL paste = self.pasteOnSelect;
+    __weak typeof(self) ws = self;
+    [[MVStore shared] copyItemToPasteboard:picked text:text completion:^{ [ws _closePasting:paste]; }];
+}
+
+- (void)_scriptFailed:(NSString *)err item:(MVItem *)item {
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Script không chạy được"
+        message:err ?: @"Lỗi không rõ." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Dán bản gốc" style:UIAlertActionStyleDefault handler:^(id _) {
+        [ws _finishPick:item text:item.text];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// Show the random version first; 🔄 makes another one
+- (void)_previewScript:(MVItem *)item {
+    NSString *err = nil;
+    NSString *out = [MVScriptRunner freshOutputForItem:item error:&err];
+    if (!out) { [self _scriptFailed:err item:item]; return; }
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Bản random" message:out
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+    ps.alignment = NSTextAlignmentLeft;
+    @try {
+        [a setValue:[[NSAttributedString alloc] initWithString:out attributes:@{
+            NSParagraphStyleAttributeName: ps, NSFontAttributeName: [UIFont systemFontOfSize:12] }] forKey:@"attributedMessage"];
+    } @catch (id e) {}
+    [a addAction:[UIAlertAction actionWithTitle:@"Dán bản này" style:UIAlertActionStyleDefault handler:^(id _) {
+        [MVScriptRunner recordOutput:out forItemUID:item.uid];
+        [ws _finishPick:item text:out];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🔄 Tạo bản khác" style:UIAlertActionStyleDefault handler:^(id _) {
+        [MVScriptRunner recordOutput:out forItemUID:item.uid]; // so the next one differs
+        dispatch_async(dispatch_get_main_queue(), ^{ [ws _previewScript:item]; });
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+#pragma mark - Script for a folder
+
+- (UIMenu *)_scriptMenuForFolder:(MVFolder *)f {
+    __weak typeof(self) ws = self;
+    MVStore *store = [MVStore shared];
+    NSMutableArray *acts = [NSMutableArray array];
+    NSString *inherited = f.scriptName.length ? nil : [MVScriptRunner scriptForFolder:f];
+    UIAction *none = [UIAction actionWithTitle:(inherited ? [NSString stringWithFormat:@"Theo nhóm (%@)", inherited] : @"Không dùng script")
+        image:nil identifier:nil handler:^(id _) { [store setScript:nil forFolder:f]; }];
+    if (!f.scriptName.length) none.state = UIMenuElementStateOn;
+    [acts addObject:none];
+    for (NSString *name in [MVScriptRunner availableScripts]) {
+        UIAction *a = [UIAction actionWithTitle:name image:[UIImage systemImageNamed:@"curlybraces"] identifier:nil
+            handler:^(id _) { [store setScript:name forFolder:f]; }];
+        if ([f.scriptName isEqualToString:name]) a.state = UIMenuElementStateOn;
+        [acts addObject:a];
+    }
+    if (store.isClient) {
+        [acts addObject:[UIAction actionWithTitle:@"Chọn file .js…" image:[UIImage systemImageNamed:@"doc.badge.plus"]
+            identifier:nil handler:^(id _) { [ws _pickScriptForFolder:f]; }]];
+    } else if (![MVScriptRunner availableScripts].count) {
+        UIAction *hint = [UIAction actionWithTitle:@"Thêm script trong Cài đặt → CopyHTPN" image:nil identifier:nil handler:^(id _) {}];
+        hint.attributes = UIMenuElementAttributesDisabled;
+        [acts addObject:hint];
+    }
+    NSString *title = [MVScriptRunner scriptForFolder:f] ? @"Script khi dán ✓" : @"Script khi dán";
+    return [UIMenu menuWithTitle:title image:[UIImage systemImageNamed:@"wand.and.stars"] identifier:nil options:0 children:acts];
+}
+
+- (void)_pickScriptForFolder:(MVFolder *)f {
+    _scriptFolder = f;
+    NSArray *types = @[[UTType typeWithFilenameExtension:@"js"] ?: UTTypeSourceCode, UTTypePlainText, UTTypeData];
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    MVFolder *f = _scriptFolder;
+    _scriptFolder = nil;
+    if (!url || !f) return;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSString *text = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    if (!text.length) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không đọc được file" message:@"Cần file văn bản (.js / .txt) dạng UTF-8."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    // SpringBoard stores it in Scripts and attaches it to the folder
+    [[MVStore shared] sendCommand:@{ @"op": @"importScript", @"folder": f.uid, @"name": url.lastPathComponent ?: @"script.js", @"text": text }];
+    NSString *name = url.lastPathComponent.length ? url.lastPathComponent : @"script.js";
+    if (![name.pathExtension.lowercaseString isEqualToString:@"js"]) name = [[name stringByDeletingPathExtension] stringByAppendingPathExtension:@"js"];
+    // local copy so it works right away in this panel
+    NSString *dir = [MVScriptRunner scriptsDirectory];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [text writeToFile:[dir stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    f.scriptName = name;
+    [self _reload];
+}
 }
 
 #pragma mark - Sidebar editing (delete / reorder folders)
@@ -1147,6 +1270,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     [menu addObject:[UIMenu menuWithTitle:@"Đưa vào nhóm" image:[UIImage systemImageNamed:@"folder.fill.badge.plus"]
                                                identifier:nil options:0 children:targets]];
                 }
+                [menu addObject:[ws _scriptMenuForFolder:f]];
                 if (!isChild) {
                     [menu addObject:[UIAction actionWithTitle:(f.locked ? @"Bỏ khoá" : @"Khoá bằng mã")
                         image:[UIImage systemImageNamed:(f.locked ? @"lock.open" : @"lock")] identifier:nil handler:^(id _) {
@@ -1222,6 +1346,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     identifier:nil handler:^(id _) { [ws _editItem:item]; }]];
             }
             [children addObject:move];
+            if ([MVScriptRunner scriptForItem:item]) {
+                [children insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
+                    [UIAction actionWithTitle:@"Xem trước bản random" image:[UIImage systemImageNamed:@"wand.and.stars"]
+                        identifier:nil handler:^(id _) { [ws _previewScript:item]; }],
+                    [UIAction actionWithTitle:@"Dán bản gốc" image:[UIImage systemImageNamed:@"doc.plaintext"]
+                        identifier:nil handler:^(id _) { [ws _finishPick:item text:item.text]; }]]] atIndex:0];
+            }
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
             NSMutableArray *more = [NSMutableArray array];

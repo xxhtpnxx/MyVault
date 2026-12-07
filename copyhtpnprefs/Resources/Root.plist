@@ -149,6 +149,42 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Chiều cao ô tên mục (pt)</string>
+			<key>footerText</key><string>Mặc định 22.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>titleHeight</string>
+			<key>default</key><real>22</real>
+			<key>min</key><real>14</real>
+			<key>max</key><real>40</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>13</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Độ đậm nền ô tên mục (%)</string>
+			<key>footerText</key><string>Thấp = nhạt, nhìn xuyên thấy nội dung. Mặc định 72.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>titleOpacity</string>
+			<key>default</key><real>72</real>
+			<key>min</key><real>10</real>
+			<key>max</key><real>100</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>9</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Cỡ ảnh trong danh sách</string>
 		</dict>
 		<dict>
@@ -268,7 +304,7 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta13</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta14</string>
 		</dict>
 	</array>
 </dict>

@@ -71,6 +71,8 @@ static void MVLoadPrefs(void) {
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
     [MVItemCell setTitleFontSize:[MVPref(@"titleFontSize", @12) doubleValue]];
+    [MVItemCell setTitleHeight:[MVPref(@"titleHeight", @22) doubleValue]];
+    [MVItemCell setTitleOpacity:[MVPref(@"titleOpacity", @72) doubleValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
 
     // Activation: valid key, or still inside the 3-day trial
@@ -95,6 +97,8 @@ static NSDictionary *MVPanelSettings(void) {
     return @{
         @"fontSize":     MVPref(@"fontSize", @13),
         @"titleFontSize": MVPref(@"titleFontSize", @12),
+        @"titleHeight":  MVPref(@"titleHeight", @22),
+        @"titleOpacity": MVPref(@"titleOpacity", @72),
         @"thumbHeight":  @(thumbHeights[thumb]),
         @"showNumbers":  MVPref(@"showNumbers", @YES),
         @"sidebarWidth": MVPref(@"sidebarWidth", @140),

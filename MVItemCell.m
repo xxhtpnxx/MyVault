@@ -22,6 +22,8 @@ static const UIEdgeInsets kPillPad = {3, 8, 3, 8};
 static CGFloat gThumbHeight = 64;
 static CGFloat gFontSize = 13;
 static CGFloat gTitleFontSize = 12;   // "Cỡ chữ tên mục"
+static CGFloat gTitleHeight = 22;     // "Chiều cao ô tên" (pt)
+static CGFloat gTitleOpacity = 0.72;  // "Độ đậm nền ô tên" (0.1–1)
 static BOOL gShowNumbers = YES;
 
 // Small downscaled thumbnails + original pixel sizes, so big screenshots don't eat memory
@@ -50,6 +52,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     UILabel *_date;   // time, below the icon
     UILabel *_text;
     MVPillLabel *_title;           // user-given name: bold, in its own rounded box
+    NSLayoutConstraint *_titleHeightC;
     UIImageView *_thumb;
     UILabel *_badge;
     UIImageView *_pin;
@@ -170,6 +173,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
         [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
         [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10], // full content width, same size on every row
+        (_titleHeightC = [_title.heightAnchor constraintEqualToConstant:gTitleHeight]),
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:10],
 
@@ -248,6 +252,9 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     BOOL named = item.title.length > 0;
     _title.text = named ? item.title : nil;
     _title.font = [UIFont systemFontOfSize:gTitleFontSize weight:UIFontWeightBold];
+    _title.hidden = !named;
+    _titleHeightC.constant = gTitleHeight;
+    _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:gTitleOpacity];
     [_title invalidateIntrinsicContentSize];
     _text.numberOfLines = 3;
     [self.contentView bringSubviewToFront:_title];
@@ -267,6 +274,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 + (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }
 + (void)setTitleFontSize:(CGFloat)size { gTitleFontSize = MIN(MAX(size, 7), 18); }
++ (void)setTitleHeight:(CGFloat)h { gTitleHeight = MIN(MAX(h, 14), 40); }
++ (void)setTitleOpacity:(CGFloat)percent { gTitleOpacity = MIN(MAX(percent, 10), 100) / 100.0; }
 + (CGFloat)fontSize { return gFontSize; }
 
 + (void)setThumbnailHeight:(CGFloat)height {

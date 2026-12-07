@@ -199,6 +199,8 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _sidebar.backgroundColor = UIColor.clearColor;   // colour comes from _sideBG (shaped)
     _sidebar.dataSource = self; _sidebar.delegate = self;
     _sidebar.dropDelegate = self;           // drop items onto a folder
+    _sidebar.dragDelegate = self;           // drag folders to reorder them / put them into a group
+    _sidebar.dragInteractionEnabled = YES;
     // thin lines between folders
     _sidebar.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
     _sidebar.separatorColor = MVColorSeparator;
@@ -1354,6 +1356,10 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
        toProposedIndexPath:(NSIndexPath *)to {
     if (tv == _list) return to;
+    if (!tv.isEditing) {   // drag & drop: anywhere between "Tất cả" and "+/-"
+        NSInteger r = MIN(MAX(to.row, 1), (NSInteger)_sideRows.count - 2);
+        return [NSIndexPath indexPathForRow:r inSection:0];
+    }
     MVFolder *moving = [self _folderAtRow:from.row];
     MVFolder *target = [self _folderAtRow:to.row];
     NSString *p1 = moving.parentID ?: @"", *p2 = target.parentID ?: @"";
@@ -1363,6 +1369,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 - (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
     if (tv == _list) { [self _moveListItemFrom:from.row to:to.row]; return; }
+    if (!tv.isEditing) {
+        MVFolder *m = [self _folderAtRow:from.row];
+        NSIndexPath *dest = to;
+        __weak typeof(self) ws = self;
+        if (m) dispatch_async(dispatch_get_main_queue(), ^{ [ws _dropFolder:m at:dest into:NO]; });
+        return;
+    }
     MVStore *store = [MVStore shared];
     MVFolder *moving = [self _folderAtRow:from.row];
     MVFolder *target = [self _folderAtRow:to.row];
@@ -1677,6 +1690,14 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 #pragma mark - Drag & drop (item -> folder in the sidebar)
 
 - (NSArray<UIDragItem *> *)tableView:(UITableView *)tv itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)ip {
+    if (tv == _sidebar) {
+        // folders: drag to change their order (or drop onto a group to put them inside)
+        MVFolder *f = [self _folderAtRow:ip.row];
+        if (!f || tv.isEditing) return @[];
+        UIDragItem *d = [[UIDragItem alloc] initWithItemProvider:[NSItemProvider new]];
+        d.localObject = f;
+        return @[d];
+    }
     if (tv != _list) return @[];
     MVItem *item = _data[ip.row];
     NSItemProvider *p = item.text ? [[NSItemProvider alloc] initWithObject:item.text] : [NSItemProvider new];
@@ -1685,12 +1706,28 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     return @[d];
 }
 
+- (UIDragPreviewParameters *)tableView:(UITableView *)tv dragPreviewParametersForRowAtIndexPath:(NSIndexPath *)ip {
+    UIDragPreviewParameters *p = [UIDragPreviewParameters new];
+    p.backgroundColor = tv == _sidebar ? MVColorSidebar : MVColorCard;
+    UITableViewCell *c = [tv cellForRowAtIndexPath:ip];
+    if (c) p.visiblePath = [UIBezierPath bezierPathWithRoundedRect:c.bounds cornerRadius:10];
+    return p;
+}
+
 - (BOOL)tableView:(UITableView *)tv canHandleDropSession:(id<UIDropSession>)session {
+    if (tv == _list) return [session.localDragSession.items.firstObject.localObject isKindOfClass:MVItem.class] && [self _canReorderList];
     return tv == _sidebar && session.localDragSession != nil;
 }
 
 - (UITableViewDropProposal *)tableView:(UITableView *)tv dropSessionDidUpdate:(id<UIDropSession>)session
                 withDestinationIndexPath:(NSIndexPath *)ip {
+    id obj = session.localDragSession.items.firstObject.localObject;
+    if (tv == _list) // reorder inside the list
+        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
+    if ([obj isKindOfClass:MVFolder.class]) {
+        // between rows = new position; on a group = put it inside that group
+        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentAutomatic];
+    }
     BOOL onFolder = ip && [self _folderAtRow:ip.row] != nil;
     return [[UITableViewDropProposal alloc] initWithDropOperation:(onFolder ? UIDropOperationMove : UIDropOperationForbidden)
                                                            intent:UITableViewDropIntentInsertIntoDestinationIndexPath];
@@ -1698,6 +1735,16 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 - (void)tableView:(UITableView *)tv performDropWithCoordinator:(id<UITableViewDropCoordinator>)co {
     id obj = co.session.localDragSession.items.firstObject.localObject;
+    if (tv == _list) {
+        NSUInteger from = [_data indexOfObject:obj];
+        if ([obj isKindOfClass:MVItem.class] && from != NSNotFound && co.destinationIndexPath)
+            [self _moveListItemFrom:from to:MIN(co.destinationIndexPath.row, (NSInteger)_data.count - 1)];
+        return;
+    }
+    if ([obj isKindOfClass:MVFolder.class]) {
+        [self _dropFolder:obj at:co.destinationIndexPath into:(co.proposal.intent == UITableViewDropIntentInsertIntoDestinationIndexPath)];
+        return;
+    }
     MVFolder *f = co.destinationIndexPath ? [self _folderAtRow:co.destinationIndexPath.row] : nil;
     if ([obj isKindOfClass:MVItem.class] && f) {
         [[MVStore shared] moveItem:obj toFolder:f];
@@ -1705,4 +1752,68 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     }
 }
 
+// Folder dropped in the sidebar. `into` = dropped onto a row (put inside that group),
+// otherwise it goes between rows: it takes the place there, and the level of that place
+// (inside a group or top level).
+- (void)_dropFolder:(MVFolder *)m at:(NSIndexPath *)ip into:(BOOL)into {
+    MVStore *store = [MVStore shared];
+    BOOL isGroup = [store childrenOfFolder:m].count > 0;
+    MVFolder *target = ip ? [self _folderAtRow:ip.row] : nil;
+
+    if (into && target && target != m) {
+        MVFolder *group = target.parentID ? [store folderWithID:target.parentID] : target;
+        if (!isGroup && group != m && ![m.parentID isEqualToString:group.uid]) {
+            [MVExpanded() addObject:group.uid];
+            [store setParent:group forFolder:m];
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [self _reload];
+            return;
+        }
+    }
+
+    // rows as they'd be without the moved folder, then where it lands
+    NSMutableArray *rows = [_sideRows mutableCopy];
+    NSUInteger at = [rows indexOfObject:m];
+    if (at != NSNotFound) {
+        [rows removeObjectAtIndex:at];
+        if (isGroup) for (MVFolder *c in [store childrenOfFolder:m]) [rows removeObject:c];
+    }
+    NSInteger r = ip ? ip.row : (NSInteger)rows.count - 1;
+    r = MIN(MAX(r, 1), (NSInteger)rows.count - 1);   // between "Tất cả" and "+/-"
+    id next = rows[r];
+    id prev = rows[r - 1];
+    MVFolder *nextF = [next isKindOfClass:MVFolder.class] ? next : nil;
+    MVFolder *prevF = [prev isKindOfClass:MVFolder.class] ? prev : nil;
+
+    // level of the new place
+    NSString *newParent = nil;
+    if (!isGroup) {
+        if (nextF.parentID) newParent = nextF.parentID;                         // above a sub-folder: same group
+        else if (prevF.parentID && !nextF) newParent = prevF.parentID;          // after the last sub-folder, before "+/-"
+        else if (prevF && !prevF.parentID && nextF.parentID) newParent = prevF.uid;
+    }
+    if (![newParent ?: @"" isEqualToString:m.parentID ?: @""]) {
+        [store setParent:[store folderWithID:newParent] forFolder:m];
+        if (newParent) [MVExpanded() addObject:newParent];
+    }
+
+    // order among the folders of that level
+    NSMutableArray *siblings = [[store childrenOfFolder:[store folderWithID:newParent]] mutableCopy];
+    [siblings removeObject:m];
+    NSUInteger before = NSNotFound;
+    if (nextF && [nextF.parentID ?: @"" isEqualToString:newParent ?: @""]) before = [siblings indexOfObject:nextF];
+    else if (!newParent && nextF.parentID) before = [siblings indexOfObject:[store folderWithID:nextF.parentID]];
+    if (before == NSNotFound) {
+        // after prev (or prev's group) at this level
+        MVFolder *anchor = prevF;
+        if (anchor && ![anchor.parentID ?: @"" isEqualToString:newParent ?: @""]) anchor = [store folderWithID:anchor.parentID];
+        NSUInteger k = anchor ? [siblings indexOfObject:anchor] : NSNotFound;
+        before = k == NSNotFound ? (newParent ? siblings.count : 0) : k + 1;
+        if (!anchor && !newParent) before = 0;
+    }
+    [siblings insertObject:m atIndex:MIN(before, siblings.count)];
+    [store orderFolders:siblings];
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self _reload];
+}
 @end

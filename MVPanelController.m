@@ -1112,7 +1112,6 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     f.scriptName = name;
     [self _reload];
 }
-}
 
 #pragma mark - Sidebar editing (delete / reorder folders)
 

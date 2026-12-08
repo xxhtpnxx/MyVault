@@ -6,6 +6,7 @@
 #import "MVShared.h"
 #import "MVStore.h"
 #import <notify.h>
+#import "MVScriptRunner.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -393,21 +394,45 @@ static __weak UIResponder *gFBResponder;
     if (log.count > 500) [log removeObjectsInRange:NSMakeRange(0, log.count - 500)];
     [UD setObject:log forKey:kLogKey];
 
+    // "Script khi dán" của thư mục: mỗi lần dán là một bản random mới (giống bảng CopyHTPN)
+    NSString *out = nil;
+    if (text && [MVScriptRunner scriptForItem:text]) {
+        NSString *err = nil;
+        out = [MVScriptRunner freshOutputForItem:text error:&err];
+        if (!out) {
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Script không chạy được" message:err ?: @"Lỗi không rõ."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *x) {
+                [gFBResponder becomeFirstResponder];
+            }]];
+            [a addAction:[UIAlertAction actionWithTitle:@"Dán bản gốc" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
+                [self _doPaste:text image:img output:text.text];
+            }]];
+            [[self _topVC] presentViewController:a animated:YES completion:nil];
+            return;
+        }
+        [MVScriptRunner recordOutput:out forItemUID:text.uid];   // lần sau ra bản khác
+    }
+    [self _doPaste:text image:img output:out];
+}
+
+// Dán chữ trước (ngay trong app), rồi ảnh (SpringBoard chép ảnh -> báo app dán)
++ (void)_doPaste:(MVItem *)text image:(MVItem *)img output:(NSString *)out {
     [gFBResponder becomeFirstResponder];
     MVStore *store = [MVStore shared];
     [self _next:^{
         notify_post("com.htpn.fbmagic/picked");                     // FBMagic: chờ dán xong rồi tích nhóm
         if (text && img) {
-            [store pasteLocally:text text:text.text];                 // chỉ phần chữ (ảnh lấy từ tin ảnh)
+            [store pasteLocally:text text:out ?: text.text];          // chỉ phần chữ (ảnh lấy từ tin ảnh)
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
                 [store pasteItem:img text:nil];
             });
         } else if (text && !text.isBundle) {
-            [store pasteLocally:text text:nil];
+            [store pasteLocally:text text:out];
         } else {
             [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
-            [store pasteItem:(text ?: img) text:nil];
+            [store pasteItem:(text ?: img) text:out];                // tin gộp: SpringBoard làm mới ảnh nếu có script
         }
     }];
 }

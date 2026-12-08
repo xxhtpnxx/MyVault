@@ -136,6 +136,15 @@ static NSDictionary *MVPanelSettings(void) {
     static const CGFloat thumbHeights[] = { 44, 64, 110 };
     NSInteger thumb = MIN(MAX([MVPref(@"thumbSize", @1) integerValue], 0), 2);
     return @{
+        // FBMagic (đọc trong Facebook)
+        @"fbmEnabled":    MVPref(@"fbmEnabled", @YES),
+        @"fbmGroupCount": MVPref(@"fbmGroupCount", @8),
+        @"fbmAutoSave":   MVPref(@"fbmAutoSave", @YES),
+        @"fbmShowStatus": MVPref(@"fbmShowStatus", @NO),
+        @"fbmPasteDelay": MVPref(@"fbmPasteDelay", @3.5),
+        @"fbmMaxPerHour": MVPref(@"fbmMaxPerHour", @6),
+        @"fbmMaxPerDay":  MVPref(@"fbmMaxPerDay", @30),
+        @"fbmRepostDays": MVPref(@"fbmRepostDays", @3),
         @"fontSize":     MVPref(@"fontSize", @13),
         @"titleFontSize": MVPref(@"titleFontSize", @12),
         @"titleHeight":  MVPref(@"titleHeight", @22),

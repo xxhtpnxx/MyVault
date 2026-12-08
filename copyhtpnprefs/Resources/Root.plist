@@ -616,6 +616,121 @@
 			<key>action</key><string>shareDebugLog:</string>
 		</dict>
 
+		<!-- ===== FBMagic ===== -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>FBMagic · Đăng tin Facebook</string>
+			<key>footerText</key><string>Nút đũa hiện phía trên bàn phím trong Facebook. Cài đặt có hiệu lực từ lần mở Facebook tiếp theo.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Hiện nút đũa FBMagic</string>
+			<key>key</key><string>fbmEnabled</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Tự bấm Lưu sau khi tích nhóm</string>
+			<key>key</key><string>fbmAutoSave</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Hiện thanh trạng thái (dò lỗi)</string>
+			<key>key</key><string>fbmShowStatus</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Số nhóm tự tích</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmGroupCount</string>
+			<key>default</key><real>8</real>
+			<key>min</key><real>1</real>
+			<key>max</key><real>10</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>9</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Chờ sau khi dán (giây)</string>
+			<key>footerText</key><string>Thời gian chờ Facebook gắn xong ảnh trước khi mở "Thêm nhóm". Tăng lên nếu mạng chậm.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmPasteDelay</string>
+			<key>default</key><real>3.5</real>
+			<key>min</key><real>2</real>
+			<key>max</key><real>8</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>12</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Bảo vệ tài khoản · tối đa lượt / giờ</string>
+			<key>footerText</key><string>Quá số này FBMagic sẽ nhắc nghỉ. 0 = tắt.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmMaxPerHour</string>
+			<key>default</key><real>6</real>
+			<key>min</key><real>0</real>
+			<key>max</key><real>20</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>20</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Tối đa lượt / ngày</string>
+			<key>footerText</key><string>0 = tắt.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmMaxPerDay</string>
+			<key>default</key><real>30</real>
+			<key>min</key><real>0</real>
+			<key>max</key><real>100</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>20</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Cảnh báo đăng lại căn trong (ngày)</string>
+			<key>footerText</key><string>Chọn căn đã đăng trong số ngày này sẽ hỏi lại. 0 = tắt.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmRepostDays</string>
+			<key>default</key><real>3</real>
+			<key>min</key><real>0</real>
+			<key>max</key><real>14</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>14</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

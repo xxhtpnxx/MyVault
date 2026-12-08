@@ -245,6 +245,19 @@
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Số dòng nội dung</string>
+			<key>key</key><string>contentLines</string>
+			<key>default</key><integer>4</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>8</integer><integer>10</integer></array>
+			<key>validTitles</key>
+			<array><string>2 dòng</string><string>3 dòng</string><string>4 dòng</string><string>5 dòng</string><string>6 dòng</string><string>8 dòng</string><string>10 dòng</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
 			<key>label</key><string>Vị trí ngày giờ</string>
 			<key>key</key><string>metaStyle</string>
 			<key>default</key><integer>2</integer>
@@ -618,7 +631,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta54</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta55</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

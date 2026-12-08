@@ -39,6 +39,17 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 }
 
 static NSInteger gMetaStyle = 2;
+static NSInteger gContentLines = 4;   // "Số dòng nội dung"
+
+// What the row shows: no blank lines at the start/end, no empty lines in between
+// (the pasted text is untouched — this is only the preview)
+static NSString *MVDisplayText(NSString *t) {
+    if (!t.length) return t;
+    static NSRegularExpression *blank;
+    if (!blank) blank = [NSRegularExpression regularExpressionWithPattern:@"[ \\t]*\\n(?:[ \\t]*\\n)+" options:0 error:nil];
+    t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return [blank stringByReplacingMatchesInString:t options:0 range:NSMakeRange(0, t.length) withTemplate:@"\n"];
+}
 
 @implementation MVItemCell {
     UIImageView *_metaIcon;          // bottom-right line: [icon] 07/12 · 18:51
@@ -143,7 +154,7 @@ static NSInteger gMetaStyle = 2;
     ]];
 
     _icon = [UIImageView new];
-    _icon.layer.cornerRadius = 6;
+    _icon.layer.cornerRadius = 5;
     _icon.clipsToBounds = YES;
     _icon.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -238,7 +249,7 @@ static NSInteger gMetaStyle = 2;
     [cv addSubview:_metaLabel];
     _thumbHeight = [_thumb.heightAnchor constraintEqualToConstant:gThumbHeight];
     _thumbWidth  = [_thumb.widthAnchor constraintEqualToConstant:gThumbHeight * 1.5];
-    NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:5];
+    NSLayoutConstraint *bottom = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_date.bottomAnchor constant:4];
     _colBottomC = bottom;
 
     [NSLayoutConstraint activateConstraints:@[
@@ -252,12 +263,12 @@ static NSInteger gMetaStyle = 2;
         [_numberDivider.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-4],
         (_columnLeading = [_day.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:25]),
         (_dayWidthC = [_day.widthAnchor constraintEqualToConstant:42]),
-        [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:5],
+        [_day.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
 
         [_icon.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
         [_icon.topAnchor constraintEqualToAnchor:_day.bottomAnchor constant:1],
-        [_icon.widthAnchor constraintEqualToConstant:24],
-        [_icon.heightAnchor constraintEqualToConstant:24],
+        [_icon.widthAnchor constraintEqualToConstant:20],
+        [_icon.heightAnchor constraintEqualToConstant:20],
 
         [_date.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
         [_date.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:1],
@@ -319,8 +330,8 @@ static NSInteger gMetaStyle = 2;
         [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:_day.leadingAnchor constant:-4],
         [_badge.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
         [_shareButton.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
-        [_shareButton.topAnchor constraintEqualToAnchor:_date.bottomAnchor constant:4],
-        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_shareButton.bottomAnchor constant:5],
+        [_shareButton.topAnchor constraintEqualToAnchor:_date.bottomAnchor constant:3],
+        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_shareButton.bottomAnchor constant:4],
     ];
     [NSLayoutConstraint activateConstraints:@[
         [_metaIcon.trailingAnchor constraintEqualToAnchor:_metaLabel.leadingAnchor constant:-4],
@@ -370,8 +381,8 @@ static NSInteger gMetaStyle = 2;
     // Apply the font size chosen in Settings
     _text.font = [UIFont systemFontOfSize:gFontSize];
     _imageInfo.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 2)];
-    _date.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightRegular];
-    _day.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightSemibold];
+    _date.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 4) weight:UIFontWeightRegular];
+    _day.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6, gFontSize - 4) weight:UIFontWeightSemibold];
     _badge.font = [UIFont systemFontOfSize:MAX(6, gFontSize - 3) weight:UIFontWeightMedium];
 
     BOOL isImage = item.type == MVItemTypeImage;
@@ -410,7 +421,8 @@ static NSInteger gMetaStyle = 2;
     _thumb.image = nil;
     _imageInfo.text = nil;
     if (isImage) [self _loadThumbnailForItem:item];
-    _text.text = isImage ? nil : item.text;
+    NSString *shown = isImage ? nil : MVDisplayText(item.text);
+    _text.text = shown;
     BOOL named = item.title.length > 0;
     _title.text = named ? item.title : nil;
     _title.font = [UIFont systemFontOfSize:gTitleFontSize weight:UIFontWeightBold];
@@ -418,7 +430,7 @@ static NSInteger gMetaStyle = 2;
     _titleHeightC.constant = gTitleHeight;
     _title.backgroundColor = [UIColor colorWithRed:0.10 green:0.36 blue:0.78 alpha:gTitleOpacity];
     [_title invalidateIntrinsicContentSize];
-    _text.numberOfLines = 3;
+    _text.numberOfLines = gContentLines;
     [self.contentView bringSubviewToFront:_title];
     _text.textColor = item.type == MVItemTypeURL ? UIColor.linkColor : UIColor.labelColor;
     // Small markers in front of the text: 📎 photos attached, 📝 private note, {} template, ⚡ shortcut
@@ -432,7 +444,7 @@ static NSInteger gMetaStyle = 2;
             NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:tags attributes:@{
                 NSFontAttributeName: [UIFont systemFontOfSize:MAX(7, gFontSize - 2) weight:UIFontWeightSemibold],
                 NSForegroundColorAttributeName: UIColor.systemTealColor }];
-            [a appendAttributedString:[[NSAttributedString alloc] initWithString:item.text ?: @"" attributes:@{
+            [a appendAttributedString:[[NSAttributedString alloc] initWithString:shown ?: @"" attributes:@{
                 NSFontAttributeName: _text.font, NSForegroundColorAttributeName: _text.textColor }]];
             _text.attributedText = a;
         }
@@ -449,6 +461,7 @@ static NSInteger gMetaStyle = 2;
 }
 
 + (void)setMetaStyle:(NSInteger)style { gMetaStyle = style; }
++ (void)setContentLines:(NSInteger)n { gContentLines = MIN(MAX(n, 1), 12); }
 + (void)setShowNumbers:(BOOL)show { gShowNumbers = show; }
 
 + (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }

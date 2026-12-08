@@ -13,6 +13,7 @@
 + (void)setShowNumbers:(BOOL)show;
 // Settings: "Vị trí ngày giờ" — 0 small line at the bottom right (default), 1 column on the left
 + (void)setMetaStyle:(NSInteger)style;
++ (void)setContentLines:(NSInteger)n;   // "Số dòng nội dung" (default 4)
 // Thumbnail height from Settings ("Cỡ ảnh"): Nhỏ 44 / Vừa 64 / Lớn 110
 + (void)setThumbnailHeight:(CGFloat)height;
 // Text size from Settings ("Cỡ chữ"), 7–15pt

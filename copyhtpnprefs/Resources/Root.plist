@@ -373,6 +373,19 @@
 			<key>label</key><string>Vị trí nút trên bàn phím</string>
 			<key>footerText</key><string>Chỉnh để nút CopyHTPN thẳng hàng với các phím khác. Trái/phải: số âm sang trái, dương sang phải. Lên/xuống: âm lên trên, dương xuống dưới. Mặc định 0 / 0 / 26. Ẩn bàn phím rồi mở lại để thấy thay đổi.</string>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Màu nút</string>
+			<key>key</key><string>kbIconStyle</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<key>validTitles</key>
+			<array><string>Theo bàn phím</string><string>Xanh dương</string><string>Chỉ icon (không nền)</string></array>
+		</dict>
 		<dict><key>cell</key><string>PSStaticTextCell</string><key>label</key><string>Trái ↔ Phải</string></dict>
 		<dict>
 			<key>cell</key><string>PSSliderCell</string>
@@ -605,7 +618,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta52</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta53</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

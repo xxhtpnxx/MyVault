@@ -69,6 +69,9 @@ static inline uint64_t MVEncodeKBLayout(int dx, int dy, int size) {
 static inline int MVKBOffsetX(uint64_t s) { int v = (int)((s >> 16) & 0xFF); return v ? v - 128 : 0; }
 static inline int MVKBOffsetY(uint64_t s) { int v = (int)((s >> 24) & 0xFF); return v ? v - 128 : 0; }
 static inline int MVKBIconSize(uint64_t s) { return (int)((s >> 32) & 0xFF); }
+// Button look ("Màu nút bàn phím"): 0 follows the keyboard, 1 blue circle, 2 icon only
+static inline uint64_t MVEncodeKBStyle(int style) { return ((uint64_t)(style & 0x3)) << 40; }
+static inline int MVKBIconStyle(uint64_t s) { return (int)((s >> 40) & 0x3); }
 
 static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress,
                                        BOOL swipe, MVSwipeSensitivity sens, BOOL instant) {

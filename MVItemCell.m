@@ -38,7 +38,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     return d;
 }
 
-static NSInteger gMetaStyle = 0;
+static NSInteger gMetaStyle = 1;
 
 @implementation MVItemCell {
     UIImageView *_metaIcon;          // bottom-right line: [icon] 07/12 · 18:51

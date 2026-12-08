@@ -62,6 +62,14 @@ typedef NS_ENUM(NSInteger, MVSwipeSensitivity) {
     MVSwipeVeryFast = 3,  // Rất nhanh
 };
 
+// Keyboard button position/size (Settings → "Nút bàn phím"): X/Y offset in pt (-60…60), icon size in pt (0 = default)
+static inline uint64_t MVEncodeKBLayout(int dx, int dy, int size) {
+    return ((uint64_t)((dx + 128) & 0xFF) << 16) | ((uint64_t)((dy + 128) & 0xFF) << 24) | ((uint64_t)(size & 0xFF) << 32);
+}
+static inline int MVKBOffsetX(uint64_t s) { int v = (int)((s >> 16) & 0xFF); return v ? v - 128 : 0; }
+static inline int MVKBOffsetY(uint64_t s) { int v = (int)((s >> 24) & 0xFF); return v ? v - 128 : 0; }
+static inline int MVKBIconSize(uint64_t s) { return (int)((s >> 32) & 0xFF); }
+
 static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL longPress,
                                        BOOL swipe, MVSwipeSensitivity sens, BOOL instant) {
     uint64_t s = MVKBPublished;

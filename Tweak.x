@@ -123,7 +123,9 @@ static void MVLoadPrefs(void) {
     // Publish keyboard settings to every app
     if (!gStateToken) notify_register_check(kMVNotifyKBState, &gStateToken);
     notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress, swipe, (MVSwipeSensitivity)sens,
-                                                  enabled && usable && gInAppPanel));
+                                                  enabled && usable && gInAppPanel)
+                                  | MVEncodeKBLayout([MVPref(@"kbOffsetX", @0) intValue], [MVPref(@"kbOffsetY", @0) intValue],
+                                                     [MVPref(@"kbIconSize", @26) intValue]));
     notify_post(kMVNotifyKBState);
 }
 
@@ -558,15 +560,16 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 // Bottom bar under the keyboard on Face ID iPhones (🌐/😀 on the left, 🎤 on the right)
 // Keyboard button: the Settings icon in round form (blue circle, white clipboard),
 // the same size as the globe key
-static UIImage *MVKeyboardIcon(void) {
-    static UIImage *img;
-    if (img) return img;
-    CGFloat d = 26;
+static UIImage *MVKeyboardIcon(CGFloat d) {
+    static UIImage *img; static CGFloat made;
+    if (d < 14 || d > 60) d = 26;
+    if (img && made == d) return img;
+    made = d;
     UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(d, d)];
     img = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [[UIColor colorWithRed:30 / 255.0 green:136 / 255.0 blue:255 / 255.0 alpha:1] setFill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:round(d * 0.5) weight:UIImageSymbolWeightSemibold];
         UIImage *sym = [UIImage systemImageNamed:@"list.clipboard" withConfiguration:cfg]
                     ?: [UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:cfg];
         sym = [sym imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
@@ -627,7 +630,7 @@ static UIImage *MVKeyboardIcon(void) {
 
     if (!mine) {
         mine = [UIButton buttonWithType:UIButtonTypeSystem];
-        [mine setImage:MVKeyboardIcon() forState:UIControlStateNormal];
+        [mine setImage:MVKeyboardIcon(MVKBIconSize(gKBState)) forState:UIControlStateNormal];
         mine.adjustsImageWhenHighlighted = YES;
         [mine addTarget:[MVKeyboardTarget shared] action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
         [mine addTarget:[MVKeyboardTarget shared] action:@selector(prepare:) forControlEvents:UIControlEventTouchDown];
@@ -648,6 +651,9 @@ static UIImage *MVKeyboardIcon(void) {
     } else { // beside the mic
         mine.frame = mic ? CGRectOffset(slot, -(slot.size.width + 12), 0) : slot;
     }
+    // Settings: nudge the button and size the icon to line up with this keyboard's other keys
+    mine.frame = CGRectOffset(mine.frame, MVKBOffsetX(gKBState), MVKBOffsetY(gKBState));
+    [mine setImage:MVKeyboardIcon(MVKBIconSize(gKBState)) forState:UIControlStateNormal];
     mine.hidden = NO;
     [self bringSubviewToFront:mine];
 }

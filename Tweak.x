@@ -687,6 +687,9 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
     if (!isSB && main.bundleIdentifier) {
+        // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
+        [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];
         NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
         CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);

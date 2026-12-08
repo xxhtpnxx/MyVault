@@ -50,6 +50,117 @@ static __weak UIResponder *gFBResponder;
 - (void)mvfb_capture:(id)sender { gFBResponder = self; }
 @end
 
+
+// ============================================================================
+// Claude AI viết lại tin (gọi Claude API ngay trong Facebook)
+// ============================================================================
+static NSString *const kAICacheKey = @"FBMagicAICache";   // uid -> {src, variants[]} (bản viết sẵn)
+static NSString *const kAIErrKey   = @"FBMagicAIError";   // lỗi gần nhất (hiện ở bảng đầu)
+
+static BOOL MVAIOn(void) {
+    NSDictionary *st = MVFBSettings();
+    return [st[@"fbmAIEnabled"] boolValue] && [st[@"fbmAIKey"] length] > 10;
+}
+
+static NSString *MVAIHash(NSString *t) { return [NSString stringWithFormat:@"%lu-%lu", (unsigned long)t.hash, (unsigned long)t.length]; }
+
+static NSString *MVAISystemPrompt(void) {
+    NSDictionary *st = MVFBSettings();
+    NSArray *styles = @[
+        @"Giọng tự nhiên, thân thiện như môi giới đăng tin bình thường.",
+        @"Ngắn gọn, súc tích, gạch đầu dòng rõ ràng, bỏ câu thừa.",
+        @"Sinh động, dùng nhiều emoji phù hợp ở đầu mỗi ý.",
+        @"Giọng chủ nhà tự đăng (xưng \"nhà mình\"), mộc mạc, đáng tin.",
+    ];
+    NSInteger i = MIN(MAX([st[@"fbmAIStyle"] integerValue], 0), 3);
+    NSString *tags = [st[@"fbmAIHashtags"] boolValue]
+        ? @"Cuối bài thêm 3-5 hashtag tiếng Việt không dấu về khu vực và loại nhà (vd #HaDong #ChoThueChungCu)."
+        : @"Không thêm hashtag.";
+    return [NSString stringWithFormat:
+        @"Bạn viết lại tin đăng cho thuê nhà bằng tiếng Việt để đăng Facebook.\n"
+        @"QUY TẮC BẮT BUỘC:\n"
+        @"1. Giữ CHÍNH XÁC mọi con số và thông tin: giá, diện tích, số phòng ngủ/WC, số tầng, tên dự án, tên đường, khu vực, nội thất, số điện thoại (viết số điện thoại y hệt bản gốc).\n"
+        @"2. Không bịa thêm tiện ích, thông tin hay lời hứa không có trong bản gốc. Không bỏ thông tin nào.\n"
+        @"3. Đổi câu mở đầu, cách diễn đạt, thứ tự câu trong từng phần và emoji để bài khác bản gốc rõ rệt nhưng vẫn tự nhiên.\n"
+        @"4. Độ dài tương đương bản gốc. Không dùng markdown (không **, không #tiêu đề).\n"
+        @"5. %@ %@\n"
+        @"Chỉ trả về nội dung bài đăng, không giải thích, không lời chào.", styles[i], tags];
+}
+
+// Mọi con số trong bản gốc phải có trong bản AI (số điện thoại so theo dãy chữ số)
+static BOOL MVAIValid(NSString *orig, NSString *out) {
+    if (out.length < orig.length * 0.4) return NO;
+    NSString *(^digits)(NSString *) = ^NSString *(NSString *x) {
+        return [[x componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet] componentsJoinedByString:@""];
+    };
+    NSString *outDigits = digits(out);
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"\\d+(?:[.,]\\d+)?" options:0 error:nil];
+    for (NSTextCheckingResult *m in [re matchesInString:orig options:0 range:NSMakeRange(0, orig.length)]) {
+        NSString *tok = [orig substringWithRange:m.range];
+        NSString *alt = [tok containsString:@"."] ? [tok stringByReplacingOccurrencesOfString:@"." withString:@","]
+                                                  : [tok stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        if ([out containsString:tok] || [out containsString:alt]) continue;
+        if (tok.length >= 3 && [outDigits containsString:digits(tok)]) continue;   // số điện thoại viết khác khoảng cách
+        return NO;
+    }
+    return YES;
+}
+
+static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
+    NSDictionary *st = MVFBSettings();
+    NSString *model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.anthropic.com/v1/messages"]];
+    r.HTTPMethod = @"POST";
+    r.timeoutInterval = 45;
+    [r setValue:st[@"fbmAIKey"] forHTTPHeaderField:@"x-api-key"];
+    [r setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"];
+    [r setValue:@"application/json" forHTTPHeaderField:@"content-type"];
+    r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
+        @"model": model, @"max_tokens": @2000, @"system": MVAISystemPrompt(),
+        @"messages": @[ @{ @"role": @"user", @"content": [@"Bản gốc:\n\n" stringByAppendingString:orig] } ]
+    } options:0 error:nil];
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
+        NSString *out = nil, *err = error.localizedDescription;
+        NSDictionary *j = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if ([j isKindOfClass:NSDictionary.class]) {
+            if (j[@"error"]) err = [NSString stringWithFormat:@"%@", j[@"error"][@"message"] ?: j[@"error"]];
+            NSMutableString *t = [NSMutableString string];
+            for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
+            if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        }
+        if (out && !MVAIValid(orig, out)) { out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
+        dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
+    }] resume];
+}
+
+// Lấy 1 bản viết sẵn (nếu bản gốc chưa đổi)
+static NSString *MVAITakeCached(MVItem *item) {
+    NSMutableDictionary *all = [([UD dictionaryForKey:kAICacheKey] ?: @{}) mutableCopy];
+    NSDictionary *c = all[item.uid];
+    if (![c[@"src"] isEqual:MVAIHash(item.text ?: @"")] || ![c[@"variants"] count]) return nil;
+    NSMutableArray *v = [c[@"variants"] mutableCopy];
+    NSString *out = v.firstObject;
+    [v removeObjectAtIndex:0];
+    all[item.uid] = @{ @"src": c[@"src"], @"variants": v };
+    [UD setObject:all forKey:kAICacheKey];
+    return out;
+}
+
+// Viết sẵn 1 bản cho lần sau (chạy nền)
+static void MVAIPrefetch(MVItem *item) {
+    if (!MVAIOn() || !item.text.length) return;
+    NSString *src = MVAIHash(item.text), *uid = item.uid, *orig = item.text;
+    MVAIRequest(orig, ^(NSString *out, NSString *err) {
+        if (!out) return;
+        NSMutableDictionary *all = [([UD dictionaryForKey:kAICacheKey] ?: @{}) mutableCopy];
+        NSDictionary *c = all[uid];
+        NSMutableArray *v = [c[@"src"] isEqual:src] ? [c[@"variants"] mutableCopy] : [NSMutableArray array];
+        if (v.count < 2) [v addObject:out];
+        all[uid] = @{ @"src": src, @"variants": v };
+        [UD setObject:all forKey:kAICacheKey];
+    });
+}
+
 @interface MVFBPicker : NSObject
 @end
 
@@ -269,7 +380,9 @@ static __weak UIResponder *gFBResponder;
             [self _next:^{ [self _showFolder:parent]; }];
         }]];
     } else {
-        sheet.message = [self _usageLine];
+        NSString *aiErr = [UD stringForKey:kAIErrKey];
+        sheet.message = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
+                                     : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? @"\n✨ Claude AI đang bật" : @""];
         [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showLog]; }];
         }]];
@@ -394,6 +507,31 @@ static __weak UIResponder *gFBResponder;
     if (log.count > 500) [log removeObjectsInRange:NSMakeRange(0, log.count - 500)];
     [UD setObject:log forKey:kLogKey];
 
+    // Claude AI: dùng bản viết sẵn, chưa có thì viết ngay (hiện "Claude đang viết…")
+    if (text && MVAIOn()) {
+        NSString *cached = MVAITakeCached(text);
+        if (cached) { [UD removeObjectForKey:kAIErrKey]; [self _doPaste:text image:img output:cached]; MVAIPrefetch(text); return; }
+        UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Claude đang viết…" message:@"\n" preferredStyle:UIAlertControllerStyleAlert];
+        UIActivityIndicatorView *spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+        spin.translatesAutoresizingMaskIntoConstraints = NO;
+        [spin startAnimating];
+        [wait.view addSubview:spin];
+        [spin.centerXAnchor constraintEqualToAnchor:wait.view.centerXAnchor].active = YES;
+        [spin.bottomAnchor constraintEqualToAnchor:wait.view.bottomAnchor constant:-18].active = YES;
+        [[self _topVC] presentViewController:wait animated:YES completion:^{
+            MVAIRequest(text.text, ^(NSString *aiOut, NSString *err) {
+                [wait dismissViewControllerAnimated:YES completion:^{
+                    if (aiOut) { [UD removeObjectForKey:kAIErrKey]; [self _doPaste:text image:img output:aiOut]; MVAIPrefetch(text); }
+                    else { [UD setObject:err forKey:kAIErrKey]; [self _scriptOrOriginal:text image:img]; }
+                }];
+            });
+        }];
+        return;
+    }
+    [self _scriptOrOriginal:text image:img];
+}
+
++ (void)_scriptOrOriginal:(MVItem *)text image:(MVItem *)img {
     // "Script khi dán" của thư mục: mỗi lần dán là một bản random mới (giống bảng CopyHTPN)
     NSString *out = nil;
     if (text && [MVScriptRunner scriptForItem:text]) {

@@ -731,6 +731,70 @@
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>FBMagic · Claude AI viết lại tin</string>
+			<key>footerText</key><string>Mỗi lần dán bằng nút đũa, Claude viết lại tin thành một bản mới nhưng giữ nguyên giá, diện tích, địa chỉ, số điện thoại. Bản nào thiếu số liệu sẽ bị bỏ. AI lỗi hoặc mất mạng thì tự dùng Script khi dán / bản gốc. Lấy API key ở console.anthropic.com (trả phí theo lượng dùng).</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Dùng Claude viết lại</string>
+			<key>key</key><string>fbmAIEnabled</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSecureEditTextCell</string>
+			<key>label</key><string>API key</string>
+			<key>placeholder</key><string>sk-ant-…</string>
+			<key>key</key><string>fbmAIKey</string>
+			<key>default</key><string></string>
+			<key>noAutoCorrect</key><true/>
+			<key>autoCaps</key><string>none</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Model</string>
+			<key>footerText</key><string>Sonnet viết hay hơn, Haiku nhanh và rẻ hơn.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>fbmAIModel</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer></array>
+			<key>validTitles</key>
+			<array><string>Sonnet</string><string>Haiku</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Giọng văn</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>fbmAIStyle</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<key>validTitles</key>
+			<array><string>Tự nhiên</string><string>Ngắn gọn</string><string>Emoji</string><string>Chính chủ</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Thêm hashtag khu vực</string>
+			<key>key</key><string>fbmAIHashtags</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
 		<!-- ===== Dữ liệu ===== -->
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

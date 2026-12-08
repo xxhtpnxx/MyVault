@@ -247,13 +247,13 @@
 			<key>detail</key><string>PSListItemsController</string>
 			<key>label</key><string>Vị trí ngày giờ</string>
 			<key>key</key><string>metaStyle</string>
-			<key>default</key><integer>1</integer>
+			<key>default</key><integer>2</integer>
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 			<key>validValues</key>
-			<array><integer>1</integer><integer>0</integer></array>
+			<array><integer>2</integer><integer>1</integer><integer>0</integer></array>
 			<key>validTitles</key>
-			<array><string>Cột bên trái</string><string>Góc dưới phải (gọn)</string></array>
+			<array><string>Cột bên phải (nút chia sẻ bên dưới)</string><string>Cột bên trái</string><string>Góc dưới phải (gọn)</string></array>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
@@ -618,7 +618,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta53</string>
+			<key>footerText</key><string>CopyHTPN 1.0.0-beta54</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSTitleValueCell</string>

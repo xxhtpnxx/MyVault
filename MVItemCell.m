@@ -38,7 +38,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
     return d;
 }
 
-static NSInteger gMetaStyle = 1;
+static NSInteger gMetaStyle = 2;
 
 @implementation MVItemCell {
     UIImageView *_metaIcon;          // bottom-right line: [icon] 07/12 · 18:51
@@ -46,6 +46,9 @@ static NSInteger gMetaStyle = 1;
     NSLayoutConstraint *_dayWidthC, *_colBottomC, *_textBottomA, *_textBottomB;
     NSLayoutConstraint *_metaToCV, *_metaToTitle, *_metaToShare, *_metaToEdge;
     NSLayoutConstraint *_shareBottomC;
+    // "Cột bên phải" (style 2): the date/icon/time column on the right, share button under it
+    NSArray<NSLayoutConstraint *> *_leftOnly, *_rightOnly;
+    NSLayoutConstraint *_textLeadDay, *_textLeadEdge, *_shareTrailC, *_badgeTrailC, *_titleTrailC, *_infoTrailC;
     UILabel *_imageInfo;
     UILabel *_countBadge;   // "×5" on the thumbnail when several images were copied
     NSLayoutConstraint *_thumbWidth;
@@ -261,13 +264,13 @@ static NSInteger gMetaStyle = 1;
         [_date.widthAnchor constraintEqualToConstant:42],
         bottom,
 
-        [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:6],
+        (_textLeadDay = [_text.leadingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:6]),
         (_textTrailing = [_text.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8]),
         // Name floats over the bottom of the row (content stays readable at the top);
         // a named row is exactly as tall as an unnamed one
         [_title.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-3],
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
-        [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10], // full content width, same size on every row
+        (_titleTrailC = [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10]), // full content width
         (_titleHeightC = [_title.heightAnchor constraintEqualToConstant:gTitleHeight]),
         [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7],
         (_textBottomA = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6]),
@@ -282,17 +285,17 @@ static NSInteger gMetaStyle = 1;
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
-        [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10],
+        (_infoTrailC = [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-10]),
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:5],
 
         // share: right edge, level with the photo
-        [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        (_shareTrailC = [_shareButton.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8]),
         (_shareBottomC = [_shareButton.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5]),
         [_shareButton.widthAnchor constraintEqualToConstant:20],
         [_shareButton.heightAnchor constraintEqualToConstant:20],
 
         [_badge.topAnchor constraintEqualToAnchor:cv.topAnchor constant:3],
-        [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        (_badgeTrailC = [_badge.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8]),
         [_badge.widthAnchor constraintLessThanOrEqualToConstant:140],
 
         [_pin.centerXAnchor constraintEqualToAnchor:_icon.leadingAnchor],
@@ -306,6 +309,19 @@ static NSInteger gMetaStyle = 1;
     _metaToTitle = [_metaLabel.bottomAnchor constraintEqualToAnchor:_title.topAnchor constant:-1];
     _metaToShare = [_metaLabel.trailingAnchor constraintEqualToAnchor:_shareButton.leadingAnchor constant:-6];
     _metaToEdge  = [_metaLabel.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10];
+    _textLeadEdge = [_text.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:31];
+    _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC];
+    _rightOnly = @[
+        _textLeadEdge,
+        [_day.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
+        [_text.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
+        [_title.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
+        [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:_day.leadingAnchor constant:-4],
+        [_badge.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
+        [_shareButton.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
+        [_shareButton.topAnchor constraintEqualToAnchor:_date.bottomAnchor constant:4],
+        [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_shareButton.bottomAnchor constant:5],
+    ];
     [NSLayoutConstraint activateConstraints:@[
         [_metaIcon.trailingAnchor constraintEqualToAnchor:_metaLabel.leadingAnchor constant:-4],
         [_metaIcon.centerYAnchor constraintEqualToAnchor:_metaLabel.centerYAnchor],
@@ -371,6 +387,18 @@ static NSInteger gMetaStyle = 1;
     _metaToShare.active = corner && !_shareButton.hidden;
     _metaToEdge.active = corner && _shareButton.hidden;
     _shareBottomC.constant = (corner && hasTitle) ? -(gTitleHeight + 4) : -5;
+
+    // style 2: column on the right (share button under it), content starts at the left edge
+    BOOL right = gMetaStyle == 2;
+    _textLeadEdge.constant = (showNumber ? 25 : 3) + 4;
+    if (right) {
+        [NSLayoutConstraint deactivateConstraints:_leftOnly];
+        [NSLayoutConstraint activateConstraints:_rightOnly];
+    } else {
+        [NSLayoutConstraint deactivateConstraints:_rightOnly];
+        [NSLayoutConstraint activateConstraints:_leftOnly];
+        _textTrailing.constant = (item.isBundle && !corner) ? -30 : -8;
+    }
     _imageInfo.hidden = !isImage;
     _imageCount = isImage ? item.imageCount : 0;
     _countBadge.hidden = _imageCount < 2;

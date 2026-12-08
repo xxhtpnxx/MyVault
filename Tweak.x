@@ -102,7 +102,7 @@ static void MVLoadPrefs(void) {
     [MVPanelController setSidebarTextAlignment:[MVPref(@"sidebarAlign", @0) integerValue]];
     gMVTheme = [MVPref(@"theme", @0) intValue];
     for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
-    [MVItemCell setMetaStyle:[MVPref(@"metaStyle", @1) integerValue]];
+    [MVItemCell setMetaStyle:[MVPref(@"metaStyle", @2) integerValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
     [MVPanelController setLockPIN:MVPref(@"lockPIN", @"")];
 
@@ -145,7 +145,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"sidebarRowHeight": MVPref(@"sidebarRowHeight", @40),
         @"sidebarAlign": MVPref(@"sidebarAlign", @0),
         @"theme":        MVPref(@"theme", @0),
-        @"metaStyle":    MVPref(@"metaStyle", @1),
+        @"metaStyle":    MVPref(@"metaStyle", @2),
         @"colorCard":    MVPref(@"colorCard", @""),
         @"colorSidebar": MVPref(@"colorSidebar", @""),
         @"colorField":   MVPref(@"colorField", @""),

@@ -42,6 +42,7 @@ static NSString *MVFBAgo(NSDate *d) {
 }
 
 static __weak UIResponder *gFBResponder;
+static BOOL gSendMode = NO;   // Messenger / Zalo: chỉ dán chữ + ảnh của căn để gửi khách, không tích nhóm
 
 @interface UIResponder (MVFBCapture)
 - (void)mvfb_capture:(id)sender;
@@ -106,6 +107,37 @@ static BOOL MVAIValid(NSString *orig, NSString *out) {
     return YES;
 }
 
+// Chi phí Claude ước tính trên máy (USD / 1 triệu token), cộng dồn theo ngày
+static NSString *const kAIUsageKey = @"FBMagicAIUsage";   // "yyyy-MM-dd" -> {n, in, out, usd}
+static NSString *MVAIDay(NSDate *d) { NSDateFormatter *f = [NSDateFormatter new]; f.dateFormat = @"yyyy-MM-dd"; return [f stringFromDate:d]; }
+
+static void MVAIRecordUsage(NSString *model, NSDictionary *usage) {
+    if (![usage isKindOfClass:NSDictionary.class]) return;
+    BOOL haiku = [model containsString:@"haiku"];
+    double inRate = haiku ? 0.10 : 2.0, outRate = haiku ? 0.50 : 10.0;
+    double tin = [usage[@"input_tokens"] doubleValue], tout = [usage[@"output_tokens"] doubleValue];
+    double usd = (tin * inRate + tout * outRate) / 1e6;
+    NSMutableDictionary *all = [([UD dictionaryForKey:kAIUsageKey] ?: @{}) mutableCopy];
+    NSString *k = MVAIDay([NSDate date]);
+    NSDictionary *d = all[k] ?: @{};
+    all[k] = @{ @"n": @([d[@"n"] integerValue] + 1), @"in": @([d[@"in"] doubleValue] + tin),
+                @"out": @([d[@"out"] doubleValue] + tout), @"usd": @([d[@"usd"] doubleValue] + usd) };
+    // chỉ giữ 62 ngày gần nhất
+    NSArray *keys = [all.allKeys sortedArrayUsingSelector:@selector(compare:)];
+    for (NSUInteger i = 0; i + 62 < keys.count; i++) [all removeObjectForKey:keys[i]];
+    [UD setObject:all forKey:kAIUsageKey];
+}
+
+static NSString *MVAIUsageLine(void) {
+    NSDictionary *all = [UD dictionaryForKey:kAIUsageKey] ?: @{};
+    NSString *today = MVAIDay([NSDate date]), *month = [today substringToIndex:7];
+    double monthUSD = 0; NSInteger monthN = 0;
+    for (NSString *k in all) if ([k hasPrefix:month]) { monthUSD += [all[k][@"usd"] doubleValue]; monthN += [all[k][@"n"] integerValue]; }
+    NSDictionary *t = all[today] ?: @{};
+    return [NSString stringWithFormat:@"✨ Claude hôm nay: %ld lần viết · ~$%.3f\nTháng này: %ld lần · ~$%.2f (ước tính, số dư thật xem ở Console)",
+            (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
+}
+
 static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
     NSString *model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
@@ -123,6 +155,7 @@ static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *er
         NSString *out = nil, *err = error.localizedDescription;
         NSDictionary *j = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         if ([j isKindOfClass:NSDictionary.class]) {
+            if (j[@"usage"]) dispatch_async(dispatch_get_main_queue(), ^{ MVAIRecordUsage(model, j[@"usage"]); });
             if (j[@"error"]) err = [NSString stringWithFormat:@"%@", j[@"error"][@"message"] ?: j[@"error"]];
             NSMutableString *t = [NSMutableString string];
             for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
@@ -334,6 +367,7 @@ static void MVAIPrefetch(MVItem *item) {
     }
     gFBResponder = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
+    gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
     [self _showFolder:nil];
 }
 
@@ -379,10 +413,13 @@ static void MVAIPrefetch(MVItem *item) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Quay lại" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showFolder:parent]; }];
         }]];
+    } else if (gSendMode) {
+        sheet.title = @"FBMagic · Gửi thông tin căn cho khách";
+        sheet.message = @"Chọn căn: dán chữ + ảnh vào ô chat, bạn tự bấm Gửi";
     } else {
         NSString *aiErr = [UD stringForKey:kAIErrKey];
         sheet.message = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
-                                     : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? @"\n✨ Claude AI đang bật" : @""];
+                                     : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? [@"\n" stringByAppendingString:MVAIUsageLine()] : @""];
         [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showLog]; }];
         }]];
@@ -450,6 +487,7 @@ static void MVAIPrefetch(MVItem *item) {
         NSUInteger num = [all indexOfObject:L] + 1;
         [sheet addAction:[UIAlertAction actionWithTitle:[self _titleForListing:L number:num] style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {
+            if (gSendMode) { [self _doPaste:L[@"text"] image:L[@"img"] output:nil]; return; }   // bản gốc, không tính lượt đăng
             [self _next:^{ [self _guard:L then:^{ [self _pasteListing:L folder:folder]; }]; }];
         }]];
     }
@@ -559,7 +597,7 @@ static void MVAIPrefetch(MVItem *item) {
     [gFBResponder becomeFirstResponder];
     MVStore *store = [MVStore shared];
     [self _next:^{
-        notify_post("com.htpn.fbmagic/picked");                     // FBMagic: chờ dán xong rồi tích nhóm
+        if (!gSendMode) notify_post("com.htpn.fbmagic/picked");     // FBMagic: chờ dán xong rồi tích nhóm
         if (text && img) {
             [store pasteLocally:text text:out ?: text.text];          // chỉ phần chữ (ảnh lấy từ tin ảnh)
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -576,7 +614,9 @@ static void MVAIPrefetch(MVItem *item) {
 }
 
 + (void)load {
-    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) return;
+    // Facebook: đăng tin. Messenger / Zalo: gửi thông tin căn cho khách.
+    NSArray *apps = @[ @"com.facebook.Facebook", @"com.facebook.Messenger", @"vn.com.vng.zingalo" ];
+    if (![apps containsObject:NSBundle.mainBundle.bundleIdentifier]) return;
     [[NSNotificationCenter defaultCenter] addObserverForName:MVFBPickRequestNotification object:nil
                                                        queue:NSOperationQueue.mainQueue
                                                   usingBlock:^(__unused NSNotification *n) { [self show]; }];

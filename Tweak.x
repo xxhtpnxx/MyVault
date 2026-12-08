@@ -556,6 +556,27 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 %group Keyboard
 
 // Bottom bar under the keyboard on Face ID iPhones (🌐/😀 on the left, 🎤 on the right)
+// Keyboard button: the Settings icon in round form (blue circle, white clipboard),
+// the same size as the globe key
+static UIImage *MVKeyboardIcon(void) {
+    static UIImage *img;
+    if (img) return img;
+    CGFloat d = 26;
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(d, d)];
+    img = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [[UIColor colorWithRed:30 / 255.0 green:136 / 255.0 blue:255 / 255.0 alpha:1] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+        UIImage *sym = [UIImage systemImageNamed:@"list.clipboard" withConfiguration:cfg]
+                    ?: [UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:cfg];
+        sym = [sym imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        CGSize s = sym.size;
+        [sym drawInRect:CGRectMake((d - s.width) / 2, (d - s.height) / 2, s.width, s.height)];
+    }];
+    img = [img imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    return img;
+}
+
 %hook UIKeyboardDockView
 - (void)layoutSubviews {
     %orig;
@@ -606,8 +627,8 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 
     if (!mine) {
         mine = [UIButton buttonWithType:UIButtonTypeSystem];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightRegular];
-        [mine setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:cfg] forState:UIControlStateNormal];
+        [mine setImage:MVKeyboardIcon() forState:UIControlStateNormal];
+        mine.adjustsImageWhenHighlighted = YES;
         [mine addTarget:[MVKeyboardTarget shared] action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
         [mine addTarget:[MVKeyboardTarget shared] action:@selector(prepare:) forControlEvents:UIControlEventTouchDown];
         UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:[MVKeyboardTarget shared]

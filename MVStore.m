@@ -655,7 +655,10 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", i.searchKey,
                              MVNormalize(i.sourceApp), MVNormalize([self folderWithID:i.folderID].name)];
             BOOL all = YES;
-            for (NSString *t in terms) if (![hay containsString:t]) { all = NO; break; }
+            for (NSString *t in terms) {
+                BOOL exclude = t.length > 1 && [t hasPrefix:@"-"];      // "-ban": bỏ các tin có chữ "bán"
+                if (exclude ? [hay containsString:[t substringFromIndex:1]] : ![hay containsString:t]) { all = NO; break; }
+            }
             if (!all) continue;
         }
         [out addObject:i];

@@ -108,6 +108,17 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     NSMutableArray<NSString *> *_gatherUIDs;   // ô tick cạnh cột giờ (Lịch sử), theo thứ tự tick
     UIView *_gatherBar;                   // nút nổi "📦 Gom (n) vào thư mục…" · ✕
     UIButton *_gatherButton;
+    // bộ lọc tìm kiếm
+    BOOL _searchMode;
+    UIButton *_cancelSearch, *_clearAllBtn;
+    UIStackView *_filterGrid, *_titleRow;
+    NSMutableDictionary<NSString *, UIView *> *_fChipViews;
+    NSMutableDictionary<NSString *, UIButton *> *_fLabelBtns, *_fXBtns;
+    NSInteger _fDays;                     // -1 = tắt, 0 = hôm nay, n = n ngày
+    BOOL _fAllFolders, _fPOn, _fAOn;
+    double _fPMin, _fPMax, _fAMin, _fAMax;
+    NSInteger _fFloors;
+    NSMutableArray<NSString *> *_fPlaces;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -277,7 +288,39 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [_searchBar.heightAnchor constraintEqualToConstant:42].active = YES;   // slimmer than the default 56
 
     // ô tìm kiếm dài hết phần danh sách, tên thư mục nằm ngay dưới
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_searchBar, _folderTitle]];
+    _fDays = -1;
+    _fPlaces = [NSMutableArray array];
+    _cancelSearch = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cancelSearch setTitle:@"Huỷ" forState:UIControlStateNormal];
+    _cancelSearch.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    [_cancelSearch setTitleColor:MVHex(kTintTeal.fg) forState:UIControlStateNormal];
+    _cancelSearch.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 6);
+    [_cancelSearch setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_cancelSearch setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _cancelSearch.hidden = YES;
+    __weak typeof(self) wsSearch = self;
+    [_cancelSearch addAction:[UIAction actionWithHandler:^(UIAction *a) { [wsSearch _setSearchMode:NO]; }] forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:@[_searchBar, _cancelSearch]];
+    searchRow.spacing = 0;
+    _filterGrid = [self _buildFilterGrid];
+    _filterGrid.hidden = YES;
+    _clearAllBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    _clearAllBtn.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    MVStyleTile(_clearAllBtn, kTintRed, 3);
+    _clearAllBtn.layer.borderWidth = 1;
+    _clearAllBtn.contentEdgeInsets = UIEdgeInsetsMake(2, 7, 2, 7);
+    [_clearAllBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_clearAllBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _clearAllBtn.hidden = YES;
+    [_clearAllBtn addAction:[UIAction actionWithHandler:^(UIAction *a) { [wsSearch _resetFilters]; [wsSearch _filterChanged]; }] forControlEvents:UIControlEventTouchUpInside];
+    [_folderTitle setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [_folderTitle setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    _titleRow = [[UIStackView alloc] initWithArrangedSubviews:@[_folderTitle, _clearAllBtn]];
+    _titleRow.alignment = UIStackViewAlignmentCenter;
+    _titleRow.spacing = 6;
+    _titleRow.layoutMarginsRelativeArrangement = YES;
+    _titleRow.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 0, 2, 8);
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[searchRow, _filterGrid, _titleRow]];
     header.axis = UILayoutConstraintAxisVertical;
     header.alignment = UIStackViewAlignmentFill;
     header.spacing = 0;
@@ -877,14 +920,19 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         _menuButton.action = nil;
         [self _setNavMenu:[self _historyMenu]];
     }
-    _folderTitle.hidden = !fav;
+    _searchMode = NO;
+    [self _resetFilters];
+    _cancelSearch.hidden = YES;
+    _filterGrid.hidden = YES;
+    _titleRow.hidden = !fav;
+    [self _updateFilterChips];
     _searchBar.placeholder = fav ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử";
     [self _layoutSidebarAnimated:NO];
     [self _reload];
 }
 
 - (void)_layoutSidebarAnimated:(BOOL)animated {
-    BOOL show = [self _isFavorites] && !gSidebarHidden;
+    BOOL show = [self _isFavorites] && !gSidebarHidden && !_searchMode;   // đang tìm: ẩn cột thư mục cho rộng
     _sidebarWidth.active = NO;
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:(show ? gSidebarWidth : 0)];
     _sidebarWidth.active = YES;
@@ -1180,6 +1228,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         _folderTitle.text = [NSString stringWithFormat:@"   📁 %@ · %lu tin", folder.name ?: @"Tất cả",
                              (unsigned long)[store itemsWithFilter:(folder ? MVFilterFolder : MVFilterAll) folder:folder favoritesOnly:YES query:nil].count];
         MVFilterKind kind = folder ? MVFilterFolder : MVFilterAll;
+        if (_searchMode && _fAllFolders) kind = MVFilterAll;    // bộ lọc "Tất cả thư mục"
         // Yêu thích: ordered and numbered by when each item was put into its folder
         when = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
         scope = [store itemsWithFilter:kind folder:folder favoritesOnly:YES query:nil];
@@ -1196,6 +1245,18 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
             scope = [scope filteredArrayUsingPredicate:notSaved];
             _data = [_data filteredArrayUsingPredicate:notSaved];
         }
+    }
+
+    // Bộ lọc tìm kiếm: thời gian, khu vực, giá, diện tích, số tầng
+    if (_searchMode && [self _filtersActive]) {
+        BOOL favF = [self _isFavorites];
+        NSPredicate *ok = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return [self _passesFilters:i favorites:favF]; }];
+        _data = [_data filteredArrayUsingPredicate:ok];
+    }
+    if (_searchMode) {
+        MVFolder *folder = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
+        NSString *where = ![self _isFavorites] ? @"Lịch sử" : (_fAllFolders || !folder ? @"tất cả thư mục" : [@"📁 " stringByAppendingString:folder.name]);
+        _folderTitle.text = [NSString stringWithFormat:@"   🔍 %lu tin · %@", (unsigned long)_data.count, where];
     }
 
     // Locked folders: content stays hidden until opened with the PIN
@@ -1239,6 +1300,363 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [_sidebar reloadData];
 }
 
+#pragma mark - Bộ lọc tìm kiếm (2 hàng, hiện khi bấm ô tìm kiếm)
+
+static const MVTint kTintChipOff = { 0x161618, 0x3A3A3E, 0xD0D0D4 };
+static NSArray<NSString *> *MVFilterKeys(void) { return @[@"time", @"scope", @"place", @"price", @"area", @"floor"]; }
+static NSMutableArray<NSString *> *gCustomPlaces;   // khu vực tự nhập (giữ đến khi SpringBoard khởi động lại)
+
+static NSString *MVFold(NSString *s) {
+    if (!s.length) return @"";
+    s = [s stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    s = [s stringByReplacingOccurrencesOfString:@"Đ" withString:@"d"];
+    return [s stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+}
+
+static NSString *MVStripFolderPrefix(NSString *name) {
+    static NSRegularExpression *pre;
+    if (!pre) pre = [NSRegularExpression regularExpressionWithPattern:@"^\\s*[A-ZĐ]{1,4}\\s*-\\s+(?=\\S)" options:0 error:nil];
+    NSString *cut = [pre stringByReplacingMatchesInString:name ?: @"" options:0 range:NSMakeRange(0, name.length) withTemplate:@""];
+    return cut.length >= 2 ? cut : (name ?: @"");
+}
+
+static double MVNum(NSString *s) { return [[s stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue]; }
+
+// Đọc giá (triệu), diện tích (m²), số tầng trong chữ của tin; NAN / 0 = không thấy
+static void MVParseListing(MVItem *i, double *price, double *area, NSInteger *floors) {
+    static NSCache *cache;
+    static NSRegularExpression *rePrice, *reArea, *reArea2, *reFloor;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [NSCache new];
+        rePrice = [NSRegularExpression regularExpressionWithPattern:@"(\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|ty|ti)(\\d)?(?![a-z0-9])" options:0 error:nil];
+        reArea  = [NSRegularExpression regularExpressionWithPattern:@"(\\d+(?:[.,]\\d+)?)\\s*(?:m2|m²|m\\^2|met vuong)(?![a-z0-9])" options:0 error:nil];
+        reArea2 = [NSRegularExpression regularExpressionWithPattern:@"(?:^|[^a-z])(?:dt|dien tich)\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)?)" options:0 error:nil];
+        reFloor = [NSRegularExpression regularExpressionWithPattern:@"(?:^|[^0-9.,])(\\d{1,2})\\s*(?:tang|t)(?![a-z0-9])" options:0 error:nil];
+    });
+    *price = NAN; *area = NAN; *floors = 0;
+    if (i.type == MVItemTypeImage || !i.text.length) return;
+    NSString *key = [NSString stringWithFormat:@"%@|%lu", i.uid, (unsigned long)i.text.hash];
+    NSArray *hit = [cache objectForKey:key];
+    if (!hit) {
+        NSString *t = MVFold(i.text);
+        NSRange all = NSMakeRange(0, t.length);
+        double p = NAN, a = NAN; NSInteger f = 0;
+        NSTextCheckingResult *m = [rePrice firstMatchInString:t options:0 range:all];
+        if (m) {
+            p = MVNum([t substringWithRange:[m rangeAtIndex:1]]);
+            NSString *u = [t substringWithRange:[m rangeAtIndex:2]];
+            if ([m rangeAtIndex:3].location != NSNotFound) p += [[t substringWithRange:[m rangeAtIndex:3]] doubleValue] / 10;   // "1tr5" = 1,5 triệu
+            if ([u isEqualToString:@"ty"] || [u isEqualToString:@"ti"]) p *= 1000;
+        }
+        m = [reArea firstMatchInString:t options:0 range:all] ?: [reArea2 firstMatchInString:t options:0 range:all];
+        if (m) a = MVNum([t substringWithRange:[m rangeAtIndex:1]]);
+        m = [reFloor firstMatchInString:t options:0 range:all];
+        if (m) f = [[t substringWithRange:[m rangeAtIndex:1]] integerValue];
+        hit = @[@(p), @(a), @(f)];
+        [cache setObject:hit forKey:key];
+    }
+    *price = [hit[0] doubleValue]; *area = [hit[1] doubleValue]; *floors = [hit[2] integerValue];
+}
+
+static NSString *MVFmt(double v) {
+    return fabs(v - round(v)) < 0.01 ? [NSString stringWithFormat:@"%.0f", v] : [[NSString stringWithFormat:@"%.1f", v] stringByReplacingOccurrencesOfString:@"." withString:@","];
+}
+
+- (BOOL)_filterOn:(NSString *)k {
+    if ([k isEqualToString:@"time"])  return _fDays >= 0;
+    if ([k isEqualToString:@"scope"]) return _fAllFolders;
+    if ([k isEqualToString:@"place"]) return _fPlaces.count > 0;
+    if ([k isEqualToString:@"price"]) return _fPOn;
+    if ([k isEqualToString:@"area"])  return _fAOn;
+    return _fFloors > 0;
+}
+
+- (NSUInteger)_activeFilterCount {
+    NSUInteger n = 0;
+    for (NSString *k in MVFilterKeys()) if ([self _filterOn:k]) n++;
+    return n;
+}
+
+- (BOOL)_filtersActive { return [self _activeFilterCount] > 0; }
+
+- (void)_clearFilter:(NSString *)k {
+    if ([k isEqualToString:@"time"])  _fDays = -1;
+    if ([k isEqualToString:@"scope"]) _fAllFolders = NO;
+    if ([k isEqualToString:@"place"]) [_fPlaces removeAllObjects];
+    if ([k isEqualToString:@"price"]) _fPOn = NO;
+    if ([k isEqualToString:@"area"])  _fAOn = NO;
+    if ([k isEqualToString:@"floor"]) _fFloors = 0;
+}
+
+- (void)_resetFilters { for (NSString *k in MVFilterKeys()) [self _clearFilter:k]; }
+
+- (NSString *)_filterLabel:(NSString *)k {
+    BOOL on = [self _filterOn:k];
+    if ([k isEqualToString:@"time"])
+        return !on ? @"⏱ Thời gian" : (_fDays == 0 ? @"⏱ Hôm nay" : [NSString stringWithFormat:@"⏱ %ld ngày", (long)_fDays]);
+    if ([k isEqualToString:@"scope"]) return on ? @"📁 Tất cả" : @"📁 Thư mục này";
+    if ([k isEqualToString:@"place"]) {
+        if (!on) return @"📍 Khu vực";
+        return _fPlaces.count == 1 ? [@"📍 " stringByAppendingString:_fPlaces[0]]
+                                   : [NSString stringWithFormat:@"📍 %@ +%lu", _fPlaces[0], (unsigned long)_fPlaces.count - 1];
+    }
+    if ([k isEqualToString:@"price"]) {
+        if (!on) return @"💰 Giá";
+        if (_fPMax >= 1e8) return [NSString stringWithFormat:@"💰 > %@tr", MVFmt(_fPMin)];
+        if (_fPMin <= 0) return [NSString stringWithFormat:@"💰 < %@tr", MVFmt(_fPMax)];
+        return [NSString stringWithFormat:@"💰 %@–%@tr", MVFmt(_fPMin), MVFmt(_fPMax)];
+    }
+    if ([k isEqualToString:@"area"]) {
+        if (!on) return @"📐 Diện tích";
+        if (_fAMax >= 1e8) return [NSString stringWithFormat:@"📐 ≥ %@m²", MVFmt(_fAMin)];
+        return [NSString stringWithFormat:@"📐 %@–%@m²", MVFmt(_fAMin), MVFmt(_fAMax)];
+    }
+    return on ? [NSString stringWithFormat:@"🏢 ≥ %ld tầng", (long)_fFloors] : @"🏢 Số tầng";
+}
+
+- (void)_filterChanged {
+    [self _updateFilterChips];
+    [self _reloadListOnly];
+}
+
+- (UIAction *)_opt:(NSString *)title on:(BOOL)on handler:(void (^)(void))h {
+    __weak typeof(self) ws = self;
+    UIAction *a = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *x) { h(); [ws _filterChanged]; }];
+    a.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
+    return a;
+}
+
+- (void)_askRange:(NSString *)title unit:(NSString *)unit done:(void (^)(double lo, double hi))done {
+    [MVTextPrompt showWithTitle:title message:[NSString stringWithFormat:@"Để trống một ô = không giới hạn (%@)", unit]
+                         fields:@[@"Từ", @"Đến"] values:@[@"", @""] secure:NO okButton:@"Lọc"
+                     hideWindow:self.view.window completion:^(NSInteger button, NSArray<NSString *> *texts) {
+        if (button != 0 || texts.count < 2) return;
+        NSString *a = [texts[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSString *b = [texts[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!a.length && !b.length) return;
+        double lo = a.length ? MVNum(a) : 0, hi = b.length ? MVNum(b) : 1e9;
+        if (hi < lo) { double t = lo; lo = hi; hi = t; }
+        dispatch_async(dispatch_get_main_queue(), ^{ done(lo, hi); });
+    }];
+}
+
+- (UIMenu *)_filterMenu:(NSString *)k {
+    __weak typeof(self) ws = self;
+    NSMutableArray *els = [NSMutableArray array];
+    if ([k isEqualToString:@"time"]) {
+        NSArray *d = @[@0, @3, @7, @30];
+        for (NSNumber *n in d) {
+            NSInteger v = n.integerValue;
+            [els addObject:[self _opt:(v == 0 ? @"Hôm nay" : [NSString stringWithFormat:@"%ld ngày gần đây", (long)v]) on:_fDays == v handler:^{
+                __strong typeof(ws) s = ws; if (s) s->_fDays = s->_fDays == v ? -1 : v; }]];
+        }
+        return [UIMenu menuWithTitle:@"Thời gian lưu tin" children:els];
+    }
+    if ([k isEqualToString:@"scope"]) {
+        [els addObject:[self _opt:@"Thư mục đang mở" on:!_fAllFolders handler:^{ __strong typeof(ws) s = ws; if (s) s->_fAllFolders = NO; }]];
+        [els addObject:[self _opt:@"Tất cả thư mục" on:_fAllFolders handler:^{ __strong typeof(ws) s = ws; if (s) s->_fAllFolders = YES; }]];
+        return [UIMenu menuWithTitle:@"Tìm trong" children:els];
+    }
+    if ([k isEqualToString:@"place"]) {
+        NSMutableOrderedSet<NSString *> *names = [NSMutableOrderedSet orderedSet];
+        for (NSString *p in gCustomPlaces) [names addObject:p];
+        for (MVFolder *f in [MVStore shared].folders) {
+            if ([[MVStore shared] childrenOfFolder:f].count) continue;   // nhóm: chỉ lấy thư mục con
+            NSString *n = MVStripFolderPrefix(f.name);
+            if (n.length) [names addObject:n];
+        }
+        for (NSString *p in _fPlaces) [names addObject:p];
+        NSMutableArray *places = [NSMutableArray array];
+        for (NSString *n in names) {
+            [places addObject:[self _opt:n on:[_fPlaces containsObject:n] handler:^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                if ([s->_fPlaces containsObject:n]) [s->_fPlaces removeObject:n]; else [s->_fPlaces addObject:n];
+            }]];
+        }
+        UIAction *type = [UIAction actionWithTitle:@"Nhập tên phố / khu vực…" image:[UIImage systemImageNamed:@"keyboard"] identifier:nil handler:^(UIAction *x) {
+            [MVTextPrompt showWithTitle:@"Lọc theo khu vực" message:@"VD: Chiến Thắng, Văn Quán (không cần dấu)" placeholder:@"Tên phố / khu vực"
+                                   text:nil okButton:@"Lọc" otherButton:nil hideWindow:ws.view.window completion:^(NSInteger button, NSString *text) {
+                NSString *t = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                if (button != 0 || !t.length) return;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(ws) s = ws; if (!s) return;
+                    if (!gCustomPlaces) gCustomPlaces = [NSMutableArray array];
+                    if (![gCustomPlaces containsObject:t]) [gCustomPlaces insertObject:t atIndex:0];
+                    if (![s->_fPlaces containsObject:t]) [s->_fPlaces addObject:t];
+                    [s _filterChanged];
+                });
+            }];
+        }];
+        UIMenu *list = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:places];
+        return [UIMenu menuWithTitle:@"Khu vực (chọn nhiều — tìm trong nội dung và tên thư mục)" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[type]], list]];
+    }
+    if ([k isEqualToString:@"price"]) {
+        double r[][2] = {{0, 10}, {10, 20}, {20, 30}, {30, 50}, {50, 1e9}};
+        NSArray *t = @[@"Dưới 10 triệu", @"10 – 20 triệu", @"20 – 30 triệu", @"30 – 50 triệu", @"Trên 50 triệu"];
+        for (int j = 0; j < 5; j++) {
+            double lo = r[j][0], hi = r[j][1];
+            BOOL on = _fPOn && _fPMin == lo && _fPMax == hi;
+            [els addObject:[self _opt:t[j] on:on handler:^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                if (on) s->_fPOn = NO; else { s->_fPOn = YES; s->_fPMin = lo; s->_fPMax = hi; }
+            }]];
+        }
+        [els addObject:[UIAction actionWithTitle:@"Tự nhập khoảng giá…" image:[UIImage systemImageNamed:@"keyboard"] identifier:nil handler:^(UIAction *x) {
+            [ws _askRange:@"Giá (triệu)" unit:@"triệu; 1 tỷ = 1000" done:^(double lo, double hi) {
+                __strong typeof(ws) s = ws; if (!s) return;
+                s->_fPOn = YES; s->_fPMin = lo; s->_fPMax = hi; [s _filterChanged];
+            }];
+        }]];
+        return [UIMenu menuWithTitle:@"Giá — đọc \"15tr\", \"15 triệu\", \"3,5 tỷ\"" children:els];
+    }
+    if ([k isEqualToString:@"area"]) {
+        for (NSNumber *n in @[@30, @40, @50, @80, @100]) {
+            double v = n.doubleValue;
+            BOOL on = _fAOn && _fAMin == v && _fAMax >= 1e8;
+            [els addObject:[self _opt:[NSString stringWithFormat:@"Từ %.0f m²", v] on:on handler:^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                if (on) s->_fAOn = NO; else { s->_fAOn = YES; s->_fAMin = v; s->_fAMax = 1e9; }
+            }]];
+        }
+        [els addObject:[UIAction actionWithTitle:@"Tự nhập khoảng m²…" image:[UIImage systemImageNamed:@"keyboard"] identifier:nil handler:^(UIAction *x) {
+            [ws _askRange:@"Diện tích (m²)" unit:@"m²" done:^(double lo, double hi) {
+                __strong typeof(ws) s = ws; if (!s) return;
+                s->_fAOn = YES; s->_fAMin = lo; s->_fAMax = hi; [s _filterChanged];
+            }];
+        }]];
+        return [UIMenu menuWithTitle:@"Diện tích — đọc \"45m2\", \"65m²\", \"DT 50\"" children:els];
+    }
+    for (NSInteger v = 2; v <= 7; v++) {
+        [els addObject:[self _opt:[NSString stringWithFormat:@"Từ %ld tầng", (long)v] on:_fFloors == v handler:^{
+            __strong typeof(ws) s = ws; if (s) s->_fFloors = s->_fFloors == v ? 0 : v;
+        }]];
+    }
+    return [UIMenu menuWithTitle:@"Số tầng — đọc \"5 tầng\", \"4T\"" children:els];
+}
+
+- (UIStackView *)_buildFilterGrid {
+    _fLabelBtns = [NSMutableDictionary dictionary];
+    _fXBtns = [NSMutableDictionary dictionary];
+    _fChipViews = [NSMutableDictionary dictionary];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSArray *keys = MVFilterKeys();
+    for (int r = 0; r < 2; r++) {
+        NSMutableArray *chips = [NSMutableArray array];
+        for (int c = 0; c < 3; c++) {
+            NSString *k = keys[r * 3 + c];
+            UIView *box = [UIView new];
+            box.layer.cornerRadius = 3;
+            box.layer.borderWidth = 1.2;
+            box.clipsToBounds = YES;
+            UIButton *lb = [UIButton buttonWithType:UIButtonTypeSystem];
+            lb.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+            lb.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+            lb.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+            lb.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 2);
+            lb.showsMenuAsPrimaryAction = YES;
+            UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
+            [x setTitle:@"✕" forState:UIControlStateNormal];
+            x.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+            __weak typeof(self) ws = self;
+            [x addAction:[UIAction actionWithHandler:^(UIAction *a) { [ws _clearFilter:k]; [ws _filterChanged]; }] forControlEvents:UIControlEventTouchUpInside];
+            UIView *sep = [UIView new];
+            sep.backgroundColor = [MVHex(kTintTeal.border) colorWithAlphaComponent:0.6];
+            UIStackView *h = [[UIStackView alloc] initWithArrangedSubviews:@[lb, sep, x]];
+            h.translatesAutoresizingMaskIntoConstraints = NO;
+            [box addSubview:h];
+            [NSLayoutConstraint activateConstraints:@[
+                [h.leadingAnchor constraintEqualToAnchor:box.leadingAnchor], [h.trailingAnchor constraintEqualToAnchor:box.trailingAnchor],
+                [h.topAnchor constraintEqualToAnchor:box.topAnchor], [h.bottomAnchor constraintEqualToAnchor:box.bottomAnchor],
+                [box.heightAnchor constraintEqualToConstant:26],
+                [sep.widthAnchor constraintEqualToConstant:1],
+                [x.widthAnchor constraintEqualToConstant:24],
+            ]];
+            [lb setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+            _fLabelBtns[k] = lb; _fXBtns[k] = x; _fChipViews[k] = box;
+            [chips addObject:box];
+        }
+        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:chips];
+        row.distribution = UIStackViewDistributionFillEqually;
+        row.spacing = 4;
+        [rows addObject:row];
+    }
+    UIStackView *grid = [[UIStackView alloc] initWithArrangedSubviews:rows];
+    grid.axis = UILayoutConstraintAxisVertical;
+    grid.spacing = 4;
+    grid.layoutMarginsRelativeArrangement = YES;
+    grid.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(2, 8, 4, 8);
+    return grid;
+}
+
+- (void)_updateFilterChips {
+    if (!_fChipViews) return;
+    BOOL fav = [self _isFavorites];
+    for (NSString *k in MVFilterKeys()) {
+        BOOL on = [self _filterOn:k];
+        MVTint t = on ? kTintTeal : kTintChipOff;
+        UIView *box = _fChipViews[k];
+        box.backgroundColor = on ? [MVHex(kTintTeal.fg) colorWithAlphaComponent:0.13] : MVHex(t.bg);
+        box.layer.borderColor = (on ? MVHex(kTintTeal.fg) : MVHex(t.border)).CGColor;
+        UIButton *lb = _fLabelBtns[k];
+        [lb setTitle:[self _filterLabel:k] forState:UIControlStateNormal];
+        [lb setTitleColor:(on ? MVHex(kTintTeal.fg) : MVHex(t.fg)) forState:UIControlStateNormal];
+        lb.menu = [self _filterMenu:k];
+        _fXBtns[k].hidden = !on;
+        [_fXBtns[k] setTitleColor:MVHex(kTintTeal.fg) forState:UIControlStateNormal];
+        UIView *sep = lb.superview.subviews.count > 1 ? ((UIStackView *)lb.superview).arrangedSubviews[1] : nil;
+        sep.hidden = !on;
+        BOOL usable = ![k isEqualToString:@"scope"] || fav;      // Lịch sử không có thư mục
+        box.alpha = usable ? 1 : 0.35;
+        box.userInteractionEnabled = usable;
+    }
+    NSUInteger n = [self _activeFilterCount];
+    _clearAllBtn.hidden = !(_searchMode && n);
+    [_clearAllBtn setTitle:[NSString stringWithFormat:@"✕ Xoá hết (%lu)", (unsigned long)n] forState:UIControlStateNormal];
+}
+
+- (BOOL)_passesFilters:(MVItem *)i favorites:(BOOL)fav {
+    if (_fDays >= 0) {
+        NSDate *d = fav ? (i.favoritedAt ?: i.date) : i.date;
+        NSDate *from = _fDays == 0 ? [NSCalendar.currentCalendar startOfDayForDate:NSDate.date]
+                                   : [NSDate dateWithTimeIntervalSinceNow:-(double)_fDays * 86400];
+        if ([d compare:from] == NSOrderedAscending) return NO;
+    }
+    if (_fPOn || _fAOn || _fFloors) {
+        double p, a; NSInteger f;
+        MVParseListing(i, &p, &a, &f);
+        if (_fPOn && (isnan(p) || p < _fPMin || p > _fPMax)) return NO;
+        if (_fAOn && (isnan(a) || a < _fAMin || a > _fAMax)) return NO;
+        if (_fFloors && (f == 0 || f < _fFloors)) return NO;
+    }
+    if (_fPlaces.count) {
+        NSString *hay = [NSString stringWithFormat:@"%@ %@", i.searchKey, MVFold([[MVStore shared] folderWithID:i.folderID].name)];
+        BOOL any = NO;
+        for (NSString *p in _fPlaces) if ([hay containsString:MVFold(p)]) { any = YES; break; }
+        if (!any) return NO;
+    }
+    return YES;
+}
+
+- (void)_setSearchMode:(BOOL)on {
+    if (_searchMode == on) return;
+    _searchMode = on;
+    if (!on) {
+        [self _resetFilters];
+        _searchBar.text = @"";
+        [self _hideSearchKeyboard];
+        [_searchBar resignFirstResponder];
+    }
+    [UIView performWithoutAnimation:^{
+        self->_cancelSearch.hidden = !on;
+        self->_filterGrid.hidden = !on;
+        self->_titleRow.hidden = !([self _isFavorites] || on);
+    }];
+    [self _updateFilterChips];
+    [self _layoutSidebarAnimated:YES];
+    [self _reloadListOnly];
+}
+
 #pragma mark - Search
 
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)text { [self _reloadListOnly]; }
@@ -1246,6 +1664,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 // SpringBoard overlay text fields can't get the system keyboard over an app,
 // so search uses CopyHTPN's own keyboard inside the panel (search-as-you-type).
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
+    if (!_searchMode) [self _setSearchMode:YES];     // hiện bộ lọc, thu cột thư mục
     if ([MVStore shared].isClient) return YES; // inside an app: the real keyboard works
     [self _showSearchKeyboard];
     return NO;
@@ -2062,10 +2481,10 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 
     NSInteger r = ip.row;
     if (r == 0) {
-        c.textLabel.text = @"Tất cả";
+        c.textLabel.text = @"🗂 Tất cả";
         c.detailTextLabel.text = _favCount ? [NSString stringWithFormat:@"%lu", (unsigned long)_favCount] : nil;
     } else if ([self _isActionRow:r]) {
-        c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : @"+/-";
+        c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : @"＋ Thư mục";
         if (_selectFolders) c.textLabel.text = @"Huỷ chọn";
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
@@ -2084,7 +2503,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             NSString *cut = [pre stringByReplacingMatchesInString:shown options:0 range:NSMakeRange(0, shown.length) withTemplate:@""];
             if (cut.length >= 2) shown = cut;
         }
-        c.textLabel.text = [NSString stringWithFormat:@"%@%@%@", prefix, lock, shown];
+        c.textLabel.text = [NSString stringWithFormat:@"%@%@📁 %@", prefix, lock, shown];
         c.indentationLevel = child ? 1 : 0;
         c.indentationWidth = 8;
         if (child) c.textLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1];
@@ -2354,7 +2773,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 // the time each item was saved, so moving it gives it a time between its new neighbours)
 // Both tabs, no search: Yêu thích is ordered by when each item was saved, Lịch sử by copy time
 // (pinned first); moving an item gives it a time between its new neighbours.
-- (BOOL)_canReorderList { return !_searchBar.text.length; }
+- (BOOL)_canReorderList { return !_searchBar.text.length && ![self _filtersActive]; }
 
 - (void)_moveListItemFrom:(NSInteger)from to:(NSInteger)to {
     if (from == to || from < 0 || from >= (NSInteger)_data.count) return;

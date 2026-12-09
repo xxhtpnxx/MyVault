@@ -1244,6 +1244,7 @@ static NSString *MVResponderText(UIResponder *r) {
     [gQueueTimer invalidate];
     gQueueTimer = nil;
     gQueue = nil;
+    gQueueTotal = 0;
 }
 
 + (void)_sendOne:(NSDictionary *)L {
@@ -1251,9 +1252,85 @@ static NSString *MVResponderText(UIResponder *r) {
     else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];      // bản gốc, không tính lượt đăng
 }
 
+// Messenger: nút gửi cạnh ô chat (nhãn "Gửi" / "Send"), tâm theo toạ độ màn hình
+static BOOL MVFindSendButton(CGPoint *out) {
+    UIWindow *w = MVKeyWindow();
+    NSMutableArray *views = [NSMutableArray array];
+    MVCollectViews(w, UIView.class, views);
+    CGFloat H = w.bounds.size.height;
+    UIView *best = nil;
+    for (UIView *v in views) {
+        NSString *a = [v.accessibilityLabel lowercaseString];
+        if (![a isEqualToString:@"gửi"] && ![a isEqualToString:@"send"]) continue;
+        CGRect f = [v convertRect:v.bounds toView:nil];
+        if (f.size.width < 10 || f.size.width > 120 || f.origin.y < H * 0.3) continue;   // nút nhỏ, nửa dưới màn hình
+        if (!best || f.origin.y > [best convertRect:best.bounds toView:nil].origin.y) best = v;
+    }
+    if (!best) {
+        // Dự phòng: mũi tên gửi nằm sát mép phải, ngang dòng cuối ô chat
+        // (đo trên 14 Pro Max: tâm ~ (404, 547) khi đáy ô chat ở ~567)
+        UIView *tv = [gFBResponder isKindOfClass:UIView.class] ? (UIView *)gFBResponder : nil;
+        if (!tv.window) return NO;
+        CGRect r = [tv convertRect:tv.bounds toView:nil];
+        CGFloat bottom = CGRectGetMaxY(r);
+        for (UIView *x = tv.superview; x && x != w; x = x.superview) {           // khung ô chat bao quanh chữ
+            CGRect fx = [x convertRect:x.bounds toView:nil];
+            if (fx.size.width > w.bounds.size.width * 0.95 || fx.size.height > H * 0.6) break;
+            bottom = MAX(bottom, CGRectGetMaxY(fx));
+        }
+        *out = [w convertPoint:CGPointMake(w.bounds.size.width - 26, bottom - 20) toCoordinateSpace:w.screen.fixedCoordinateSpace];
+        NSLog(@"[FBMagic] nút Gửi (dự phòng) tại %.0f, %.0f", out->x, out->y);
+        return YES;
+    }
+    CGRect f = [best convertRect:best.bounds toView:nil];
+    *out = [w convertPoint:CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f)) toCoordinateSpace:w.screen.fixedCoordinateSpace];
+    return YES;
+}
+
+// Tự bấm Gửi sau khi chữ + ảnh đã dán, chờ ô chat trống lại rồi gọi done
++ (void)_autoSend:(void (^)(void))done {
+    __block int ticks = 0;
+    __block BOOL tapped = NO;
+    [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
+        ++ticks;
+        if (!gQueueTotal) { [t invalidate]; return; }                            // đã huỷ
+        if (!tapped) {
+            CGPoint p;
+            if (ticks >= 2 && MVFindSendButton(&p)) { tapped = YES; ticks = 0; MVAskSBTap(p); return; }
+            if (ticks > 30) { [t invalidate]; MVExtToast(@"không thấy nút Gửi, bạn bấm tay giúp"); [self _watchQueue]; }
+            return;
+        }
+        NSString *txt = [MVResponderText(gFBResponder) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (txt.length && ticks < 20) return;                                    // chưa gửi xong
+        [t invalidate];
+        if (txt.length) { MVExtToast(@"chưa gửi được, bạn bấm Gửi giúp"); [self _watchQueue]; return; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), done);
+    }];
+}
+
+// Messenger: dán căn -> chờ ảnh dán xong -> tự bấm Gửi -> căn tiếp theo
++ (void)_autoSendFrom:(NSUInteger)k {
+    if (!gQueue || k >= gQueue.count) { [self _stopQueue]; gQueueTotal = 0; return; }
+    NSDictionary *L = gQueue[k];
+    [self _sendOne:L];
+    MVExtToast([NSString stringWithFormat:@"đang gửi căn %lu/%lu", (unsigned long)k + 1, (unsigned long)gQueue.count]);
+    MVItem *img = L[@"img"];
+    double wait = img.imageCount ? 3.5 + 0.3 * img.imageCount : 1.5;         // chờ ảnh dán xong
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!gQueue) return;
+        [self _autoSend:^{ [self _autoSendFrom:k + 1]; }];
+    });
+}
+
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls {
     [self _stopQueue];
     if (!Ls.count) { [gFBResponder becomeFirstResponder]; return; }
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Messenger"]) {   // tự gửi từng căn
+        gQueue = [Ls mutableCopy];
+        gQueueTotal = Ls.count;
+        [self _autoSendFrom:0];
+        return;
+    }
     [self _sendOne:Ls.firstObject];
     if (Ls.count == 1) return;
     gQueue = [[Ls subarrayWithRange:NSMakeRange(1, Ls.count - 1)] mutableCopy];

@@ -663,6 +663,21 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         }
         [out addObject:i];
     }
+    // Nhiều chữ: ưu tiên tin có đúng cụm liền nhau ("trung van" → Trung Văn, không ra Quang Trung … Văn Phú).
+    // Có tin khớp đúng cụm thì chỉ hiện các tin đó; không có mới hiện tin chứa đủ các chữ rời.
+    NSMutableArray<NSString *> *plus = [NSMutableArray array];
+    for (NSString *t in terms) if (!(t.length > 1 && [t hasPrefix:@"-"])) [plus addObject:t];
+    if (plus.count > 1 && out.count) {
+        NSString *phrase = [plus componentsJoinedByString:@" "];
+        NSMutableArray *exact = [NSMutableArray array];
+        for (MVItem *i in out) {
+            NSString *hay = [NSString stringWithFormat:@" %@ %@ ", [i.searchKey stringByReplacingOccurrencesOfString:@"\n" withString:@" "],
+                             MVNormalize([self folderWithID:i.folderID].name)];
+            hay = [[hay componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@" "];
+            if ([hay containsString:phrase]) [exact addObject:i];
+        }
+        if (exact.count) out = exact;
+    }
     // "Cụm từ dán nhanh": an exact abbreviation match jumps to the top
     NSString *nq = [MVNormalize(q) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (nq.length) {

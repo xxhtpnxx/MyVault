@@ -1,4 +1,5 @@
 #import "MVPanelController.h"
+#import "MVBubbleWindow.h"
 #import "MVStore.h"
 #import "MVItemCell.h"
 #import "MVShared.h"
@@ -186,6 +187,8 @@ static NSString *MVStripFolderPrefix(NSString *name);
     NSMutableArray<NSString *> *_fPlaces;
     NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
+    id _kbObserver;
+    BOOL _kbShown;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -1951,21 +1954,29 @@ static NSString *MVFmt(double v) {
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
     if (!_searchMode) [self _setSearchMode:YES];     // hiện bộ lọc, thu cột thư mục
     if ([MVStore shared].isClient) return YES; // inside an app: the real keyboard works
-    if (gSearchKeyboard == 1) { [self _showSearchKeyboard]; return NO; }
-    // Bàn phím máy: SpringBoard không mở được bàn phím trong bảng đè lên app,
-    // nên gõ trong hộp nhập của hệ thống (có Telex/VNI, giọng nói), bảng vẫn hiện phía sau.
+    // Bàn phím máy gõ thẳng vào ô tìm kiếm: xin quyền bàn phím cho cửa sổ SpringBoard.
+    // Nếu sau 0,8 giây bàn phím máy không lên (app đang mở giữ bàn phím) thì dùng bàn phím CopyHTPN.
+    static NSMutableSet<NSString *> *noKB;
+    if (!noKB) noKB = [NSMutableSet set];
+    NSString *front = [MVStore frontmostBundleID] ?: @"com.apple.springboard";
+    if (gSearchKeyboard == 1 || [noKB containsObject:front]) { [self _showSearchKeyboard]; return NO; }
+    if (!_kbObserver) {
+        __weak typeof(self) wk = self;
+        _kbObserver = [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue
+                                                                 usingBlock:^(NSNotification *n) { __strong typeof(wk) s = wk; if (s) s->_kbShown = YES; }];
+    }
+    _kbShown = NO;
+    [self.view.window makeKeyWindow];
+    [MVBubbleWindow requestKeyboardFocusFor:self.view.window];
     __weak typeof(self) ws = self;
-    [MVTextPrompt showWithTitle:([self _isFavorites] ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử")
-                        message:@"Gõ có dấu hoặc không dấu · \"-từ\" để loại bỏ" placeholder:@"Nội dung, khu vực, thư mục"
-                           text:_searchBar.text okButton:@"Tìm" otherButton:@"Xoá chữ"
-                    lowerWindow:self.view.window
-                     completion:^(NSInteger button, NSString *text) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (button == 0) [ws _setQuery:text ?: @""];
-            else if (button == 2) [ws _setQuery:@""];
-        });
-    }];
-    return NO;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(ws) s = ws;
+        if (!s || s->_kbShown || s->_keyboard) return;
+        [noKB addObject:front];
+        [s->_searchBar resignFirstResponder];
+        [s _showSearchKeyboard];
+    });
+    return YES;
 }
 
 - (void)_setQuery:(NSString *)q {

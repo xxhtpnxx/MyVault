@@ -201,11 +201,11 @@ static NSString *MVDisplayText(NSString *t) {
 
     _number = [UILabel new];
     // số thứ tự trong vòng tròn tím (kiểu icon chức năng)
-    _number.textColor = [UIColor colorWithRed:0.79 green:0.76 blue:1.0 alpha:1];
-    _number.backgroundColor = [UIColor colorWithRed:0.086 green:0.07 blue:0.227 alpha:1];
-    _number.layer.borderColor = [UIColor colorWithRed:0.357 green:0.31 blue:0.84 alpha:1].CGColor;
-    _number.layer.borderWidth = 1.5;
-    _number.layer.cornerRadius = 12;
+    _number.textColor = [UIColor colorWithRed:0x8F / 255.0 green:0xE3 / 255.0 blue:0x9B / 255.0 alpha:1];        // xanh lá
+    _number.backgroundColor = [UIColor colorWithRed:0x0D / 255.0 green:0x24 / 255.0 blue:0x10 / 255.0 alpha:1];
+    _number.layer.borderColor = [UIColor colorWithRed:0x3A / 255.0 green:0xA0 / 255.0 blue:0x4A / 255.0 alpha:1].CGColor;
+    _number.layer.borderWidth = 1.3;
+    _number.layer.cornerRadius = 10.5;
     _number.clipsToBounds = YES;
     _number.textAlignment = NSTextAlignmentCenter;
     _number.adjustsFontSizeToFitWidth = YES;
@@ -311,9 +311,9 @@ static NSString *MVDisplayText(NSString *t) {
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
-        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:4],
-        [_number.widthAnchor constraintEqualToConstant:24],
-        [_number.heightAnchor constraintEqualToConstant:24],
+        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],   // không chạm viền khung
+        [_number.widthAnchor constraintEqualToConstant:21],
+        [_number.heightAnchor constraintEqualToConstant:21],
         [_number.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
         [_numberDivider.leadingAnchor constraintEqualToAnchor:_number.trailingAnchor],
         [_numberDivider.widthAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
@@ -431,8 +431,8 @@ static NSString *MVDisplayText(NSString *t) {
     _number.hidden = !showNumber;
     _numberDivider.hidden = YES;                      // vòng tròn thay cho vạch ngăn
     _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
-    _number.font = [UIFont monospacedDigitSystemFontOfSize:(number >= 100 ? 8.5 : 10) weight:UIFontWeightBold];
-    _columnLeading.constant = showNumber ? 29 : 3;
+    _number.font = [UIFont monospacedDigitSystemFontOfSize:(number >= 100 ? 7.5 : 9) weight:UIFontWeightBold];
+    _columnLeading.constant = showNumber ? 31 : 3;
 
     static NSDateFormatter *day, *year, *time;
     if (!day) {
@@ -481,7 +481,7 @@ static NSString *MVDisplayText(NSString *t) {
 
     // style 2: column on the right (share button under it), content starts at the left edge
     BOOL right = gMetaStyle == 2;
-    _textLeadEdge.constant = (showNumber ? 29 : 3) + 4;
+    _textLeadEdge.constant = (showNumber ? 31 : 3) + 4;
     if (right) {
         [NSLayoutConstraint deactivateConstraints:_leftOnly];
         [NSLayoutConstraint activateConstraints:_rightOnly];
@@ -505,7 +505,7 @@ static NSString *MVDisplayText(NSString *t) {
     for (NSLayoutConstraint *c in ws) c.constant = 0;
     for (NSLayoutConstraint *c in gs) c.constant = 0;
     if (shown3 >= 2) {                                   // nhiều ảnh: các ảnh nằm ngang
-        CGFloat avail = rowW - (showNumber ? 29 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
+        CGFloat avail = rowW - (showNumber ? 31 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
         CGFloat need = shown3 * W + 3 * (shown3 - 1);
         roomForInfo = avail - need >= 90;
         CGFloat w = floor(MIN(W, (avail - (roomForInfo ? 90 : 0) - 3 * (shown3 - 1)) / shown3));
@@ -513,7 +513,7 @@ static NSString *MVDisplayText(NSString *t) {
         _thumbWidth.constant = w;
         for (NSUInteger k = 1; k < shown3; k++) { ws[k - 1].constant = w; gs[k - 1].constant = 3; }
     } else if (isImage) {
-        CGFloat avail = rowW - (showNumber ? 29 : 3) - 4 - 52 - 34 - 12 - 90;
+        CGFloat avail = rowW - (showNumber ? 31 : 3) - 4 - 52 - 34 - 12 - 90;
         _thumbWidth.constant = floor(MIN(MAX(W, H) * 1.4, avail));   // 1 ảnh: khung rộng hơn
     } else {
         _thumbWidth.constant = 0;

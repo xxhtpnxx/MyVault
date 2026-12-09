@@ -82,7 +82,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
                 if (src) [fm copyItemAtPath:src toPath:dest error:nil];
             }
             // ảnh 2 và 3: bảng hiện 3 ảnh nằm ngang
-            for (NSUInteger k = 1; k < MIN(i.imageCount, (NSUInteger)4); k++) {
+            for (NSUInteger k = 1; k < MIN(i.imageCount, (NSUInteger)5); k++) {
                 NSString *d2 = [root stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];
                 if ([fm fileExistsAtPath:d2]) continue;
                 NSString *c2 = [[MVStore dataDirectory] stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];

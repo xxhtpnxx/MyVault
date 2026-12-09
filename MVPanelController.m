@@ -213,10 +213,19 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     else _menuButton.menu = m;
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.navigationController.navigationBar.prefersLargeTitles = NO;   // Zalo bật tiêu đề lớn cho cả app
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = MVColorCard;
 
+    // Một số app (Zalo) bật tiêu đề lớn cho cả app: tắt để không chừa trống phía trên ô tìm kiếm
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
     // Navigation bar blends into the card (no black bar)
     UINavigationBarAppearance *nb = [UINavigationBarAppearance new];
     [nb configureWithTransparentBackground];

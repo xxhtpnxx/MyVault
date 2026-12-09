@@ -6,6 +6,7 @@
 #import "MVShared.h"
 #import "MVStore.h"
 #import <notify.h>
+#import <Social/Social.h>
 #import "MVScriptRunner.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
@@ -340,9 +341,16 @@ static void MVZaloExtensionStart(void) {
         if (!tf) return;
         [t invalidate];
         [tf becomeFirstResponder];
-        tf.text = @"";
-        [tf insertText:name];                                         // như bạn tự gõ
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVZaloPickResult(name, 0); });
+        // chờ ô tìm kiếm vào trạng thái gõ rồi mới điền tên
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [tf insertText:name];                                     // như bạn tự gõ
+            if (![tf.text containsString:name]) {                     // ô không nhận insertText: điền thẳng
+                tf.text = name;
+                [tf sendActionsForControlEvents:UIControlEventEditingChanged];
+                [[NSNotificationCenter defaultCenter] postNotificationName:UITextFieldTextDidChangeNotification object:tf];
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVZaloPickResult(name, 0); });
+        });
     }];
 }
 
@@ -768,55 +776,51 @@ static void MVZaloExtensionStart(void) {
     }];
 }
 
-// Zalo: hỏi tên người nhận (điền sẵn tên cuộc trò chuyện) rồi mở bảng Chia sẻ với chữ + mọi ảnh
-+ (void)_zaloShare:(NSDictionary *)L {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Gửi qua Zalo cho"
-        message:@"Chọn Zalo trong bảng Chia sẻ, tên này sẽ được tự gõ và chọn" preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.text = MVZaloChatTitle();
-        tf.placeholder = @"Tên Zalo người nhận";
-        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
-    }];
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Mở Chia sẻ" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
-        NSString *name = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (name.length) MVWriteShareTarget(name);
-        [self _presentShare:L tries:0];
-    }]];
-    [[self _topVC] presentViewController:a animated:YES completion:nil];
+// Zalo: dán chữ vào ô chat như bình thường, rồi mở thẳng màn "Chia sẻ" của Zalo với đủ ảnh
+// (không qua bảng Chia sẻ của iOS), tự gõ tên cuộc trò chuyện đang mở và tích chọn.
++ (NSString *)_zaloShareExtensionID {
+    for (NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:NSBundle.mainBundle.builtInPlugInsURL
+                                                  includingPropertiesForKeys:nil options:0 error:nil]) {
+        NSBundle *b = [NSBundle bundleWithURL:u];
+        if ([[b objectForInfoDictionaryKey:@"NSExtension"][@"NSExtensionPointIdentifier"] isEqualToString:@"com.apple.share-services"])
+            return b.bundleIdentifier;
+    }
+    return nil;
 }
 
-+ (void)_presentShare:(NSDictionary *)L tries:(int)tries {
-    MVStore *store = [MVStore shared];
++ (void)_zaloShare:(NSDictionary *)L {
     MVItem *text = L[@"text"], *img = L[@"img"] ?: (text.imageCount ? text : nil);
-    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FBMagic-share"];
-    NSFileManager *fm = NSFileManager.defaultManager;
-    if (tries == 0) [fm removeItemAtPath:dir error:nil];
-    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    NSMutableArray *files = [NSMutableArray array];
-    BOOL ready = YES;
-    for (NSUInteger k = 0; k < img.imageCount; k++) @autoreleasepool {
-        NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
-        if (![fm fileExistsAtPath:p]) {
-            UIImage *im = [store fullImageForItem:img index:k];      // ảnh lấy từ SpringBoard, có thể cần chờ
-            if (!im) { ready = NO; break; }
-            [UIImageJPEGRepresentation(im, 0.9) writeToFile:p atomically:YES];
-        }
-        [files addObject:[NSURL fileURLWithPath:p]];
+    NSString *name = MVZaloChatTitle();
+    if (text.text.length) {                                                  // 1. chữ vào ô chat
+        [gFBResponder becomeFirstResponder];
+        [self _next:^{ [[MVStore shared] pasteLocally:text text:text.text]; }];
     }
-    if (!ready && tries < 60) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _presentShare:L tries:tries + 1]; });
+    if (!img.imageCount) return;
+    if (name.length) MVWriteShareTarget(name);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self _openZaloShareWith:img tries:0 images:[NSMutableArray array]];  // 2. ảnh qua màn Chia sẻ của Zalo
+    });
+}
+
++ (void)_openZaloShareWith:(MVItem *)img tries:(int)tries images:(NSMutableArray<UIImage *> *)imgs {
+    MVStore *store = [MVStore shared];
+    while (imgs.count < img.imageCount) {
+        UIImage *im = [store fullImageForItem:img index:imgs.count];        // ảnh lấy từ SpringBoard, có thể cần chờ
+        if (!im) break;
+        [imgs addObject:im];
+    }
+    if (imgs.count < img.imageCount && tries < 60) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self _openZaloShareWith:img tries:tries + 1 images:imgs];
+        });
         return;
     }
-    NSMutableArray *things = [NSMutableArray array];
-    if (text.text.length) [things addObject:text.text];
-    [things addObjectsFromArray:files];
-    if (!things.count) { [self _alert:@"Không lấy được nội dung căn này."]; return; }
-    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
-    UIViewController *top = [self _topVC];
-    sh.popoverPresentationController.sourceView = top.view;
-    sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 40, 1, 1);
-    [top presentViewController:sh animated:YES completion:nil];
+    if (!imgs.count) { [self _alert:@"Không lấy được ảnh của căn này."]; return; }
+    NSString *ext = [self _zaloShareExtensionID];
+    SLComposeViewController *vc = ext ? [SLComposeViewController composeViewControllerForServiceType:ext] : nil;
+    if (!vc) { [self _alert:@"Không mở được màn Chia sẻ của Zalo."]; return; }
+    for (UIImage *im in imgs) [vc addImage:im];
+    [[self _topVC] presentViewController:vc animated:YES completion:nil];
 }
 
 + (void)load {

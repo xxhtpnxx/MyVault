@@ -523,7 +523,7 @@ static void MVShareSheetTry(int n) {
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVShareSheetTry(n + 1); });
 }
-static void MVShareSheetListen(void) {
+__attribute__((unused)) static void MVShareSheetListen(void) {
     int tok;
     notify_register_dispatch("com.htpn.fbmagic/tapzalo", &tok, dispatch_get_main_queue(), ^(__unused int t) {
         if (gTapZaloBusy || CFAbsoluteTimeGetCurrent() - gTapZaloDone < 3) return;   // 1 lần mỗi lượt gửi
@@ -1063,16 +1063,12 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     // Tiện ích chia sẻ của Zalo (chạy riêng): tự gõ tên người nhận nếu được gửi từ cây đũa
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
     NSString *path = NSBundle.mainBundle.bundlePath;
-    NSString *host = [NSBundle bundleWithPath:path.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent].bundleIdentifier;
-    BOOL zaloExt = [bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] ||
-                   ([path.pathExtension isEqualToString:@"appex"] && [host isEqualToString:kZaloApp]);
-    // Bảng Chia sẻ của iOS có thể nằm ở tiến trình riêng (tên khác nhau tuỳ bản iOS):
-    // mọi tiến trình khác Zalo đều nghe lệnh, chỉ nơi nào đang hiện bảng có "AirDrop" mới bấm.
-    (void)MVShareSheetListen;                                       // tạm tắt (xem _tapZaloIn)
+    // Không mở NSBundle của app khác ở đây: +load chạy rất sớm, làm vậy trong tiện ích chia sẻ làm nó bị tắt
+    BOOL zaloExt = [path.pathExtension isEqualToString:@"appex"] &&
+                   ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] || [path containsString:@"/Zalo.app/PlugIns/"]);
     if (zaloExt) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            MVExtToast(@"đã nạp");
-            MVZaloExtensionStart();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            @try { MVExtToast(@"đã nạp"); MVZaloExtensionStart(); } @catch (__unused id e) {}
         });
         return;
     }

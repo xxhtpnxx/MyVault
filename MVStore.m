@@ -308,6 +308,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     if (gClient) { [self _send:@{ @"op": @"pref", @"key": key, @"value": value }]; return; }
     CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);   // SpringBoard reloads its settings (same as a change in the Settings app)
 }
 
 // SpringBoard: apply a change made in the in-app panel

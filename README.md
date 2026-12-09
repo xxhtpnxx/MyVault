@@ -12,6 +12,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Cài đặt ngay trong bảng (v1.0.0 beta 75)
+- Nút **⚙︎** cạnh nút Xong: mở các cài đặt của CopyHTPN ngay trong bảng (công tắc, thanh trượt, lựa chọn, ô chữ), lưu ngay khi đổi, không cần sang app Cài đặt
+- Danh sách lấy từ chính `Root.plist` của Cài đặt → CopyHTPN nên luôn khớp; thêm cài đặt mới vào đó là bảng tự có
+- Các nút cần app Cài đặt (kích hoạt, sao lưu / khôi phục, nhập CopyVault, màu riêng, gửi nhật ký) vẫn ở Cài đặt → CopyHTPN
+- Đổi **Mã khoá thư mục** trong bảng phải nhập mã cũ trước
+- Một số thay đổi giao diện (màu nền, chiều cao bảng) hiện đầy đủ khi mở lại bảng
+
 ### Chuyển tin giữa các thư mục (v1.0.0 beta 74)
 - Yêu thích → nhấn giữ một thư mục → **Chuyển tin sang thư mục khác…** → chọn thư mục đích (hoặc ＋ Thư mục mới…)
 - Mỗi lần đều hỏi: **Di chuyển** (tin rời thư mục cũ) hoặc **Sao chép** (thư mục cũ giữ nguyên, thư mục mới có bản sao riêng, kể cả ảnh gốc)

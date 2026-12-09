@@ -2,6 +2,7 @@
 #import <notify.h>
 #import <objc/runtime.h>
 #import "MVShared.h"
+#import "MVSettingsController.h"
 #import "MVStore.h"
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
@@ -171,6 +172,9 @@ static NSDictionary *MVPanelSettings(void) {
         @"autoPaste":    @(gAutoPaste),
         @"heightRatio":  @([MVPref(@"panelHeight", @85) doubleValue] / 100.0),
         @"lockPIN":      MVPref(@"lockPIN", @""),
+        // "⚙︎ Cài đặt" inside the panel
+        @"prefSpec":     [MVSettingsController bundleSpec],
+        @"allPrefs":     [MVSettingsController currentPrefs],
     };
 }
 

@@ -8,5 +8,6 @@
 + (BOOL)isShowing;
 + (BOOL)canShowInstantly;      // a snapshot from SpringBoard is already here
 + (void)snapshotRefreshed;     // SpringBoard wrote a newer one
-+ (void)saveOutgoingPhotos;    // "Dán tin gộp" for Facebook: photos SpringBoard left in out/ go into Photos
++ (void)saveOutgoingPhotos;
++ (void)reapplySettings;       // settings.plist changed (⚙︎ Cài đặt in the panel)    // "Dán tin gộp" for Facebook: photos SpringBoard left in out/ go into Photos
 @end

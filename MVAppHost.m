@@ -100,6 +100,8 @@ static void MVToast(NSString *text) {
 
 + (BOOL)isShowing { return gHostWindow != nil; }
 
++ (void)reapplySettings { [self _applySettings]; }
+
 + (NSString *)_root { return [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName]; }
 
 + (void)_applySettings {

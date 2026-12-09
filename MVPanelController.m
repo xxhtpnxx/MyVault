@@ -10,6 +10,8 @@
 #import "MVScriptRunner.h"
 #import "MVExtras.h"
 #import "MVBackup.h"
+#import "MVSettingsController.h"
+#import "MVAppHost.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -192,8 +194,10 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _menuButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.circle"]
                                                    style:UIBarButtonItemStylePlain target:nil action:nil];
     self.navigationItem.leftBarButtonItem = _menuButton;
-    self.navigationItem.rightBarButtonItem =
-        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_close)];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_close)];
+    UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"]
+                                                             style:UIBarButtonItemStylePlain target:self action:@selector(_showSettings)];
+    self.navigationItem.rightBarButtonItems = @[done, gear];   // first = rightmost
 
     // Header: [folder title] [search bar]
     _folderTitle = [UILabel new];
@@ -830,6 +834,29 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (void)_dismissPresented { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+// ⚙︎ in the panel: the CopyHTPN settings without leaving for the Settings app
+- (void)_showSettings {
+    MVSettingsController *vc = [MVSettingsController new];
+    __weak typeof(self) ws = self;
+    vc.onChange = ^(NSString *key, id value) {
+        typeof(self) s = ws;
+        if (!s) return;
+        if ([MVStore shared].isClient) [MVAppHost reapplySettings];   // SpringBoard reloads on its own
+        if ([key isEqualToString:@"autoPaste"]) s.pasteOnSelect = [value boolValue];
+        [s _reload];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    vc.navigationItem.rightBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_settingsDone)];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)_settingsDone {
+    __weak typeof(self) ws = self;
+    [self dismissViewControllerAnimated:YES completion:^{ [ws.view setNeedsLayout]; [ws _reload]; }];
+}
 
 // "Sao lưu / gửi thư mục này": one folder (+ sub-folders) with its items and photos
 - (void)_shareFolder:(MVFolder *)f {

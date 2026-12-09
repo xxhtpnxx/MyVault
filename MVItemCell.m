@@ -113,8 +113,18 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
-    if (_grid && !_grid.hidden && !_gShare.hidden && CGRectContainsPoint([self convertRect:_gShare.bounds fromView:_gShare], p))
-        return _gShare;                                   // nút chia sẻ trong khung: chia sẻ, không tick
+    if (_grid && !_grid.hidden) {
+        // ▲▼: vùng chạm rộng hơn nút (nới 6 điểm, chạm hơi lệch vẫn trúng)
+        for (UIButton *b in @[_gUp, _gDown]) {
+            CGRect r = CGRectInset([self convertRect:b.bounds fromView:b], -6, -4);
+            if (b.enabled && CGRectContainsPoint(r, p)) {
+                CGRect other = [self convertRect:(b == _gUp ? _gIcon.bounds : _gShare.bounds) fromView:(b == _gUp ? _gIcon : _gShare)];
+                if (!CGRectContainsPoint(other, p)) return b;
+            }
+        }
+        if (!_gShare.hidden && CGRectContainsPoint([self convertRect:_gShare.bounds fromView:_gShare], p))
+            return _gShare;                               // nút chia sẻ trong khung: chia sẻ, không tick
+    }
     // the small share button still takes taps from a 36pt area around it
     if (!_shareButton.hidden && _shareButton.alpha > 0.01 && CGRectContainsPoint(CGRectInset([self convertRect:_shareButton.bounds fromView:_shareButton], -8, -8), p))
         return _shareButton;
@@ -145,7 +155,9 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
-    return ![t.view isKindOfClass:UIControl.class];
+    for (UIView *v = t.view; v && v != _grid; v = v.superview)     // cả hình mũi tên / chữ bên trong nút
+        if ([v isKindOfClass:UIControl.class]) return NO;
+    return YES;
 }
 
 - (void)_moveUpTapped { if (self.onMove) self.onMove(-1); }
@@ -396,7 +408,7 @@ static NSString *MVDisplayText(NSString *t) {
     UIButton *(^arrow)(NSString *, SEL) = ^UIButton *(NSString *sym, SEL sel) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         b.translatesAutoresizingMaskIntoConstraints = NO;
-        [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
         b.tintColor = [UIColor colorWithRed:0.79 green:0.76 blue:1.0 alpha:1];
         b.backgroundColor = [UIColor colorWithRed:0.114 green:0.10 blue:0.208 alpha:1];
         b.layer.borderColor = [UIColor colorWithRed:0.357 green:0.31 blue:0.84 alpha:1].CGColor;
@@ -753,7 +765,7 @@ static NSString *MVDisplayText(NSString *t) {
 // Lưới bên phải theo cỡ ô trong Cài đặt ("Cỡ ô khung bên phải")
 - (void)_buildGridConstraints {
     const CGFloat P = 5, S = gGridCell, G = 5, C2 = P + S + G, D = MAX(13, round(S * 0.58));
-    const CGFloat A = MAX(12, round(S * 0.54)), C3 = C2 + S + G;        // cột ▲▼ hẹp
+    const CGFloat A = MAX(16, round(S * 0.7)), C3 = C2 + S + G;         // cột ▲▼ (to hơn cho dễ bấm)
     const CGFloat W = C3 + A + P, DW = floor((W - 2 * P - G) / 2);       // ngày / giờ chia đều cả bề ngang
     _gridLaidCell = S;
     [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];

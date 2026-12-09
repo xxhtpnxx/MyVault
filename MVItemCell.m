@@ -371,9 +371,9 @@ static NSString *MVDisplayText(NSString *t) {
     _metaToShare = [_metaLabel.trailingAnchor constraintEqualToAnchor:_shareButton.leadingAnchor constant:-6];
     _metaToEdge  = [_metaLabel.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10];
     _textLeadEdge = [_text.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:31];
-    _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _checkRightC = [_check.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:0];   // ngay bên trái cột giờ
     _checkEdgeC = [_check.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
+    _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _rightOnly = @[
         _textLeadEdge,
         _checkRightC,

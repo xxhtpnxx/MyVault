@@ -12,6 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Nhập từ CopyVault (v1.0.0 beta 68)
+- Cài đặt → CopyHTPN → **Nhập từ CopyVault (kèm ảnh gốc)**: tự tìm thư mục CopyVault, đọc `CopyVault.plist` và từng file `Archive/<thời gian>.plist`, `History/<thời gian>.plist`
+- Lưu trữ có nhóm → thư mục Yêu thích cùng tên (trùng tên thì gộp vào thư mục sẵn có); chưa có nhóm → "Lưu trữ (CopyVault)"; Lịch sử → Lịch sử. Giữ ghi chú, app nguồn, thời gian; copy nhiều ảnh → 1 mục đủ ảnh gốc
+- Không xoá gì; mục đã nhập trước đó (cùng mã) được thay ảnh xem trước bằng ảnh gốc; chữ trùng bị bỏ qua
+
 ### Sao lưu & khôi phục (v1.0.0 beta 18)
 - Cài đặt → CopyHTPN → **Sao lưu ngay**: tạo file `CopyHTPN-<ngày>.copyhtpn` (lịch sử, thư mục, ảnh, tên mục, cài đặt) và mở bảng chia sẻ
 - **Khôi phục từ file…**: chọn file `.copyhtpn` → thay toàn bộ dữ liệu hiện tại; key/dùng thử của máy giữ nguyên

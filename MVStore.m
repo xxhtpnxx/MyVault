@@ -1259,6 +1259,77 @@ static NSSet *MVFolderStopWords(void) {
             skipped ? [NSString stringWithFormat:@" (bỏ qua %lu tin đã có)", (unsigned long)skipped] : @""];
 }
 
+#pragma mark CopyVault import
+
+- (NSString *)importFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir {
+    if (![NSThread isMainThread]) {
+        __block NSString *r;
+        dispatch_sync(dispatch_get_main_queue(), ^{ r = [self importFolders:folders items:items imagesFrom:dir]; });
+        return r;
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    // folders: reuse one with the same name, else add
+    NSMutableDictionary<NSString *, NSString *> *remap = [NSMutableDictionary dictionary];
+    NSUInteger nf = 0;
+    for (NSDictionary *d in folders) {
+        MVFolder *f = [MVFolder folderWithDictionary:d];
+        if (!f) continue;
+        MVFolder *same = nil;
+        for (MVFolder *o in _folders) if (!o.parentID && [o.name isEqualToString:f.name]) { same = o; break; }
+        if (same) { remap[f.uid] = same.uid; continue; }
+        f.parentID = nil;
+        [_folders addObject:f]; nf++;
+    }
+    NSMutableDictionary<NSString *, MVItem *> *byUID = [NSMutableDictionary dictionaryWithCapacity:_items.count];
+    NSMutableSet<NSString *> *keys = [NSMutableSet setWithCapacity:_items.count];
+    for (MVItem *o in _items) {
+        if (o.uid) byUID[o.uid] = o;
+        NSString *k = MVDuplicateKey(o);
+        if (k && o.type != MVItemTypeImage) [keys addObject:k];
+    }
+    NSUInteger ni = 0, nu = 0, skipped = 0;
+    for (NSDictionary *d in items) {
+        MVItem *i = [MVItem itemWithDictionary:d];
+        if (i.folderID && remap[i.folderID]) i.folderID = remap[i.folderID];
+        NSArray<NSString *> *names = i.imageNames ?: (i.imageName ? @[i.imageName] : @[]);
+        MVItem *old = byUID[i.uid];
+        if (old) {
+            // already here (earlier import with small preview photos): swap in the full photos
+            if (old.type == MVItemTypeImage && names.count) {
+                NSArray *oldNames = old.imageNames ?: (old.imageName ? @[old.imageName] : @[]);
+                for (NSString *n in names) {
+                    NSString *dest = [MVImageDir() stringByAppendingPathComponent:n];
+                    [fm removeItemAtPath:dest error:nil];
+                    [fm moveItemAtPath:[dir stringByAppendingPathComponent:n] toPath:dest error:nil];
+                }
+                for (NSString *n in oldNames) if (![names containsObject:n]) [fm removeItemAtPath:[MVImageDir() stringByAppendingPathComponent:n] error:nil];
+                old.imageNames = names; old.imageName = names.firstObject;
+                old.imageHash = i.imageHash; old.pixelSize = i.pixelSize;
+                [fm removeItemAtPath:[MVThumbDir() stringByAppendingFormat:@"/%@.jpg", old.uid] error:nil];
+                nu++;
+            } else skipped++;
+            continue;
+        }
+        NSString *key = MVDuplicateKey(i);
+        if (key && i.type != MVItemTypeImage && [keys containsObject:key]) { skipped++; continue; }
+        for (NSString *n in names) {
+            NSString *dest = [MVImageDir() stringByAppendingPathComponent:n];
+            if (![fm fileExistsAtPath:dest]) [fm moveItemAtPath:[dir stringByAppendingPathComponent:n] toPath:dest error:nil];
+        }
+        if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;
+        [_items addObject:i]; byUID[i.uid] = i; if (key && i.type != MVItemTypeImage) [keys addObject:key];
+        ni++;
+    }
+    [MVPendingImages() removeAllObjects];
+    [self _saveFolders];
+    [self _saveItems];
+    NSMutableString *r = [NSMutableString stringWithFormat:@"Đã nhập %lu tin, %lu thư mục mới", (unsigned long)ni, (unsigned long)nf];
+    if (nu) [r appendFormat:@", thay ảnh gốc cho %lu tin đã có", (unsigned long)nu];
+    if (skipped) [r appendFormat:@" (bỏ qua %lu tin trùng)", (unsigned long)skipped];
+    [r appendString:@"."];
+    return r;
+}
+
 #pragma mark Thùng rác
 
 - (NSArray<NSDictionary *> *)trash {

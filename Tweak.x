@@ -13,6 +13,7 @@
 #import "MVCardContainer.h"
 #import "MVLicense.h"
 #import "MVBackup.h"
+#import "MVCopyVault.h"
 #import "MVScriptRunner.h"
 #import <dlfcn.h>
 
@@ -324,6 +325,17 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunBackup();
         } else if ([n isEqualToString:@kMVNotifyRestore]) {
             MVRunRestore();
+        } else if ([n isEqualToString:@kMVNotifyCopyVault]) {
+            static BOOL running = NO;
+            if (running) return;
+            running = YES;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSString *err = nil;
+                NSString *result = [MVCopyVault importError:&err];
+                MVSetPref(@"copyVaultResult", result ? [@"✅ " stringByAppendingString:result] : [@"❌ " stringByAppendingString:err ?: @"Lỗi không rõ."]);
+                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                dispatch_async(dispatch_get_main_queue(), ^{ running = NO; notify_post(kMVNotifyCopyVaultDone); });
+            });
         } else if ([n isEqualToString:@kMVNotifyScriptImport]) {
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             NSString *path = MVPref(@"scriptImportPath", @"");
@@ -733,6 +745,7 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

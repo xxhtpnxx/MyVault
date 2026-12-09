@@ -578,6 +578,11 @@
 			<key>label</key><string>Khôi phục từ file…</string>
 			<key>action</key><string>restoreFromFile:</string>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Nhập từ CopyVault (kèm ảnh gốc)</string>
+			<key>action</key><string>importCopyVault:</string>
+		</dict>
 
 		<!-- ===== iCloud ===== -->
 		<dict>

@@ -31,6 +31,8 @@
 #define kMVNotifyDebugExportDone "com.htpn.copyhtpn/debug-export-done"
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
+#define kMVNotifyCopyVault        "com.htpn.copyhtpn/copyvault-import"      // "Nhập từ CopyVault" (Settings -> SpringBoard)
+#define kMVNotifyCopyVaultDone    "com.htpn.copyhtpn/copyvault-import-done"
 
 // "Sửa nội dung" hand-off (text travels through the clipboard)
 #define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)

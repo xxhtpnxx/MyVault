@@ -163,5 +163,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)flushToDisk;      // wait for pending background writes
 - (void)mergeDuplicatesInBackground; // one pass: hash old images, merge 100% duplicates
 - (NSString *)mergeFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir; // folder backup import
+// CopyVault import: folders are matched by name; items already here (same uid) get their photos replaced
+- (NSString *)importFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir;
 - (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end

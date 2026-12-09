@@ -85,6 +85,8 @@ static UIColor *MVPrefColor(NSString *key) {
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyBackupDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyCopyVaultDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyRestoreDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyICloudDone), NULL,
@@ -150,6 +152,19 @@ static id MVPrefValue(NSString *key) {
 - (void)backupNow:(PSSpecifier *)spec {
     [self _showProgress:@"Đang sao lưu"];
     notify_post(kMVNotifyBackup);
+}
+
+// "Nhập từ CopyVault": SpringBoard reads CopyVault's folder (may take a few minutes with many photos)
+- (void)importCopyVault:(PSSpecifier *)spec {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Nhập từ CopyVault"
+        message:@"Chuyển toàn bộ Lưu trữ (theo nhóm → thư mục Yêu thích) và Lịch sử của CopyVault sang CopyHTPN, kèm ảnh gốc. Không xoá dữ liệu đang có; mục đã nhập trước đó sẽ được thay ảnh nét.\n\nNhiều ảnh có thể mất vài phút, đừng tắt máy."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Nhập" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        [self _showProgress:@"Đang nhập từ CopyVault"];
+        notify_post(kMVNotifyCopyVault);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (id)icloudStatus:(PSSpecifier *)spec { return MVPrefValue(@"icloudStatus") ?: @"Chưa có"; }
@@ -227,6 +242,12 @@ static id MVPrefValue(NSString *key) {
             share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
             [self presentViewController:share animated:YES completion:nil];
         }];
+        return;
+    }
+    if ([name isEqualToString:@kMVNotifyCopyVaultDone]) {
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        NSString *r = MVPrefValue(@"copyVaultResult") ?: @"Xong.";
+        [self _hideProgressThen:^{ [self _toast:@"CopyVault" message:r]; }];
         return;
     }
     if ([name isEqualToString:@kMVNotifyScriptImportDone]) {

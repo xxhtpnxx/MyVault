@@ -93,7 +93,7 @@ static NSString *MVDisplayText(NSString *t) {
 
 - (void)setHighlighted:(BOOL)h animated:(BOOL)a {
     [super setHighlighted:h animated:a];
-    _cardBG.backgroundColor = h ? MVColorBadge : MVColorItemCard;
+    _cardBG.backgroundColor = (h || self.selected) ? MVColorBadge : MVColorItemCard;
 }
 - (void)setSelected:(BOOL)sel animated:(BOOL)a {
     [super setSelected:sel animated:a];

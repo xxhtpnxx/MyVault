@@ -355,6 +355,16 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
+    else if ([op isEqualToString:@"deleteMany"])  {
+        NSMutableArray *list = [NSMutableArray array];
+        for (NSString *u in c[@"uids"]) { MVItem *i = [self itemWithUID:u]; if (i) [list addObject:i]; }
+        [self deleteItems:list];
+    }
+    else if ([op isEqualToString:@"deleteFolders"]) {
+        NSMutableArray *list = [NSMutableArray array];
+        for (NSString *u in c[@"uids"]) { MVFolder *f = [self folderWithID:u]; if (f) [list addObject:f]; }
+        [self deleteFolders:list deleteContent:[c[@"content"] boolValue]];
+    }
     else if ([op isEqualToString:@"clear"])       { [self clearUnpinned]; }
     else if ([op isEqualToString:@"edit"])        { if (item) [self updateItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"title"])       { if (item) [self updateItem:item title:c[@"title"]]; }
@@ -972,6 +982,60 @@ static NSData *MVFreshJPEG(NSData *src) {
     [self _trashItem:item];          // files stay until the trash is emptied
     [_items removeObject:item];
     [self _saveItems];
+}
+
+- (void)deleteItems:(NSArray<MVItem *> *)items {
+    if (!items.count) return;
+    NSMutableArray *uids = [NSMutableArray arrayWithCapacity:items.count];
+    for (MVItem *i in items) [uids addObject:i.uid];
+    [self _send:@{ @"op": @"deleteMany", @"uids": uids }];
+    [self _deleteItemsLocally:items uids:uids];
+}
+
+- (void)_deleteItemsLocally:(NSArray<MVItem *> *)items uids:(NSArray<NSString *> *)uids {
+    NSSet *gone = [NSSet setWithArray:uids];
+    NSDate *now = [NSDate date];
+    NSMutableSet *tids = [NSMutableSet set];
+    for (NSString *u in uids) [tids addObject:[@"i-" stringByAppendingString:u]];
+    for (NSDictionary *e in [_trash copy]) if ([tids containsObject:e[@"tid"]]) [_trash removeObject:e];
+    for (MVItem *i in items)   // files stay until the trash is emptied
+        [_trash addObject:@{ @"tid": [@"i-" stringByAppendingString:i.uid], @"kind": @"item", @"at": now, @"item": [i dictionary] }];
+    [_items filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return ![gone containsObject:i.uid]; }]];
+    [self _saveTrash];
+    [self _saveItems];
+}
+
+- (void)deleteFolders:(NSArray<MVFolder *> *)folders deleteContent:(BOOL)content {
+    if (!folders.count) return;
+    NSMutableArray *uids = [NSMutableArray array];
+    for (MVFolder *f in folders) [uids addObject:f.uid];
+    [self _send:@{ @"op": @"deleteFolders", @"uids": uids, @"content": @(content) }];
+    NSSet *gone = [NSSet setWithArray:uids];
+    if (content) {
+        NSMutableArray *inside = [NSMutableArray array];
+        for (MVItem *i in _items) if (i.folderID && [gone containsObject:i.folderID]) [inside addObject:i];
+        NSMutableArray *iu = [NSMutableArray array];
+        for (MVItem *i in inside) [iu addObject:i.uid];
+        if (inside.count) [self _deleteItemsLocally:inside uids:iu];   // already sent as one command
+    }
+    // sub-folders that were not chosen stay (at top level), as with a single delete
+    for (MVFolder *f in [folders copy]) if ([self folderWithID:f.uid]) [self _deleteFolderQuietly:f];
+    [self _saveItems];
+    [self _saveFolders];
+}
+
+- (void)_deleteFolderQuietly:(MVFolder *)folder {
+    NSMutableArray *members = [NSMutableArray array], *children = [NSMutableArray array];
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) [members addObject:i.uid];
+    for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) [children addObject:c.uid];
+    NSString *tid = [@"f-" stringByAppendingString:folder.uid];
+    for (NSDictionary *e in [_trash copy]) if ([e[@"tid"] isEqualToString:tid]) [_trash removeObject:e];
+    [_trash addObject:@{ @"tid": tid, @"kind": @"folder", @"at": [NSDate date],
+                         @"folder": [folder dictionary], @"members": members, @"children": children }];
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) i.folderID = nil;
+    for (MVFolder *c in _folders) if ([c.parentID isEqualToString:folder.uid]) c.parentID = nil;
+    [_folders removeObject:folder];
+    [self _saveTrash];
 }
 
 - (void)clearUnpinned {

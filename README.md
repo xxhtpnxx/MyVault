@@ -12,6 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Chọn nhiều / xoá nhiều (v1.0.0 beta 69)
+- ☰ → **Chọn nhiều tin** (hoặc nhấn giữ một tin → **Chọn nhiều**): tích từng tin, **Chọn tất cả** = mọi tin đang hiện (theo bộ lọc / thư mục / tìm kiếm), rồi **Xoá (n)**. Tin xoá vào Thùng rác 7 ngày
+- Yêu thích → ☰ → **Chọn nhiều thư mục để xoá** (hoặc +/- → ☑︎): tích thư mục (tích nhóm = tích cả thư mục con) → Xoá: chỉ xoá thư mục (tin về Lịch sử) hoặc xoá cả tin bên trong. Thư mục đang khoá phải mở khoá trước
+- Lịch sử → ☰ → **Xoá ảnh trong Lịch sử**: xoá mọi tin ảnh chưa ghim, chưa lưu Yêu thích
+
 ### Nhập từ CopyVault (v1.0.0 beta 68)
 - Cài đặt → CopyHTPN → **Nhập từ CopyVault (kèm ảnh gốc)**: tự tìm thư mục CopyVault, đọc `CopyVault.plist` và từng file `Archive/<thời gian>.plist`, `History/<thời gian>.plist`
 - Lưu trữ có nhóm → thư mục Yêu thích cùng tên (trùng tên thì gộp vào thư mục sẵn có); chưa có nhóm → "Lưu trữ (CopyVault)"; Lịch sử → Lịch sử. Giữ ghi chú, app nguồn, thời gian; copy nhiều ảnh → 1 mục đủ ảnh gốc

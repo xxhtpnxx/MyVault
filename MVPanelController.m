@@ -96,6 +96,11 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     NSUInteger _favCount;
     NSArray *_sideRows;                   // sidebar model (see -_rebuildSidebarRows)                   // in-app: item to paste once the panel is closed
     NSLayoutConstraint *_listBottom;
+    BOOL _selectItems;                    // "Chọn nhiều tin": checkboxes on the list
+    BOOL _selectFolders;                  // "Chọn nhiều thư mục": checkboxes on the sidebar
+    NSMutableSet<NSString *> *_selectedUIDs;
+    UIView *_selectBar;                   // bottom bar: Chọn tất cả · Huỷ · Xoá (n)
+    UIButton *_selAllButton, *_selDeleteButton;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -233,6 +238,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _list.separatorStyle = UITableViewCellSeparatorStyleNone;   // items are cards now
     _list.dragDelegate = self;              // drag items onto a folder
     _list.dragInteractionEnabled = YES;
+    _list.allowsMultipleSelectionDuringEditing = YES;
     _list.rowHeight = UITableViewAutomaticDimension;
     _list.estimatedRowHeight = 90;
     _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
@@ -293,9 +299,251 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     ]];
     [_resizeHandle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_resize:)]];
 
+    [self _buildSelectBar];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
                                                  name:MVStoreDidChangeNotification object:nil];
     [self _applyMode];
+}
+
+#pragma mark - Chọn nhiều (tin / thư mục)
+
+- (void)_buildSelectBar {
+    _selectedUIDs = [NSMutableSet set];
+    _selectBar = [UIView new];
+    _selectBar.translatesAutoresizingMaskIntoConstraints = NO;
+    _selectBar.backgroundColor = MVColorSidebar;
+    _selectBar.layer.cornerRadius = 14;
+    _selectBar.hidden = YES;
+    UIButton *(^button)(NSString *, UIColor *, SEL) = ^UIButton *(NSString *title, UIColor *color, SEL action) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:title forState:UIControlStateNormal];
+        [b setTitleColor:color forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+        return b;
+    };
+    _selAllButton = button(@"Chọn tất cả", UIColor.systemBlueColor, @selector(_selectAllTapped));
+    UIButton *cancel = button(@"Huỷ", UIColor.secondaryLabelColor, @selector(_endSelection));
+    _selDeleteButton = button(@"Xoá", UIColor.systemRedColor, @selector(_deleteSelectedTapped));
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_selAllButton, cancel, _selDeleteButton]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.distribution = UIStackViewDistributionFillEqually;
+    [_selectBar addSubview:row];
+    [self.view addSubview:_selectBar];
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_selectBar.leadingAnchor constraintEqualToAnchor:_sidebar.leadingAnchor],
+        [_selectBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
+        [_selectBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-8],
+        [_selectBar.heightAnchor constraintEqualToConstant:48],
+        [row.leadingAnchor constraintEqualToAnchor:_selectBar.leadingAnchor constant:8],
+        [row.trailingAnchor constraintEqualToAnchor:_selectBar.trailingAnchor constant:-8],
+        [row.topAnchor constraintEqualToAnchor:_selectBar.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:_selectBar.bottomAnchor],
+    ]];
+}
+
+- (BOOL)_selecting { return _selectItems || _selectFolders; }
+
+- (void)_showSelectBar:(BOOL)show {
+    _selectBar.hidden = !show;
+    UIEdgeInsets in = _list.contentInset;
+    in.bottom = show ? 64 : 0;
+    _list.contentInset = in;
+    if (show) [self.view bringSubviewToFront:_selectBar];
+}
+
+- (void)_beginSelectItems:(MVItem *)first {
+    if (_selectFolders) [self _endSelection];
+    [self.view endEditing:YES];
+    [self _hideSearchKeyboard];
+    _selectItems = YES;
+    [_selectedUIDs removeAllObjects];
+    if (first.uid) [_selectedUIDs addObject:first.uid];
+    _list.dragInteractionEnabled = NO;
+    [_list setEditing:YES animated:YES];
+    [self _showSelectBar:YES];
+    [self _reloadListOnly];
+}
+
+- (void)_beginSelectFolders {
+    if (_selectItems) [self _endSelection];
+    if (_sortMode) [self _setSortMode:NO];
+    if (gSidebarHidden) { gSidebarHidden = NO; [self _layoutSidebarAnimated:YES]; }
+    _selectFolders = YES;
+    [_selectedUIDs removeAllObjects];
+    _sidebar.dragInteractionEnabled = NO;
+    _sidebar.allowsMultipleSelectionDuringEditing = YES;
+    [_sidebar setEditing:YES animated:YES];
+    [self _showSelectBar:YES];
+    [self _rebuildSidebarRows];       // every sub-folder is listed while choosing
+    [_sidebar reloadData];
+    [self _updateSelectBar];
+}
+
+- (void)_endSelection {
+    BOOL folders = _selectFolders;
+    _selectItems = NO;
+    _selectFolders = NO;
+    [_selectedUIDs removeAllObjects];
+    [self _showSelectBar:NO];
+    if (_list.isEditing) [_list setEditing:NO animated:YES];
+    _list.dragInteractionEnabled = YES;
+    if (folders) {
+        [_sidebar setEditing:NO animated:YES];
+        _sidebar.allowsMultipleSelectionDuringEditing = NO;
+        _sidebar.dragInteractionEnabled = YES;
+    }
+    [self _reload];
+}
+
+// rows on screen follow _selectedUIDs (reloadData forgets the table's own selection)
+- (void)_restoreListSelection {
+    if (!_selectItems) return;
+    [_data enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {
+        if ([self->_selectedUIDs containsObject:i.uid])
+            [self->_list selectRowAtIndexPath:[NSIndexPath indexPathForRow:k inSection:0] animated:NO scrollPosition:UITableViewScrollPositionNone];
+    }];
+    [self _updateSelectBar];
+}
+
+- (NSArray<MVItem *> *)_selectedItems {
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVItem *i in [MVStore shared].items) if ([_selectedUIDs containsObject:i.uid]) [out addObject:i];
+    return out;
+}
+
+- (NSArray<MVFolder *> *)_selectedFolders {
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVFolder *f in [MVStore shared].folders) if ([_selectedUIDs containsObject:f.uid]) [out addObject:f];
+    return out;
+}
+
+- (void)_updateSelectBar {
+    NSUInteger n = _selectFolders ? [self _selectedFolders].count : [self _selectedItems].count;
+    [_selDeleteButton setTitle:(n ? [NSString stringWithFormat:@"Xoá (%lu)", (unsigned long)n] : @"Xoá") forState:UIControlStateNormal];
+    _selDeleteButton.enabled = n > 0;
+    NSUInteger total = 0;
+    if (_selectFolders) total = [MVStore shared].folders.count;
+    else for (MVItem *i in _data) if ([_selectedUIDs containsObject:i.uid]) total++;
+    BOOL all = _selectFolders ? (n > 0 && n == total) : (_data.count > 0 && total == _data.count);
+    [_selAllButton setTitle:(all ? @"Bỏ chọn" : @"Chọn tất cả") forState:UIControlStateNormal];
+}
+
+- (void)_selectAllTapped {
+    if (_selectFolders) {
+        NSArray *folders = [MVStore shared].folders;
+        if ([self _selectedFolders].count == folders.count) [_selectedUIDs removeAllObjects];
+        else for (MVFolder *f in folders) [_selectedUIDs addObject:f.uid];
+        [_sidebar reloadData];
+        [self _updateSelectBar];
+        return;
+    }
+    // "Chọn tất cả" = everything shown now (current filter / folder / search)
+    BOOL all = _data.count > 0;
+    for (MVItem *i in _data) if (![_selectedUIDs containsObject:i.uid]) { all = NO; break; }
+    if (all) for (MVItem *i in _data) [_selectedUIDs removeObject:i.uid];
+    else for (MVItem *i in _data) [_selectedUIDs addObject:i.uid];
+    [_list reloadData];
+    [self _restoreListSelection];
+}
+
+- (void)_sidebarToggle:(MVFolder *)f selected:(BOOL)on {
+    // a group takes its sub-folders along
+    NSMutableArray *all = [NSMutableArray arrayWithObject:f];
+    [all addObjectsFromArray:[[MVStore shared] childrenOfFolder:f]];
+    for (MVFolder *x in all) { if (on) [_selectedUIDs addObject:x.uid]; else [_selectedUIDs removeObject:x.uid]; }
+    if (!on && f.parentID) [_selectedUIDs removeObject:f.parentID];
+    [_sidebar reloadData];
+    [self _updateSelectBar];
+}
+
+- (void)_deleteSelectedTapped {
+    if (_selectFolders) { [self _confirmDeleteFolders:[self _selectedFolders]]; return; }
+    NSArray<MVItem *> *items = [self _selectedItems];
+    if (!items.count) return;
+    NSUInteger photos = 0;
+    for (MVItem *i in items) if (i.type == MVItemTypeImage) photos++;
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %lu tin?", (unsigned long)items.count]
+        message:[NSString stringWithFormat:@"%@Có thể khôi phục trong Thùng rác (7 ngày).",
+                 photos ? [NSString stringWithFormat:@"Trong đó có %lu tin ảnh. ", (unsigned long)photos] : @""]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        [[MVStore shared] deleteItems:items];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [ws _endSelection];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_confirmDeleteFolders:(NSArray<MVFolder *> *)folders {
+    if (!folders.count) return;
+    for (MVFolder *f in folders) {
+        if ([self _folderNeedsPIN:f]) {
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thư mục đang khoá"
+                message:[NSString stringWithFormat:@"Mở khoá \"%@\" trước khi xoá.", f.name] preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:a animated:YES completion:nil];
+            return;
+        }
+    }
+    MVStore *store = [MVStore shared];
+    NSInteger inside = 0;
+    for (MVItem *i in store.items) for (MVFolder *f in folders) if ([i.folderID isEqualToString:f.uid]) { inside++; break; }
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %lu thư mục?", (unsigned long)folders.count]
+        message:[NSString stringWithFormat:@"Bên trong có %ld tin.", (long)inside] preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"Chỉ xoá thư mục (tin về Lịch sử)" style:UIAlertActionStyleDefault handler:^(id _) {
+        [store deleteFolders:folders deleteContent:NO];
+        [ws _endSelection];
+    }]];
+    if (inside) {
+        [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Xoá cả thư mục và %ld tin", (long)inside]
+                                              style:UIAlertActionStyleDestructive handler:^(id _) {
+            [store deleteFolders:folders deleteContent:YES];
+            [ws _endSelection];
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = _selDeleteButton;
+    a.popoverPresentationController.sourceRect = _selDeleteButton.bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// ☰ Lịch sử → "Xoá ảnh trong lịch sử": every photo item not pinned and not in Yêu thích
+- (void)_confirmDeleteHistoryPhotos {
+    NSMutableArray *photos = [NSMutableArray array];
+    for (MVItem *i in [MVStore shared].items)
+        if (i.type == MVItemTypeImage && !i.pinned && !i.isFavorite) [photos addObject:i];
+    if (!photos.count) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không có ảnh" message:@"Lịch sử không có ảnh nào (ngoài mục đã ghim / Yêu thích)."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %lu ảnh trong Lịch sử?", (unsigned long)photos.count]
+        message:@"Ảnh đã ghim hoặc đã lưu vào Yêu thích được giữ lại. Có thể khôi phục trong Thùng rác (7 ngày)."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        [[MVStore shared] deleteItems:photos];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)tableView:(UITableView *)tv didDeselectRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list && _selectItems && ip.row < (NSInteger)_data.count) {
+        [_selectedUIDs removeObject:_data[ip.row].uid];
+        [self _updateSelectBar];
+    } else if (tv == _sidebar && _selectFolders) {
+        MVFolder *f = [self _folderAtRow:ip.row];
+        if (f) [self _sidebarToggle:f selected:NO];
+    }
 }
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
@@ -344,6 +592,15 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (void)_applyMode {
     BOOL fav = [self _isFavorites];
     gLastTab = _segment.selectedSegmentIndex;
+    if ([self _selecting]) {
+        _selectItems = _selectFolders = NO;
+        [_selectedUIDs removeAllObjects];
+        [self _showSelectBar:NO];
+        [_list setEditing:NO animated:NO];
+        _list.dragInteractionEnabled = YES;
+        _sidebar.allowsMultipleSelectionDuringEditing = NO;
+        _sidebar.dragInteractionEnabled = YES;
+    }
     if (_sidebar.isEditing) [_sidebar setEditing:NO animated:NO];
     _sortMode = NO;
     [self.view endEditing:YES];
@@ -575,8 +832,14 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *sort = [UIAction actionWithTitle:@"Sắp xếp thư mục" image:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
                                     identifier:nil handler:^(id _) { [ws _setSortMode:!self->_sortMode]; }];
     if (_sortMode) sort.state = UIMenuElementStateOn;
+    UIAction *pickItems = [UIAction actionWithTitle:@"Chọn nhiều tin" image:[UIImage systemImageNamed:@"checkmark.circle"]
+                                         identifier:nil handler:^(id _) { [ws _beginSelectItems:nil]; }];
+    UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
+                                           identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort]], [self _purgeMenu], [self _trashAction]]];
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort]],
+                [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
+                [self _purgeMenu], [self _trashAction]]];
 }
 
 - (UIMenu *)_historyMenu {
@@ -599,7 +862,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIMenu *filterMenu = [UIMenu menuWithTitle:@"Lọc" image:nil identifier:nil
                                        options:UIMenuOptionsDisplayInline children:filters];
     UIMenu *purge = [self _purgeMenu];
-    return [UIMenu menuWithTitle:@"" children:@[filterMenu, purge, [self _trashAction]]];
+    UIAction *pickItems = [UIAction actionWithTitle:@"Chọn nhiều tin" image:[UIImage systemImageNamed:@"checkmark.circle"]
+                                         identifier:nil handler:^(id _) { [ws _beginSelectItems:nil]; }];
+    UIAction *delPhotos = [UIAction actionWithTitle:@"Xoá ảnh trong Lịch sử" image:[UIImage systemImageNamed:@"photo.badge.minus"]
+                                         identifier:nil handler:^(id _) { [ws _confirmDeleteHistoryPhotos]; }];
+    delPhotos.attributes = UIMenuElementAttributesDestructive;
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, delPhotos]];
+    return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 
 - (void)_storeChanged {
@@ -652,6 +921,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [chrono enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger idx, BOOL *stop) { nums[i.uid] = @(idx + 1); }];
     _numbers = nums;
     [_list reloadData];
+    [self _restoreListSelection];
 }
 
 - (void)_updateCounts {
@@ -805,6 +1075,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 // "+/-" row: add a folder, or enter edit mode to delete / reorder folders
 - (void)_folderActionsFromView:(UIView *)source {
+    if (_selectFolders) { [self _endSelection]; return; }
     if (_sidebar.isEditing) {
         if (_sortMode) { [self _setSortMode:NO]; [self _reload]; return; }
         [_sidebar setEditing:NO animated:YES];
@@ -826,6 +1097,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         }]];
     }
     if ([self _folders].count) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"☑︎ Chọn nhiều thư mục để xoá" style:UIAlertActionStyleDefault handler:^(id _) {
+            [ws _beginSelectFolders];
+        }]];
         [sheet addAction:[UIAlertAction actionWithTitle:@"− Sắp xếp / xoá thư mục" style:UIAlertActionStyleDefault handler:^(id _) {
             __strong typeof(ws) s = ws;
             if (!s) return;
@@ -1267,6 +1541,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         c.detailTextLabel.text = _favCount ? [NSString stringWithFormat:@"%lu", (unsigned long)_favCount] : nil;
     } else if ([self _isActionRow:r]) {
         c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : @"+/-";
+        if (_selectFolders) c.textLabel.text = @"Huỷ chọn";
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
         MVFolder *f = [self _folderAtRow:r];
@@ -1309,6 +1584,11 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     c.textLabel.highlightedTextColor = UIColor.whiteColor;
     if (r == [self _selectedSidebarRow] && !tv.isEditing)
         [tv selectRowAtIndexPath:ip animated:NO scrollPosition:UITableViewScrollPositionNone];
+    if (_selectFolders) {
+        BOOL on = rowFolder && [_selectedUIDs containsObject:rowFolder.uid];
+        if (on) [tv selectRowAtIndexPath:ip animated:NO scrollPosition:UITableViewScrollPositionNone];
+        else [tv deselectRowAtIndexPath:ip animated:NO];
+    }
     return c;
 }
 
@@ -1317,6 +1597,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         if ([self _isActionRow:ip.row]) {
             [tv deselectRowAtIndexPath:ip animated:YES];
             [self _folderActionsFromView:[tv cellForRowAtIndexPath:ip]];
+            return;
+        }
+        if (_selectFolders) {
+            MVFolder *f = [self _folderAtRow:ip.row];
+            if (f) [self _sidebarToggle:f selected:YES];
+            else [tv deselectRowAtIndexPath:ip animated:NO];   // "Tất cả"
             return;
         }
         if (tv.isEditing) {
@@ -1345,6 +1631,11 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         }
         gLastFolderID = f.uid;
         [self _reload];
+        return;
+    }
+    if (_selectItems) {
+        if (ip.row < (NSInteger)_data.count) [_selectedUIDs addObject:_data[ip.row].uid];
+        [self _updateSelectBar];
         return;
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
@@ -1514,6 +1805,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip {
+    if ([self _selecting]) return NO;
     if (tv == _list) return [self _canReorderList];
     return tv == _sidebar && [self _folderAtRow:ip.row] != nil;
 }
@@ -1586,7 +1878,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 #pragma mark - Swipe actions (item list)
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
-    if (tv != _list) return nil;
+    if (tv != _list || _selectItems) return nil;
     MVItem *i = _data[ip.row];
     UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
         title:@"Xoá" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
@@ -1628,7 +1920,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 // Swipe right in Lịch sử: save to a folder
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
-    if (tv != _list || [self _isFavorites]) return nil;
+    if (tv != _list || [self _isFavorites] || _selectItems) return nil;
     MVItem *i = _data[ip.row];
     __weak typeof(self) ws = self;
     UIContextualAction *save = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
@@ -1645,6 +1937,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (UIContextMenuConfiguration *)tableView:(UITableView *)tv contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)ip point:(CGPoint)pt {
     __weak typeof(self) ws = self;
 
+    if ([self _selecting]) return nil;
     // Sidebar folder: rename / delete
     if (tv == _sidebar) {
         MVFolder *f = [self _folderAtRow:ip.row];
@@ -1860,6 +2153,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     image:[UIImage systemImageNamed:@"pin"] identifier:nil
                     handler:^(id _) { [[MVStore shared] togglePin:item]; }]];
             }
+            [children addObject:[UIAction actionWithTitle:@"Chọn nhiều" image:[UIImage systemImageNamed:@"checkmark.circle"]
+                identifier:nil handler:^(id _) { [ws _beginSelectItems:item]; }]];
             UIAction *del = [UIAction actionWithTitle:@"Xoá" image:[UIImage systemImageNamed:@"trash"]
                 identifier:nil handler:^(id _) { [[MVStore shared] deleteItem:item]; }];
             del.attributes = UIMenuElementAttributesDestructive;

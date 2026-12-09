@@ -87,6 +87,8 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)togglePin:(MVItem *)item;
 - (void)deleteItem:(MVItem *)item;
 - (void)clearUnpinned;
+- (void)deleteItems:(NSArray<MVItem *> *)items;              // "Chọn nhiều" → Xoá (all go to the trash)
+- (void)deleteFolders:(NSArray<MVFolder *> *)folders deleteContent:(BOOL)content; // content NO = items back to Lịch sử
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
 - (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"
 - (void)updateItem:(MVItem *)item title:(NSString *)title;   // "Đặt tên" (empty = remove)

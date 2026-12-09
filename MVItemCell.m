@@ -91,6 +91,12 @@ static NSString *MVDisplayText(NSString *t) {
     UIButton *_check;                        // ô tick cạnh cột giờ
     UIView *_sideBox;                        // khung bo góc: ô tick + số thứ tự + icon/ngày giờ (chạm = tick)
     UIView *_sideSep;                        // kẻ mờ giữa ô tick và số thứ tự
+    // Khung lưới bên phải (kiểu "cột bên phải"): [ngày][giờ] / [tick][icon] / [số][chia sẻ]
+    UIView *_grid;
+    UILabel *_gDate, *_gTime, *_gNum;
+    UIImageView *_gIcon;
+    UIButton *_gCheck, *_gShare;
+    BOOL _gChecked;
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -100,8 +106,10 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    if (_grid && !_grid.hidden && !_gShare.hidden && CGRectContainsPoint([self convertRect:_gShare.bounds fromView:_gShare], p))
+        return _gShare;                                   // nút chia sẻ trong khung: chia sẻ, không tick
     // the small share button still takes taps from a 36pt area around it
-    if (!_shareButton.hidden && CGRectContainsPoint(CGRectInset([self convertRect:_shareButton.bounds fromView:_shareButton], -8, -8), p))
+    if (!_shareButton.hidden && _shareButton.alpha > 0.01 && CGRectContainsPoint(CGRectInset([self convertRect:_shareButton.bounds fromView:_shareButton], -8, -8), p))
         return _shareButton;
     return [super hitTest:p withEvent:e];
 }
@@ -135,6 +143,24 @@ static NSString *MVDisplayText(NSString *t) {
 
 // Cột nhỏ cạnh cột giờ: ô tick ở trên, số thứ tự ở dưới (cân đối giữa dòng)
 - (void)_updateSideColumn {
+    if (gMetaStyle == 2) {                                // khung lưới bên phải thay cho cột cũ
+        BOOL tickOn = _check.hidden == NO || _gCheck.hidden == NO;
+        (void)tickOn;
+        _grid.hidden = NO;
+        for (UIView *v in @[_day, _icon, _date, _number, _shareButton, _sideBox, _sideSep, _pin]) v.alpha = 0;
+        _check.alpha = 0;
+        _checkW.constant = 0;
+        _checkUpC.active = NO; _numBelowC.active = NO; _checkMidC.active = YES; _numMidC.active = YES;
+        CGFloat extra = 27;                               // text dừng trước khung (6 + 67 + 6 từ mép phải)
+        _textTrailRight.constant = -4 - extra;
+        _titleTrailRight.constant = -4 - extra;
+        _infoTrailRight.constant = -4 - extra;
+        _badgeTrailRight.constant = -4 - extra;
+        if (_photoRow) [self _layoutPhotos];
+        return;
+    }
+    _grid.hidden = YES;
+    for (UIView *v in @[_day, _icon, _date, _number, _shareButton, _sideBox, _sideSep, _pin, _check]) v.alpha = 1;
     BOOL tick = !_check.hidden, num = !_number.hidden;
     BOOL col = tick || num;
     _checkW.constant = col ? 24 : 0;                  // 24 x 24: tròn đều
@@ -167,6 +193,14 @@ static NSString *MVDisplayText(NSString *t) {
     _check.layer.borderWidth = 1.5;
     _check.layer.cornerRadius = 12;
     // khung quanh cụm bên phải: đã tick thì sáng viền và ánh màu
+    _gCheck.hidden = state <= 0;
+    _gChecked = on;
+    [_gCheck setTitle:_check.currentTitle forState:UIControlStateNormal];
+    [_gCheck setTitleColor:[_check titleColorForState:UIControlStateNormal] forState:UIControlStateNormal];
+    _gCheck.backgroundColor = _check.backgroundColor;
+    _gCheck.layer.borderColor = _check.layer.borderColor;
+    _grid.backgroundColor = on ? [UIColor colorWithRed:0.247 green:0.878 blue:0.773 alpha:0.10] : [UIColor colorWithWhite:1 alpha:0.035];
+    _grid.layer.borderColor = (on ? [UIColor colorWithRed:0.247 green:0.878 blue:0.773 alpha:0.75] : [UIColor colorWithWhite:1 alpha:0.16]).CGColor;
     _sideBox.backgroundColor = on ? [UIColor colorWithRed:0.247 green:0.878 blue:0.773 alpha:0.10] : [UIColor colorWithWhite:1 alpha:0.035];
     _sideBox.layer.borderColor = (on ? [UIColor colorWithRed:0.247 green:0.878 blue:0.773 alpha:0.75] : [UIColor colorWithWhite:1 alpha:0.16]).CGColor;
     [self _updateSideColumn];
@@ -286,6 +320,76 @@ static NSString *MVDisplayText(NSString *t) {
     _sideSep.userInteractionEnabled = NO;
     _sideSep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
     _sideSep.hidden = YES;
+    _grid = [UIView new];
+    _grid.translatesAutoresizingMaskIntoConstraints = NO;
+    _grid.layer.cornerRadius = 7;
+    _grid.layer.borderWidth = 1.3;
+    _grid.hidden = YES;
+    [_grid addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_checkTapped)]];
+    UILabel *(^chip)(void) = ^UILabel *{
+        UILabel *l = [UILabel new];
+        l.translatesAutoresizingMaskIntoConstraints = NO;
+        l.textAlignment = NSTextAlignmentCenter;
+        l.font = [UIFont monospacedDigitSystemFontOfSize:7.8 weight:UIFontWeightMedium];
+        l.textColor = [UIColor colorWithWhite:0.66 alpha:1];
+        l.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+        l.layer.cornerRadius = 4;
+        l.clipsToBounds = YES;
+        l.adjustsFontSizeToFitWidth = YES;
+        l.minimumScaleFactor = 0.7;
+        return l;
+    };
+    _gDate = chip(); _gTime = chip();
+    _gNum = chip();
+    _gNum.font = [UIFont monospacedDigitSystemFontOfSize:7.8 weight:UIFontWeightBold];
+    _gNum.textColor = [UIColor colorWithRed:0x8F / 255.0 green:0xE3 / 255.0 blue:0x9B / 255.0 alpha:1];
+    _gNum.backgroundColor = [UIColor colorWithRed:0x0D / 255.0 green:0x24 / 255.0 blue:0x10 / 255.0 alpha:1];
+    _gNum.layer.borderColor = [UIColor colorWithRed:0x3A / 255.0 green:0xA0 / 255.0 blue:0x4A / 255.0 alpha:1].CGColor;
+    _gNum.layer.borderWidth = 1.3;
+    _gIcon = [UIImageView new];
+    _gIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    _gIcon.contentMode = UIViewContentModeScaleAspectFill;
+    _gIcon.layer.cornerRadius = 4;
+    _gIcon.clipsToBounds = YES;
+    _gCheck = [UIButton buttonWithType:UIButtonTypeSystem];
+    _gCheck.translatesAutoresizingMaskIntoConstraints = NO;
+    _gCheck.layer.cornerRadius = 4;
+    _gCheck.layer.borderWidth = 1.5;
+    _gCheck.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    [_gCheck addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
+    _gShare = [UIButton buttonWithType:UIButtonTypeSystem];
+    _gShare.translatesAutoresizingMaskIntoConstraints = NO;
+    [_gShare setImage:[UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _gShare.tintColor = [UIColor colorWithRed:0x6A / 255.0 green:0xA3 / 255.0 blue:1 alpha:1];
+    _gShare.backgroundColor = [UIColor colorWithRed:0x0B / 255.0 green:0x1E / 255.0 blue:0x3A / 255.0 alpha:1];
+    _gShare.layer.borderColor = [UIColor colorWithRed:0x2F / 255.0 green:0x6F / 255.0 blue:0xE0 / 255.0 alpha:1].CGColor;
+    _gShare.layer.borderWidth = 1.3;
+    _gShare.layer.cornerRadius = 4;
+    [_gShare addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
+    for (UIView *v in @[_gDate, _gTime, _gCheck, _gIcon, _gNum, _gShare]) [_grid addSubview:v];
+    const CGFloat P = 5, S = 26, G = 5, C2 = P + S + G;
+    [NSLayoutConstraint activateConstraints:@[
+        [_grid.widthAnchor constraintEqualToConstant:P + S + G + S + P],
+        [_grid.heightAnchor constraintEqualToConstant:P + 15 + G + S + G + S + P],
+        [_gDate.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gTime.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gDate.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
+        [_gTime.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
+        [_gDate.widthAnchor constraintEqualToConstant:S], [_gDate.heightAnchor constraintEqualToConstant:15],
+        [_gTime.widthAnchor constraintEqualToConstant:S], [_gTime.heightAnchor constraintEqualToConstant:15],
+        [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gIcon.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gCheck.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
+        [_gIcon.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
+        [_gNum.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gShare.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gNum.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
+        [_gShare.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
+        [_gCheck.widthAnchor constraintEqualToConstant:S], [_gCheck.heightAnchor constraintEqualToConstant:S],
+        [_gIcon.widthAnchor constraintEqualToConstant:S], [_gIcon.heightAnchor constraintEqualToConstant:S],
+        [_gNum.widthAnchor constraintEqualToConstant:S], [_gNum.heightAnchor constraintEqualToConstant:S],
+        [_gShare.widthAnchor constraintEqualToConstant:S], [_gShare.heightAnchor constraintEqualToConstant:S],
+    ]];
 
     _badge = [UILabel new];
     _badge.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
@@ -342,6 +446,7 @@ static NSString *MVDisplayText(NSString *t) {
     [cv addSubview:_countBadge];
     [cv addSubview:_check];
     [cv addSubview:_sideSep];
+    [cv addSubview:_grid];
     [cv addSubview:_shareButton];
     [cv addSubview:_metaIcon];
     [cv addSubview:_metaLabel];
@@ -453,6 +558,9 @@ static NSString *MVDisplayText(NSString *t) {
     _leftOnly = @[[_sideBox.trailingAnchor constraintEqualToAnchor:_check.trailingAnchor constant:5], _columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _rightOnly = @[
         _textLeadEdge,
+        [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
+        [_grid.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [cv.heightAnchor constraintGreaterThanOrEqualToAnchor:_grid.heightAnchor constant:10],
         [_sideBox.trailingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:3],
         _checkRightC,
         [_day.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
@@ -520,6 +628,12 @@ static NSString *MVDisplayText(NSString *t) {
     BOOL isImage = item.type == MVItemTypeImage;
     _thumb.hidden = !isImage;
     _shareButton.hidden = item.imageCount == 0 && item.text.length == 0;   // tin chữ cũng có nút chia sẻ
+    _gDate.text = _day.text;
+    _gTime.text = _date.text;
+    _gIcon.image = _icon.image;
+    _gNum.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
+    _gNum.hidden = !showNumber;
+    _gShare.hidden = _shareButton.hidden;
     // the share button sits at the bottom right; in the corner style the date line goes left of it
     _textTrailing.constant = (!_shareButton.hidden && !corner) ? -30 : -8;
     _textBottomA.active = !corner || isImage;
@@ -620,7 +734,8 @@ static NSString *MVDisplayText(NSString *t) {
     for (NSLayoutConstraint *c in ws) c.constant = 0;
     for (NSLayoutConstraint *c in gs) c.constant = 0;
     if (!_photoRow) { _thumbWidth.constant = 0; return; }
-    CGFloat frameW = rowW - 11 - 52 - (_checkW.constant > 0 ? (_sideBox.hidden ? 30 : 40) : 4) - 10;   // lề · cột giờ · cột tick/số · lề
+    CGFloat frameW = gMetaStyle == 2 ? rowW - 11 - 79 - 6
+                                     : rowW - 11 - 52 - (_checkW.constant > 0 ? (_sideBox.hidden ? 30 : 40) : 4) - 10;   // lề · khung / cột giờ · lề
     NSUInteger n = MAX(_photoShown, (NSUInteger)1);
     if (n == 1) {                                         // 1 ảnh: khung rộng 1,5 lần chiều cao, chừa chỗ cho chữ
         _thumbWidth.constant = floor(MIN(_thumbHeight.constant * 1.5, frameW - 90));

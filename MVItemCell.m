@@ -40,7 +40,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
-static BOOL gGridLeft = NO;                       // cụm khung nằm bên trái tin
+static BOOL gGridLeft = NO;
+static NSInteger gTitleStyle[2] = {3, 3};       // kiểu tiêu đề tin chữ: [Lịch sử, Yêu thích]                       // cụm khung nằm bên trái tin
 static CGFloat gGridCell = 26;                  // cỡ ô vuông trong khung bên phải
 static CGFloat gPhotoH[2] = { 64, 64 }, gPhotoW[2] = { 66, 66 };
 // cạnh ảnh nhỏ cần làm (đủ nét cho cỡ lớn nhất đang dùng)
@@ -738,12 +739,14 @@ static NSString *MVDisplayText(NSString *t) {
         if (item.templateFields.count) [tags appendString:@"{mẫu}  "];
         if (item.shortcut.length) [tags appendFormat:@"⚡%@  ", item.shortcut];
         if (item.note.length) [tags appendString:@"📝  "];
-        if (tags.length) {
+        NSDictionary *base = @{ NSFontAttributeName: _text.font, NSForegroundColorAttributeName: _text.textColor };
+        BOOL styled = gTitleStyle[self.favoritesLayout ? 1 : 0] > 0 && item.type != MVItemTypeURL;
+        if (tags.length || styled) {
             NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:tags attributes:@{
                 NSFontAttributeName: [UIFont systemFontOfSize:MAX(7, gFontSize - 2) weight:UIFontWeightSemibold],
                 NSForegroundColorAttributeName: UIColor.systemTealColor }];
-            [a appendAttributedString:[[NSAttributedString alloc] initWithString:shown ?: @"" attributes:@{
-                NSFontAttributeName: _text.font, NSForegroundColorAttributeName: _text.textColor }]];
+            [a appendAttributedString:(styled ? [self _styledText:shown base:base]
+                                              : [[NSAttributedString alloc] initWithString:shown ?: @"" attributes:base])];
             _text.attributedText = a;
         }
     }
@@ -840,6 +843,107 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 + (void)setGridOnLeft:(BOOL)left { gGridLeft = left; }
+
+#pragma mark - Kiểu tiêu đề (dòng đầu của tin chữ)
+
+// 0 thường · 1 đậm · 2 icon + chữ màu · 3 ô màu có viền · 4 ô màu + tiêu đề xanh ngọc · 5 ô màu đặc
+static NSArray<NSString *> *gPlaceNames;
++ (void)setTitleStyle:(NSInteger)style favorites:(BOOL)fav { gTitleStyle[fav ? 1 : 0] = MIN(MAX(style, 0), 5); }
++ (void)setPlaceNames:(NSArray<NSString *> *)names {
+    // tên dài trước để "Mỗ Lao" không ăn mất "KĐT Mỗ Lao"
+    gPlaceNames = [names sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return a.length > b.length ? NSOrderedAscending : a.length < b.length ? NSOrderedDescending : NSOrderedSame; }];
+}
+
+static UIColor *MVRGB(unsigned int h) { return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1]; }
+
+// Ô màu nhỏ (icon + số liệu) vẽ thành ảnh để chèn vào dòng chữ
+static NSTextAttachment *MVPill(NSString *s, unsigned int fg, unsigned int bg, unsigned int border, BOOL solid, UIFont *font) {
+    static NSCache *cache;
+    if (!cache) cache = [NSCache new];
+    NSString *key = [NSString stringWithFormat:@"%@|%x|%d|%.1f", s, fg, solid, font.pointSize];
+    UIImage *img = [cache objectForKey:key];
+    UIFont *f = [UIFont systemFontOfSize:MAX(7, font.pointSize - 1) weight:UIFontWeightBold];
+    UIColor *fill = solid ? MVRGB(border) : MVRGB(bg), *ink = solid ? UIColor.whiteColor : MVRGB(fg);
+    if (!img) {
+        NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: ink };
+        CGSize ts = [s sizeWithAttributes:at];
+        CGSize size = CGSizeMake(ceil(ts.width) + 10, ceil(f.lineHeight) + 2);
+        UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+        img = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectInset((CGRect){CGPointZero, size}, 0.5, 0.5) cornerRadius:3];
+            [fill setFill]; [p fill];
+            if (!solid) { [MVRGB(border) setStroke]; p.lineWidth = 1; [p stroke]; }
+            [s drawAtPoint:CGPointMake(5, (size.height - ts.height) / 2) withAttributes:at];
+        }];
+        [cache setObject:img forKey:key];
+    }
+    NSTextAttachment *a = [NSTextAttachment new];
+    a.image = img;
+    a.bounds = CGRectMake(0, round((font.capHeight - img.size.height) / 2), img.size.width, img.size.height);
+    return a;
+}
+
+typedef struct { NSRange r; int kind; } MVHit;   // 0 giá, 1 m², 2 tầng, 3 khu vực
+
+- (NSAttributedString *)_styledText:(NSString *)shown base:(NSDictionary *)base {
+    NSInteger st = gTitleStyle[self.favoritesLayout ? 1 : 0];
+    NSMutableAttributedString *out = [[NSMutableAttributedString alloc] initWithString:shown ?: @"" attributes:base];
+    if (st == 0 || !shown.length) return out;
+    NSRange nl = [shown rangeOfString:@"\n"];
+    NSRange line = NSMakeRange(0, nl.location == NSNotFound ? shown.length : nl.location);
+    NSString *title = [shown substringWithRange:line];
+    UIFont *bf = base[NSFontAttributeName];
+    UIFont *tf = [UIFont systemFontOfSize:bf.pointSize + 1 weight:UIFontWeightBold];
+    UIColor *titleColor = st == 4 ? MVRGB(0x3FE0C5) : UIColor.whiteColor;
+    // các dòng sau mờ đi một chút để tiêu đề nổi lên
+    if (line.length < shown.length)
+        [out addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithWhite:0.68 alpha:1] range:NSMakeRange(NSMaxRange(line), shown.length - NSMaxRange(line))];
+    [out addAttributes:@{ NSFontAttributeName: tf, NSForegroundColorAttributeName: titleColor } range:line];
+    if (st == 1) return out;
+
+    static NSRegularExpression *rx[3];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSRegularExpressionOptions o = NSRegularExpressionCaseInsensitive;
+        rx[0] = [NSRegularExpression regularExpressionWithPattern:@"\\d+(?:[.,]\\d+)?\\s*(?:triệu|tr|tỷ|tỉ)\\d?(?:\\s*/\\s*(?:tháng|th))?(?![\\p{L}\\d])" options:o error:nil];
+        rx[1] = [NSRegularExpression regularExpressionWithPattern:@"\\d+(?:[.,]\\d+)?\\s*(?:m²|m2|m\\^2)(?![\\p{L}\\d])" options:o error:nil];
+        rx[2] = [NSRegularExpression regularExpressionWithPattern:@"(?<![\\d.,])\\d{1,2}(?:[.,]5)?\\s*(?:tầng|t)(?![\\p{L}\\d])" options:o error:nil];
+    });
+    MVHit hits[8]; int n = 0;
+    for (int k = 0; k < 3 && n < 8; k++) {
+        NSTextCheckingResult *m = [rx[k] firstMatchInString:title options:0 range:NSMakeRange(0, title.length)];
+        if (m) hits[n++] = (MVHit){ m.range, k };
+    }
+    for (NSString *p in gPlaceNames) {
+        if (n >= 8) break;
+        if (p.length < 3) continue;
+        NSRange r = [title rangeOfString:p options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch];
+        if (r.location != NSNotFound) { hits[n++] = (MVHit){ r, 3 }; break; }
+    }
+    // sắp theo vị trí, bỏ chỗ chồng nhau, thay từ cuối lên để không lệch vị trí
+    for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) if (hits[j].r.location < hits[i].r.location) { MVHit t = hits[i]; hits[i] = hits[j]; hits[j] = t; }
+    static const unsigned int FG[4] = { 0x8FE39B, 0x6AA3FF, 0xC9C2FF, 0xFFA45C };
+    static const unsigned int BG[4] = { 0x0D2410, 0x0B1E3A, 0x1D1A35, 0x2B1606 };
+    static const unsigned int BD[4] = { 0x3AA04A, 0x2F6FE0, 0x5B4FD6, 0xD9772A };
+    NSArray *icons = @[@"💰", @"📐", @"🏢", @"📍"];
+    NSUInteger lastEnd = NSUIntegerMax;
+    for (int i = n - 1; i >= 0; i--) {
+        NSRange r = hits[i].r;
+        if (i + 1 < n && NSMaxRange(r) > hits[i + 1].r.location) continue;    // chồng lên chỗ sau
+        (void)lastEnd;
+        int k = hits[i].kind;
+        NSString *txt = [NSString stringWithFormat:@"%@ %@", icons[k], [title substringWithRange:r]];
+        if (st == 2) {
+            [out replaceCharactersInRange:r withAttributedString:[[NSAttributedString alloc] initWithString:txt attributes:@{
+                NSFontAttributeName: tf, NSForegroundColorAttributeName: MVRGB(FG[k]) }]];
+        } else {
+            NSTextAttachment *a = MVPill(txt, FG[k], BG[k], BD[k], st == 5, tf);
+            [out replaceCharactersInRange:r withAttributedString:[NSAttributedString attributedStringWithAttachment:a]];
+        }
+    }
+    return out;
+}
+
 
 // Ghép cặp: 1 = tin trên của cặp, 2 = tin dưới (2 thẻ dính liền, viền hồng), 3 = chỗ lệch cặp (viền đỏ)
 - (void)setPairState:(NSInteger)st {

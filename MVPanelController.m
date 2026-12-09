@@ -1332,6 +1332,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         _data = [_data filteredArrayUsingPredicate:ok];
     }
     [self _refreshPairs];
+    [self _pushPlaceNames];
     if ([self _isFavorites] && _pairOf.count && (q.length || (_searchMode && [self _filtersActive])))
         _data = [self _withPartners:_data scope:scope];
     if (_searchMode) {
@@ -1669,6 +1670,16 @@ static void MVParseListing(MVItem *i, double *price, double *area, NSInteger *fl
 
 static NSString *MVFmt(double v) {
     return fabs(v - round(v)) < 0.01 ? [NSString stringWithFormat:@"%.0f", v] : [[NSString stringWithFormat:@"%.1f", v] stringByReplacingOccurrencesOfString:@"." withString:@","];
+}
+
+- (void)_pushPlaceNames {
+    NSMutableOrderedSet<NSString *> *names = [NSMutableOrderedSet orderedSet];
+    for (NSString *p in gCustomPlaces) [names addObject:p];
+    for (MVFolder *f in [MVStore shared].folders) {
+        NSString *n = MVStripFolderPrefix(f.name);
+        if (n.length >= 3) [names addObject:n];
+    }
+    [MVItemCell setPlaceNames:names.array];
 }
 
 - (BOOL)_filterOn:(NSString *)k {

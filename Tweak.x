@@ -101,6 +101,8 @@ static void MVLoadPrefs(void) {
                             width:[MVPref([k stringByAppendingString:@"PhotoW"], @66) doubleValue] favorites:fav];
     }
     [MVItemCell setGridCellSize:[MVPref(@"gridCellSize", @26) doubleValue]];
+    [MVItemCell setTitleStyle:[MVPref(@"titleStyleHist", @3) integerValue] favorites:NO];
+    [MVItemCell setTitleStyle:[MVPref(@"titleStyleFav", @3) integerValue] favorites:YES];
     [MVItemCell setGridOnLeft:[MVPref(@"gridSide", @0) integerValue] == 1];
     [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
@@ -185,6 +187,8 @@ static NSDictionary *MVPanelSettings(void) {
         @"titleOpacity": MVPref(@"titleOpacity", @72),
         @"thumbHeight":  @(thumbHeights[thumb]),
         @"gridCellSize": MVPref(@"gridCellSize", @26),
+        @"titleStyleHist": MVPref(@"titleStyleHist", @3),
+        @"titleStyleFav": MVPref(@"titleStyleFav", @3),
         @"gridSide":     MVPref(@"gridSide", @0),
         @"histPhotoCount": MVPref(@"histPhotoCount", @4),
         @"histPhotoH":   MVPref(@"histPhotoH", @64),

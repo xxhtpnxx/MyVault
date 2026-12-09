@@ -115,6 +115,8 @@ static void MVToast(NSString *text) {
     if (s[@"titleOpacity"])  [MVItemCell setTitleOpacity:[s[@"titleOpacity"] doubleValue]];
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
     if (s[@"gridCellSize"]) [MVItemCell setGridCellSize:[s[@"gridCellSize"] doubleValue]];
+    if (s[@"titleStyleHist"]) [MVItemCell setTitleStyle:[s[@"titleStyleHist"] integerValue] favorites:NO];
+    if (s[@"titleStyleFav"]) [MVItemCell setTitleStyle:[s[@"titleStyleFav"] integerValue] favorites:YES];
     if (s[@"gridSide"]) [MVItemCell setGridOnLeft:[s[@"gridSide"] integerValue] == 1];
     for (int fav = 0; fav < 2; fav++) {
         NSString *k = fav ? @"fav" : @"hist";

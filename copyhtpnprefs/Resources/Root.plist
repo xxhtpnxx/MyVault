@@ -240,6 +240,37 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Kiểu tiêu đề tin chữ</string>
+			<key>footerText</key><string>Dòng đầu của tin chữ: đậm, giá 💰 · diện tích 📐 · số tầng 🏢 · khu vực 📍 tô màu kèm icon. Khu vực lấy theo tên thư mục và tên phố đã thêm ở bộ lọc.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Lịch sử</string>
+			<key>key</key><string>titleStyleHist</string>
+			<key>default</key><integer>3</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
+			<key>validTitles</key>
+			<array><string>Thường (như cũ)</string><string>Đậm dòng đầu</string><string>Icon + chữ màu</string><string>Ô màu có viền (E2)</string><string>Ô màu + tiêu đề xanh ngọc</string><string>Ô màu đặc</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Yêu thích</string>
+			<key>key</key><string>titleStyleFav</string>
+			<key>default</key><integer>3</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
+			<key>validTitles</key>
+			<array><string>Thường (như cũ)</string><string>Đậm dòng đầu</string><string>Icon + chữ màu</string><string>Ô màu có viền (E2)</string><string>Ô màu + tiêu đề xanh ngọc</string><string>Ô màu đặc</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Khung ảnh · Lịch sử — số ảnh trên 1 dòng</string>
 			<key>footerText</key><string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
 		</dict>

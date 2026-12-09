@@ -43,6 +43,24 @@ static NSString *MVFBAgo(NSDate *d) {
 
 static __weak UIResponder *gFBResponder;
 static BOOL gSendMode = NO;   // Messenger / Zalo: chỉ dán chữ + ảnh của căn để gửi khách, không tích nhóm
+static CFAbsoluteTime gMultiUntil = 0;   // Zalo: lần dán ảnh tới sẽ dán từng ảnh một
+
+// Zalo chỉ nhận ảnh đầu tiên khi dán nhiều ảnh một lúc -> dán lần lượt từng ảnh.
+// Tweak.x gọi hàm này trước khi tự dán; trả YES = đã lo phần dán.
+BOOL MVFBHandlePaste(void) {
+    if (CFAbsoluteTimeGetCurrent() > gMultiUntil) return NO;
+    UIPasteboard *pb = UIPasteboard.generalPasteboard;
+    NSArray<UIImage *> *imgs = pb.images;
+    if (imgs.count < 2) return NO;                       // chữ / 1 ảnh: dán bình thường
+    gMultiUntil = 0;
+    [imgs enumerateObjectsUsingBlock:^(UIImage *img, NSUInteger i, __unused BOOL *stop) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((0.05 + 0.8 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            pb.image = img;
+            [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
+        });
+    }];
+    return YES;
+}
 
 @interface UIResponder (MVFBCapture)
 - (void)mvfb_capture:(id)sender;
@@ -601,12 +619,14 @@ static void MVAIPrefetch(MVItem *item) {
         if (text && img) {
             [store pasteLocally:text text:out ?: text.text];          // chỉ phần chữ (ảnh lấy từ tin ảnh)
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
                 [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
                 [store pasteItem:img text:nil];
             });
         } else if (text && !text.isBundle) {
             [store pasteLocally:text text:out];
         } else {
+            if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
             [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
             [store pasteItem:(text ?: img) text:out];                // tin gộp: SpringBoard làm mới ảnh nếu có script
         }

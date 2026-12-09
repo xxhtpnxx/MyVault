@@ -517,6 +517,7 @@ static BOOL MVLongPressDictation(void) {
 }
 @end
 
+extern BOOL MVFBHandlePaste(void);   // MVFBPicker.m: Zalo dán từng ảnh một
 static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     NSString *n = (__bridge NSString *)name;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -528,8 +529,11 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         // A second one within 3 s is the photos of a bundle ("Dán chữ rồi tự dán ảnh").
         static CFAbsoluteTime secondUntil = 0;
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        if (gPendingPaste != 0 && now - gPendingPaste <= 300) { gPendingPaste = 0; secondUntil = now + 3; }
-        else if (secondUntil > now) secondUntil = 0;
+        if (gPendingPaste != 0 && now - gPendingPaste <= 300) {
+            gPendingPaste = 0; secondUntil = now + 3;
+            if (MVFBHandlePaste()) { secondUntil = 0; return; }
+        }
+        else if (secondUntil > now) { secondUntil = 0; if (MVFBHandlePaste()) return; }
         else return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];

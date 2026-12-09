@@ -35,39 +35,48 @@ static CFAbsoluteTime gLastPaste;
     // Viên đen hình giống đảo, nằm ngay dưới đảo thật (đảo: top 11, cao 37)
     gPill = [UIView new];
     gPill.translatesAutoresizingMaskIntoConstraints = NO;
-    gPill.backgroundColor = UIColor.blackColor;
-    gPill.layer.cornerRadius = 18.5;
+    gPill.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.55];
+    gPill.layer.cornerRadius = 12;
+    gPill.layer.borderWidth = 1;
     gPill.layer.cornerCurve = kCACornerCurveContinuous;
     gPill.clipsToBounds = YES;
     [root addSubview:gPill];
+    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    blur.translatesAutoresizingMaskIntoConstraints = NO;
+    [gPill addSubview:blur];
+    [NSLayoutConstraint activateConstraints:@[[blur.leadingAnchor constraintEqualToAnchor:gPill.leadingAnchor],[blur.trailingAnchor constraintEqualToAnchor:gPill.trailingAnchor],[blur.topAnchor constraintEqualToAnchor:gPill.topAnchor],[blur.bottomAnchor constraintEqualToAnchor:gPill.bottomAnchor]]];
+    [gPill sendSubviewToBack:blur];
     gIcon = [UIImageView new];
     gIcon.translatesAutoresizingMaskIntoConstraints = NO;
     gIcon.contentMode = UIViewContentModeCenter;
-    gIcon.layer.cornerRadius = 10.5;
-    gIcon.clipsToBounds = YES;
+    gIcon.layer.cornerRadius = 7.5;
+    gIcon.clipsToBounds = NO;
+    gIcon.layer.shadowOffset = CGSizeZero;
+    gIcon.layer.shadowRadius = 4;
+    gIcon.layer.shadowOpacity = 0.9;
     gIcon.tintColor = UIColor.whiteColor;
     gLabel = [UILabel new];
     gLabel.translatesAutoresizingMaskIntoConstraints = NO;
     gLabel.textColor = UIColor.whiteColor;
-    gLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    gLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[gIcon, gLabel]];
-    row.spacing = 6;
+    row.spacing = 4;
     row.alignment = UIStackViewAlignmentCenter;
     row.translatesAutoresizingMaskIntoConstraints = NO;
     [gPill addSubview:row];
     gRow = row;
-    CGFloat top = 11 + 37 + 6;
+    CGFloat top = 11 + 37 + 5;
     if (UIApplication.sharedApplication.windows.firstObject.safeAreaInsets.top < 50) top = 6;   // máy không có đảo
-    gWidthC = [gPill.widthAnchor constraintEqualToConstant:126];
-    gHeightC = [gPill.heightAnchor constraintEqualToConstant:37];
+    gWidthC = [gPill.widthAnchor constraintEqualToConstant:82];
+    gHeightC = [gPill.heightAnchor constraintEqualToConstant:24];
     [NSLayoutConstraint activateConstraints:@[
         [gPill.centerXAnchor constraintEqualToAnchor:root.centerXAnchor],
         [gPill.topAnchor constraintEqualToAnchor:root.topAnchor constant:top],
         gWidthC, gHeightC,
-        [gIcon.widthAnchor constraintEqualToConstant:21], [gIcon.heightAnchor constraintEqualToConstant:21],
+        [gIcon.widthAnchor constraintEqualToConstant:15], [gIcon.heightAnchor constraintEqualToConstant:15],
         [row.centerXAnchor constraintEqualToAnchor:gPill.centerXAnchor],
         [row.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
-        [row.widthAnchor constraintLessThanOrEqualToAnchor:gPill.widthAnchor constant:-14],
+        [row.widthAnchor constraintLessThanOrEqualToAnchor:gPill.widthAnchor constant:-10],
     ]];
 }
 
@@ -76,13 +85,15 @@ static CFAbsoluteTime gLastPaste;
     dispatch_async(dispatch_get_main_queue(), ^{
         [self _ensure];
         NSInteger gen = ++gGen;
-        gIcon.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightBold]];
+        gIcon.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:7.5 weight:UIImageSymbolWeightBold]];
         gIcon.backgroundColor = color;
+        gIcon.layer.shadowColor = color.CGColor;
+        gPill.layer.borderColor = color.CGColor;
         gLabel.text = text;
         gWin.hidden = NO;
         // Trượt ra từ đảo xuống
         gPill.alpha = 0;
-        gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -30), 0.6, 0.6);
+        gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -22), 0.6, 0.6);
         [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.72 initialSpringVelocity:0.6 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
             gPill.alpha = 1;
             gPill.transform = CGAffineTransformIdentity;
@@ -92,7 +103,7 @@ static CFAbsoluteTime gLastPaste;
             if (gen != gGen) return;
             [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
                 gPill.alpha = 0;
-                gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -30), 0.6, 0.6);
+                gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -22), 0.6, 0.6);
             } completion:^(BOOL f) {
                 if (gen == gGen) gWin.hidden = YES;
             }];

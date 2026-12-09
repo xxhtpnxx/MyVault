@@ -176,6 +176,43 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _sideMask.path = p.CGPath;
 }
 
+// Màu kiểu icon chức năng: nền tối pha màu, viền mảnh cùng màu, chữ / biểu tượng sáng
+static UIColor *MVHex(unsigned int h) { return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1]; }
+typedef struct { unsigned int bg, border, fg; } MVTint;
+static const MVTint kTintBlue   = { 0x0B1E3A, 0x2F6FE0, 0x6AA3FF };
+static const MVTint kTintYellow = { 0x2A1E05, 0xD39A1C, 0xF5C04A };
+static const MVTint kTintTeal   = { 0x0F2E2A, 0x1D8F7E, 0x3FE0C5 };
+static const MVTint kTintOrange = { 0x2B1606, 0xD9772A, 0xFFA45C };
+static const MVTint kTintGold   = { 0x2A2305, 0xCFAE2A, 0xF3D257 };
+static const MVTint kTintRed    = { 0x2A0B10, 0xC23A4E, 0xFF6B80 };
+
+static void MVStyleTile(UIButton *b, MVTint t, CGFloat radius) {
+    b.backgroundColor = MVHex(t.bg);
+    b.layer.borderColor = MVHex(t.border).CGColor;
+    b.layer.borderWidth = 1.5;
+    b.layer.cornerRadius = radius;
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    b.tintColor = MVHex(t.fg);
+    [b setTitleColor:MVHex(t.fg) forState:UIControlStateNormal];
+}
+
+static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    if (symbol) [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    if (title) [b setTitle:title forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    if (symbol && title) b.titleEdgeInsets = UIEdgeInsetsMake(0, 6, 0, -6);
+    b.contentEdgeInsets = UIEdgeInsetsMake(0, title ? 12 : 0, 0, title ? 16 : 0);
+    MVStyleTile(b, t, 10);
+    return b;
+}
+
+- (void)_setNavMenu:(UIMenu *)m {
+    UIButton *b = (UIButton *)_menuButton.customView;
+    if ([b isKindOfClass:UIButton.class]) { b.menu = m; b.showsMenuAsPrimaryAction = YES; }
+    else _menuButton.menu = m;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = MVColorCard;
@@ -191,16 +228,28 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _segment = [[UISegmentedControl alloc] initWithItems:@[@"Lịch sử", @"Yêu thích"]];
     _segment.selectedSegmentIndex = gLastTab;
     _segment.backgroundColor = MVColorSidebar;
-    _segment.selectedSegmentTintColor = MVRGB(99, 99, 102);
+    _segment.selectedSegmentTintColor = MVHex(0x124A43);
+    [_segment setTitleTextAttributes:@{ NSForegroundColorAttributeName: MVHex(kTintTeal.fg),
+                                        NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] } forState:UIControlStateSelected];
+    [_segment setTitleTextAttributes:@{ NSForegroundColorAttributeName: [UIColor colorWithWhite:0.72 alpha:1] } forState:UIControlStateNormal];
     [_segment addTarget:self action:@selector(_applyMode) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = _segment;
 
-    _menuButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.circle"]
-                                                   style:UIBarButtonItemStylePlain target:nil action:nil];
+    UIButton *menuTile = MVTileButton(@"list.bullet", nil, kTintBlue);
+    [menuTile.widthAnchor constraintEqualToConstant:36].active = YES;
+    [menuTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    _menuButton = [[UIBarButtonItem alloc] initWithCustomView:menuTile];
     self.navigationItem.leftBarButtonItem = _menuButton;
-    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_close)];
-    UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"]
-                                                             style:UIBarButtonItemStylePlain target:self action:@selector(_showSettings)];
+    UIButton *doneTile = MVTileButton(nil, @"Xong", kTintTeal);
+    doneTile.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
+    [doneTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    [doneTile addTarget:self action:@selector(_close) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *gearTile = MVTileButton(@"gearshape", nil, kTintYellow);
+    [gearTile.widthAnchor constraintEqualToConstant:36].active = YES;
+    [gearTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    [gearTile addTarget:self action:@selector(_showSettings) forControlEvents:UIControlEventTouchUpInside];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithCustomView:doneTile];
+    UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithCustomView:gearTile];
     self.navigationItem.rightBarButtonItems = @[done, gear];   // first = rightmost
 
     // Header: [folder title] [search bar]
@@ -319,48 +368,46 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 
 - (void)_buildGatherBar {
     _gatherUIDs = [NSMutableArray array];
-    _gatherBar = [UIView new];                             // khung trong suốt chứa các nút riêng
+    _gatherBar = [UIView new];                             // nút ✕ tròn phía trên, 3 nút bằng nhau bên dưới
     _gatherBar.translatesAutoresizingMaskIntoConstraints = NO;
     _gatherBar.hidden = YES;
-    UIColor *teal = [UIColor colorWithRed:0.16 green:0.62 blue:0.70 alpha:0.97];
-    UIButton *(^pill)(NSString *, SEL) = ^UIButton *(NSString *t, SEL sel) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
-        [b setTitle:t forState:UIControlStateNormal];
-        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        b.backgroundColor = teal;
-        b.layer.cornerRadius = 12;
-        b.layer.cornerCurve = kCACornerCurveContinuous;
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
-        [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-        return b;
-    };
-    UIButton *paste = pill(@"📋 Dán", @selector(_pasteGatherTapped));
-    _gatherButton = pill(@"📦 Gom", @selector(_gatherTapped));
-    UIButton *share = pill(@"↗︎ Chia sẻ", @selector(_shareGatherTapped));
-    UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
-    [x setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
-    x.tintColor = UIColor.whiteColor;
-    x.backgroundColor = [UIColor colorWithWhite:0.35 alpha:0.95];
-    x.layer.cornerRadius = 22;
-    [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
-    [x.widthAnchor constraintEqualToConstant:44].active = YES;
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[paste, _gatherButton, share, x]];
+    _gatherButton = MVTileButton(@"square.stack.3d.up", @"Gom", kTintOrange);
+    [_gatherButton addTarget:self action:@selector(_gatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *share = MVTileButton(@"square.and.arrow.up", @"Chia sẻ", kTintBlue);
+    [share addTarget:self action:@selector(_shareGatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *paste = MVTileButton(@"doc.on.clipboard", @"Dán", kTintGold);
+    [paste addTarget:self action:@selector(_pasteGatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    for (UIButton *b in @[_gatherButton, share, paste]) {
+        b.layer.cornerRadius = 11;
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        b.titleLabel.minimumScaleFactor = 0.7;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 10);
+    }
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, share, paste]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.distribution = UIStackViewDistributionFillEqually;  // 3 nút rộng bằng nhau
     row.spacing = 8;
-    row.alignment = UIStackViewAlignmentFill;
+    UIButton *x = MVTileButton(@"xmark", nil, kTintRed);
+    x.translatesAutoresizingMaskIntoConstraints = NO;
+    x.layer.cornerRadius = 16;
+    [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
     [_gatherBar addSubview:row];
+    [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [_gatherBar.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],        // giữa toàn bộ bảng
-        [_gatherBar.leadingAnchor constraintGreaterThanOrEqualToAnchor:g.leadingAnchor constant:8],
+        [_gatherBar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12],   // cả bảng, căn giữa
+        [_gatherBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12],
         [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-10],
-        [_gatherBar.heightAnchor constraintEqualToConstant:44],
+        [x.topAnchor constraintEqualToAnchor:_gatherBar.topAnchor],
+        [x.centerXAnchor constraintEqualToAnchor:_gatherBar.centerXAnchor],
+        [x.widthAnchor constraintEqualToConstant:32],
+        [x.heightAnchor constraintEqualToConstant:32],
+        [row.topAnchor constraintEqualToAnchor:x.bottomAnchor constant:8],                // ✕ tách hẳn lên trên
         [row.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor],
         [row.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor],
-        [row.topAnchor constraintEqualToAnchor:_gatherBar.topAnchor],
         [row.bottomAnchor constraintEqualToAnchor:_gatherBar.bottomAnchor],
+        [row.heightAnchor constraintEqualToConstant:44],
     ]];
 }
 
@@ -370,7 +417,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     BOOL show = _gatherUIDs.count > 0 && [self _showsGatherChecks];
     _gatherBar.hidden = !show;
     if (show) {
-        [_gatherButton setTitle:[NSString stringWithFormat:@"📦 Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
+        [_gatherButton setTitle:[NSString stringWithFormat:@"Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
         [self.view bringSubviewToFront:_gatherBar];
         [self.view bringSubviewToFront:_gatherBar];
     }
@@ -501,7 +548,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     [_list setEditing:on animated:YES];
     _list.allowsSelectionDuringEditing = on;     // tap a row = move sheet
     [self _showSelectBar:on];
-    _menuButton.menu = [self _isFavorites] ? [self _favoritesMenu] : [self _historyMenu];
+    [self _setNavMenu:([self _isFavorites] ? [self _favoritesMenu] : [self _historyMenu])];
     [self _reloadListOnly];
 }
 
@@ -814,11 +861,11 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if (fav) {
         _menuButton.target = nil;
         _menuButton.action = nil;
-        _menuButton.menu = [self _favoritesMenu];
+        [self _setNavMenu:[self _favoritesMenu]];
     } else {
         _menuButton.target = nil;
         _menuButton.action = nil;
-        _menuButton.menu = [self _historyMenu];
+        [self _setNavMenu:[self _historyMenu]];
     }
     _folderTitle.hidden = !fav;
     _searchBar.placeholder = fav ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử";
@@ -922,7 +969,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [_sidebar setEditing:on animated:YES];
     [self _rebuildSidebarRows];      // sub-folders of every group are shown while sorting
     [_sidebar reloadData];
-    _menuButton.menu = [self _favoritesMenu];
+    [self _setNavMenu:[self _favoritesMenu]];
 }
 
 - (void)_toggleSidebar {
@@ -1086,7 +1133,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                 gHistoryKind = (MVFilterKind)k;
                 __strong typeof(ws) s = ws;
                 if (!s) return;
-                s->_menuButton.menu = [s _historyMenu];
+                [s _setNavMenu:[s _historyMenu]];
                 [s _reload];
             }];
         if (gHistoryKind == k) a.state = UIMenuElementStateOn;

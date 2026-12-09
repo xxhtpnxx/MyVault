@@ -165,6 +165,8 @@ static NSString *MVDisplayText(NSString *t) {
     _cardBG = [UIView new];
     _cardBG.backgroundColor = MVColorItemCard;
     _cardBG.layer.cornerRadius = 10;
+    _cardBG.layer.borderWidth = 1;                         // viền mảnh quanh mỗi tin
+    _cardBG.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.09].CGColor;
     _cardBG.layer.cornerCurve = kCACornerCurveContinuous;
     _cardBG.clipsToBounds = YES;
     _cardBG.translatesAutoresizingMaskIntoConstraints = NO;
@@ -194,7 +196,13 @@ static NSString *MVDisplayText(NSString *t) {
     _date.textAlignment = NSTextAlignmentCenter;
 
     _number = [UILabel new];
-    _number.textColor = UIColor.tertiaryLabelColor;
+    // số thứ tự trong vòng tròn tím (kiểu icon chức năng)
+    _number.textColor = [UIColor colorWithRed:0.79 green:0.76 blue:1.0 alpha:1];
+    _number.backgroundColor = [UIColor colorWithRed:0.086 green:0.07 blue:0.227 alpha:1];
+    _number.layer.borderColor = [UIColor colorWithRed:0.357 green:0.31 blue:0.84 alpha:1].CGColor;
+    _number.layer.borderWidth = 1.5;
+    _number.layer.cornerRadius = 12;
+    _number.clipsToBounds = YES;
     _number.textAlignment = NSTextAlignmentCenter;
     _number.adjustsFontSizeToFitWidth = YES;
     _number.minimumScaleFactor = 0.6;
@@ -299,9 +307,10 @@ static NSString *MVDisplayText(NSString *t) {
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
-        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:2],
-        [_number.widthAnchor constraintEqualToConstant:22],
-        [_number.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
+        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:4],
+        [_number.widthAnchor constraintEqualToConstant:24],
+        [_number.heightAnchor constraintEqualToConstant:24],
+        [_number.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
         [_numberDivider.leadingAnchor constraintEqualToAnchor:_number.trailingAnchor],
         [_numberDivider.widthAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
         [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
@@ -412,10 +421,10 @@ static NSString *MVDisplayText(NSString *t) {
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number {
     BOOL showNumber = gShowNumbers && number > 0;
     _number.hidden = !showNumber;
-    _numberDivider.hidden = !showNumber;
+    _numberDivider.hidden = YES;                      // vòng tròn thay cho vạch ngăn
     _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
-    _number.font = [UIFont monospacedDigitSystemFontOfSize:MAX(8, gFontSize - 1) weight:UIFontWeightBold];
-    _columnLeading.constant = showNumber ? 25 : 3;
+    _number.font = [UIFont monospacedDigitSystemFontOfSize:(number >= 100 ? 8.5 : 10) weight:UIFontWeightBold];
+    _columnLeading.constant = showNumber ? 29 : 3;
 
     static NSDateFormatter *day, *year, *time;
     if (!day) {
@@ -464,7 +473,7 @@ static NSString *MVDisplayText(NSString *t) {
 
     // style 2: column on the right (share button under it), content starts at the left edge
     BOOL right = gMetaStyle == 2;
-    _textLeadEdge.constant = (showNumber ? 25 : 3) + 4;
+    _textLeadEdge.constant = (showNumber ? 29 : 3) + 4;
     if (right) {
         [NSLayoutConstraint deactivateConstraints:_leftOnly];
         [NSLayoutConstraint activateConstraints:_rightOnly];
@@ -483,7 +492,7 @@ static NSString *MVDisplayText(NSString *t) {
     NSUInteger shown3 = isImage ? MIN(_imageCount, maxShown) : 0;
     BOOL roomForInfo = YES;
     if (shown3 >= 2) {                                   // nhiều ảnh: các ảnh vuông nằm ngang
-        CGFloat avail = rowW - (showNumber ? 25 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
+        CGFloat avail = rowW - (showNumber ? 29 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
         roomForInfo = avail - shown3 * gThumbHeight * 1.05 - 3 * (shown3 - 1) >= 90;
         if (roomForInfo) avail -= 90;
         CGFloat w = MAX(24, floor(MIN(gThumbHeight * 1.05, (avail - 3 * (shown3 - 1)) / shown3)));

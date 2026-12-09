@@ -1309,16 +1309,21 @@ static BOOL MVFindSendButton(CGPoint *out) {
 }
 
 // Messenger: dán căn -> chờ ảnh dán xong -> tự bấm Gửi -> căn tiếp theo
-+ (void)_autoSendFrom:(NSUInteger)k {
-    if (!gQueue || k >= gQueue.count) { [self _stopQueue]; gQueueTotal = 0; return; }
-    NSDictionary *L = gQueue[k];
++ (void)_autoSendNext {
+    if (!gQueue.count) { [self _stopQueue]; return; }
+    NSDictionary *L = gQueue.firstObject;
+    [gQueue removeObjectAtIndex:0];                                          // gQueue = các căn còn chờ
+    NSUInteger k = gQueueTotal - gQueue.count;
     [self _sendOne:L];
-    MVExtToast([NSString stringWithFormat:@"đang gửi căn %lu/%lu", (unsigned long)k + 1, (unsigned long)gQueue.count]);
+    MVExtToast([NSString stringWithFormat:@"đang gửi căn %lu/%lu", (unsigned long)k, (unsigned long)gQueueTotal]);
     MVItem *img = L[@"img"];
     double wait = img.imageCount ? 3.5 + 0.3 * img.imageCount : 1.5;         // chờ ảnh dán xong
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (!gQueue) return;
-        [self _autoSend:^{ [self _autoSendFrom:k + 1]; }];
+        if (!gQueueTotal) return;                                            // đã huỷ
+        [self _autoSend:^{
+            if (gQueue.count) [self _autoSendNext];
+            else { MVExtToast([NSString stringWithFormat:@"đã gửi xong %lu căn", (unsigned long)gQueueTotal]); [self _stopQueue]; }
+        }];
     });
 }
 
@@ -1328,7 +1333,7 @@ static BOOL MVFindSendButton(CGPoint *out) {
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Messenger"]) {   // tự gửi từng căn
         gQueue = [Ls mutableCopy];
         gQueueTotal = Ls.count;
-        [self _autoSendFrom:0];
+        [self _autoSendNext];
         return;
     }
     [self _sendOne:Ls.firstObject];

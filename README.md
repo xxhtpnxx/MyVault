@@ -21,6 +21,7 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Cài đặt → CopyHTPN → **Nhập từ CopyVault (kèm ảnh gốc)**: tự tìm thư mục CopyVault, đọc `CopyVault.plist` và từng file `Archive/<thời gian>.plist`, `History/<thời gian>.plist`
 - Lưu trữ có nhóm → thư mục Yêu thích cùng tên (trùng tên thì gộp vào thư mục sẵn có); chưa có nhóm → "Lưu trữ (CopyVault)"; Lịch sử → Lịch sử. Giữ ghi chú, app nguồn, thời gian; copy nhiều ảnh → 1 mục đủ ảnh gốc
 - Không xoá gì; mục đã nhập trước đó (cùng mã) được thay ảnh xem trước bằng ảnh gốc; chữ trùng bị bỏ qua
+- **Nhập từ CopyVault theo thư mục…** (v1.0.0 beta 70): hiện danh sách nhóm CopyVault kèm số tin (+ "Lưu trữ (CopyVault)", "Lịch sử CopyVault"), tích nhóm cần chuyển → Nhập
 
 ### Sao lưu & khôi phục (v1.0.0 beta 18)
 - Cài đặt → CopyHTPN → **Sao lưu ngay**: tạo file `CopyHTPN-<ngày>.copyhtpn` (lịch sử, thư mục, ảnh, tên mục, cài đặt) và mở bảng chia sẻ

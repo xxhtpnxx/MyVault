@@ -583,6 +583,11 @@
 			<key>label</key><string>Nhập từ CopyVault (kèm ảnh gốc)</string>
 			<key>action</key><string>importCopyVault:</string>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Nhập từ CopyVault theo thư mục…</string>
+			<key>action</key><string>importCopyVaultFolders:</string>
+		</dict>
 
 		<!-- ===== iCloud ===== -->
 		<dict>

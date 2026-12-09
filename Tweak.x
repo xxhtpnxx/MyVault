@@ -325,13 +325,26 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunBackup();
         } else if ([n isEqualToString:@kMVNotifyRestore]) {
             MVRunRestore();
+        } else if ([n isEqualToString:@kMVNotifyCopyVaultList]) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSString *err = nil;
+                NSArray *cats = [MVCopyVault categoriesError:&err];
+                MVSetPref(@"copyVaultCategories", cats ?: @[]);
+                MVSetPref(@"copyVaultListError", cats ? @"" : (err ?: @"Lỗi không rõ."));
+                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                notify_post(kMVNotifyCopyVaultListDone);
+            });
         } else if ([n isEqualToString:@kMVNotifyCopyVault]) {
             static BOOL running = NO;
             if (running) return;
             running = YES;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 NSString *err = nil;
-                NSString *result = [MVCopyVault importError:&err];
+                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                id only = MVPref(@"copyVaultOnly", nil);   // chosen groups ("Nhập theo thư mục"), one-shot
+                MVSetPref(@"copyVaultOnly", nil);
+                NSSet *filter = [only isKindOfClass:NSArray.class] ? [NSSet setWithArray:only] : nil;
+                NSString *result = [MVCopyVault importOnly:filter error:&err];
                 MVSetPref(@"copyVaultResult", result ? [@"✅ " stringByAppendingString:result] : [@"❌ " stringByAppendingString:err ?: @"Lỗi không rõ."]);
                 CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
                 dispatch_async(dispatch_get_main_queue(), ^{ running = NO; notify_post(kMVNotifyCopyVaultDone); });
@@ -746,6 +759,7 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVaultList), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

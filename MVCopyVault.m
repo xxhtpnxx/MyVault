@@ -115,7 +115,33 @@ static CGSize MVPixelSize(NSData *data) {
     return s;
 }
 
-+ (NSString *)importError:(NSString **)error {
++ (NSArray<NSDictionary *> *)categoriesError:(NSString **)error {
+    NSString *cv = [self findDirectory];
+    if (!cv) { if (error) *error = @"Không tìm thấy thư mục CopyVault (CopyVault.plist)."; return nil; }
+    NSDictionary *index = MVReadPlist([cv stringByAppendingPathComponent:@"CopyVault.plist"]);
+    if (![index isKindOfClass:NSDictionary.class]) { if (error) *error = @"Không đọc được CopyVault.plist."; return nil; }
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSNumber *> *counts = [NSMutableDictionary dictionary];
+    NSUInteger uncat = 0;
+    for (NSDictionary *e in [index[@"Archive"] isKindOfClass:NSArray.class] ? index[@"Archive"] : @[]) {
+        if (![e isKindOfClass:NSDictionary.class]) continue;
+        NSString *cat = [e[@"category"] isKindOfClass:NSString.class] ? e[@"category"] : @"";
+        if (!cat.length) { uncat++; continue; }
+        if (!counts[cat]) [order addObject:cat];
+        counts[cat] = @(counts[cat].integerValue + 1);
+    }
+    [order sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return [a localizedStandardCompare:b]; }];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *c in order) [out addObject:@{ @"name": c, @"key": c, @"count": counts[c] }];
+    if (uncat) [out addObject:@{ @"name": kMVCopyVaultUncategorized, @"key": kMVCopyVaultUncatKey, @"count": @(uncat) }];
+    NSArray *hist = [index[@"History"] isKindOfClass:NSArray.class] ? index[@"History"] : @[];
+    if (hist.count) [out addObject:@{ @"name": @"Lịch sử CopyVault", @"key": kMVCopyVaultHistoryKey, @"count": @(hist.count) }];
+    return out;
+}
+
++ (NSString *)importError:(NSString **)error { return [self importOnly:nil error:error]; }
+
++ (NSString *)importOnly:(NSSet<NSString *> *)only error:(NSString **)error {
     NSString *cv = [self findDirectory];
     if (!cv) { if (error) *error = @"Không tìm thấy thư mục CopyVault (CopyVault.plist)."; return nil; }
     NSDictionary *index = MVReadPlist([cv stringByAppendingPathComponent:@"CopyVault.plist"]);
@@ -136,11 +162,16 @@ static CGSize MVPixelSize(NSData *data) {
 
     for (NSString *section in @[@"Archive", @"History"]) {
         BOOL favorite = [section isEqualToString:@"Archive"];
+        if (!favorite && only && ![only containsObject:kMVCopyVaultHistoryKey]) continue;
         NSArray *entries = [index[section] isKindOfClass:NSArray.class] ? index[section] : @[];
         NSString *sectionDir = [cv stringByAppendingPathComponent:section];
         for (NSDictionary *e in entries) {
             @autoreleasepool {
                 if (![e isKindOfClass:NSDictionary.class]) continue;
+                if (favorite && only) {
+                    NSString *cat = [e[@"category"] isKindOfClass:NSString.class] ? e[@"category"] : @"";
+                    if (![only containsObject:(cat.length ? cat : kMVCopyVaultUncatKey)]) continue;
+                }
                 NSString *uid = [e[@"unique"] isKindOfClass:NSString.class] && [e[@"unique"] length] ? e[@"unique"] : [NSUUID UUID].UUIDString;
                 if ([seen containsObject:uid]) continue;
                 [seen addObject:uid];

@@ -10,6 +10,72 @@
 
 static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFStringRef name, const void *o, CFDictionaryRef i);
 
+// "Nhập từ CopyVault theo thư mục…": tick the CopyVault groups to bring over
+@interface MVCopyVaultPicker : UITableViewController
+@property (nonatomic, copy) NSArray<NSDictionary *> *groups;   // { name, key, count }
+@property (nonatomic, copy) void (^onImport)(NSArray<NSString *> *keys);
+@end
+
+@implementation MVCopyVaultPicker {
+    NSMutableSet<NSString *> *_chosen;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Chọn thư mục CopyVault";
+    _chosen = [NSMutableSet set];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Nhập" style:UIBarButtonItemStyleDone
+                                                                             target:self action:@selector(_import)];
+    [self _update];
+}
+- (void)_update {
+    NSUInteger items = 0;
+    for (NSDictionary *g in self.groups) if ([_chosen containsObject:g[@"key"]]) items += [g[@"count"] unsignedIntegerValue];
+    self.navigationItem.rightBarButtonItem.title = _chosen.count ? [NSString stringWithFormat:@"Nhập (%lu)", (unsigned long)_chosen.count] : @"Nhập";
+    self.navigationItem.rightBarButtonItem.enabled = _chosen.count > 0;
+    self.navigationItem.prompt = _chosen.count ? [NSString stringWithFormat:@"%lu thư mục · %lu tin", (unsigned long)_chosen.count, (unsigned long)items] : nil;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : self.groups.count; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return s == 1 ? @"Mỗi nhóm CopyVault thành một thư mục Yêu thích cùng tên (trùng tên thì gộp vào). Kèm ảnh gốc, không xoá dữ liệu đang có." : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"g"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"g"];
+    if (ip.section == 0) {
+        BOOL all = _chosen.count == self.groups.count && self.groups.count;
+        c.textLabel.text = all ? @"Bỏ chọn tất cả" : @"Chọn tất cả";
+        c.textLabel.textColor = UIColor.systemBlueColor;
+        c.detailTextLabel.text = nil;
+        c.accessoryType = UITableViewCellAccessoryNone;
+        return c;
+    }
+    NSDictionary *g = self.groups[ip.row];
+    c.textLabel.text = g[@"name"];
+    c.textLabel.textColor = UIColor.labelColor;
+    c.detailTextLabel.text = [NSString stringWithFormat:@"%@ tin", g[@"count"]];
+    c.accessoryType = [_chosen containsObject:g[@"key"]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return c;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0) {
+        if (_chosen.count == self.groups.count) [_chosen removeAllObjects];
+        else for (NSDictionary *g in self.groups) [_chosen addObject:g[@"key"]];
+    } else {
+        NSString *k = self.groups[ip.row][@"key"];
+        if ([_chosen containsObject:k]) [_chosen removeObject:k]; else [_chosen addObject:k];
+    }
+    [tv reloadData];
+    [self _update];
+}
+- (void)_import {
+    NSArray *keys = _chosen.allObjects;
+    void (^done)(NSArray *) = self.onImport;
+    [self.navigationController popViewControllerAnimated:YES];
+    if (done) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(keys); });
+}
+@end
+
 @implementation MVRootListController {
     UIAlertController *_progress;
     BOOL _pickingScript;
@@ -84,6 +150,8 @@ static UIColor *MVPrefColor(NSString *key) {
     self.title = @"CopyHTPN";
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyBackupDone), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyCopyVaultListDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyCopyVaultDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
@@ -161,10 +229,37 @@ static id MVPrefValue(NSString *key) {
         preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Nhập" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        CFPreferencesSetAppValue(CFSTR("copyVaultOnly"), NULL, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         [self _showProgress:@"Đang nhập từ CopyVault"];
         notify_post(kMVNotifyCopyVault);
     }]];
     [self presentViewController:a animated:YES completion:nil];
+}
+
+// "Nhập từ CopyVault theo thư mục…": SpringBoard lists the groups, then we let the user tick them
+- (void)importCopyVaultFolders:(PSSpecifier *)spec {
+    [self _showProgress:@"Đang đọc CopyVault"];
+    notify_post(kMVNotifyCopyVaultList);
+}
+
+- (void)_showCopyVaultPicker {
+    NSArray *groups = MVPrefValue(@"copyVaultCategories");
+    NSString *err = MVPrefValue(@"copyVaultListError");
+    if (![groups isKindOfClass:NSArray.class] || !groups.count) {
+        [self _toast:@"CopyVault" message:[err isKindOfClass:NSString.class] && [err length] ? err : @"Không có thư mục nào để nhập."];
+        return;
+    }
+    MVCopyVaultPicker *picker = [[MVCopyVaultPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    picker.groups = groups;
+    __weak typeof(self) ws = self;
+    picker.onImport = ^(NSArray<NSString *> *keys) {
+        CFPreferencesSetAppValue(CFSTR("copyVaultOnly"), (__bridge CFArrayRef)keys, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        [ws _showProgress:@"Đang nhập từ CopyVault"];
+        notify_post(kMVNotifyCopyVault);
+    };
+    [self.navigationController pushViewController:picker animated:YES];
 }
 
 - (id)icloudStatus:(PSSpecifier *)spec { return MVPrefValue(@"icloudStatus") ?: @"Chưa có"; }
@@ -242,6 +337,10 @@ static id MVPrefValue(NSString *key) {
             share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
             [self presentViewController:share animated:YES completion:nil];
         }];
+        return;
+    }
+    if ([name isEqualToString:@kMVNotifyCopyVaultListDone]) {
+        [self _hideProgressThen:^{ [self _showCopyVaultPicker]; }];
         return;
     }
     if ([name isEqualToString:@kMVNotifyCopyVaultDone]) {

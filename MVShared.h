@@ -33,6 +33,8 @@
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
 #define kMVNotifyCopyVault        "com.htpn.copyhtpn/copyvault-import"      // "Nhập từ CopyVault" (Settings -> SpringBoard)
 #define kMVNotifyCopyVaultDone    "com.htpn.copyhtpn/copyvault-import-done"
+#define kMVNotifyCopyVaultList    "com.htpn.copyhtpn/copyvault-list"        // list CopyVault's groups (result in prefs)
+#define kMVNotifyCopyVaultListDone "com.htpn.copyhtpn/copyvault-list-done"
 
 // "Sửa nội dung" hand-off (text travels through the clipboard)
 #define kMVNotifyEditRequestPrefix "com.htpn.copyhtpn/edit"  // + "/<bundle id>"  (SpringBoard -> frontmost app)

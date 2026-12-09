@@ -523,7 +523,7 @@ static void MVShareSheetTry(int n) {
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVShareSheetTry(n + 1); });
 }
-__attribute__((unused)) static void MVShareSheetListen(void) {
+static void MVShareSheetListen(void) {
     int tok;
     notify_register_dispatch("com.htpn.fbmagic/tapzalo", &tok, dispatch_get_main_queue(), ^(__unused int t) {
         if (gTapZaloBusy || CFAbsoluteTimeGetCurrent() - gTapZaloDone < 3) return;   // 1 lần mỗi lượt gửi
@@ -1038,8 +1038,8 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
         SEL perform = NSSelectorFromString(@"_performActivityOfType:");
         if (ext && [sh respondsToSelector:perform]) ((void (*)(id, SEL, id))objc_msgSend)(sh, perform, ext);
     }
-    // (tạm tắt) nhờ tiến trình bảng Chia sẻ bấm hộ: làm bảng kẹt, bấm tay không mở được Zalo
-    if (MVTapZaloCell(sh.view)) return;                              // iOS cũ: bảng nằm ngay trong app
+    if (tries == 1 || tries == 4) notify_post("com.htpn.fbmagic/tapzalo");   // nhờ tiến trình bảng Chia sẻ bấm hộ
+    if (MVTapZaloCell(sh.view) || MVTapZaloCell(nil)) return;        // bảng nằm ngay trong app
     if (tries == 10 && sh.view.window && !sh.isBeingDismissed)
         MVExtToast([@"chưa tự bấm được Zalo, bạn bấm tay · trong Zalo: " stringByAppendingString:gTapZaloInfo ?: @"?"]);
     if (tries < 10) {
@@ -1066,6 +1066,10 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     // Không mở NSBundle của app khác ở đây: +load chạy rất sớm, làm vậy trong tiện ích chia sẻ làm nó bị tắt
     BOOL zaloExt = [path.pathExtension isEqualToString:@"appex"] &&
                    ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] || [path containsString:@"/Zalo.app/PlugIns/"]);
+    // Bảng Chia sẻ của iOS chạy ở tiến trình hệ thống riêng: nghe lệnh "tapzalo" để bấm hộ icon Zalo.
+    // Chỉ tiến trình đang hiện bảng có "AirDrop" mới bấm. Hoãn lại, không làm gì lúc +load.
+    if (!zaloExt && [bid hasPrefix:@"com.apple."] && ![bid isEqualToString:@"com.apple.springboard"])
+        dispatch_async(dispatch_get_main_queue(), ^{ MVShareSheetListen(); });
     if (zaloExt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             @try { MVExtToast(@"đã nạp"); MVZaloExtensionStart(); } @catch (__unused id e) {}

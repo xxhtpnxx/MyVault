@@ -259,6 +259,7 @@ static NSString *MVReadShareTarget(void) {
         if ([d[@"date"] isKindOfClass:NSDate.class] && -[d[@"date"] timeIntervalSinceNow] < 180 && [d[@"name"] length]) return d[@"name"];
     }
     UIPasteboard *pb = UIPasteboard.generalPasteboard;                  // 2. dự phòng: bộ nhớ tạm
+    if ([NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"appex"]) return nil;  // trong tiện ích: không đọc (iOS hỏi "Cho phép dán?")
     if ([pb containsPasteboardTypes:@[ kTargetPBType ]]) {
         for (NSData *data in [pb dataForPasteboardType:kTargetPBType inItemSet:nil] ?: @[]) {
             NSDictionary *d = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil];
@@ -1023,8 +1024,8 @@ static void MVShareSheetListen(void) {
         SEL perform = NSSelectorFromString(@"_performActivityOfType:");
         if (ext && [sh respondsToSelector:perform]) ((void (*)(id, SEL, id))objc_msgSend)(sh, perform, ext);
     }
-    if (tries == 1 || tries == 4) notify_post("com.htpn.fbmagic/tapzalo");
-    if (MVTapZaloCell(sh.view) || MVTapZaloCell(nil)) return;        // bảng nằm ngay trong app
+    // (tạm tắt) nhờ tiến trình bảng Chia sẻ bấm hộ: làm bảng kẹt, bấm tay không mở được Zalo
+    if (MVTapZaloCell(sh.view)) return;                              // iOS cũ: bảng nằm ngay trong app
     if (tries == 10 && sh.view.window && !sh.isBeingDismissed)
         MVExtToast([@"chưa tự bấm được Zalo, bạn bấm tay · trong Zalo: " stringByAppendingString:gTapZaloInfo ?: @"?"]);
     if (tries < 10) {
@@ -1053,7 +1054,7 @@ static void MVShareSheetListen(void) {
                    ([path.pathExtension isEqualToString:@"appex"] && [host isEqualToString:kZaloApp]);
     // Bảng Chia sẻ của iOS có thể nằm ở tiến trình riêng (tên khác nhau tuỳ bản iOS):
     // mọi tiến trình khác Zalo đều nghe lệnh, chỉ nơi nào đang hiện bảng có "AirDrop" mới bấm.
-    if (!zaloExt && ![bid isEqualToString:kZaloApp]) MVShareSheetListen();
+    (void)MVShareSheetListen;                                       // tạm tắt (xem _tapZaloIn)
     if (zaloExt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             MVExtToast(@"đã nạp");

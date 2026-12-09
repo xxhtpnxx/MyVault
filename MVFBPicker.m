@@ -69,6 +69,88 @@ BOOL MVFBHandlePaste(void) {
 @interface UIResponder (MVFBCapture)
 - (void)mvfb_capture:(id)sender;
 @end
+
+// Chữ trong bảng chọn nép trái cho dễ nhìn
+static UIAlertAction *MVLeft(UIAlertAction *a) {
+    @try { [a setValue:@(NSTextAlignmentLeft) forKey:@"titleTextAlignment"]; } @catch (__unused id e) {}
+    return a;
+}
+
+@interface MVFBPicker (Multi)
++ (NSString *)_titleForListing:(NSDictionary *)L number:(NSUInteger)n;
++ (void)_sendListings:(NSArray<NSDictionary *> *)Ls;
++ (void)_showFolder:(MVFolder *)folder;
+@end
+
+// ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
+@interface MVFBMultiPickController : UITableViewController
+@property (nonatomic, strong) MVFolder *folder;
+@property (nonatomic, strong) MVFolder *parent;
+@property (nonatomic, copy) NSArray<NSDictionary *> *listings;
+@property (nonatomic, copy) NSArray<NSDictionary *> *all;
+@end
+
+@implementation MVFBMultiPickController {
+    NSMutableIndexSet *_picked;
+    NSMutableArray<NSNumber *> *_order;   // thứ tự bạn tích = thứ tự gửi
+}
+
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _picked = [NSMutableIndexSet indexSet];
+    _order = [NSMutableArray array];
+    self.title = self.folder.name;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain
+                                                                            target:self action:@selector(_back)];
+    [self _refresh];
+}
+
+- (void)_refresh {
+    UIBarButtonItem *send = [[UIBarButtonItem alloc] initWithTitle:_order.count ? [NSString stringWithFormat:@"Gửi (%lu)", (unsigned long)_order.count] : @"Gửi"
+                                                             style:UIBarButtonItemStyleDone target:self action:@selector(_send)];
+    send.enabled = _order.count > 0;
+    self.navigationItem.rightBarButtonItem = send;
+}
+
+- (void)_back {
+    MVFolder *parent = self.parent;
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showFolder:parent]; }];
+}
+
+- (void)_send {
+    NSMutableArray *sel = [NSMutableArray array];
+    for (NSNumber *n in _order) [sel addObject:self.listings[n.unsignedIntegerValue]];
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _sendListings:sel]; }];
+}
+
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.listings.count; }
+
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    return self.listings.count ? @"Chạm để tích một hoặc nhiều căn, rồi bấm Gửi" : @"Thư mục này chưa có tin";
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"c"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"c"];
+    NSDictionary *L = self.listings[ip.row];
+    c.textLabel.text = [MVFBPicker _titleForListing:L number:[self.all indexOfObject:L] + 1];
+    c.textLabel.numberOfLines = 2;
+    c.textLabel.font = [UIFont systemFontOfSize:15];
+    NSUInteger pos = [_order indexOfObject:@(ip.row)];
+    c.accessoryType = pos != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return c;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSNumber *n = @(ip.row);
+    if ([_order containsObject:n]) [_order removeObject:n]; else [_order addObject:n];
+    [tv reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationNone];
+    [self _refresh];
+}
+
+@end
 @implementation UIResponder (MVFBCapture)
 - (void)mvfb_capture:(id)sender { gFBResponder = self; }
 @end
@@ -909,14 +991,14 @@ static void MVAskSBTap(CGPoint p) {
         BOOL hasKids = [self _childrenOf:f].count > 0;
         NSString *title = hasKids ? [f.name stringByAppendingString:@"  ›"]
                                   : [NSString stringWithFormat:@"%@  (%lu căn)", f.name, (unsigned long)n];
-        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [sheet addAction:MVLeft([UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showFolder:f]; }];
-        }]];
+        }])];
     }
     if (folder && [self _directItemsIn:folder].count) {   // tin để thẳng trong nhóm, ngoài thư mục con
-        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tin trong %@", folder.name] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tin trong %@", folder.name] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showListingsIn:folder]; }];
-        }]];
+        }])];
     }
     if (folder) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Quay lại" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -988,18 +1070,28 @@ static void MVAskSBTap(CGPoint p) {
 + (void)_showListingsIn:(MVFolder *)folder {
     NSArray<NSDictionary *> *listings = [self _listingsIn:folder];
     MVFolder *parent = folder.parentID ? [[MVStore shared] folderWithID:folder.parentID] : nil;
+    if (gSendMode) {                                                 // gửi khách: tích nhiều căn
+        MVFBMultiPickController *vc = [MVFBMultiPickController new];
+        vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+        nav.modalPresentationStyle = UIModalPresentationPageSheet;
+        if (@available(iOS 15.0, *)) {
+            nav.sheetPresentationController.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ];
+            nav.sheetPresentationController.prefersGrabberVisible = YES;
+        }
+        [[self _topVC] presentViewController:nav animated:YES completion:nil];
+        return;
+    }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[@"FBMagic · " stringByAppendingString:folder.name]
         message:listings.count ? @"Chọn căn để dán chữ + ảnh và tự tích nhóm (✓ = đã đăng trong 24 giờ)" : @"Thư mục này chưa có tin"
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray *all = [self _allListingsIn:folder];
     for (NSDictionary *L in listings) {
         NSUInteger num = [all indexOfObject:L] + 1;
-        [sheet addAction:[UIAlertAction actionWithTitle:[self _titleForListing:L number:num] style:UIAlertActionStyleDefault
+        [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[self _titleForListing:L number:num] style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {
-            if (gSendMode && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) { [self _next:^{ [self _zaloShare:L]; }]; return; }
-            if (gSendMode) { [self _doPaste:L[@"text"] image:L[@"img"] output:nil]; return; }   // bản gốc, không tính lượt đăng
             [self _next:^{ [self _guard:L then:^{ [self _pasteListing:L folder:folder]; }]; }];
-        }]];
+        }])];
     }
     if (listings.count) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"🏷 Đánh dấu đã cho thuê…" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -1026,11 +1118,11 @@ static void MVAskSBTap(CGPoint p) {
         preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *L in all) {
         if (MVFBRented(L) == mark) continue;
-        [sheet addAction:[UIAlertAction actionWithTitle:[self _titleForListing:L number:[all indexOfObject:L] + 1] style:UIAlertActionStyleDefault
+        [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[self _titleForListing:L number:[all indexOfObject:L] + 1] style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {
             MVFBSetRented(L, mark);
             [self _next:^{ [self _showListingsIn:folder]; }];
-        }]];
+        }])];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Quay lại" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [self _next:^{ [self _showListingsIn:folder]; }];
@@ -1125,22 +1217,61 @@ static void MVAskSBTap(CGPoint p) {
     }];
 }
 
+// Gửi khách 1 hoặc nhiều căn. Chữ các căn gộp lại dán 1 lần, ảnh gửi đủ của mọi căn.
++ (void)_sendListings:(NSArray<NSDictionary *> *)Ls {
+    if (!Ls.count) { [gFBResponder becomeFirstResponder]; return; }
+    BOOL zalo = [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp];
+    if (Ls.count == 1) {
+        NSDictionary *L = Ls.firstObject;
+        if (zalo) [self _next:^{ [self _zaloShare:L]; }];
+        else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];   // bản gốc, không tính lượt đăng
+        return;
+    }
+    MVItem *firstText = nil;
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<MVItem *> *imgs = [NSMutableArray array];
+    for (NSDictionary *L in Ls) {
+        MVItem *t = L[@"text"], *i = L[@"img"] ?: (t.imageCount ? t : nil);
+        if (t.text.length) { if (!firstText) firstText = t; [texts addObject:t.text]; }
+        if (i.imageCount) [imgs addObject:i];
+    }
+    NSString *joined = [texts componentsJoinedByString:@"\n\n━━━━━━━━━━\n\n"];
+    if (zalo) { [self _next:^{ [self _zaloShareText:firstText text:joined images:imgs]; }]; return; }
+    // Messenger: dán chữ gộp, rồi lần lượt ảnh của từng căn
+    [gFBResponder becomeFirstResponder];
+    MVStore *store = [MVStore shared];
+    [self _next:^{
+        if (firstText) [store pasteLocally:firstText text:joined];
+        [imgs enumerateObjectsUsingBlock:^(MVItem *img, NSUInteger k, __unused BOOL *stop) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1.0 + 3.0 * k) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [gFBResponder becomeFirstResponder];
+                [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
+                [store pasteItem:img text:nil];
+            });
+        }];
+    }];
+}
+
 // Zalo: dán chữ vào ô chat như bình thường, rồi làm như nút Chia sẻ của CopyHTPN:
 // lấy ảnh gốc từ SpringBoard -> bảng Chia sẻ (chỉ ảnh) -> bạn chọn Zalo -> tweak tự gõ tên
 // cuộc trò chuyện đang mở và tích chọn -> bạn bấm Gửi.
 + (void)_zaloShare:(NSDictionary *)L {
     MVItem *text = L[@"text"], *img = L[@"img"] ?: (text.imageCount ? text : nil);
+    [self _zaloShareText:text text:text.text images:img.imageCount ? @[ img ] : @[]];
+}
+
++ (void)_zaloShareText:(MVItem *)text text:(NSString *)str images:(NSArray<MVItem *> *)imgs {
     NSString *name = MVZaloChatTitle();
-    if (text.text.length) {                                                  // 1. chữ vào ô chat
+    if (text && str.length) {                                                // 1. chữ vào ô chat
         [gFBResponder becomeFirstResponder];
-        [self _next:^{ [[MVStore shared] pasteLocally:text text:text.text]; }];
+        [self _next:^{ [[MVStore shared] pasteLocally:text text:str]; }];
     }
-    if (!img.imageCount) return;
+    if (!imgs.count) return;
     if (name.length) MVWriteShareTarget(name);
-    [[MVStore shared] requestFullImagesForItem:img];                         // 2. xin ảnh gốc từ SpringBoard
+    for (MVItem *img in imgs) [[MVStore shared] requestFullImagesForItem:img];   // 2. xin ảnh gốc từ SpringBoard
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Đang chuẩn bị ảnh…" message:nil preferredStyle:UIAlertControllerStyleAlert];
-        [[self _topVC] presentViewController:wait animated:YES completion:^{ [self _shareImages:img tries:0 wait:wait]; }];
+        [[self _topVC] presentViewController:wait animated:YES completion:^{ [self _shareImages:imgs tries:0 wait:wait]; }];
     });
 }
 
@@ -1158,7 +1289,7 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     }];
 }
 
-+ (void)_shareImages:(MVItem *)img tries:(int)tries wait:(UIAlertController *)wait {
++ (void)_shareImages:(NSArray<MVItem *> *)imgs tries:(int)tries wait:(UIAlertController *)wait {
     MVStore *store = [MVStore shared];
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FBMagic-share"];
@@ -1166,18 +1297,22 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     NSMutableArray *files = [NSMutableArray array];
     BOOL ready = YES;
-    for (NSUInteger k = 0; k < img.imageCount; k++) @autoreleasepool {
-        NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
-        if (![fm fileExistsAtPath:p]) {
-            UIImage *im = [store fullImageForItem:img index:k];
-            if (!im) { ready = NO; break; }
-            [UIImageJPEGRepresentation(MVShrink(im, 1600), 0.8) writeToFile:p atomically:YES];
+    NSUInteger num = 0;
+    for (MVItem *img in imgs) {
+        for (NSUInteger k = 0; k < img.imageCount && ready; k++) @autoreleasepool {
+            NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)++num];
+            if (![fm fileExistsAtPath:p]) {
+                UIImage *im = [store fullImageForItem:img index:k];
+                if (!im) { ready = NO; break; }
+                [UIImageJPEGRepresentation(MVShrink(im, 1600), 0.8) writeToFile:p atomically:YES];
+            }
+            [files addObject:[NSURL fileURLWithPath:p]];
         }
-        [files addObject:[NSURL fileURLWithPath:p]];
+        if (!ready) break;
     }
     if (!ready && tries < 80) {                                              // tối đa ~20 giây
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self _shareImages:img tries:tries + 1 wait:wait];
+            [self _shareImages:imgs tries:tries + 1 wait:wait];
         });
         return;
     }

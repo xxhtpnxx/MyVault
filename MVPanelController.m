@@ -990,7 +990,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         when = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
         scope = [store itemsWithFilter:kind folder:folder favoritesOnly:YES query:nil];
         _data = [[store itemsWithFilter:kind folder:folder favoritesOnly:YES query:q]
-                 sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return [when(b) compare:when(a)]; }];
+                 sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(b, a); }];
     } else {
         // Lịch sử: numbered by copy time
         when = ^NSDate *(MVItem *i) { return i.date; };
@@ -1013,7 +1013,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
     // Sequence numbers over the whole tab/folder (not just search results):
     // the oldest gets 1, newer ones get bigger numbers.
+    BOOL favTab = [self _isFavorites];
     NSArray *chrono = [scope sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        if (favTab) return MVCompareFavOrder(a, b);                 // cùng thứ tự với danh sách
         NSComparisonResult r = [when(a) compare:when(b)];
         return r != NSOrderedSame ? r : [a.uid compare:b.uid];
     }];
@@ -1504,11 +1506,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     MVFolder *scopeFolder = [store folderWithID:gLastFolderID];
     NSArray *pool = [store itemsWithFilter:(scopeFolder ? MVFilterFolder : MVFilterAll) folder:scopeFolder
                              favoritesOnly:YES query:nil];
-    NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
-    NSArray *chrono = [pool sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
-        NSComparisonResult r = [when(a) compare:when(b)];
-        return r != NSOrderedSame ? r : [a.uid compare:b.uid];
-    }];
+    NSArray *chrono = [pool sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
     NSMutableDictionary *num = [NSMutableDictionary dictionary];
     [chrono enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger idx, BOOL *stop) { num[i.uid] = @(idx + 1); }];
     if (scopeFolder) sheet.title = [NSString stringWithFormat:@"%@ — %@", sheet.title, scopeFolder.name];
@@ -2013,20 +2011,31 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [order insertObject:moving atIndex:to];
     BOOL fav = [self _isFavorites];
     NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return fav ? (i.favoritedAt ?: i.date) : i.date; };
-    // Lịch sử keeps pinned items on top: neighbours are looked up among items with the same pin state
-    MVItem *above = nil, *below = nil;
-    for (NSInteger k = to - 1; k >= 0; k--) if (fav || order[k].pinned == moving.pinned) { above = order[k]; break; }   // newer
-    for (NSInteger k = to + 1; k < (NSInteger)order.count; k++) if (fav || order[k].pinned == moving.pinned) { below = order[k]; break; } // older
-    NSDate *d;
-    if (above && below) {
-        NSTimeInterval a = when(above).timeIntervalSinceReferenceDate, b = when(below).timeIntervalSinceReferenceDate;
-        d = [NSDate dateWithTimeIntervalSinceReferenceDate:(a > b ? (a + b) / 2 : b + 0.001)];
-    } else if (above) d = [when(above) dateByAddingTimeInterval:-1];
-    else if (below) d = [NSDate dateWithTimeIntervalSinceReferenceDate:MAX(when(below).timeIntervalSinceReferenceDate + 1, [NSDate date].timeIntervalSinceReferenceDate)];
-    else return;
-    _data = order;
-    if (fav) [[MVStore shared] setFavoriteDate:d forItem:moving];
-    else [[MVStore shared] setDate:d forItem:moving];
+    // Lịch sử giữ tin ghim trên cùng: chỉ xếp lại trong nhóm cùng trạng thái ghim
+    NSMutableArray<MVItem *> *line = [NSMutableArray array];
+    for (MVItem *i in order) if (fav || i.pinned == moving.pinned) [line addObject:i];
+    NSInteger pos = [line indexOfObject:moving];
+    if (pos == NSNotFound || line.count < 2) return;
+    // Thời điểm mới từ dưới lên: mỗi tin mới hơn tin ngay dưới ít nhất 1 giây (giữ được cả khi
+    // ngày giờ bị làm tròn về giây). Tin nào đã đúng thứ tự thì giữ nguyên, chỉ đổi những tin cần đổi.
+    NSMutableDictionary<NSString *, NSDate *> *changes = [NSMutableDictionary dictionary];
+    double prev = -DBL_MAX;
+    for (NSInteger k = (NSInteger)line.count - 1; k >= 0; k--) {
+        MVItem *i = line[k];
+        double t = floor(when(i).timeIntervalSinceReferenceDate);
+        if (i == moving) t = (k + 1 < (NSInteger)line.count) ? prev + 1 : t;          // ngay trên tin bên dưới
+        if (i == moving && k + 1 == (NSInteger)line.count && k > 0) t = MIN(t, floor(when(line[k - 1]).timeIntervalSinceReferenceDate) - 1);  // xuống cuối
+        if (prev != -DBL_MAX && t < prev + 1) t = prev + 1;
+        if (i == moving || t != floor(when(i).timeIntervalSinceReferenceDate)) changes[i.uid] = [NSDate dateWithTimeIntervalSinceReferenceDate:t];
+        prev = t;
+    }
+    MVStore *store = [MVStore shared];
+    for (MVItem *i in line) {
+        NSDate *d = changes[i.uid];
+        if (!d) continue;
+        if (fav) [store setFavoriteDate:d forItem:i]; else [store setDate:d forItem:i];
+    }
+    [self _reloadListOnly];                                          // số thứ tự và thứ tự mới ngay
 }
 
 // Folders can be reordered only next to their siblings (a group among groups,

@@ -54,6 +54,9 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSString *)searchKey; // normalized text used by search
 @end
 
+// Thứ tự trong Yêu thích (cũ -> mới): lúc cho vào thư mục, trùng thì theo lúc chép, rồi theo uid
+FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
+
 @interface MVStore : NSObject
 @property (nonatomic, readonly) NSArray<MVItem *> *items;     // pinned first, then newest
 @property (nonatomic, readonly) NSArray<MVFolder *> *folders; // user order

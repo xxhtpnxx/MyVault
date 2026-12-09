@@ -68,6 +68,8 @@ static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathCompo
 
 #pragma mark - MVFolder
 
+static void MVWritePlist(id obj, NSString *path);
+
 @implementation MVFolder
 // Same folder = same uid, even when the object was re-made from a newer snapshot
 - (instancetype)init { if ((self = [super init])) _colorIndex = -1; return self; }
@@ -1472,7 +1474,7 @@ static NSSet *MVFolderStopWords(void) {
 - (void)_saveTrash {
     if (gClient) { [self _notify]; return; }
     NSArray *copy = [_trash copy];
-    dispatch_async(_ioQueue, ^{ [copy writeToFile:MVTrashPath() atomically:YES]; });
+    dispatch_async(_ioQueue, ^{ MVWritePlist(copy, MVTrashPath()); });
     [self _notify];
 }
 
@@ -1708,9 +1710,7 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     if (!list.count) return 0;
     // oldest first: each one is "added" a little later than the one before, so the
     // order inside the folder (newest on top) stays the same in the new folder
-    [list sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
-        return [(a.favoritedAt ?: a.date ?: NSDate.distantPast) compare:(b.favoritedAt ?: b.date ?: NSDate.distantPast)];
-    }];
+    [list sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
     NSMutableArray *uids = [NSMutableArray arrayWithCapacity:list.count];
     NSMutableArray *newUIDs = copy ? [NSMutableArray arrayWithCapacity:list.count] : nil;
     for (MVItem *i in list) {
@@ -1875,11 +1875,26 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     }
 }
 
+// Lưu dạng plist nhị phân: dạng XML chỉ giữ giây chẵn của ngày giờ, làm các tin
+// được xếp cách nhau dưới 1 giây (kéo thả, chuyển thư mục) bị trùng thời điểm và đảo lộn.
+static void MVWritePlist(id obj, NSString *path) {
+    NSData *d = [NSPropertyListSerialization dataWithPropertyList:obj format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    if (d) [d writeToFile:path atomically:YES]; else [obj writeToFile:path atomically:YES];
+}
+
+NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b) {
+    NSDate *wa = a.favoritedAt ?: a.date ?: NSDate.distantPast, *wb = b.favoritedAt ?: b.date ?: NSDate.distantPast;
+    NSComparisonResult r = [wa compare:wb];
+    if (r == NSOrderedSame) r = [(a.date ?: NSDate.distantPast) compare:(b.date ?: NSDate.distantPast)];
+    if (r == NSOrderedSame) r = [a.uid ?: @"" compare:b.uid ?: @""];
+    return r;
+}
+
 - (void)_saveItems {
     if (gClient) { [self _notify]; return; }
     NSMutableArray *arr = [NSMutableArray array];
     for (MVItem *i in _items) [arr addObject:[i dictionary]];
-    dispatch_async(_ioQueue, ^{ [arr writeToFile:MVDataPath() atomically:YES]; });
+    dispatch_async(_ioQueue, ^{ MVWritePlist(arr, MVDataPath()); });
     [self _notify];
 }
 
@@ -1888,7 +1903,7 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     if (_folders.count == 0) [MVStore log:@"saving EMPTY folder list"];
     NSMutableArray *arr = [NSMutableArray array];
     for (MVFolder *f in _folders) [arr addObject:[f dictionary]];
-    dispatch_async(_ioQueue, ^{ [arr writeToFile:MVFolderPath() atomically:YES]; });
+    dispatch_async(_ioQueue, ^{ MVWritePlist(arr, MVFolderPath()); });
     [self _notify];
 }
 

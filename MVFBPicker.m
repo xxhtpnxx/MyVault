@@ -895,7 +895,7 @@ static void MVAskSBTap(CGPoint p) {
     NSMutableArray *out = [NSMutableArray array];
     for (MVItem *i in [MVStore shared].items) if (i.isFavorite && [i.folderID isEqualToString:folder.uid]) [out addObject:i];
     [out sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
-        return [(a.favoritedAt ?: a.date ?: NSDate.distantPast) compare:(b.favoritedAt ?: b.date ?: NSDate.distantPast)];
+        return MVCompareFavOrder(a, b);
     }];
     return out;
 }

@@ -295,6 +295,8 @@ static NSArray<UIWindow *> *MVAllWindows(void) {
     return out;
 }
 
+static UIWindow *MVKeyWindow(void);
+
 // Dòng báo nhỏ trong màn Chia sẻ của Zalo (để biết tweak đang làm gì)
 static void MVExtToast(NSString *msg) {
     NSLog(@"[FBMagic] %@", msg);

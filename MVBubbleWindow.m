@@ -118,6 +118,7 @@ static MVPanelController *MVFindPanel(UIViewController *vc) {
 
 - (void)showPanel {
     if (self.canOpen && !self.canOpen()) return;
+    if (self.openInApp && self.openInApp()) return;      // ưu tiên bảng trong app: gõ được bằng bàn phím iOS
     [self showPanelPasting:NO];
 }
 

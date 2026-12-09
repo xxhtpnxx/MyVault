@@ -189,7 +189,10 @@ static void MVToast(NSString *text) {
     [gHostWindow makeKeyAndVisible];
 
     MVPanelController *panel = [MVPanelController new];
-    panel.pasteOnSelect = [self _autoPaste];
+    NSDictionary *st = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
+    NSNumber *copyOnly = st[@"copyOnlyAt"];             // mở từ bong bóng: chọn tin chỉ chép, không dán
+    BOOL fromBubble = [copyOnly isKindOfClass:NSNumber.class] && CFAbsoluteTimeGetCurrent() - copyOnly.doubleValue < 4;
+    panel.pasteOnSelect = fromBubble ? NO : [self _autoPaste];
     panel.onDismiss = ^{ [MVAppHost _cleanup]; };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:panel];
     MVCardContainer *card = [[MVCardContainer alloc] initWithContent:nav];

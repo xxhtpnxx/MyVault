@@ -458,6 +458,20 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
     [[MVStore shared] mergeDuplicatesInBackground]; // tidy up duplicates saved by older versions
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [MVBubbleWindow shared].canOpen = ^BOOL { return MVCheckUsable(); };
+        // Bong bóng: mở bảng ngay trong app đang mở (bàn phím iOS dùng được), chọn tin chỉ chép
+        [MVBubbleWindow shared].openInApp = ^BOOL {
+            NSString *bid = [MVStore frontmostBundleID];
+            if (!gInAppPanel || !bid || [bid isEqualToString:@"com.apple.springboard"]) return NO;
+            NSMutableDictionary *s = [MVPanelSettings() mutableCopy];
+            s[@"copyOnlyAt"] = @(CFAbsoluteTimeGetCurrent());
+            if (![MVSnapshot exportForBundleID:bid settings:s]) return NO;
+            gShowAcked = NO;
+            notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, bid].UTF8String);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (!gShowAcked) [[MVBubbleWindow shared] showPanelPasting:NO];   // app không nhận: mở ở SpringBoard
+            });
+            return YES;
+        };
         MVLoadPrefs();
         // trial may run out while SpringBoard keeps running
         [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); }];

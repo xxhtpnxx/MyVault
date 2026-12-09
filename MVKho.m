@@ -6,6 +6,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <Contacts/Contacts.h>
 #import "MVSearchKeyboard.h"
+#import "MVBubbleWindow.h"
 #import <objc/message.h>
 
 static NSMutableArray<NSDictionary *> *gOwners;
@@ -621,8 +622,21 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
 
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
     if ([MVStore shared].isClient) return YES;          // trong app: bàn phím iOS
-    [self _showKeyboard];
-    return NO;
+    // SpringBoard: thử bàn phím iOS trước; không lên trong 0,8 giây thì dùng bàn phím CopyHTPN
+    __block BOOL shown = NO;
+    __block id obs = [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue
+                                                                usingBlock:^(NSNotification *n) { shown = YES; }];
+    [self.view.window makeKeyWindow];
+    [MVBubbleWindow requestKeyboardFocusFor:self.view.window];
+    __weak typeof(self) ws = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter removeObserver:obs];
+        __strong typeof(ws) s = ws;
+        if (!s || shown) return;
+        [s->_search resignFirstResponder];
+        [s _showKeyboard];
+    });
+    return YES;
 }
 
 - (void)_setQuery:(NSString *)q {

@@ -75,6 +75,71 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
 }
 @end
 
+static NSString *MVStripFolderPrefix(NSString *name);
+// Chọn những thư mục được ghép cặp tự động
+@interface MVPairFolderPicker : UITableViewController
+@property (nonatomic) BOOL all;
+@property (nonatomic, strong) NSMutableSet<NSString *> *picked;
+@property (nonatomic, copy) void (^onDone)(BOOL all, NSSet<NSString *> *picked);
+@end
+
+@implementation MVPairFolderPicker {
+    NSArray<MVFolder *> *_rows;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Thư mục ghép cặp";
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.navigationController.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    MVStore *store = [MVStore shared];
+    NSMutableArray *rows = [NSMutableArray array];
+    for (MVFolder *f in [store childrenOfFolder:nil]) {
+        [rows addObject:f];
+        [rows addObjectsFromArray:[store childrenOfFolder:f]];
+    }
+    _rows = rows;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_done)];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(_cancel)];
+}
+- (void)_done { if (self.onDone) self.onDone(self.all, self.picked); [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : (NSInteger)_rows.count; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return s == 0 ? @"Tắt \"Tất cả thư mục\" rồi tick những thư mục muốn ghép cặp chữ + ảnh. Chọn nhóm = chọn cả thư mục con." : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"f"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"f"];
+    if (ip.section == 0) {
+        c.textLabel.text = @"🗂 Tất cả thư mục";
+        c.textLabel.textColor = UIColor.labelColor;
+        c.indentationLevel = 0;
+        c.accessoryType = self.all ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        return c;
+    }
+    MVFolder *f = _rows[ip.row];
+    BOOL child = f.parentID != nil;
+    BOOL group = !child && [[MVStore shared] childrenOfFolder:f].count > 0;
+    c.textLabel.text = [NSString stringWithFormat:@"%@📁 %@", group ? @"▾ " : @"", child ? MVStripFolderPrefix(f.name) : f.name];
+    c.indentationLevel = child ? 2 : 0;
+    BOOL on = self.all || [self.picked containsObject:f.uid];
+    c.accessoryType = on ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    c.textLabel.textColor = self.all ? UIColor.tertiaryLabelColor : UIColor.labelColor;
+    return c;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0) { self.all = !self.all; [tv reloadData]; return; }
+    if (self.all) return;
+    MVFolder *f = _rows[ip.row];
+    BOOL on = ![self.picked containsObject:f.uid];
+    NSMutableArray *ids = [NSMutableArray arrayWithObject:f.uid];
+    for (MVFolder *ch in [[MVStore shared] childrenOfFolder:f]) [ids addObject:ch.uid];
+    for (NSString *u in ids) { if (on) [self.picked addObject:u]; else [self.picked removeObject:u]; }
+    [tv reloadData];
+}
+@end
+
 @implementation MVPanelController {
     UISegmentedControl *_segment;
     UIBarButtonItem *_menuButton;
@@ -1318,7 +1383,32 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 static NSString *MVStripFolderPrefix(NSString *name);
 
 static BOOL gAutoPair = YES;
+static BOOL gPairAll = YES;                   // ghép cặp ở mọi thư mục, hay chỉ các thư mục đã chọn
+static NSSet<NSString *> *gPairFolders;
 + (void)setAutoPair:(BOOL)on { gAutoPair = on; }
++ (void)setPairAllFolders:(BOOL)all picked:(NSArray<NSString *> *)ids {
+    gPairAll = all;
+    gPairFolders = [ids isKindOfClass:NSArray.class] ? [NSSet setWithArray:ids] : [NSSet set];
+}
+
+static NSInteger gSearchKeyboard = 0;          // 0 = bàn phím máy, 1 = bàn phím CopyHTPN
++ (void)setSearchKeyboard:(NSInteger)k { gSearchKeyboard = k; }
+
+- (void)_pickPairFolders {
+    MVPairFolderPicker *p = [[MVPairFolderPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    p.all = gPairAll;
+    p.picked = [NSMutableSet setWithSet:gPairFolders ?: [NSSet set]];
+    __weak typeof(self) ws = self;
+    p.onDone = ^(BOOL all, NSSet<NSString *> *picked) {
+        gPairAll = all; gPairFolders = [picked copy];
+        [[MVStore shared] setSharedPref:@"pairAllFolders" value:@(all)];
+        [[MVStore shared] setSharedPref:@"pairFolders" value:picked.allObjects ?: @[]];
+        [ws _reloadListOnly];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:p];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self presentViewController:nav animated:YES completion:nil];
+}
 
 // Quét mọi thư mục (theo thứ tự trong thư mục, cũ → mới): chữ ngay trước ảnh = 1 cặp.
 // Báo lệch: ảnh đứng đầu thư mục, 2 tin chữ liền nhau, 2 ảnh liền nhau.
@@ -1332,6 +1422,7 @@ static BOOL gAutoPair = YES;
     }
     NSArray *folderOrder = [MVStore shared].folders;
     for (MVFolder *f in folderOrder) {
+        if (!gPairAll && ![gPairFolders containsObject:f.uid]) continue;   // thư mục không chọn ghép cặp
         NSArray<MVItem *> *L = [byFolder[f.uid] sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
         NSInteger n = (NSInteger)L.count;
         if (!n) continue;
@@ -1440,9 +1531,11 @@ static BOOL gAutoPair = YES;
     MVStore *store = [MVStore shared];
     NSMutableOrderedSet *badFolders = [NSMutableOrderedSet orderedSet];
     for (NSDictionary *d in issues) [badFolders addObject:d[@"folder"]];
+    NSString *scopeNote = gPairAll ? @"Áp dụng: tất cả thư mục" : [NSString stringWithFormat:@"Áp dụng: %lu thư mục đã chọn", (unsigned long)gPairFolders.count];
     NSString *msg = !gAutoPair ? @"Đang tắt. Bật lên để tin chữ và ảnh đi liền nhau thành cặp (tìm, tick, ▲▼ cả cặp)."
                   : issues.count ? [NSString stringWithFormat:@"⚠ %lu chỗ lệch ở %lu thư mục — chọn để tới chỗ cần sửa (dùng ▲▼ hoặc chuyển tin)", (unsigned long)issues.count, (unsigned long)badFolders.count]
                   : @"✓ Tất cả thư mục đã đúng cặp chữ – ảnh";
+    if (gAutoPair) msg = [NSString stringWithFormat:@"%@\n%@", scopeNote, msg];
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"🔗 Ghép cặp tin + ảnh" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
     if (gAutoPair) {
@@ -1458,6 +1551,7 @@ static BOOL gAutoPair = YES;
             [a addAction:act];
         }
     }
+    if (gAutoPair) [a addAction:[UIAlertAction actionWithTitle:@"📁 Chọn thư mục được ghép cặp…" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [ws _pickPairFolders]; }]];
     [a addAction:[UIAlertAction actionWithTitle:(gAutoPair ? @"Tắt ghép cặp tự động" : @"Bật ghép cặp tự động")
                                           style:(gAutoPair ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault) handler:^(UIAlertAction *x) {
         gAutoPair = !gAutoPair;
@@ -1857,7 +1951,20 @@ static NSString *MVFmt(double v) {
 - (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
     if (!_searchMode) [self _setSearchMode:YES];     // hiện bộ lọc, thu cột thư mục
     if ([MVStore shared].isClient) return YES; // inside an app: the real keyboard works
-    [self _showSearchKeyboard];
+    if (gSearchKeyboard == 1) { [self _showSearchKeyboard]; return NO; }
+    // Bàn phím máy: SpringBoard không mở được bàn phím trong bảng đè lên app,
+    // nên gõ trong hộp nhập của hệ thống (có Telex/VNI, giọng nói), bảng vẫn hiện phía sau.
+    __weak typeof(self) ws = self;
+    [MVTextPrompt showWithTitle:([self _isFavorites] ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử")
+                        message:@"Gõ có dấu hoặc không dấu · \"-từ\" để loại bỏ" placeholder:@"Nội dung, khu vực, thư mục"
+                           text:_searchBar.text okButton:@"Tìm" otherButton:@"Xoá chữ"
+                    lowerWindow:self.view.window
+                     completion:^(NSInteger button, NSString *text) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (button == 0) [ws _setQuery:text ?: @""];
+            else if (button == 2) [ws _setQuery:@""];
+        });
+    }];
     return NO;
 }
 

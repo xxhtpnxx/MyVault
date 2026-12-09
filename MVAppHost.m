@@ -128,6 +128,7 @@ static void MVToast(NSString *text) {
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
+    if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
     [MVPanelController setLockPIN:s[@"lockPIN"]];

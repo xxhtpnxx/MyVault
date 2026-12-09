@@ -9,7 +9,9 @@
 + (void)setSidebarRowHeight:(CGFloat)height;
 + (void)setSidebarTextAlignment:(NSInteger)alignment; // 0 trái, 1 giữa, 2 phải   // folder row height, 26–80pt
 + (void)setLockPIN:(NSString *)pin;           // Settings: "Mã khoá thư mục" (empty = locking off)
-+ (void)setAutoPair:(BOOL)on;                  // Settings: "Ghép cặp tin + ảnh tự động"
++ (void)setAutoPair:(BOOL)on;
++ (void)setPairAllFolders:(BOOL)all picked:(NSArray<NSString *> *)ids;
++ (void)setSearchKeyboard:(NSInteger)k;            // 0 bàn phím máy, 1 bàn phím CopyHTPN                  // Settings: "Ghép cặp tin + ảnh tự động"
 + (void)setHideFavoritesInHistory:(BOOL)hide;  // Settings: "Ẩn mục đã lưu Yêu thích khỏi Lịch sử"
 - (void)closePanel;   // same as tapping Xong // opened from the keyboard: picking an item also pastes it
 @end

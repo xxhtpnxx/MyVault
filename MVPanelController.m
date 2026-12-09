@@ -335,19 +335,21 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     for (NSInteger t = 0; t < 3; t++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         [b setTitle:tabTitles[t] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        b.titleLabel.adjustsFontSizeToFitWidth = YES;
-        b.titleLabel.minimumScaleFactor = 0.75;
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 5);
+        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        b.titleLabel.lineBreakMode = NSLineBreakByClipping;
         b.tag = t;
         [b addTarget:self action:@selector(_tabTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [b.heightAnchor constraintEqualToConstant:34].active = YES;
         [tabs addObject:b];
     }
     _tabButtons = tabs;
-    UIStackView *tabBar = [[UIStackView alloc] initWithArrangedSubviews:tabs];
-    tabBar.spacing = 5;
-    tabBar.distribution = UIStackViewDistributionFillProportionally;
+    // khung cố định (không tự co giãn theo chữ — tránh vòng lặp bố cục làm treo SpringBoard)
+    UIView *tabBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 246, 34)];
+    CGFloat tw = (246 - 2 * 4) / 3.0;
+    for (NSInteger t = 0; t < 3; t++) {
+        UIButton *b = tabs[t];
+        b.frame = CGRectMake(t * (tw + 4), 0, tw, 34);
+        [tabBar addSubview:b];
+    }
     self.navigationItem.titleView = tabBar;
     [self _updateTabButtons];
 

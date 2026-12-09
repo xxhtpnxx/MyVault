@@ -6,6 +6,7 @@
 #import "MVShared.h"
 #import "MVScriptRunner.h"
 #import "MVBackup.h"
+#import "MVKho.h"
 
 int gMVTheme = 0;
 uint32_t gMVCustomColor[6] = {0};
@@ -398,6 +399,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
+    else if ([op isEqualToString:@"khoExport"])   { if ([c[@"pairs"] isKindOfClass:NSArray.class]) [self _khoExportPairs:c[@"pairs"]]; }
     else if ([op isEqualToString:@"deleteMany"])  {
         NSMutableArray *list = [NSMutableArray array];
         for (NSString *u in c[@"uids"]) { MVItem *i = [self itemWithUID:u]; if (i) [list addObject:i]; }

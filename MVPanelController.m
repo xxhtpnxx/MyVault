@@ -12,6 +12,7 @@
 #import "MVBackup.h"
 #import "MVSettingsController.h"
 #import "MVAppHost.h"
+#import "MVKho.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -104,6 +105,7 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     NSMutableSet<NSString *> *_selectedUIDs;
     UIView *_selectBar;                   // bottom bar: Chọn tất cả · Huỷ · Xoá (n)
     UIButton *_selAllButton, *_selDeleteButton, *_selCancelButton;
+    UIButton *_selKhoButton;              // "📦 Kho (n)": gửi các căn đã chọn sang KHOHANG BĐS
     BOOL _sortItems;                      // "Sắp xếp tin": ≡ handles on the list, tap = move sheet
     NSMutableArray<NSString *> *_gatherUIDs;   // ô tick cạnh cột giờ (Lịch sử), theo thứ tự tick
     UIView *_gatherBar;                   // nút nổi "📦 Gom (n) vào thư mục…" · ✕
@@ -525,7 +527,8 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     UIButton *cancel = button(@"Huỷ", UIColor.secondaryLabelColor, @selector(_endSelection));
     _selCancelButton = cancel;
     _selDeleteButton = button(@"Xoá", UIColor.systemRedColor, @selector(_deleteSelectedTapped));
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_selAllButton, cancel, _selDeleteButton]];
+    _selKhoButton = button(@"📦 Kho", MVRGB(245, 184, 61), @selector(_khoSelectedTapped));
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_selAllButton, cancel, _selKhoButton, _selDeleteButton]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
     row.distribution = UIStackViewDistributionFillEqually;
     [_selectBar addSubview:row];
@@ -603,6 +606,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 - (void)_showSelectBar:(BOOL)show {
     _selectBar.hidden = !show;
     _selAllButton.hidden = _selDeleteButton.hidden = _sortItems;
+    _selKhoButton.hidden = _sortItems || _selectFolders;
     [_selCancelButton setTitle:(_sortItems ? @"✓ Xong sắp xếp" : @"Huỷ") forState:UIControlStateNormal];
     [_selCancelButton setTitleColor:(_sortItems ? UIColor.systemBlueColor : UIColor.secondaryLabelColor) forState:UIControlStateNormal];
     UIEdgeInsets in = _list.contentInset;
@@ -684,6 +688,10 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     NSUInteger n = _selectFolders ? [self _selectedFolders].count : [self _selectedItems].count;
     [_selDeleteButton setTitle:(n ? [NSString stringWithFormat:@"Xoá (%lu)", (unsigned long)n] : @"Xoá") forState:UIControlStateNormal];
     _selDeleteButton.enabled = n > 0;
+    if (!_selectFolders) {
+        [_selKhoButton setTitle:(n ? [NSString stringWithFormat:@"📦 Kho (%lu)", (unsigned long)n] : @"📦 Kho") forState:UIControlStateNormal];
+        _selKhoButton.enabled = n > 0;
+    }
     NSUInteger total = 0;
     if (_selectFolders) total = [MVStore shared].folders.count;
     else for (MVItem *i in _data) if ([_selectedUIDs containsObject:i.uid]) total++;
@@ -717,6 +725,16 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     if (!on && f.parentID) [_selectedUIDs removeObject:f.parentID];
     [_sidebar reloadData];
     [self _updateSelectBar];
+}
+
+// "📦 Kho (n)": ghép căn (tin chữ + tin ảnh ngay sau) rồi gửi sang KHOHANG BĐS
+- (void)_khoSelectedTapped {
+    NSArray *pairs = MVKhoPairs(_data, _selectedUIDs);
+    if (!pairs.count) return;
+    [[MVStore shared] sendPairsToKho:pairs];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [self _endSelection];
+    MVKhoToast(self.view, [NSString stringWithFormat:@"Đã đưa %lu căn vào KHOHANG BĐS", (unsigned long)pairs.count]);
 }
 
 - (void)_deleteSelectedTapped {
@@ -2695,6 +2713,17 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                         dispatch_async(dispatch_get_main_queue(), ^{ [s _moveItemSheet:item fromView:[s->_list cellForRowAtIndexPath:ip2]]; });
                     }]];
             }
+            [children addObject:[UIAction actionWithTitle:@"📦 Đưa vào KHOHANG BĐS" image:[UIImage systemImageNamed:@"building.2"]
+                identifier:nil handler:^(id _) {
+                    __strong typeof(ws) s = ws;
+                    if (!s) return;
+                    NSArray *pairs = MVKhoPairs(s->_data, [NSSet setWithObject:item.uid]);
+                    if (!pairs.count) return;
+                    [[MVStore shared] sendPairsToKho:pairs];
+                    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+                    BOOL withImg = pairs.firstObject[@"img"] != nil && pairs.firstObject[@"text"] != nil;
+                    MVKhoToast(s.view, withImg ? @"Đã đưa căn (chữ + ảnh) vào KHOHANG BĐS" : @"Đã đưa vào KHOHANG BĐS");
+                }]];
             if (item.type != MVItemTypeImage) [children addObject:[ws _phoneMenuFor:item]];
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];

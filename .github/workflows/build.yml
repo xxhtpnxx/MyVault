@@ -2,7 +2,7 @@ name: Build .deb
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, khohang ]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,7 @@ jobs:
 
       # Direct .deb download (no zip): Releases → "Bản mới nhất"
       - name: Publish latest release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

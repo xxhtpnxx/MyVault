@@ -12,6 +12,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Đưa căn sang KHOHANG BĐS (v1.0.0 beta 114)
+- Nhấn giữ một tin → **📦 Đưa vào KHOHANG BĐS**: tin chữ + tin ảnh ngay sau nó (hoặc tin chữ đã kèm ảnh) đi chung thành 1 căn
+- **Chọn nhiều tin** → nút **📦 Kho (n)** ở thanh dưới: gửi nhiều căn một lần
+- CopyHTPN không đọc kho: SpringBoard chỉ thả mỗi căn vào `/var/mobile/Library/KhoHangBDS/inbox/` (chữ, tên, ghi chú, thư mục, ảnh nhỏ ~360px, đường dẫn ảnh gốc) rồi báo app KHOHANG BĐS (`com.htpn.khohangbds/inbox`). App Kho tự nhận vào database của nó
+- Ảnh gốc không bị chép ngay; trong app Kho bấm **Tải ảnh về Kho** để lấy bản gốc từ CopyHTPN khi cần
+
 ### Cài đặt ngay trong bảng (v1.0.0 beta 75–76)
 - Nút **⚙︎** cạnh nút Xong: mở các cài đặt của CopyHTPN ngay trong bảng (công tắc, thanh trượt, lựa chọn, ô chữ), lưu ngay khi đổi, không cần sang app Cài đặt
 - Danh sách lấy từ chính `Root.plist` của Cài đặt → CopyHTPN nên luôn khớp; thêm cài đặt mới vào đó là bảng tự có

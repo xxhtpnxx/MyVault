@@ -90,6 +90,7 @@ static NSString *MVDisplayText(NSString *t) {
     CGFloat _photoLaidW;                     // bề ngang dòng lúc tính khung lần cuối
     UIButton *_check;                        // ô tick cạnh cột giờ
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
+    NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
     UILabel *_badge;
     UIImageView *_pin;
@@ -130,24 +131,37 @@ static NSString *MVDisplayText(NSString *t) {
     if (self.onCheck) self.onCheck();
 }
 
-- (void)setCheckState:(NSInteger)state order:(NSInteger)order {
-    BOOL show = state > 0;
-    _check.hidden = !show;
-    _checkW.constant = show ? 30 : 0;
-    if (_photoRow) [self _layoutPhotos];
-    CGFloat extra = show ? 30 : 0;
+// Cột nhỏ cạnh cột giờ: ô tick ở trên, số thứ tự ở dưới (cân đối giữa dòng)
+- (void)_updateSideColumn {
+    BOOL tick = !_check.hidden, num = !_number.hidden;
+    BOOL col = tick || num;
+    _checkW.constant = col ? 26 : 0;
+    _checkUpC.active = tick && num;
+    _checkMidC.active = !(tick && num);
+    _numBelowC.active = tick && num;
+    _numMidC.active = !(tick && num);
+    CGFloat extra = col ? 30 : 0;
     _textTrailRight.constant = -4 - extra;
     _titleTrailRight.constant = -4 - extra;
     _infoTrailRight.constant = -4 - extra;
     _badgeTrailRight.constant = -4 - extra;
     if (gMetaStyle != 2) _textTrailing.constant = MIN(_textTrailing.constant, -8 - extra);
+    if (_photoRow) [self _layoutPhotos];
+}
+
+- (void)setCheckState:(NSInteger)state order:(NSInteger)order {
+    _check.hidden = state <= 0;
     BOOL on = state == 2;
-    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:(on ? 19 : 18)
-                                                                                     weight:(on ? UIImageSymbolWeightSemibold : UIImageSymbolWeightLight)];
-    NSString *sym = on ? (order > 0 && order <= 50 ? [NSString stringWithFormat:@"%ld.circle.fill", (long)order] : @"checkmark.circle.fill") : @"circle";
-    [_check setImage:[UIImage systemImageNamed:sym withConfiguration:sc] forState:UIControlStateNormal];
-    _check.tintColor = on ? UIColor.systemTealColor : [UIColor colorWithWhite:1 alpha:0.28];   // chưa tick: mờ nhẹ
-    _check.alpha = on ? 1 : 0.9;
+    [_check setImage:nil forState:UIControlStateNormal];
+    // kiểu C: chưa tick = nền mờ, viền rõ, dấu ✓ nhạt · đã tick = nền xanh ngọc đậm, viền xanh ngọc, số thứ tự tick
+    [_check setTitle:(on ? [NSString stringWithFormat:@"%ld", (long)MAX(order, 1)] : @"✓") forState:UIControlStateNormal];
+    _check.titleLabel.font = [UIFont systemFontOfSize:(on ? 11 : 12) weight:UIFontWeightBold];
+    [_check setTitleColor:(on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithWhite:1 alpha:0.35]) forState:UIControlStateNormal];
+    _check.backgroundColor = on ? [UIColor colorWithRed:0.06 green:0.18 blue:0.165 alpha:1] : [UIColor colorWithWhite:1 alpha:0.07];
+    _check.layer.borderColor = (on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithWhite:1 alpha:0.38]).CGColor;
+    _check.layer.borderWidth = 1.5;
+    _check.layer.cornerRadius = 12;
+    [self _updateSideColumn];
 }
 
 - (void)_shareTapped {
@@ -316,10 +330,9 @@ static NSString *MVDisplayText(NSString *t) {
 
     [NSLayoutConstraint activateConstraints:@[
         // Left column (52pt wide): date / small app icon / time
-        [_number.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],   // không chạm viền khung
+        [_number.centerXAnchor constraintEqualToAnchor:_check.centerXAnchor],   // dưới ô tick, cạnh cột giờ
         [_number.widthAnchor constraintEqualToConstant:21],
         [_number.heightAnchor constraintEqualToConstant:21],
-        [_number.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
         [_numberDivider.leadingAnchor constraintEqualToAnchor:_number.trailingAnchor],
         [_numberDivider.widthAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
         [_numberDivider.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4],
@@ -373,8 +386,9 @@ static NSString *MVDisplayText(NSString *t) {
         [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb5.trailingAnchor constant:-3],
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
         (_checkW = [_check.widthAnchor constraintEqualToConstant:0]),
-        [_check.heightAnchor constraintEqualToConstant:30],   // khung vuông 30 x 30 khi hiện
-        [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],   // giữa chiều cao dòng
+        (_checkMidC = [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor]),
+        (_numMidC = [_number.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor]),
+        [_check.heightAnchor constraintEqualToConstant:24],
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
@@ -405,6 +419,8 @@ static NSString *MVDisplayText(NSString *t) {
     _textLeadEdge = [_text.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:31];
     _checkRightC = [_check.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:0];   // ngay bên trái cột giờ
     _checkEdgeC = [_check.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
+    _checkUpC = [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor constant:-13];
+    _numBelowC = [_number.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:4];
     _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _rightOnly = @[
         _textLeadEdge,
@@ -434,10 +450,11 @@ static NSString *MVDisplayText(NSString *t) {
 - (void)configureWithItem:(MVItem *)item folderName:(NSString *)folderName number:(NSInteger)number {
     BOOL showNumber = gShowNumbers && number > 0;
     _number.hidden = !showNumber;
+    [self _updateSideColumn];
     _numberDivider.hidden = YES;                      // vòng tròn thay cho vạch ngăn
     _number.text = showNumber ? [NSString stringWithFormat:@"%ld", (long)number] : nil;
     _number.font = [UIFont monospacedDigitSystemFontOfSize:(number >= 100 ? 7.5 : 9) weight:UIFontWeightBold];
-    _columnLeading.constant = showNumber ? 31 : 3;
+    _columnLeading.constant = 3;                       // số thứ tự đã sang cột bên phải
 
     static NSDateFormatter *day, *year, *time;
     if (!day) {
@@ -486,7 +503,7 @@ static NSString *MVDisplayText(NSString *t) {
 
     // style 2: column on the right (share button under it), content starts at the left edge
     BOOL right = gMetaStyle == 2;
-    _textLeadEdge.constant = (showNumber ? 31 : 3) + 4;
+    _textLeadEdge.constant = 3 + 8;
     if (right) {
         [NSLayoutConstraint deactivateConstraints:_leftOnly];
         [NSLayoutConstraint activateConstraints:_rightOnly];
@@ -573,7 +590,7 @@ static NSString *MVDisplayText(NSString *t) {
     for (NSLayoutConstraint *c in ws) c.constant = 0;
     for (NSLayoutConstraint *c in gs) c.constant = 0;
     if (!_photoRow) { _thumbWidth.constant = 0; return; }
-    CGFloat frameW = rowW - (_photoNumber ? 31 : 3) - 4 - 52 - (_check.hidden ? 4 : 34) - 10;   // số · cột giờ · ô tick · lề
+    CGFloat frameW = rowW - 11 - 52 - (_checkW.constant > 0 ? 32 : 4) - 10;   // lề · cột giờ · cột tick/số · lề
     NSUInteger n = MAX(_photoShown, (NSUInteger)1);
     if (n == 1) {                                         // 1 ảnh: khung rộng 1,5 lần chiều cao, chừa chỗ cho chữ
         _thumbWidth.constant = floor(MIN(_thumbHeight.constant * 1.5, frameW - 90));

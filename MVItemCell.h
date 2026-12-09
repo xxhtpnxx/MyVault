@@ -19,6 +19,9 @@
 + (void)setContentLines:(NSInteger)n;   // "Số dòng nội dung" (default 4)
 // Thumbnail height from Settings ("Cỡ ảnh"): Nhỏ 44 / Vừa 64 / Lớn 110
 + (void)setThumbnailHeight:(CGFloat)height;
+// "Ảnh hiển thị": số ảnh / cao / rộng mỗi ảnh, riêng Lịch sử và Yêu thích
++ (void)setPhotoCount:(NSInteger)count height:(CGFloat)h width:(CGFloat)w favorites:(BOOL)fav;
+@property (nonatomic) BOOL favoritesLayout;   // đặt trước configure: dùng cài đặt ảnh của Yêu thích
 // Text size from Settings ("Cỡ chữ"), 7–15pt
 + (void)setFontSize:(CGFloat)size;
 + (CGFloat)fontSize;

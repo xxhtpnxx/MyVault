@@ -111,6 +111,12 @@ static void MVToast(NSString *text) {
     if (s[@"titleHeight"])   [MVItemCell setTitleHeight:[s[@"titleHeight"] doubleValue]];
     if (s[@"titleOpacity"])  [MVItemCell setTitleOpacity:[s[@"titleOpacity"] doubleValue]];
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
+    for (int fav = 0; fav < 2; fav++) {
+        NSString *k = fav ? @"fav" : @"hist";
+        id c = s[[k stringByAppendingString:@"PhotoCount"]], h = s[[k stringByAppendingString:@"PhotoH"]], w = s[[k stringByAppendingString:@"PhotoW"]];
+        if (c || h || w) [MVItemCell setPhotoCount:(c ? [c integerValue] : (fav ? 3 : 4)) height:(h ? [h doubleValue] : 64)
+                                             width:(w ? [w doubleValue] : 66) favorites:fav];
+    }
     if (s[@"showNumbers"]) [MVItemCell setShowNumbers:[s[@"showNumbers"] boolValue]];
     if (s[@"sidebarWidth"])[MVPanelController setSidebarWidth:[s[@"sidebarWidth"] doubleValue]];
     if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];

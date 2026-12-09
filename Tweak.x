@@ -93,6 +93,12 @@ static void MVLoadPrefs(void) {
     NSInteger thumb    = [MVPref(@"thumbSize", @1) integerValue];
     static const CGFloat thumbHeights[] = { 44, 64, 110 };   // Nhỏ / Vừa / Lớn
     [MVItemCell setThumbnailHeight:thumbHeights[MIN(MAX(thumb, 0), 2)]];
+    for (int fav = 0; fav < 2; fav++) {
+        NSString *k = fav ? @"fav" : @"hist";
+        [MVItemCell setPhotoCount:[MVPref([k stringByAppendingString:@"PhotoCount"], fav ? @3 : @4) integerValue]
+                           height:[MVPref([k stringByAppendingString:@"PhotoH"], @64) doubleValue]
+                            width:[MVPref([k stringByAppendingString:@"PhotoW"], @66) doubleValue] favorites:fav];
+    }
     [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
@@ -157,6 +163,12 @@ static NSDictionary *MVPanelSettings(void) {
         @"titleHeight":  MVPref(@"titleHeight", @22),
         @"titleOpacity": MVPref(@"titleOpacity", @72),
         @"thumbHeight":  @(thumbHeights[thumb]),
+        @"histPhotoCount": MVPref(@"histPhotoCount", @4),
+        @"histPhotoH":   MVPref(@"histPhotoH", @64),
+        @"histPhotoW":   MVPref(@"histPhotoW", @66),
+        @"favPhotoCount": MVPref(@"favPhotoCount", @3),
+        @"favPhotoH":    MVPref(@"favPhotoH", @64),
+        @"favPhotoW":    MVPref(@"favPhotoW", @66),
         @"showNumbers":  MVPref(@"showNumbers", @YES),
         @"sidebarWidth": MVPref(@"sidebarWidth", @140),
         @"sidebarRowHeight": MVPref(@"sidebarRowHeight", @40),

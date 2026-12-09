@@ -2008,12 +2008,13 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     if (tv == _list) {
         MVItemCell *c = [tv dequeueReusableCellWithIdentifier:@"item" forIndexPath:ip];
         MVItem *i = _data[ip.row];
+        c.favoritesLayout = [self _isFavorites];
         // Folder badge only in Yêu thích → Tất cả (inside a folder it's obvious)
         BOOL badge = [self _isFavorites] && gLastFolderID == nil;
         [c configureWithItem:i folderName:(badge ? [[MVStore shared] folderWithID:i.folderID].name : nil)
                       number:[_numbers[i.uid] integerValue]];
         __weak typeof(self) ws = self;
-        c.onShare = i.imageCount ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
+        c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
         if ([self _showsGatherChecks] && !i.isBundle) {
             NSUInteger k = [_gatherUIDs indexOfObject:i.uid];

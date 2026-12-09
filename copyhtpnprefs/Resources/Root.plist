@@ -193,6 +193,108 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Lịch sử — số ảnh trên 1 dòng</string>
+			<key>footerText</key><string>Tin có nhiều ảnh hiện tối đa từng này ảnh nằm ngang. Nhãn ×n vẫn cho biết tổng số ảnh.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>histPhotoCount</string>
+			<key>default</key><real>4</real>
+			<key>min</key><real>1</real>
+			<key>max</key><real>5</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>4</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Lịch sử — chiều cao ảnh (pt)</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>histPhotoH</string>
+			<key>default</key><real>64</real>
+			<key>min</key><real>40</real>
+			<key>max</key><real>140</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>10</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Lịch sử — chiều rộng mỗi ảnh (pt)</string>
+			<key>footerText</key><string>Không đủ chỗ thì ảnh tự thu hẹp lại cho vừa dòng.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>histPhotoW</string>
+			<key>default</key><real>66</real>
+			<key>min</key><real>30</real>
+			<key>max</key><real>160</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>13</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Yêu thích — số ảnh trên 1 dòng</string>
+			<key>footerText</key><string>Tin có nhiều ảnh hiện tối đa từng này ảnh nằm ngang. Nhãn ×n vẫn cho biết tổng số ảnh.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>favPhotoCount</string>
+			<key>default</key><real>3</real>
+			<key>min</key><real>1</real>
+			<key>max</key><real>5</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>4</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Yêu thích — chiều cao ảnh (pt)</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>favPhotoH</string>
+			<key>default</key><real>64</real>
+			<key>min</key><real>40</real>
+			<key>max</key><real>140</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>10</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Ảnh hiển thị · Yêu thích — chiều rộng mỗi ảnh (pt)</string>
+			<key>footerText</key><string>Không đủ chỗ thì ảnh tự thu hẹp lại cho vừa dòng.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>favPhotoW</string>
+			<key>default</key><real>66</real>
+			<key>min</key><real>30</real>
+			<key>max</key><real>160</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>13</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Cỡ ảnh trong danh sách</string>
 		</dict>
 		<dict>

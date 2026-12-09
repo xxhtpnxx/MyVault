@@ -1,6 +1,6 @@
 Package: com.htpn.copyhtpn
 Name: CopyHTPN
-Version: 1.0.0~beta101
+Version: 1.0.0~beta102
 Architecture: iphoneos-arm64
 Description: CopyHTPN - clipboard history manager (text, links, images) with folders, search & edit.
 Maintainer: Phạm Tư Huynh <0977003393>

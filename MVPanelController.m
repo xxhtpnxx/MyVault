@@ -149,7 +149,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 - (void)_shapeSidebar {
     if (!_sideBG) return;
     CGRect b = _sideBG.bounds;
-    CGFloat r = 12, bl = 12;
+    CGFloat r = 5, bl = 5;
     static CGFloat screenR = -1;
     if (screenR < 0) { screenR = 0; @try { screenR = [[UIScreen.mainScreen valueForKey:@"_displayCornerRadius"] doubleValue]; } @catch (id e) {} }
     if (screenR > 0 && _sideBG.window) {
@@ -203,7 +203,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
     if (symbol && title) b.titleEdgeInsets = UIEdgeInsetsMake(0, 6, 0, -6);
     b.contentEdgeInsets = UIEdgeInsetsMake(0, title ? 12 : 0, 0, title ? 16 : 0);
-    MVStyleTile(b, t, 10);
+    MVStyleTile(b, t, 4);             // bo ít
     return b;
 }
 
@@ -267,7 +267,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _folderTitle.textColor = UIColor.secondaryLabelColor;
     _folderTitle.lineBreakMode = NSLineBreakByTruncatingTail;
     [_folderTitle setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [_folderTitle.widthAnchor constraintLessThanOrEqualToConstant:120].active = YES;
+    _folderTitle.textColor = [UIColor colorWithRed:0.79 green:0.76 blue:1.0 alpha:1];   // tên thư mục dưới ô tìm kiếm
 
     _searchBar = [UISearchBar new];
     _searchBar.searchBarStyle = UISearchBarStyleMinimal;
@@ -276,10 +276,11 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _searchBar.searchTextField.backgroundColor = MVColorField;
     [_searchBar.heightAnchor constraintEqualToConstant:42].active = YES;   // slimmer than the default 56
 
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_folderTitle, _searchBar]];
-    header.axis = UILayoutConstraintAxisHorizontal;
-    header.alignment = UIStackViewAlignmentCenter;
-    header.spacing = 6;
+    // ô tìm kiếm dài hết phần danh sách, tên thư mục nằm ngay dưới
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[_searchBar, _folderTitle]];
+    header.axis = UILayoutConstraintAxisVertical;
+    header.alignment = UIStackViewAlignmentFill;
+    header.spacing = 0;
 
     // Sidebar (Yêu thích only)
     _sidebar = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
@@ -294,7 +295,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _sidebar.separatorInset = UIEdgeInsetsMake(0, 12, 0, 12);
     _sidebar.tableFooterView = [UIView new]; // no lines under the last row
     _sidebar.rowHeight = gSidebarRowHeight;
-    _sidebar.layer.cornerRadius = 12;
+    _sidebar.layer.cornerRadius = 5;
     _sidebar.allowsSelectionDuringEditing = YES;
 
     // Item list
@@ -387,7 +388,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     UIButton *paste = MVTileButton(@"doc.on.clipboard", @"Dán", kTintGold);
     [paste addTarget:self action:@selector(_pasteGatherTapped) forControlEvents:UIControlEventTouchUpInside];
     for (UIButton *b in @[_gatherButton, share, paste]) {
-        b.layer.cornerRadius = 11;
+        b.layer.cornerRadius = 5;
         b.titleLabel.adjustsFontSizeToFitWidth = YES;
         b.titleLabel.minimumScaleFactor = 0.7;
         b.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 10);
@@ -509,7 +510,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _selectBar = [UIView new];
     _selectBar.translatesAutoresizingMaskIntoConstraints = NO;
     _selectBar.backgroundColor = MVColorSidebar;
-    _selectBar.layer.cornerRadius = 14;
+    _selectBar.layer.cornerRadius = 6;
     _selectBar.hidden = YES;
     UIButton *(^button)(NSString *, UIColor *, SEL) = ^UIButton *(NSString *title, UIColor *color, SEL action) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1176,7 +1177,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if ([self _isFavorites]) {
         MVFolder *folder = [store folderWithID:gLastFolderID];
         if (!folder) gLastFolderID = nil;
-        _folderTitle.text = folder.name ?: @"Tất cả";
+        _folderTitle.text = [NSString stringWithFormat:@"   📁 %@ · %lu tin", folder.name ?: @"Tất cả",
+                             (unsigned long)[store itemsWithFilter:(folder ? MVFilterFolder : MVFilterAll) folder:folder favoritesOnly:YES query:nil].count];
         MVFilterKind kind = folder ? MVFilterFolder : MVFilterAll;
         // Yêu thích: ordered and numbered by when each item was put into its folder
         when = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
@@ -1224,8 +1226,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     NSUInteger fav = 0;
     for (MVItem *i in all) if (i.isFavorite) fav++;
     NSUInteger historyCount = gHideFavoritesInHistory ? all.count - fav : all.count;
-    [_segment setTitle:[NSString stringWithFormat:@"Lịch sử (%lu)", (unsigned long)historyCount] forSegmentAtIndex:kTabHistory];
-    [_segment setTitle:[NSString stringWithFormat:@"Yêu thích (%lu)", (unsigned long)fav] forSegmentAtIndex:kTabFavorites];
+    [_segment setTitle:[NSString stringWithFormat:@"↺ Lịch sử (%lu)", (unsigned long)historyCount] forSegmentAtIndex:kTabHistory];
+    [_segment setTitle:[NSString stringWithFormat:@"★ Yêu thích (%lu)", (unsigned long)fav] forSegmentAtIndex:kTabFavorites];
     [_segment sizeToFit];
     _favCount = fav;
 }
@@ -1288,7 +1290,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     _listBottom.active = YES;
     _searchBar.searchTextField.layer.borderColor = UIColor.systemBlueColor.CGColor;
     _searchBar.searchTextField.layer.borderWidth = 1;
-    _searchBar.searchTextField.layer.cornerRadius = 10;
+    _searchBar.searchTextField.layer.cornerRadius = 4;
 
     [self.view layoutIfNeeded];
 }
@@ -2025,6 +2027,18 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         __weak typeof(self) ws = self;
         c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
+        BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
+        [c setMoveUp:(canMove && ip.row > 0) down:(canMove && ip.row + 1 < (NSInteger)_data.count)];
+        c.onMove = ^(NSInteger dir) {                        // ▲▼ trong khung: đổi chỗ với tin bên cạnh
+            __strong typeof(ws) s = ws;
+            if (!s || ![s _canReorderList]) return;
+            NSUInteger k = [s->_data indexOfObject:i];
+            if (k == NSNotFound) return;
+            NSInteger to = (NSInteger)k + dir;
+            if (to < 0 || to >= (NSInteger)s->_data.count) return;
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [s _moveListItemFrom:(NSInteger)k to:to];
+        };
         if ([self _showsGatherChecks] && !i.isBundle) {
             NSUInteger k = [_gatherUIDs indexOfObject:i.uid];
             [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];

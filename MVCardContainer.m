@@ -137,7 +137,7 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGRect b = _card.bounds;
-    const CGFloat top = 26;
+    const CGFloat top = 8;          // góc trên bảng: bo ít, vuông vức hơn
     // Near the bottom edge: concentric with the screen corner so nothing gets cut off.
     // Lifted above the keyboard: ordinary corners.
     CGFloat gap = self.view.bounds.size.height - CGRectGetMaxY(_card.frame);

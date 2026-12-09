@@ -12,6 +12,9 @@
 // Ô tick cạnh cột giờ: 0 = ẩn, 1 = chưa tick, 2 = đã tick (số thứ tự tick hiện trong ô)
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order;
 @property (nonatomic, copy) void (^onCheck)(void);
+// ▲▼ trong khung bên phải (luôn hiện): dir -1 = lên, +1 = xuống
+@property (nonatomic, copy) void (^onMove)(NSInteger dir);
+- (void)setMoveUp:(BOOL)up down:(BOOL)down;
 // Settings: "Hiện số thứ tự"
 + (void)setShowNumbers:(BOOL)show;
 // Settings: "Vị trí ngày giờ" — 0 small line at the bottom right (default), 1 column on the left

@@ -56,6 +56,9 @@ static NSString *MVDisplayText(NSString *t) {
     return [blank stringByReplacingMatchesInString:t options:0 range:NSMakeRange(0, t.length) withTemplate:@"\n"];
 }
 
+@interface MVItemCell () <UIGestureRecognizerDelegate>
+@end
+
 @implementation MVItemCell {
     UIImageView *_metaIcon;          // bottom-right line: [icon] 07/12 · 18:51
     UILabel *_metaLabel;
@@ -96,7 +99,7 @@ static NSString *MVDisplayText(NSString *t) {
     UIView *_grid;
     UILabel *_gDate, *_gTime, *_gNum;
     UIImageView *_gIcon;
-    UIButton *_gCheck, *_gShare;
+    UIButton *_gCheck, *_gShare, *_gUp, *_gDown;
     BOOL _gChecked;
     NSArray<NSLayoutConstraint *> *_gridCons;
     NSLayoutConstraint *_textTopC, *_thumbTopC, *_textMidC, *_thumbMidC, *_textMinTopC;
@@ -139,6 +142,18 @@ static NSString *MVDisplayText(NSString *t) {
         _badge.backgroundColor = MVColorBadge;
         _badge.textColor = UIColor.secondaryLabelColor;
     }
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
+    return ![t.view isKindOfClass:UIControl.class];
+}
+
+- (void)_moveUpTapped { if (self.onMove) self.onMove(-1); }
+- (void)_moveDownTapped { if (self.onMove) self.onMove(1); }
+
+- (void)setMoveUp:(BOOL)up down:(BOOL)down {
+    _gUp.enabled = up; _gDown.enabled = down;
+    _gUp.alpha = up ? 1 : 0.25; _gDown.alpha = down ? 1 : 0.25;
 }
 
 - (void)_checkTapped {
@@ -223,6 +238,7 @@ static NSString *MVDisplayText(NSString *t) {
     [super prepareForReuse];
     self.onShare = nil;
     self.onCheck = nil;
+    self.onMove = nil;
     self.accentColor = nil;
     [self setCheckState:0 order:0];
 }
@@ -331,10 +347,12 @@ static NSString *MVDisplayText(NSString *t) {
     _sideSep.hidden = YES;
     _grid = [UIView new];
     _grid.translatesAutoresizingMaskIntoConstraints = NO;
-    _grid.layer.cornerRadius = 7;
+    _grid.layer.cornerRadius = 5;
     _grid.layer.borderWidth = 1.3;
     _grid.hidden = YES;
-    [_grid addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_checkTapped)]];
+    UITapGestureRecognizer *gt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_checkTapped)];
+    gt.delegate = self;                                    // chạm vào nút (chia sẻ, ▲▼, tick) thì để nút xử lý
+    [_grid addGestureRecognizer:gt];
     UILabel *(^chip)(void) = ^UILabel *{
         UILabel *l = [UILabel new];
         l.translatesAutoresizingMaskIntoConstraints = NO;
@@ -375,7 +393,21 @@ static NSString *MVDisplayText(NSString *t) {
     _gShare.layer.borderWidth = 1.3;
     _gShare.layer.cornerRadius = 4;
     [_gShare addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
-    for (UIView *v in @[_gDate, _gTime, _gCheck, _gIcon, _gNum, _gShare]) [_grid addSubview:v];
+    UIButton *(^arrow)(NSString *, SEL) = ^UIButton *(NSString *sym, SEL sel) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.translatesAutoresizingMaskIntoConstraints = NO;
+        [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        b.tintColor = [UIColor colorWithRed:0.79 green:0.76 blue:1.0 alpha:1];
+        b.backgroundColor = [UIColor colorWithRed:0.114 green:0.10 blue:0.208 alpha:1];
+        b.layer.borderColor = [UIColor colorWithRed:0.357 green:0.31 blue:0.84 alpha:1].CGColor;
+        b.layer.borderWidth = 1.2;
+        b.layer.cornerRadius = 3;
+        [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
+        return b;
+    };
+    _gUp = arrow(@"chevron.up", @selector(_moveUpTapped));
+    _gDown = arrow(@"chevron.down", @selector(_moveDownTapped));
+    for (UIView *v in @[_gDate, _gTime, _gCheck, _gIcon, _gNum, _gShare, _gUp, _gDown]) [_grid addSubview:v];
     [self _buildGridConstraints];
 
     _badge = [UILabel new];
@@ -721,18 +753,26 @@ static NSString *MVDisplayText(NSString *t) {
 // Lưới bên phải theo cỡ ô trong Cài đặt ("Cỡ ô khung bên phải")
 - (void)_buildGridConstraints {
     const CGFloat P = 5, S = gGridCell, G = 5, C2 = P + S + G, D = MAX(13, round(S * 0.58));
+    const CGFloat A = MAX(12, round(S * 0.54)), C3 = C2 + S + G;        // cột ▲▼ hẹp
+    const CGFloat W = C3 + A + P, DW = floor((W - 2 * P - G) / 2);       // ngày / giờ chia đều cả bề ngang
     _gridLaidCell = S;
     [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];
-    _gridW = P + S + G + S + P;
+    _gridW = W;
     _gridCons = @[
-        [_grid.widthAnchor constraintEqualToConstant:P + S + G + S + P],
+        [_grid.widthAnchor constraintEqualToConstant:W],
         [_grid.heightAnchor constraintEqualToConstant:P + D + G + S + G + S + P],
         [_gDate.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
-        [_gTime.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gTime.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P + DW + G],
+        [_gUp.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C3],
+        [_gDown.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C3],
+        [_gUp.topAnchor constraintEqualToAnchor:_gCheck.topAnchor],
+        [_gDown.topAnchor constraintEqualToAnchor:_gNum.topAnchor],
+        [_gUp.widthAnchor constraintEqualToConstant:A], [_gUp.heightAnchor constraintEqualToConstant:S],
+        [_gDown.widthAnchor constraintEqualToConstant:A], [_gDown.heightAnchor constraintEqualToConstant:S],
         [_gDate.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
         [_gTime.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
-        [_gDate.widthAnchor constraintEqualToConstant:S], [_gDate.heightAnchor constraintEqualToConstant:D],
-        [_gTime.widthAnchor constraintEqualToConstant:S], [_gTime.heightAnchor constraintEqualToConstant:D],
+        [_gDate.widthAnchor constraintEqualToConstant:DW], [_gDate.heightAnchor constraintEqualToConstant:D],
+        [_gTime.widthAnchor constraintEqualToConstant:DW], [_gTime.heightAnchor constraintEqualToConstant:D],
         [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
         [_gIcon.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
         [_gCheck.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],

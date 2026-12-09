@@ -787,6 +787,10 @@ static NSString *MVDisplayText(NSString *t) {
     const CGFloat P = 5, S = gGridCell, G = 5, C2 = P + S + G, D = MAX(13, round(S * 0.58));
     const CGFloat A = MAX(16, round(S * 0.7)), C3 = C2 + S + G;         // cột ▲▼ (to hơn cho dễ bấm)
     const CGFloat W = C3 + A + P, DW = floor((W - 2 * P - G) / 2);       // ngày / giờ chia đều cả bề ngang
+    if (gGridPos >= 2 && (_grid.superview != self.contentView || _text.superview != self.contentView)) {
+        _gridLaidCell = 0;      // thanh trên / dưới cần khung đã nằm trong ô: dựng lại sau (khi cấu hình ô)
+        return;
+    }
     _gridLaidCell = S;
     _gridLaidPos = gGridPos;
     [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];

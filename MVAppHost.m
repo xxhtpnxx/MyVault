@@ -111,6 +111,7 @@ static void MVToast(NSString *text) {
     if (s[@"titleHeight"])   [MVItemCell setTitleHeight:[s[@"titleHeight"] doubleValue]];
     if (s[@"titleOpacity"])  [MVItemCell setTitleOpacity:[s[@"titleOpacity"] doubleValue]];
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];
+    if (s[@"gridCellSize"]) [MVItemCell setGridCellSize:[s[@"gridCellSize"] doubleValue]];
     for (int fav = 0; fav < 2; fav++) {
         NSString *k = fav ? @"fav" : @"hist";
         id c = s[[k stringByAppendingString:@"PhotoCount"]], h = s[[k stringByAppendingString:@"PhotoH"]], w = s[[k stringByAppendingString:@"PhotoW"]];

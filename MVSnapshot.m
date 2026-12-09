@@ -35,6 +35,28 @@ static NSString *MVHomeFor(NSString *bid) {
     if (!h) { h = MVContainerForBundleID(bid); if (h.length) MVHomes()[bid] = h; }
     return h;
 }
+// Ảnh nhỏ của 1 tin vào thư mục của app: ảnh đầu trước (được làm ngay, tối đa 40 lần mỗi lần mở),
+// ảnh 2–5 chỉ chép nếu đã có sẵn, chưa có thì làm nền và có ở lần mở sau. Trả về số đã làm ngay.
+static NSUInteger MVSyncThumbs(MVItem *i, NSString *root, NSUInteger generated) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    MVStore *store = [MVStore shared];
+    for (NSUInteger k = 0; k < MIN(i.imageCount, (NSUInteger)5); k++) {
+        NSString *name = k ? [NSString stringWithFormat:@"%@-%lu.jpg", i.uid, (unsigned long)k] : [i.uid stringByAppendingString:@".jpg"];
+        NSString *dest = [root stringByAppendingFormat:@"/thumbs/%@", name];
+        if ([fm fileExistsAtPath:dest]) continue;
+        NSString *cached = [[MVStore dataDirectory] stringByAppendingFormat:@"/thumbs/%@", name];
+        NSString *src = nil;
+        if ([fm fileExistsAtPath:cached]) src = cached;
+        else if (k == 0 && generated < 40) { src = [store thumbnailPathForItem:i]; generated++; }
+        else {
+            MVItem *later = i;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [store thumbnailPathForItem:later index:k]; });
+        }
+        if (src) [fm copyItemAtPath:src toPath:dest error:nil];
+    }
+    return generated;
+}
+
 // root -> what it last got (store version + settings): unchanged -> nothing to write
 static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     static NSMutableDictionary *d; static dispatch_once_t o;
@@ -51,6 +73,9 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     if (last && [last[0] unsignedIntegerValue] == [MVStore shared].version && [last[1] isEqual:settings ?: @{}] &&
         [[NSFileManager defaultManager] fileExistsAtPath:[quickRoot stringByAppendingPathComponent:@"snapshot.plist"]]) {
         [MVScriptRunner exportToClientRoot:quickRoot];
+        // ảnh nhỏ làm nền lần trước giờ đã xong: chép sang (chỉ chép, không làm mới ngay)
+        [[NSFileManager defaultManager] createDirectoryAtPath:[quickRoot stringByAppendingPathComponent:@"thumbs"] withIntermediateDirectories:YES attributes:nil error:nil];
+        for (MVItem *i in [MVStore shared].items) if (i.type == MVItemTypeImage) MVSyncThumbs(i, quickRoot, 40);
         gActiveRoot = quickRoot;
         return quickRoot;   // already up to date
     }
@@ -67,35 +92,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     NSUInteger generated = 0;
     for (MVItem *i in store.items) {
         if (i.sourceApp) [apps addObject:i.sourceApp];
-        if (i.type == MVItemTypeImage) {
-            NSString *dest = [root stringByAppendingFormat:@"/thumbs/%@.jpg", i.uid];
-            if (![fm fileExistsAtPath:dest]) {
-                NSString *src = nil;
-                NSString *cached = [[MVStore dataDirectory] stringByAppendingFormat:@"/thumbs/%@.jpg", i.uid];
-                if ([fm fileExistsAtPath:cached]) src = cached;
-                else if (generated < 40) { src = [store thumbnailPathForItem:i]; generated++; } // keep opening fast
-                else {
-                    // the rest are made in the background and show up next time
-                    MVItem *later = i;
-                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [store thumbnailPathForItem:later]; });
-                }
-                if (src) [fm copyItemAtPath:src toPath:dest error:nil];
-            }
-            // ảnh 2 và 3: bảng hiện 3 ảnh nằm ngang
-            for (NSUInteger k = 1; k < MIN(i.imageCount, (NSUInteger)5); k++) {
-                NSString *d2 = [root stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];
-                if ([fm fileExistsAtPath:d2]) continue;
-                NSString *c2 = [[MVStore dataDirectory] stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];
-                NSString *s2 = nil;
-                if ([fm fileExistsAtPath:c2]) s2 = c2;
-                else if (generated < 40) { s2 = [store thumbnailPathForItem:i index:k]; generated++; }
-                else {
-                    MVItem *later = i;
-                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [store thumbnailPathForItem:later index:k]; });
-                }
-                if (s2) [fm copyItemAtPath:s2 toPath:d2 error:nil];
-            }
-        }
+        if (i.type == MVItemTypeImage) generated = MVSyncThumbs(i, root, generated);
         [items addObject:[i dictionary]];
     }
     NSMutableArray *folders = [NSMutableArray array];

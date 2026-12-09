@@ -193,6 +193,23 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Cỡ ô khung bên phải (pt)</string>
+			<key>footerText</key><string>Cỡ các ô vuông trong khung bên phải mỗi tin: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ. Mặc định 26.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>gridCellSize</string>
+			<key>default</key><real>26</real>
+			<key>min</key><real>20</real>
+			<key>max</key><real>34</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>7</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Khung ảnh · Lịch sử — số ảnh trên 1 dòng</string>
 			<key>footerText</key><string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
 		</dict>

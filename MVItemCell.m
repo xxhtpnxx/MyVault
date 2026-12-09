@@ -40,6 +40,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
+static CGFloat gGridCell = 26;                  // cỡ ô vuông trong khung bên phải
 static CGFloat gPhotoH[2] = { 64, 64 }, gPhotoW[2] = { 66, 66 };
 // cạnh ảnh nhỏ cần làm (đủ nét cho cỡ lớn nhất đang dùng)
 static CGFloat MVPhotoSide(void) { return MAX(MAX(gPhotoH[0], gPhotoH[1]) * 1.6, 140); }
@@ -97,6 +98,9 @@ static NSString *MVDisplayText(NSString *t) {
     UIImageView *_gIcon;
     UIButton *_gCheck, *_gShare;
     BOOL _gChecked;
+    NSArray<NSLayoutConstraint *> *_gridCons;
+    NSLayoutConstraint *_textTopC, *_thumbTopC, *_textMidC, *_thumbMidC, *_textMinTopC;
+    CGFloat _gridLaidCell, _gridW;
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -144,6 +148,9 @@ static NSString *MVDisplayText(NSString *t) {
 // Cột nhỏ cạnh cột giờ: ô tick ở trên, số thứ tự ở dưới (cân đối giữa dòng)
 - (void)_updateSideColumn {
     if (gMetaStyle == 2) {                                // khung lưới bên phải thay cho cột cũ
+        if (_gridLaidCell != gGridCell) [self _buildGridConstraints];
+        _textTopC.active = NO; _thumbTopC.active = NO;
+        _textMinTopC.active = YES; _textMidC.active = YES; _thumbMidC.active = YES;
         BOOL tickOn = _check.hidden == NO || _gCheck.hidden == NO;
         (void)tickOn;
         _grid.hidden = NO;
@@ -151,7 +158,7 @@ static NSString *MVDisplayText(NSString *t) {
         _check.alpha = 0;
         _checkW.constant = 0;
         _checkUpC.active = NO; _numBelowC.active = NO; _checkMidC.active = YES; _numMidC.active = YES;
-        CGFloat extra = 27;                               // text dừng trước khung (6 + 67 + 6 từ mép phải)
+        CGFloat extra = 6 + _gridW + 6 - 48 - 4;          // text dừng trước khung (6 + khung + 6 từ mép phải)
         _textTrailRight.constant = -4 - extra;
         _titleTrailRight.constant = -4 - extra;
         _infoTrailRight.constant = -4 - extra;
@@ -160,6 +167,8 @@ static NSString *MVDisplayText(NSString *t) {
         return;
     }
     _grid.hidden = YES;
+    _textMidC.active = NO; _thumbMidC.active = NO; _textMinTopC.active = NO;
+    _textTopC.active = YES; _thumbTopC.active = YES;
     for (UIView *v in @[_day, _icon, _date, _number, _shareButton, _sideBox, _sideSep, _pin, _check]) v.alpha = 1;
     BOOL tick = !_check.hidden, num = !_number.hidden;
     BOOL col = tick || num;
@@ -367,29 +376,7 @@ static NSString *MVDisplayText(NSString *t) {
     _gShare.layer.cornerRadius = 4;
     [_gShare addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
     for (UIView *v in @[_gDate, _gTime, _gCheck, _gIcon, _gNum, _gShare]) [_grid addSubview:v];
-    const CGFloat P = 5, S = 26, G = 5, C2 = P + S + G;
-    [NSLayoutConstraint activateConstraints:@[
-        [_grid.widthAnchor constraintEqualToConstant:P + S + G + S + P],
-        [_grid.heightAnchor constraintEqualToConstant:P + 15 + G + S + G + S + P],
-        [_gDate.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
-        [_gTime.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
-        [_gDate.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
-        [_gTime.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
-        [_gDate.widthAnchor constraintEqualToConstant:S], [_gDate.heightAnchor constraintEqualToConstant:15],
-        [_gTime.widthAnchor constraintEqualToConstant:S], [_gTime.heightAnchor constraintEqualToConstant:15],
-        [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
-        [_gIcon.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
-        [_gCheck.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
-        [_gIcon.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
-        [_gNum.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
-        [_gShare.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
-        [_gNum.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
-        [_gShare.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
-        [_gCheck.widthAnchor constraintEqualToConstant:S], [_gCheck.heightAnchor constraintEqualToConstant:S],
-        [_gIcon.widthAnchor constraintEqualToConstant:S], [_gIcon.heightAnchor constraintEqualToConstant:S],
-        [_gNum.widthAnchor constraintEqualToConstant:S], [_gNum.heightAnchor constraintEqualToConstant:S],
-        [_gShare.widthAnchor constraintEqualToConstant:S], [_gShare.heightAnchor constraintEqualToConstant:S],
-    ]];
+    [self _buildGridConstraints];
 
     _badge = [UILabel new];
     _badge.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
@@ -486,11 +473,11 @@ static NSString *MVDisplayText(NSString *t) {
         [_title.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor constant:-2],
         (_titleTrailC = [_title.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10]), // full content width
         (_titleHeightC = [_title.heightAnchor constraintEqualToConstant:gTitleHeight]),
-        [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7],
+        (_textTopC = [_text.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7]),
         (_textBottomA = [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6]),
 
         [_thumb.leadingAnchor constraintEqualToAnchor:_text.leadingAnchor],
-        [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor],
+        (_thumbTopC = [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor]),
         _thumbHeight,
         _thumbWidth,
         (_g2 = [_thumb2.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:0]),
@@ -554,6 +541,11 @@ static NSString *MVDisplayText(NSString *t) {
     _checkRightC = [_check.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4];   // ngay bên trái cột giờ
     _checkEdgeC = [_check.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
     _checkUpC = [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor constant:-15];
+    // kiểu khung lưới: chữ / ảnh căn giữa chiều cao dòng (ngang khung bên phải)
+    _textMidC = [_text.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor];
+    _textMidC.priority = UILayoutPriorityDefaultHigh;
+    _textMinTopC = [_text.topAnchor constraintGreaterThanOrEqualToAnchor:cv.topAnchor constant:7];
+    _thumbMidC = [_thumb.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor];
     _numBelowC = [_number.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:8];
     _leftOnly = @[[_sideBox.trailingAnchor constraintEqualToAnchor:_check.trailingAnchor constant:5], _columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _rightOnly = @[
@@ -726,6 +718,41 @@ static NSString *MVDisplayText(NSString *t) {
 + (void)setTitleOpacity:(CGFloat)percent { gTitleOpacity = MIN(MAX(percent, 10), 100) / 100.0; }
 + (CGFloat)fontSize { return gFontSize; }
 
+// Lưới bên phải theo cỡ ô trong Cài đặt ("Cỡ ô khung bên phải")
+- (void)_buildGridConstraints {
+    const CGFloat P = 5, S = gGridCell, G = 5, C2 = P + S + G, D = MAX(13, round(S * 0.58));
+    _gridLaidCell = S;
+    [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];
+    _gridW = P + S + G + S + P;
+    _gridCons = @[
+        [_grid.widthAnchor constraintEqualToConstant:P + S + G + S + P],
+        [_grid.heightAnchor constraintEqualToConstant:P + D + G + S + G + S + P],
+        [_gDate.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gTime.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gDate.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
+        [_gTime.topAnchor constraintEqualToAnchor:_grid.topAnchor constant:P],
+        [_gDate.widthAnchor constraintEqualToConstant:S], [_gDate.heightAnchor constraintEqualToConstant:D],
+        [_gTime.widthAnchor constraintEqualToConstant:S], [_gTime.heightAnchor constraintEqualToConstant:D],
+        [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gIcon.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gCheck.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
+        [_gIcon.topAnchor constraintEqualToAnchor:_gDate.bottomAnchor constant:G],
+        [_gNum.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gShare.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:C2],
+        [_gNum.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
+        [_gShare.topAnchor constraintEqualToAnchor:_gCheck.bottomAnchor constant:G],
+        [_gCheck.widthAnchor constraintEqualToConstant:S], [_gCheck.heightAnchor constraintEqualToConstant:S],
+        [_gIcon.widthAnchor constraintEqualToConstant:S], [_gIcon.heightAnchor constraintEqualToConstant:S],
+        [_gNum.widthAnchor constraintEqualToConstant:S], [_gNum.heightAnchor constraintEqualToConstant:S],
+        [_gShare.widthAnchor constraintEqualToConstant:S], [_gShare.heightAnchor constraintEqualToConstant:S],
+    ];
+    [NSLayoutConstraint activateConstraints:_gridCons];
+    CGFloat fs = MAX(6.5, S * 0.3);
+    _gDate.font = _gTime.font = [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightMedium];
+    _gNum.font = [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightBold];
+    _gCheck.titleLabel.font = [UIFont systemFontOfSize:MAX(9, S * 0.46) weight:UIFontWeightBold];
+}
+
 // Khung ảnh: các ảnh chia đều bề ngang còn lại của dòng (đổi theo khi kéo cột thư mục)
 - (void)_layoutPhotos {
     CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
@@ -734,7 +761,7 @@ static NSString *MVDisplayText(NSString *t) {
     for (NSLayoutConstraint *c in ws) c.constant = 0;
     for (NSLayoutConstraint *c in gs) c.constant = 0;
     if (!_photoRow) { _thumbWidth.constant = 0; return; }
-    CGFloat frameW = gMetaStyle == 2 ? rowW - 11 - 79 - 6
+    CGFloat frameW = gMetaStyle == 2 ? rowW - 11 - (_gridW + 12) - 6
                                      : rowW - 11 - 52 - (_checkW.constant > 0 ? (_sideBox.hidden ? 30 : 40) : 4) - 10;   // lề · khung / cột giờ · lề
     NSUInteger n = MAX(_photoShown, (NSUInteger)1);
     if (n == 1) {                                         // 1 ảnh: khung rộng 1,5 lần chiều cao, chừa chỗ cho chữ
@@ -753,6 +780,8 @@ static NSString *MVDisplayText(NSString *t) {
         [self setNeedsLayout];
     }
 }
+
++ (void)setGridCellSize:(CGFloat)size { gGridCell = MIN(MAX(size, 20), 34); }
 
 + (void)setPhotoCount:(NSInteger)count height:(CGFloat)h width:(CGFloat)w favorites:(BOOL)fav {
     int k = fav ? 1 : 0;
@@ -776,6 +805,10 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 - (void)_loadExtraThumb:(NSUInteger)k forItem:(MVItem *)item into:(UIImageView *)view {
+    [self _loadExtraThumb:k forItem:item into:view tries:0];
+}
+
+- (void)_loadExtraThumb:(NSUInteger)k forItem:(MVItem *)item into:(UIImageView *)view tries:(int)tries {
     NSString *uid = item.uid;
     NSString *key = [NSString stringWithFormat:@"%@#%lu@%.0f", uid, (unsigned long)k, MVPhotoSide()];
     UIImage *cached = [MVThumbCache() objectForKey:key];
@@ -784,7 +817,13 @@ static NSString *MVDisplayText(NSString *t) {
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *full = [item imageAtIndex:k];
-        if (!full) return;
+        if (!full) {
+            if (tries < 4) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(ws) s = ws;
+                if (s && [s->_currentUID isEqualToString:uid]) [s _loadExtraThumb:k forItem:item into:view tries:tries + 1];
+            });
+            return;
+        }
         CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
         UIImage *thumb = nil;
         if (@available(iOS 15.0, *)) {
@@ -814,10 +853,22 @@ static NSString *MVDisplayText(NSString *t) {
 
     CGFloat scale = UIScreen.mainScreen.scale;
     CGSize target = CGSizeMake(MVPhotoSide() * scale, MVPhotoSide() * scale);
+    [self _loadFirstThumb:item key:key target:target tries:0];
+}
+
+// Ảnh chưa có (đang được làm): thử lại vài lần, mỗi lần cách 1,5 giây
+- (void)_loadFirstThumb:(MVItem *)item key:(NSString *)key target:(CGSize)target tries:(int)tries {
+    NSString *uid = item.uid;
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *full = item.image;
-        if (!full) return;
+        if (!full) {
+            if (tries < 4) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(ws) s = ws;
+                if (s && [s->_currentUID isEqualToString:uid]) [s _loadFirstThumb:item key:key target:target tries:tries + 1];
+            });
+            return;
+        }
         CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
         CGSize real = item.pixelSize.width > 0 ? item.pixelSize : px; // in-app panel only has a thumbnail
         UIImage *thumb = nil;

@@ -24,6 +24,7 @@
 + (void)setThumbnailHeight:(CGFloat)height;
 // "Ảnh hiển thị": số ảnh / cao / rộng mỗi ảnh, riêng Lịch sử và Yêu thích
 + (void)setPhotoCount:(NSInteger)count height:(CGFloat)h width:(CGFloat)w favorites:(BOOL)fav;
++ (void)setGridOnLeft:(BOOL)left;        // "Vị trí khung": trái / phải
 + (void)setGridCellSize:(CGFloat)size;   // "Cỡ ô khung bên phải" (20–34)
 @property (nonatomic) BOOL favoritesLayout;   // đặt trước configure: dùng cài đặt ảnh của Yêu thích
 // Text size from Settings ("Cỡ chữ"), 7–15pt

@@ -40,6 +40,7 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
+static BOOL gGridLeft = NO;                       // cụm khung nằm bên trái tin
 static CGFloat gGridCell = 26;                  // cỡ ô vuông trong khung bên phải
 static CGFloat gPhotoH[2] = { 64, 64 }, gPhotoW[2] = { 66, 66 };
 // cạnh ảnh nhỏ cần làm (đủ nét cho cỡ lớn nhất đang dùng)
@@ -97,6 +98,7 @@ static NSString *MVDisplayText(NSString *t) {
     UIView *_sideSep;                        // kẻ mờ giữa ô tick và số thứ tự
     // Khung lưới bên phải (kiểu "cột bên phải"): [ngày][giờ] / [tick][icon] / [số][chia sẻ]
     UIView *_grid;
+    NSLayoutConstraint *_gridTrailC, *_gridLeadC;
     UILabel *_gDate, *_gTime, *_gNum;
     UIImageView *_gIcon;
     UIButton *_gCheck, *_gShare, *_gUp, *_gDown;
@@ -185,7 +187,8 @@ static NSString *MVDisplayText(NSString *t) {
         _check.alpha = 0;
         _checkW.constant = 0;
         _checkUpC.active = NO; _numBelowC.active = NO; _checkMidC.active = YES; _numMidC.active = YES;
-        CGFloat extra = 6 + _gridW + 6 - 48 - 4;          // text dừng trước khung (6 + khung + 6 từ mép phải)
+        _gridTrailC.active = !gGridLeft; _gridLeadC.active = gGridLeft;
+        CGFloat extra = gGridLeft ? 8 - 48 - 4 : 6 + _gridW + 6 - 48 - 4;   // text dừng trước khung (hoặc sát mép phải khi khung bên trái)
         _textTrailRight.constant = -4 - extra;
         _titleTrailRight.constant = -4 - extra;
         _infoTrailRight.constant = -4 - extra;
@@ -592,9 +595,10 @@ static NSString *MVDisplayText(NSString *t) {
     _thumbMidC = [_thumb.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor];
     _numBelowC = [_number.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:8];
     _leftOnly = @[[_sideBox.trailingAnchor constraintEqualToAnchor:_check.trailingAnchor constant:5], _columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
+    _gridTrailC = [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
+    _gridLeadC = [_grid.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6];
     _rightOnly = @[
         _textLeadEdge,
-        [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
         [_grid.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
         [cv.heightAnchor constraintGreaterThanOrEqualToAnchor:_grid.heightAnchor constant:10],
         [_sideBox.trailingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:3],
@@ -683,11 +687,12 @@ static NSString *MVDisplayText(NSString *t) {
 
     // style 2: column on the right (share button under it), content starts at the left edge
     BOOL right = gMetaStyle == 2;
-    _textLeadEdge.constant = 3 + 8;
+    _textLeadEdge.constant = (right && gGridLeft) ? 6 + _gridW + 6 : 3 + 8;
     if (right) {
         [NSLayoutConstraint deactivateConstraints:_leftOnly];
         [NSLayoutConstraint activateConstraints:_rightOnly];
     } else {
+        _gridTrailC.active = _gridLeadC.active = NO;
         [NSLayoutConstraint deactivateConstraints:_rightOnly];
         [NSLayoutConstraint activateConstraints:_leftOnly];
         _textTrailing.constant = (!_shareButton.hidden && !corner) ? -30 : -8;
@@ -832,6 +837,8 @@ static NSString *MVDisplayText(NSString *t) {
         [self setNeedsLayout];
     }
 }
+
++ (void)setGridOnLeft:(BOOL)left { gGridLeft = left; }
 
 + (void)setGridCellSize:(CGFloat)size { gGridCell = MIN(MAX(size, 20), 34); }
 

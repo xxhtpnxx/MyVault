@@ -193,8 +193,19 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cỡ ô khung bên phải (pt)</string>
-			<key>footerText</key><string>Cỡ các ô vuông trong khung bên phải mỗi tin: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ. Mặc định 26.</string>
+			<key>label</key><string>Khung ô tick · ngày giờ · ▲▼</string>
+			<key>footerText</key><string>Vị trí cụm khung (trái hoặc phải tin) và cỡ các ô vuông: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ, ▲▼. Cỡ mặc định 26.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>gridSide</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer></array>
+			<key>validTitles</key>
+			<array><string>Bên phải</string><string>Bên trái</string></array>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSliderCell</string>

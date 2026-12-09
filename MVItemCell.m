@@ -90,6 +90,7 @@ static NSString *MVDisplayText(NSString *t) {
     CGFloat _photoLaidW;                     // bề ngang dòng lúc tính khung lần cuối
     UIButton *_check;                        // ô tick cạnh cột giờ
     UIView *_sideBox;                        // khung bo góc: ô tick + số thứ tự + icon/ngày giờ (chạm = tick)
+    UIView *_sideSep;                        // kẻ mờ giữa ô tick và số thứ tự
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -138,6 +139,7 @@ static NSString *MVDisplayText(NSString *t) {
     BOOL col = tick || num;
     _checkW.constant = col ? 24 : 0;                  // 24 x 24: tròn đều
     _sideBox.hidden = !tick;
+    _sideSep.hidden = !(tick && num);
     _checkUpC.active = tick && num;
     _checkMidC.active = !(tick && num);
     _numBelowC.active = tick && num;
@@ -279,6 +281,11 @@ static NSString *MVDisplayText(NSString *t) {
     _sideBox.layer.borderWidth = 1.3;
     _sideBox.hidden = YES;
     [_sideBox addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_checkTapped)]];
+    _sideSep = [UIView new];
+    _sideSep.translatesAutoresizingMaskIntoConstraints = NO;
+    _sideSep.userInteractionEnabled = NO;
+    _sideSep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
+    _sideSep.hidden = YES;
 
     _badge = [UILabel new];
     _badge.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
@@ -334,6 +341,7 @@ static NSString *MVDisplayText(NSString *t) {
     [cv insertSubview:_sideBox aboveSubview:_cardBG];      // trên nền thẻ, dưới chữ/icon
     [cv addSubview:_countBadge];
     [cv addSubview:_check];
+    [cv addSubview:_sideSep];
     [cv addSubview:_shareButton];
     [cv addSubview:_metaIcon];
     [cv addSubview:_metaLabel];
@@ -406,6 +414,10 @@ static NSString *MVDisplayText(NSString *t) {
         [_sideBox.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
         [_sideBox.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
         [_sideBox.leadingAnchor constraintEqualToAnchor:_check.leadingAnchor constant:-5],
+        [_sideSep.centerXAnchor constraintEqualToAnchor:_check.centerXAnchor],
+        [_sideSep.widthAnchor constraintEqualToConstant:18],
+        [_sideSep.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
+        [_sideSep.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:4],
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
@@ -436,8 +448,8 @@ static NSString *MVDisplayText(NSString *t) {
     _textLeadEdge = [_text.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:31];
     _checkRightC = [_check.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4];   // ngay bên trái cột giờ
     _checkEdgeC = [_check.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
-    _checkUpC = [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor constant:-13];
-    _numBelowC = [_number.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:4];
+    _checkUpC = [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor constant:-15];
+    _numBelowC = [_number.topAnchor constraintEqualToAnchor:_check.bottomAnchor constant:8];
     _leftOnly = @[[_sideBox.trailingAnchor constraintEqualToAnchor:_check.trailingAnchor constant:5], _columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
     _rightOnly = @[
         _textLeadEdge,

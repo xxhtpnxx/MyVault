@@ -6,6 +6,8 @@
 #import "MVShared.h"
 #import "MVStore.h"
 #import <notify.h>
+#import <objc/message.h>
+#import <Social/Social.h>
 #import "MVScriptRunner.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
@@ -872,12 +874,67 @@ static void MVZaloExtensionStart(void) {
     }
     [wait dismissViewControllerAnimated:YES completion:^{
         if (!ready) { [self _alert:@"Không lấy được ảnh của căn này. Thử lại sau giây lát."]; return; }
-        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:files applicationActivities:nil];
         UIViewController *top = [self _topVC];
+        // Cách 1: mở thẳng màn Chia sẻ của Zalo (khỏi chọn icon Zalo)
+        NSString *ext = [self _zaloShareExtensionID];
+        SLComposeViewController *vc = ext ? [SLComposeViewController composeViewControllerForServiceType:ext] : nil;
+        if (vc) {
+            for (NSURL *f in files) { UIImage *im = [UIImage imageWithContentsOfFile:f.path]; if (im) [vc addImage:im]; }
+            [top presentViewController:vc animated:YES completion:nil];
+            return;
+        }
+        // Cách 2: bảng Chia sẻ của iOS rồi tự bấm icon Zalo
+        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:files applicationActivities:nil];
         sh.popoverPresentationController.sourceView = top.view;
         sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 40, 1, 1);
-        [top presentViewController:sh animated:YES completion:nil];        // 3. bạn chọn Zalo
+        [top presentViewController:sh animated:YES completion:^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self _tapZaloIn:sh extension:ext tries:0];
+            });
+        }];
     }];
+}
+
+// Zalo nằm trong danh sách app của bảng Chia sẻ: chọn nó như bạn tự bấm
++ (void)_tapZaloIn:(UIActivityViewController *)sh extension:(NSString *)ext tries:(int)tries {
+    if (!sh.view.window) return;
+    SEL perform = NSSelectorFromString(@"_performActivityOfType:");
+    if (ext && [sh respondsToSelector:perform]) {
+        ((void (*)(id, SEL, id))objc_msgSend)(sh, perform, ext);
+        return;
+    }
+    NSMutableArray *cells = [NSMutableArray array];
+    MVCollectViews(sh.view, UICollectionViewCell.class, cells);
+    for (UICollectionViewCell *c in cells) {
+        NSMutableArray *ls = [NSMutableArray array];
+        MVCollectViews(c, UILabel.class, ls);
+        BOOL zalo = NO;
+        for (UILabel *l in ls) if ([l.text isEqualToString:@"Zalo"]) { zalo = YES; break; }
+        if (!zalo && ![c.accessibilityLabel isEqualToString:@"Zalo"]) continue;
+        UIView *v = c.superview;
+        while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
+        UICollectionView *cv = (UICollectionView *)v;
+        NSIndexPath *ip = [cv indexPathForCell:c];
+        if (ip && [cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
+            [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+            return;
+        }
+    }
+    if (tries < 10) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self _tapZaloIn:sh extension:ext tries:tries + 1];
+        });
+    }
+}
+
++ (NSString *)_zaloShareExtensionID {
+    for (NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:NSBundle.mainBundle.builtInPlugInsURL
+                                                  includingPropertiesForKeys:nil options:0 error:nil]) {
+        NSBundle *b = [NSBundle bundleWithURL:u];
+        if ([[b objectForInfoDictionaryKey:@"NSExtension"][@"NSExtensionPointIdentifier"] isEqualToString:@"com.apple.share-services"])
+            return b.bundleIdentifier;
+    }
+    return nil;
 }
 
 + (void)load {

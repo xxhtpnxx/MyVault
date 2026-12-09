@@ -333,6 +333,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"trashDelete"]) { [self deleteTrashEntry:c[@"tid"]]; }
     else if ([op isEqualToString:@"trashEmpty"])  { [self emptyTrash]; }
     else if ([op isEqualToString:@"favDate"])     { if (item && [c[@"date"] isKindOfClass:NSDate.class]) [self setFavoriteDate:c[@"date"] forItem:item]; }
+    else if ([op isEqualToString:@"itemDate"])    { if (item && [c[@"date"] isKindOfClass:NSDate.class]) [self setDate:c[@"date"] forItem:item]; }
     else if ([op isEqualToString:@"fullImages"])  { if (item) [self _writeFullImages:item toRoot:_commandRoot]; }
     else if ([op isEqualToString:@"selfCopy"])    {
         _expectText = c[@"text"];
@@ -1531,6 +1532,13 @@ static NSString *MVPrettyPhone(NSString *d) {
     if (!item || !date) return;
     [self _send:@{ @"op": @"favDate", @"uid": item.uid, @"date": date }];
     item.favoritedAt = date;
+    [self _saveItems];
+}
+
+- (void)setDate:(NSDate *)date forItem:(MVItem *)item {
+    if (!item || !date) return;
+    [self _send:@{ @"op": @"itemDate", @"uid": item.uid, @"date": date }];
+    item.date = date;
     [self _saveItems];
 }
 

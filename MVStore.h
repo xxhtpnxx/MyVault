@@ -147,6 +147,7 @@ extern NSString *const MVStoreDidChangeNotification;
 
 // Manual order in Yêu thích (the list is sorted by this date)
 - (void)setFavoriteDate:(NSDate *)date forItem:(MVItem *)item;
+- (void)setDate:(NSDate *)date forItem:(MVItem *)item;          // "Sắp xếp tin" in Lịch sử
 
 // Large photos for the viewer
 - (void)requestFullImagesForItem:(MVItem *)item;             // app: ask SpringBoard for big copies

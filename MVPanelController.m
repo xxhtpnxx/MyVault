@@ -100,7 +100,8 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     BOOL _selectFolders;                  // "Chọn nhiều thư mục": checkboxes on the sidebar
     NSMutableSet<NSString *> *_selectedUIDs;
     UIView *_selectBar;                   // bottom bar: Chọn tất cả · Huỷ · Xoá (n)
-    UIButton *_selAllButton, *_selDeleteButton;
+    UIButton *_selAllButton, *_selDeleteButton, *_selCancelButton;
+    BOOL _sortItems;                      // "Sắp xếp tin": ≡ handles on the list, tap = move sheet
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -325,6 +326,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     };
     _selAllButton = button(@"Chọn tất cả", UIColor.systemBlueColor, @selector(_selectAllTapped));
     UIButton *cancel = button(@"Huỷ", UIColor.secondaryLabelColor, @selector(_endSelection));
+    _selCancelButton = cancel;
     _selDeleteButton = button(@"Xoá", UIColor.systemRedColor, @selector(_deleteSelectedTapped));
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_selAllButton, cancel, _selDeleteButton]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
@@ -344,10 +346,68 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     ]];
 }
 
-- (BOOL)_selecting { return _selectItems || _selectFolders; }
+- (BOOL)_selecting { return _selectItems || _selectFolders || _sortItems; }
+
+#pragma mark - Sắp xếp tin (move items up / down)
+
+- (void)_setSortItems:(BOOL)on {
+    if (on && (_selectItems || _selectFolders)) [self _endSelection];
+    if (on && _searchBar.text.length) { _searchBar.text = @""; }
+    [self.view endEditing:YES];
+    [self _hideSearchKeyboard];
+    _sortItems = on;
+    _list.allowsMultipleSelectionDuringEditing = NO;
+    _list.dragInteractionEnabled = !on;          // ≡ handles use the classic reorder
+    [_list setEditing:on animated:YES];
+    _list.allowsSelectionDuringEditing = on;     // tap a row = move sheet
+    [self _showSelectBar:on];
+    _menuButton.menu = [self _isFavorites] ? [self _favoritesMenu] : [self _historyMenu];
+    [self _reloadListOnly];
+}
+
+// Tap an item while sorting (or "Di chuyển…" in its menu): move it with buttons
+- (void)_moveItemSheet:(MVItem *)item fromView:(UIView *)source {
+    NSUInteger k = [_data indexOfObject:item];
+    if (k == NSNotFound) return;
+    __weak typeof(self) ws = self;
+    NSInteger n = (NSInteger)_data.count;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:(item.title.length ? item.title : @"Di chuyển tin")
+        message:[NSString stringWithFormat:@"Vị trí %lu / %ld", (unsigned long)k + 1, (long)n] preferredStyle:UIAlertControllerStyleActionSheet];
+    void (^place)(NSInteger) = ^(NSInteger to) {
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        [s _moveListItemFrom:(NSInteger)k to:to];
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        [s _reloadListOnly];
+        NSUInteger row = [s->_data indexOfObject:item];
+        if (row == NSNotFound) return;
+        NSIndexPath *ip = [NSIndexPath indexPathForRow:row inSection:0];
+        [s->_list scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+        // keep going: the sheet comes back for the same item
+        dispatch_async(dispatch_get_main_queue(), ^{ [s _moveItemSheet:item fromView:[s->_list cellForRowAtIndexPath:ip]]; });
+    };
+    NSInteger i = (NSInteger)k;
+    if (i > 0) {
+        [a addAction:[UIAlertAction actionWithTitle:@"⏫ Lên đầu" style:UIAlertActionStyleDefault handler:^(id _) { place(0); }]];
+        if (i >= 5) [a addAction:[UIAlertAction actionWithTitle:@"⬆︎ Lên 5 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place(i - 5); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"⬆︎ Lên 1 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place(i - 1); }]];
+    }
+    if (i + 1 < n) {
+        [a addAction:[UIAlertAction actionWithTitle:@"⬇︎ Xuống 1 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place(i + 1); }]];
+        if (i + 5 < n) [a addAction:[UIAlertAction actionWithTitle:@"⬇︎ Xuống 5 bậc" style:UIAlertActionStyleDefault handler:^(id _) { place(i + 5); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"⏬ Xuống cuối" style:UIAlertActionStyleDefault handler:^(id _) { place(n - 1); }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = source ?: self.view;
+    a.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
 
 - (void)_showSelectBar:(BOOL)show {
     _selectBar.hidden = !show;
+    _selAllButton.hidden = _selDeleteButton.hidden = _sortItems;
+    [_selCancelButton setTitle:(_sortItems ? @"✓ Xong sắp xếp" : @"Huỷ") forState:UIControlStateNormal];
+    [_selCancelButton setTitleColor:(_sortItems ? UIColor.systemBlueColor : UIColor.secondaryLabelColor) forState:UIControlStateNormal];
     UIEdgeInsets in = _list.contentInset;
     in.bottom = show ? 64 : 0;
     _list.contentInset = in;
@@ -358,7 +418,9 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     if (_selectFolders) [self _endSelection];
     [self.view endEditing:YES];
     [self _hideSearchKeyboard];
+    if (_sortItems) [self _setSortItems:NO];
     _selectItems = YES;
+    _list.allowsMultipleSelectionDuringEditing = YES;
     [_selectedUIDs removeAllObjects];
     if (first.uid) [_selectedUIDs addObject:first.uid];
     _list.dragInteractionEnabled = NO;
@@ -383,6 +445,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 }
 
 - (void)_endSelection {
+    if (_sortItems) { [self _setSortItems:NO]; return; }
     BOOL folders = _selectFolders;
     _selectItems = NO;
     _selectFolders = NO;
@@ -593,7 +656,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     BOOL fav = [self _isFavorites];
     gLastTab = _segment.selectedSegmentIndex;
     if ([self _selecting]) {
-        _selectItems = _selectFolders = NO;
+        _selectItems = _selectFolders = _sortItems = NO;
         [_selectedUIDs removeAllObjects];
         [self _showSelectBar:NO];
         [_list setEditing:NO animated:NO];
@@ -834,10 +897,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if (_sortMode) sort.state = UIMenuElementStateOn;
     UIAction *pickItems = [UIAction actionWithTitle:@"Chọn nhiều tin" image:[UIImage systemImageNamed:@"checkmark.circle"]
                                          identifier:nil handler:^(id _) { [ws _beginSelectItems:nil]; }];
+    UIAction *sortItems = [UIAction actionWithTitle:@"Sắp xếp tin" image:[UIImage systemImageNamed:@"arrow.up.arrow.down.circle"]
+                                         identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; [s _setSortItems:!s->_sortItems]; }];
+    if (_sortItems) sortItems.state = UIMenuElementStateOn;
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort]],
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems]],
                 [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
                 [self _purgeMenu], [self _trashAction]]];
 }
@@ -864,10 +930,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIMenu *purge = [self _purgeMenu];
     UIAction *pickItems = [UIAction actionWithTitle:@"Chọn nhiều tin" image:[UIImage systemImageNamed:@"checkmark.circle"]
                                          identifier:nil handler:^(id _) { [ws _beginSelectItems:nil]; }];
+    UIAction *sortItems = [UIAction actionWithTitle:@"Sắp xếp tin" image:[UIImage systemImageNamed:@"arrow.up.arrow.down.circle"]
+                                         identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; [s _setSortItems:!s->_sortItems]; }];
+    if (_sortItems) sortItems.state = UIMenuElementStateOn;
     UIAction *delPhotos = [UIAction actionWithTitle:@"Xoá ảnh trong Lịch sử" image:[UIImage systemImageNamed:@"photo.badge.minus"]
                                          identifier:nil handler:^(id _) { [ws _confirmDeleteHistoryPhotos]; }];
     delPhotos.attributes = UIMenuElementAttributesDestructive;
-    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, delPhotos]];
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[sortItems, pickItems, delPhotos]];
     return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 
@@ -1633,6 +1702,11 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         [self _reload];
         return;
     }
+    if (_sortItems) {
+        [tv deselectRowAtIndexPath:ip animated:YES];
+        if (ip.row < (NSInteger)_data.count) [self _moveItemSheet:_data[ip.row] fromView:[tv cellForRowAtIndexPath:ip]];
+        return;
+    }
     if (_selectItems) {
         if (ip.row < (NSInteger)_data.count) [_selectedUIDs addObject:_data[ip.row].uid];
         [self _updateSelectBar];
@@ -1782,11 +1856,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
     if (tv == _sidebar) return (!_sortMode && [self _folderAtRow:ip.row]) ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
-    return UITableViewCellEditingStyleDelete;
+    return _sortItems ? UITableViewCellEditingStyleNone : UITableViewCellEditingStyleDelete;
 }
 
 - (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip {
     if (tv == _sidebar && _sortMode) return NO;
+    if (tv == _list && _sortItems) return NO;
     return tv == _list || [self _folderAtRow:ip.row] != nil;
 }
 
@@ -1805,6 +1880,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list && _sortItems) return [self _canReorderList];
     if ([self _selecting]) return NO;
     if (tv == _list) return [self _canReorderList];
     return tv == _sidebar && [self _folderAtRow:ip.row] != nil;
@@ -1812,7 +1888,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 
 // Yêu thích, no search: drag a row to put it where you want (the list is ordered by
 // the time each item was saved, so moving it gives it a time between its new neighbours)
-- (BOOL)_canReorderList { return [self _isFavorites] && !_searchBar.text.length; }
+// Both tabs, no search: Yêu thích is ordered by when each item was saved, Lịch sử by copy time
+// (pinned first); moving an item gives it a time between its new neighbours.
+- (BOOL)_canReorderList { return !_searchBar.text.length; }
 
 - (void)_moveListItemFrom:(NSInteger)from to:(NSInteger)to {
     if (from == to || from < 0 || from >= (NSInteger)_data.count) return;
@@ -1821,9 +1899,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [order removeObjectAtIndex:from];
     to = MIN(MAX(to, 0), (NSInteger)order.count);
     [order insertObject:moving atIndex:to];
-    NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
-    MVItem *above = to > 0 ? order[to - 1] : nil;                       // newer
-    MVItem *below = to + 1 < (NSInteger)order.count ? order[to + 1] : nil; // older
+    BOOL fav = [self _isFavorites];
+    NSDate *(^when)(MVItem *) = ^NSDate *(MVItem *i) { return fav ? (i.favoritedAt ?: i.date) : i.date; };
+    // Lịch sử keeps pinned items on top: neighbours are looked up among items with the same pin state
+    MVItem *above = nil, *below = nil;
+    for (NSInteger k = to - 1; k >= 0; k--) if (fav || order[k].pinned == moving.pinned) { above = order[k]; break; }   // newer
+    for (NSInteger k = to + 1; k < (NSInteger)order.count; k++) if (fav || order[k].pinned == moving.pinned) { below = order[k]; break; } // older
     NSDate *d;
     if (above && below) {
         NSTimeInterval a = when(above).timeIntervalSinceReferenceDate, b = when(below).timeIntervalSinceReferenceDate;
@@ -1832,7 +1913,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     else if (below) d = [NSDate dateWithTimeIntervalSinceReferenceDate:MAX(when(below).timeIntervalSinceReferenceDate + 1, [NSDate date].timeIntervalSinceReferenceDate)];
     else return;
     _data = order;
-    [[MVStore shared] setFavoriteDate:d forItem:moving];
+    if (fav) [[MVStore shared] setFavoriteDate:d forItem:moving];
+    else [[MVStore shared] setDate:d forItem:moving];
 }
 
 // Folders can be reordered only next to their siblings (a group among groups,
@@ -2106,12 +2188,20 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                 [children insertObject:[UIAction actionWithTitle:@"Xem ảnh lớn" image:[UIImage systemImageNamed:@"photo.on.rectangle.angled"]
                     identifier:nil handler:^(id _) { [MVImageViewer presentForItem:item from:ws]; }] atIndex:1];
             }
-            if (fav && [ws _canReorderList]) {
+            if ([ws _canReorderList]) {
                 [children addObject:[UIAction actionWithTitle:@"Đưa lên đầu" image:[UIImage systemImageNamed:@"arrow.up.to.line"]
                     identifier:nil handler:^(id _) {
                         __strong typeof(ws) s = ws;
                         NSUInteger k = [s->_data indexOfObject:item];
                         if (k != NSNotFound) [s _moveListItemFrom:k to:0];
+                    }]];
+                [children addObject:[UIAction actionWithTitle:@"Di chuyển lên / xuống…" image:[UIImage systemImageNamed:@"arrow.up.arrow.down"]
+                    identifier:nil handler:^(id _) {
+                        __strong typeof(ws) s = ws;
+                        NSUInteger k = [s->_data indexOfObject:item];
+                        if (k == NSNotFound) return;
+                        NSIndexPath *ip2 = [NSIndexPath indexPathForRow:k inSection:0];
+                        dispatch_async(dispatch_get_main_queue(), ^{ [s _moveItemSheet:item fromView:[s->_list cellForRowAtIndexPath:ip2]]; });
                     }]];
             }
             if (item.type != MVItemTypeImage) [children addObject:[ws _phoneMenuFor:item]];

@@ -12,6 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Sắp xếp tin (v1.0.0 beta 72)
+- ☰ → **Sắp xếp tin** (công tắc bật/tắt như "Sắp xếp thư mục"), cả Lịch sử và Yêu thích: mỗi tin có ≡ để kéo lên/xuống; chạm một tin → Lên đầu / Lên 5 / Lên 1 / Xuống 1 / Xuống 5 / Xuống cuối. Bấm **✓ Xong sắp xếp** ở dưới để thoát
+- Nhấn giữ một tin → **Đưa lên đầu** hoặc **Di chuyển lên / xuống…** (cả hai tab)
+- Lịch sử: tin đã ghim vẫn luôn ở trên cùng; không sắp xếp được khi đang tìm kiếm
+
 ### Chọn nhiều / xoá nhiều (v1.0.0 beta 69)
 - ☰ → **Chọn nhiều tin** (hoặc nhấn giữ một tin → **Chọn nhiều**): tích từng tin, **Chọn tất cả** = mọi tin đang hiện (theo bộ lọc / thư mục / tìm kiếm), rồi **Xoá (n)**. Tin xoá vào Thùng rác 7 ngày
 - Yêu thích → ☰ → **Chọn nhiều thư mục để xoá** (hoặc +/- → ☑︎): tích thư mục (tích nhóm = tích cả thư mục con) → Xoá: chỉ xoá thư mục (tin về Lịch sử) hoặc xoá cả tin bên trong. Thư mục đang khoá phải mở khoá trước

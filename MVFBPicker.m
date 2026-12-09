@@ -7,7 +7,6 @@
 #import "MVStore.h"
 #import <notify.h>
 #import <objc/message.h>
-#import <Social/Social.h>
 #import "MVScriptRunner.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
@@ -875,15 +874,8 @@ static void MVZaloExtensionStart(void) {
     [wait dismissViewControllerAnimated:YES completion:^{
         if (!ready) { [self _alert:@"Không lấy được ảnh của căn này. Thử lại sau giây lát."]; return; }
         UIViewController *top = [self _topVC];
-        // Cách 1: mở thẳng màn Chia sẻ của Zalo (khỏi chọn icon Zalo)
         NSString *ext = [self _zaloShareExtensionID];
-        SLComposeViewController *vc = ext ? [SLComposeViewController composeViewControllerForServiceType:ext] : nil;
-        if (vc) {
-            for (NSURL *f in files) { UIImage *im = [UIImage imageWithContentsOfFile:f.path]; if (im) [vc addImage:im]; }
-            [top presentViewController:vc animated:YES completion:nil];
-            return;
-        }
-        // Cách 2: bảng Chia sẻ của iOS rồi tự bấm icon Zalo
+        // Bảng Chia sẻ của iOS rồi tự bấm icon Zalo
         UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:files applicationActivities:nil];
         sh.popoverPresentationController.sourceView = top.view;
         sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 40, 1, 1);

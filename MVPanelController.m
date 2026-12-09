@@ -333,7 +333,18 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     [x setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
     x.tintColor = [UIColor colorWithWhite:1 alpha:0.85];
     [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *share = [UIButton buttonWithType:UIButtonTypeSystem];
+    share.translatesAutoresizingMaskIntoConstraints = NO;
+    share.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    [share setTitle:@"↗︎ Chia sẻ" forState:UIControlStateNormal];
+    [share setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [share addTarget:self action:@selector(_shareGatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIView *sep = [UIView new];
+    sep.translatesAutoresizingMaskIntoConstraints = NO;
+    sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.45];
     [_gatherBar addSubview:_gatherButton];
+    [_gatherBar addSubview:sep];
+    [_gatherBar addSubview:share];
     [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
     [NSLayoutConstraint activateConstraints:@[
@@ -342,20 +353,26 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
         [_gatherBar.heightAnchor constraintEqualToConstant:44],
         [_gatherButton.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor constant:16],
         [_gatherButton.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [x.leadingAnchor constraintEqualToAnchor:_gatherButton.trailingAnchor constant:10],
+        [sep.leadingAnchor constraintEqualToAnchor:_gatherButton.trailingAnchor constant:12],
+        [sep.widthAnchor constraintEqualToConstant:1],
+        [sep.heightAnchor constraintEqualToConstant:22],
+        [sep.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
+        [share.leadingAnchor constraintEqualToAnchor:sep.trailingAnchor constant:12],
+        [share.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
+        [x.leadingAnchor constraintEqualToAnchor:share.trailingAnchor constant:10],
         [x.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor constant:-10],
         [x.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
         [x.widthAnchor constraintEqualToConstant:28],
     ]];
 }
 
-- (BOOL)_showsGatherChecks { return ![self _isFavorites] && !_selectItems && !_sortItems && !_selectFolders; }
+- (BOOL)_showsGatherChecks { return !_selectItems && !_sortItems && !_selectFolders; }
 
 - (void)_updateGatherBar {
     BOOL show = _gatherUIDs.count > 0 && [self _showsGatherChecks];
     _gatherBar.hidden = !show;
     if (show) {
-        [_gatherButton setTitle:[NSString stringWithFormat:@"📦 Gom %lu tin vào thư mục…", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
+        [_gatherButton setTitle:[NSString stringWithFormat:@"📦 Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
         [self.view bringSubviewToFront:_gatherBar];
     }
 }
@@ -377,6 +394,14 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     [_gatherUIDs removeAllObjects];
     [self _updateGatherBar];
     [_list reloadData];
+}
+
+// Chia sẻ các tin đã tick: chữ (gộp) + mọi ảnh, theo thứ tự tick
+- (void)_shareGatherTapped {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<MVItem *> *items = [NSMutableArray array];
+    for (NSString *uid in _gatherUIDs) { MVItem *i = [store itemWithUID:uid]; if (i) [items addObject:i]; }
+    if (items.count) [self _shareItems:items fromView:_gatherBar];
 }
 
 // Thứ tự vào thư mục: mỗi tin chữ, ngay sau là (các) tin ảnh của nó.
@@ -1470,9 +1495,12 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 
 // "Chia sẻ": the photos (and the text of a bundle) to any app through the share sheet.
 // In an app the full-size photos come from SpringBoard first.
-- (void)_shareItem:(MVItem *)item fromView:(UIView *)source {
+- (void)_shareItem:(MVItem *)item fromView:(UIView *)source { [self _shareItems:@[ item ] fromView:source]; }
+
+// Chia sẻ 1 hoặc nhiều tin: chữ (tin chữ / tin gộp) nối lại, rồi ảnh của tất cả theo thứ tự
+- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source {
     MVStore *store = [MVStore shared];
-    [store requestFullImagesForItem:item];
+    for (MVItem *i in items) if (i.imageCount) [store requestFullImagesForItem:i];
     UIAlertController *wait = nil;
     if (store.isClient) {
         wait = [UIAlertController alertControllerWithTitle:@"Đang chuẩn bị ảnh…" message:nil preferredStyle:UIAlertControllerStyleAlert];
@@ -1490,12 +1518,18 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN-share"];
         if (tries == 0) [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-        for (NSUInteger k = 0; k < item.imageCount; k++) @autoreleasepool {
-            UIImage *img = [store fullImageForItem:item index:k];
-            if (!img) { ready = NO; break; }
-            NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
-            if (![[NSFileManager defaultManager] fileExistsAtPath:p]) [UIImageJPEGRepresentation(img, 0.9) writeToFile:p atomically:YES];
-            [files addObject:[NSURL fileURLWithPath:p]];
+        NSUInteger num = 0;
+        for (MVItem *item in items) {
+            for (NSUInteger k = 0; k < item.imageCount && ready; k++) @autoreleasepool {
+                NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)++num];
+                if (![[NSFileManager defaultManager] fileExistsAtPath:p]) {
+                    UIImage *img = [store fullImageForItem:item index:k];
+                    if (!img) { ready = NO; break; }
+                    [UIImageJPEGRepresentation(img, 0.9) writeToFile:p atomically:YES];
+                }
+                [files addObject:[NSURL fileURLWithPath:p]];
+            }
+            if (!ready) break;
         }
         if (!ready && ++tries < 60) {   // up to ~15 s
             void (^again)(void) = weakStep;
@@ -1503,7 +1537,9 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             return;
         }
         void (^present)(void) = ^{
-            if (!files.count) {
+            NSMutableArray<NSString *> *texts = [NSMutableArray array];
+            for (MVItem *item in items) if (item.type != MVItemTypeImage && item.text.length) [texts addObject:item.text];
+            if (!files.count && !texts.count) {
                 UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không lấy được ảnh" message:@"Thử lại sau giây lát."
                                                                     preferredStyle:UIAlertControllerStyleAlert];
                 [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
@@ -1511,7 +1547,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                 return;
             }
             NSMutableArray *things = [NSMutableArray array];
-            if (item.isBundle && item.text.length) [things addObject:item.text];
+            if (texts.count) [things addObject:[texts componentsJoinedByString:@"\n\n"]];
             [things addObjectsFromArray:files];
             UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
             sh.popoverPresentationController.sourceView = source ?: s.view;

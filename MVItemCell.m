@@ -133,10 +133,13 @@ static NSString *MVDisplayText(NSString *t) {
     _infoTrailRight.constant = -4 - extra;
     _badgeTrailRight.constant = -4 - extra;
     if (gMetaStyle != 2) _textTrailing.constant = MIN(_textTrailing.constant, -8 - extra);
-    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
-    NSString *sym = state == 2 ? (order > 0 && order <= 50 ? [NSString stringWithFormat:@"%ld.circle.fill", (long)order] : @"checkmark.circle.fill") : @"circle";
+    BOOL on = state == 2;
+    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:(on ? 19 : 18)
+                                                                                     weight:(on ? UIImageSymbolWeightSemibold : UIImageSymbolWeightLight)];
+    NSString *sym = on ? (order > 0 && order <= 50 ? [NSString stringWithFormat:@"%ld.circle.fill", (long)order] : @"checkmark.circle.fill") : @"circle";
     [_check setImage:[UIImage systemImageNamed:sym withConfiguration:sc] forState:UIControlStateNormal];
-    _check.tintColor = state == 2 ? UIColor.systemTealColor : UIColor.tertiaryLabelColor;
+    _check.tintColor = on ? UIColor.systemTealColor : [UIColor colorWithWhite:1 alpha:0.28];   // chưa tick: mờ nhẹ
+    _check.alpha = on ? 1 : 0.9;
 }
 
 - (void)_shareTapped {
@@ -342,7 +345,7 @@ static NSString *MVDisplayText(NSString *t) {
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
         (_checkW = [_check.widthAnchor constraintEqualToConstant:0]),
         [_check.heightAnchor constraintEqualToConstant:30],
-        [_check.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
+        [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],   // giữa chiều cao dòng
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],

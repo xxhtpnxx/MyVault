@@ -12,6 +12,14 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Chuyển tin giữa các thư mục (v1.0.0 beta 74)
+- Yêu thích → nhấn giữ một thư mục → **Chuyển tin sang thư mục khác…** → chọn thư mục đích (hoặc ＋ Thư mục mới…)
+- Mỗi lần đều hỏi: **Di chuyển** (tin rời thư mục cũ) hoặc **Sao chép** (thư mục cũ giữ nguyên, thư mục mới có bản sao riêng, kể cả ảnh gốc)
+- Giữ nguyên thứ tự tin; tin chuyển sang xếp lên trên cùng thư mục đích. Bản sao không mang theo ghim và từ viết tắt
+- Di chuyển xong, thư mục cũ trống → hỏi **Xoá thư mục?** (Giữ lại / Xoá; xoá thì vào Thùng rác 7 ngày)
+- Nhóm: chỉ chuyển tin nằm trực tiếp trong nhóm, không gồm thư mục con. Thư mục đang khoá phải nhập mã trước
+- Dọn trùng lặp không còn gộp cùng một nội dung nằm ở hai thư mục khác nhau
+
 ### Sắp xếp tin (v1.0.0 beta 72)
 - ☰ → **Sắp xếp tin** (công tắc bật/tắt như "Sắp xếp thư mục"), cả Lịch sử và Yêu thích: mỗi tin có ≡ để kéo lên/xuống; chạm một tin → Lên đầu / Lên 5 / Lên 1 / Xuống 1 / Xuống 5 / Xuống cuối. Bấm **✓ Xong sắp xếp** ở dưới để thoát
 - Nhấn giữ một tin → **Đưa lên đầu** hoặc **Di chuyển lên / xuống…** (cả hai tab)

@@ -1563,6 +1563,87 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     return t;
 }
 
+#pragma mark - Chuyển tin giữa các thư mục
+
+// Run `next` once the folder (or its group) is open: asks the PIN if it is locked
+- (void)_unlock:(MVFolder *)f then:(void (^)(void))next {
+    if ([self _folderNeedsPIN:f]) [self _askPINFor:f then:next];
+    else next();
+}
+
+- (void)_alert:(NSString *)title message:(NSString *)msg {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// Folder long-press → "Chuyển tin sang thư mục khác…": pick where to, then move or copy
+- (void)_transferFromFolder:(MVFolder *)from fromView:(UIView *)source {
+    __weak typeof(self) ws = self;
+    [self _unlock:from then:^{
+        MVStore *store = [MVStore shared];
+        NSUInteger n = [store itemsDirectlyInFolder:from].count;
+        if (!n) {
+            [ws _alert:[NSString stringWithFormat:@"“%@” không có tin nào", from.name]
+               message:([store childrenOfFolder:from].count ? @"Chỉ chuyển được tin nằm trực tiếp trong nhóm. Hãy chọn từng thư mục con." : nil)];
+            return;
+        }
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Chuyển %lu tin từ “%@” sang…", (unsigned long)n, from.name]
+            message:([store childrenOfFolder:from].count ? @"Chỉ tin nằm trực tiếp trong nhóm, không gồm thư mục con." : nil)
+            preferredStyle:UIAlertControllerStyleActionSheet];
+        void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *label) {
+            if ([f.uid isEqualToString:from.uid]) return;
+            [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) {
+                [ws _unlock:f then:^{ [ws _askTransferFrom:from to:f count:n]; }];
+            }]];
+        };
+        for (MVFolder *top in [store childrenOfFolder:nil]) {
+            add(top, top.name);
+            for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới…" style:UIAlertActionStyleDefault handler:^(id _) {
+            [ws _promptFolderName:nil completion:^(MVFolder *f) { if (f) [ws _askTransferFrom:from to:f count:n]; }];
+        }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        sheet.popoverPresentationController.sourceView = source;
+        sheet.popoverPresentationController.sourceRect = source.bounds;
+        [ws presentViewController:sheet animated:YES completion:nil];
+    }];
+}
+
+// Move or copy? (asked every time)
+- (void)_askTransferFrom:(MVFolder *)from to:(MVFolder *)to count:(NSUInteger)n {
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%lu tin: “%@” → “%@”", (unsigned long)n, from.name, to.name]
+        message:@"Di chuyển: tin rời khỏi thư mục cũ.\nSao chép: thư mục cũ giữ nguyên, thư mục mới có thêm bản sao."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Di chuyển" style:UIAlertActionStyleDefault handler:^(id _) {
+        MVStore *store = [MVStore shared];
+        NSUInteger done = [store transferItemsFromFolder:from toFolder:to copy:NO];
+        gLastFolderID = to.uid; [ws _reload];
+        if (!done) return;
+        // the old folder is empty now: delete it?
+        if ([store itemsDirectlyInFolder:from].count || ![store folderWithID:from.uid]) return;
+        BOOL group = [store childrenOfFolder:from].count > 0;
+        UIAlertController *q = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Đã chuyển %lu tin. Xoá thư mục “%@”?", (unsigned long)done, from.name]
+            message:(group ? @"Thư mục đã trống. Các thư mục con được giữ lại (đưa ra cấp trên cùng)." : @"Thư mục đã trống. Có thể khôi phục trong Thùng rác 7 ngày.")
+            preferredStyle:UIAlertControllerStyleAlert];
+        [q addAction:[UIAlertAction actionWithTitle:@"Giữ lại" style:UIAlertActionStyleCancel handler:nil]];
+        [q addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+            [[MVStore shared] deleteFolder:from];
+            [ws _reload];
+        }]];
+        [ws presentViewController:q animated:YES completion:nil];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Sao chép" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSUInteger done = [[MVStore shared] transferItemsFromFolder:from toFolder:to copy:YES];
+        gLastFolderID = to.uid; [ws _reload];
+        if (done) [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 - (void)_confirmDeleteFolder:(MVFolder *)folder {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá \"%@\"?", folder.name]
         message:([[MVStore shared] childrenOfFolder:folder].count ? @"Các thư mục con được giữ lại (đưa ra cấp trên cùng). Mục nằm trực tiếp trong nhóm trở về Lịch sử." : @"Nội dung bên trong không bị xoá, chỉ trở về Lịch sử.") preferredStyle:UIAlertControllerStyleAlert];
@@ -2079,6 +2160,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     [menu addObject:[UIMenu menuWithTitle:@"Đổi màu" image:cur identifier:nil options:0 children:colors]];
                 }
                 [menu addObject:[ws _scriptMenuForFolder:f]];
+                [menu addObject:[UIAction actionWithTitle:@"Chuyển tin sang thư mục khác…" image:[UIImage systemImageNamed:@"arrow.right.doc.on.clipboard"]
+                    identifier:nil handler:^(id _) { [ws _transferFromFolder:f fromView:tv]; }]];
                 [menu addObject:[UIAction actionWithTitle:@"Sao lưu / gửi thư mục này" image:[UIImage systemImageNamed:@"square.and.arrow.up"]
                     identifier:nil handler:^(id _) { [ws _shareFolder:f]; }]];
                 if (!isChild) {

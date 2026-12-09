@@ -138,6 +138,10 @@ extern NSString *const MVStoreDidChangeNotification;
 - (void)setParent:(MVFolder *)parent forFolder:(MVFolder *)folder; // nil = move to top level
 - (void)orderFolders:(NSArray<MVFolder *> *)siblings;            // new order among siblings
 - (NSInteger)countInFolder:(MVFolder *)folder;
+- (NSArray<MVItem *> *)itemsDirectlyInFolder:(MVFolder *)folder; // not counting its sub-folders
+// "Chuyển tin sang thư mục khác": every item directly in `from` goes to `to` (keeps their order).
+// copy NO = move; copy YES = `from` keeps its items and `to` gets copies (own uid and photo files)
+- (NSUInteger)transferItemsFromFolder:(MVFolder *)from toFolder:(MVFolder *)to copy:(BOOL)copy;
 
 // Phone numbers ("Tách số điện thoại")
 + (NSArray<NSString *> *)phoneNumbersInText:(NSString *)text;   // 0xxxxxxxxx, unique, in order

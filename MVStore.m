@@ -370,6 +370,12 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"edit"])        { if (item) [self updateItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"title"])       { if (item) [self updateItem:item title:c[@"title"]]; }
     else if ([op isEqualToString:@"move"])        { if (item) [self moveItem:item toFolder:folder]; }
+    else if ([op isEqualToString:@"transfer"])    {
+        NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : nil;
+        NSArray *nu = [c[@"new"] isKindOfClass:NSArray.class] ? c[@"new"] : nil;
+        NSDate *base = [c[@"date"] isKindOfClass:NSDate.class] ? c[@"date"] : [NSDate date];
+        [self _transferItems:uids newUIDs:nu toFolder:[self folderWithID:c[@"to"]] base:base];
+    }
     else if ([op isEqualToString:@"addFolder"])   { [self addFolderNamed:c[@"name"] uid:c[@"uid"]]; }
     else if ([op isEqualToString:@"renameFolder"]){ if (folder) [self renameFolder:folder to:c[@"name"]]; }
     else if ([op isEqualToString:@"deleteFolder"]){ if (folder) [self deleteFolder:folder]; }
@@ -511,8 +517,14 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
                     return [b.date compare:a.date];
                 }];
                 MVItem *keep = g.firstObject;
+                NSMutableSet *keptFolders = [NSMutableSet set];
+                if (keep.folderID) [keptFolders addObject:keep.folderID];
+                BOOL merged = NO;
                 for (NSUInteger n = 1; n < g.count; n++) {
                     MVItem *dup = g[n];
+                    // the same content saved in another folder on purpose ("Sao chép" between folders): keep it
+                    if (dup.folderID && ![keptFolders containsObject:dup.folderID]) { [keptFolders addObject:dup.folderID]; continue; }
+                    merged = YES;
                     if ([dup.date compare:keep.date] == NSOrderedDescending) keep.date = dup.date;
                     keep.pinned = keep.pinned || dup.pinned;
                     if (!keep.title.length && dup.title.length) keep.title = dup.title;
@@ -520,7 +532,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
                     [self _removeFiles:dup];
                     [self->_items removeObject:dup];
                 }
-                changed = YES;
+                if (merged) changed = YES;
             }
             if (changed) [self _saveItems];
         });
@@ -1638,6 +1650,85 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     NSInteger n = 0;
     for (MVItem *i in _items) if (i.folderID && [ids containsObject:i.folderID]) n++;
     return n;
+}
+
+- (NSArray<MVItem *> *)itemsDirectlyInFolder:(MVFolder *)folder {
+    NSMutableArray *out = [NSMutableArray array];
+    if (!folder.uid) return out;
+    for (MVItem *i in _items) if ([i.folderID isEqualToString:folder.uid]) [out addObject:i];
+    return out;
+}
+
+- (NSUInteger)transferItemsFromFolder:(MVFolder *)from toFolder:(MVFolder *)to copy:(BOOL)copy {
+    if (!from.uid || !to.uid || [from.uid isEqualToString:to.uid]) return 0;
+    NSMutableArray<MVItem *> *list = [[self itemsDirectlyInFolder:from] mutableCopy];
+    if (!list.count) return 0;
+    // oldest first: each one is "added" a little later than the one before, so the
+    // order inside the folder (newest on top) stays the same in the new folder
+    [list sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {
+        return [(a.favoritedAt ?: a.date ?: NSDate.distantPast) compare:(b.favoritedAt ?: b.date ?: NSDate.distantPast)];
+    }];
+    NSMutableArray *uids = [NSMutableArray arrayWithCapacity:list.count];
+    NSMutableArray *newUIDs = copy ? [NSMutableArray arrayWithCapacity:list.count] : nil;
+    for (MVItem *i in list) {
+        [uids addObject:i.uid];
+        if (copy) [newUIDs addObject:[NSUUID UUID].UUIDString];   // made here so app and SpringBoard agree
+    }
+    NSDate *base = [NSDate date];
+    NSMutableDictionary *c = [@{ @"op": @"transfer", @"from": from.uid, @"to": to.uid, @"uids": uids, @"date": base } mutableCopy];
+    if (copy) c[@"new"] = newUIDs;
+    [self _send:c];
+    [self _transferItems:uids newUIDs:newUIDs toFolder:to base:base];
+    return list.count;
+}
+
+- (void)_transferItems:(NSArray<NSString *> *)uids newUIDs:(NSArray<NSString *> *)newUIDs toFolder:(MVFolder *)to base:(NSDate *)base {
+    if (!to || !uids.count) return;
+    BOOL copy = newUIDs.count > 0;
+    if (copy && newUIDs.count != uids.count) { [MVStore log:@"transfer: %lu uids but %lu new uids, skipped", (unsigned long)uids.count, (unsigned long)newUIDs.count]; return; }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSUInteger k = 0;
+    for (NSUInteger n = 0; n < uids.count; n++) {
+        MVItem *i = [self itemWithUID:uids[n]];
+        if (!i) continue;
+        NSDate *when = [base dateByAddingTimeInterval:0.001 * (++k)];
+        if (!copy) { i.folderID = to.uid; i.favoritedAt = when; continue; }
+        if ([self itemWithUID:newUIDs[n]]) continue;   // already applied
+        MVItem *dup = [MVItem itemWithDictionary:[i dictionary]];
+        dup.uid = newUIDs[n];
+        dup.folderID = to.uid;
+        dup.favoritedAt = when;
+        dup.pinned = NO;
+        dup.shortcut = nil;   // one abbreviation should paste one thing
+        // the copy gets its own photo files: deleting one of the two must not take the other's photos
+        NSArray<NSString *> *src = i.imageNames ?: (i.imageName ? @[i.imageName] : @[]);
+        if (src.count) {
+            NSMutableArray *names = [NSMutableArray arrayWithCapacity:src.count];
+            for (NSUInteger j = 0; j < src.count; j++) {
+                NSString *name = [NSString stringWithFormat:@"%@-c%lu", dup.uid, (unsigned long)j];
+                if (src[j].pathExtension.length) name = [name stringByAppendingPathExtension:src[j].pathExtension];
+                if (!gClient) {
+                    NSData *d = MVImageData(src[j]);
+                    if (d) {
+                        NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
+                        [MVPendingImages() setObject:d forKey:name];
+                        dispatch_async(_ioQueue, ^{ [d writeToFile:path atomically:YES]; [MVPendingImages() removeObjectForKey:name]; });
+                    }
+                }
+                [names addObject:name];
+            }
+            dup.imageNames = names;
+            dup.imageName = names.firstObject;
+            if (!gClient) {
+                NSString *fromThumb = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", i.uid];
+                NSString *toThumb = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", dup.uid];
+                if (![fm fileExistsAtPath:toThumb]) [fm copyItemAtPath:fromThumb toPath:toThumb error:nil];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _warmPasteCopies:dup]; });
+            }
+        }
+        [_items addObject:dup];
+    }
+    [self _saveItems];
 }
 
 - (NSArray<MVFolder *> *)childrenOfFolder:(MVFolder *)parent {

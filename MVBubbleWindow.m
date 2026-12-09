@@ -28,16 +28,13 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     NSLog(@"[CopyHTPN] keyboard focus coordinator: %@", coordinator);
 }
 
-@implementation MVBubbleWindow (MVKeyboardFocus)
-+ (void)requestKeyboardFocusFor:(UIWindow *)window { if (window) MVRequestSpringBoardKeyboardFocus(window); }
-@end
-
 @implementation MVBubbleWindow {
     UIButton *_bubble;
     __weak UIWindow *_previousKeyWindow;
 }
 
 // Allow this overlay window to become key so its text fields can show the keyboard
++ (void)requestKeyboardFocusFor:(UIWindow *)window { if (window) MVRequestSpringBoardKeyboardFocus(window); }
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)_canBecomeKeyWindow { return YES; }
 

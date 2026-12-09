@@ -42,7 +42,7 @@ static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
 static CGFloat gPhotoH[2] = { 64, 64 }, gPhotoW[2] = { 66, 66 };
 // cạnh ảnh nhỏ cần làm (đủ nét cho cỡ lớn nhất đang dùng)
-static CGFloat MVPhotoSide(void) { return MAX(MAX(gPhotoH[0], gPhotoW[0]), MAX(gPhotoH[1], gPhotoW[1])) * 1.4; }
+static CGFloat MVPhotoSide(void) { return MAX(MAX(gPhotoH[0], gPhotoH[1]) * 1.6, 140); }
 static NSInteger gContentLines = 4;   // "Số dòng nội dung"
 
 // What the row shows: no blank lines at the start/end, no empty lines in between
@@ -85,6 +85,9 @@ static NSString *MVDisplayText(NSString *t) {
     UIImageView *_thumb;
     UIImageView *_thumb2, *_thumb3, *_thumb4, *_thumb5;   // ảnh 2–5 nằm ngang bên phải ảnh đầu
     NSLayoutConstraint *_w2, *_w3, *_w4, *_w5, *_g2, *_g3, *_g4, *_g5;
+    NSUInteger _photoShown;                  // số ô ảnh đang hiện (khung ảnh)
+    BOOL _photoRow, _photoNumber;
+    CGFloat _photoLaidW;                     // bề ngang dòng lúc tính khung lần cuối
     UIButton *_check;                        // ô tick cạnh cột giờ
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -131,6 +134,7 @@ static NSString *MVDisplayText(NSString *t) {
     BOOL show = state > 0;
     _check.hidden = !show;
     _checkW.constant = show ? 30 : 0;
+    if (_photoRow) [self _layoutPhotos];
     CGFloat extra = show ? 30 : 0;
     _textTrailRight.constant = -4 - extra;
     _titleTrailRight.constant = -4 - extra;
@@ -233,6 +237,7 @@ static NSString *MVDisplayText(NSString *t) {
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
     _thumb.clipsToBounds = YES;
     _thumb.layer.cornerRadius = 8;
+    _thumb.backgroundColor = MVColorBadge;                // ô xám chờ ảnh (như các ô sau)
     _thumb2 = [UIImageView new]; _thumb3 = [UIImageView new]; _thumb4 = [UIImageView new]; _thumb5 = [UIImageView new];
     for (UIImageView *t in @[_thumb2, _thumb3, _thumb4, _thumb5]) {
         t.contentMode = UIViewContentModeScaleAspectFill;
@@ -495,34 +500,16 @@ static NSString *MVDisplayText(NSString *t) {
     _countBadge.hidden = _imageCount < 2;
     _countBadge.text = [NSString stringWithFormat:@" ×%lu ", (unsigned long)_imageCount];
     _thumbHeight.constant = isImage ? gThumbHeight : 0;
-    CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
-    int tab = self.favoritesLayout ? 1 : 0;              // cài đặt "Ảnh hiển thị" riêng từng tab
-    CGFloat H = gPhotoH[tab], W = gPhotoW[tab];
+    int tab = self.favoritesLayout ? 1 : 0;              // "Khung ảnh" riêng từng tab
     NSUInteger shown3 = isImage ? MIN(_imageCount, (NSUInteger)gPhotoCount[tab]) : 0;
-    BOOL roomForInfo = YES;
-    _thumbHeight.constant = isImage ? H : 0;
-    NSArray<NSLayoutConstraint *> *ws = @[_w2, _w3, _w4, _w5], *gs = @[_g2, _g3, _g4, _g5];
-    for (NSLayoutConstraint *c in ws) c.constant = 0;
-    for (NSLayoutConstraint *c in gs) c.constant = 0;
-    if (shown3 >= 2) {                                   // nhiều ảnh: các ảnh nằm ngang
-        CGFloat avail = rowW - (showNumber ? 31 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
-        CGFloat need = shown3 * W + 3 * (shown3 - 1);
-        roomForInfo = avail - need >= 90;
-        CGFloat w = floor(MIN(W, (avail - (roomForInfo ? 90 : 0) - 3 * (shown3 - 1)) / shown3));
-        w = MAX(w, 24);
-        _thumbWidth.constant = w;
-        for (NSUInteger k = 1; k < shown3; k++) { ws[k - 1].constant = w; gs[k - 1].constant = 3; }
-    } else if (isImage) {
-        CGFloat avail = rowW - (showNumber ? 31 : 3) - 4 - 52 - 34 - 12 - 90;
-        _thumbWidth.constant = floor(MIN(MAX(W, H) * 1.4, avail));   // 1 ảnh: khung rộng hơn
-    } else {
-        _thumbWidth.constant = 0;
-    }
+    _photoShown = shown3; _photoRow = isImage; _photoNumber = showNumber;
+    _thumbHeight.constant = isImage ? gPhotoH[tab] : 0;
+    [self _layoutPhotos];
     _thumb2.hidden = shown3 < 2;
     _thumb3.hidden = shown3 < 3;
     _thumb4.hidden = shown3 < 4;
     _thumb5.hidden = shown3 < 5;
-    if (isImage) _imageInfo.hidden = !roomForInfo;     // không đủ chỗ: chỉ để nhãn ×n trên ảnh
+    if (isImage) _imageInfo.hidden = shown3 >= 2;      // khung nhiều ảnh: chỉ để nhãn ×n trên ảnh
     _thumb2.image = _thumb3.image = _thumb4.image = _thumb5.image = nil;
     _text.hidden = isImage;
     _currentUID = item.uid;
@@ -577,6 +564,33 @@ static NSString *MVDisplayText(NSString *t) {
 + (void)setTitleHeight:(CGFloat)h { gTitleHeight = MIN(MAX(h, 14), 40); }
 + (void)setTitleOpacity:(CGFloat)percent { gTitleOpacity = MIN(MAX(percent, 10), 100) / 100.0; }
 + (CGFloat)fontSize { return gFontSize; }
+
+// Khung ảnh: các ảnh chia đều bề ngang còn lại của dòng (đổi theo khi kéo cột thư mục)
+- (void)_layoutPhotos {
+    CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    _photoLaidW = rowW;
+    NSArray<NSLayoutConstraint *> *ws = @[_w2, _w3, _w4, _w5], *gs = @[_g2, _g3, _g4, _g5];
+    for (NSLayoutConstraint *c in ws) c.constant = 0;
+    for (NSLayoutConstraint *c in gs) c.constant = 0;
+    if (!_photoRow) { _thumbWidth.constant = 0; return; }
+    CGFloat frameW = rowW - (_photoNumber ? 31 : 3) - 4 - 52 - (_check.hidden ? 4 : 34) - 10;   // số · cột giờ · ô tick · lề
+    NSUInteger n = MAX(_photoShown, (NSUInteger)1);
+    if (n == 1) {                                         // 1 ảnh: khung rộng 1,5 lần chiều cao, chừa chỗ cho chữ
+        _thumbWidth.constant = floor(MIN(_thumbHeight.constant * 1.5, frameW - 90));
+        return;
+    }
+    CGFloat w = MAX(24, floor((frameW - 3 * (n - 1)) / n));
+    _thumbWidth.constant = w;
+    for (NSUInteger k = 1; k < n; k++) { ws[k - 1].constant = w; gs[k - 1].constant = 3; }
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (_photoRow && fabs(self.bounds.size.width - _photoLaidW) > 0.5) {   // bề ngang đổi (kéo cột thư mục, xoay…)
+        [self _layoutPhotos];
+        [self setNeedsLayout];
+    }
+}
 
 + (void)setPhotoCount:(NSInteger)count height:(CGFloat)h width:(CGFloat)w favorites:(BOOL)fav {
     int k = fav ? 1 : 0;

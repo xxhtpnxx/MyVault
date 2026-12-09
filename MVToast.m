@@ -96,7 +96,7 @@ static NSString *MVToastPreview(NSString *t) {
             [root layoutIfNeeded];
             gIcon.alpha = gLabel.alpha = 1;
         } completion:nil];
-        if (gHaptic) [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight].impactOccurred;
+        if (gHaptic) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (gen != gGen) return;
             gWidthC.constant = 126;

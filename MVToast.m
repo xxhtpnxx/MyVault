@@ -32,7 +32,7 @@ static CFAbsoluteTime gLastPaste;
     gWin.hidden = YES;
     UIView *root = gWin.rootViewController.view;
 
-    // Đúng kích thước Dynamic Island (iPhone 14 Pro / Pro Max): 126 × 37, cách mép trên 11
+    // Viên đen hình giống đảo, nằm ngay dưới đảo thật (đảo: top 11, cao 37)
     gPill = [UIView new];
     gPill.translatesAutoresizingMaskIntoConstraints = NO;
     gPill.backgroundColor = UIColor.blackColor;
@@ -50,13 +50,14 @@ static CFAbsoluteTime gLastPaste;
     gLabel.translatesAutoresizingMaskIntoConstraints = NO;
     gLabel.textColor = UIColor.whiteColor;
     gLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    gLabel.textAlignment = NSTextAlignmentRight;
-    gLabel.adjustsFontSizeToFitWidth = YES;
-    gLabel.minimumScaleFactor = 0.7;
-    [gPill addSubview:gIcon];
-    [gPill addSubview:gLabel];
-    gRow = [UIView new];
-    CGFloat top = 11;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[gIcon, gLabel]];
+    row.spacing = 6;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [gPill addSubview:row];
+    gRow = row;
+    CGFloat top = 11 + 37 + 6;
+    if (UIApplication.sharedApplication.windows.firstObject.safeAreaInsets.top < 50) top = 6;   // máy không có đảo
     gWidthC = [gPill.widthAnchor constraintEqualToConstant:126];
     gHeightC = [gPill.heightAnchor constraintEqualToConstant:37];
     [NSLayoutConstraint activateConstraints:@[
@@ -64,12 +65,9 @@ static CFAbsoluteTime gLastPaste;
         [gPill.topAnchor constraintEqualToAnchor:root.topAnchor constant:top],
         gWidthC, gHeightC,
         [gIcon.widthAnchor constraintEqualToConstant:21], [gIcon.heightAnchor constraintEqualToConstant:21],
-        // Đảo thật (126) che phần giữa: icon ở cánh trái, chữ ở cánh phải
-        [gIcon.leadingAnchor constraintEqualToAnchor:gPill.leadingAnchor constant:9],
-        [gIcon.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
-        [gLabel.trailingAnchor constraintEqualToAnchor:gPill.trailingAnchor constant:-13],
-        [gLabel.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
-        [gLabel.widthAnchor constraintEqualToConstant:52],
+        [row.centerXAnchor constraintEqualToAnchor:gPill.centerXAnchor],
+        [row.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
+        [row.widthAnchor constraintLessThanOrEqualToAnchor:gPill.widthAnchor constant:-14],
     ]];
 }
 
@@ -82,26 +80,19 @@ static CFAbsoluteTime gLastPaste;
         gIcon.backgroundColor = color;
         gLabel.text = text;
         gWin.hidden = NO;
-        UIView *root = gWin.rootViewController.view;
-        gWidthC.constant = 126;
-        gIcon.alpha = 0; gLabel.alpha = 0;
-        gPill.alpha = 1;
-        [root layoutIfNeeded];
-        gWidthC.constant = 126 + 2 * 64;
-        [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0.6 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
-            [root layoutIfNeeded];
-        } completion:nil];
-        [UIView animateWithDuration:0.25 delay:0.15 options:0 animations:^{
-            gIcon.alpha = 1; gLabel.alpha = 1;
+        // Trượt ra từ đảo xuống
+        gPill.alpha = 0;
+        gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -30), 0.6, 0.6);
+        [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.72 initialSpringVelocity:0.6 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+            gPill.alpha = 1;
+            gPill.transform = CGAffineTransformIdentity;
         } completion:nil];
         if (gHaptic) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (gen != gGen) return;
-            UIView *root2 = gWin.rootViewController.view;
-            gWidthC.constant = 126;
-            [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
-                gIcon.alpha = 0; gLabel.alpha = 0;
-                [root2 layoutIfNeeded];
+            [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+                gPill.alpha = 0;
+                gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -30), 0.6, 0.6);
             } completion:^(BOOL f) {
                 if (gen == gGen) gWin.hidden = YES;
             }];

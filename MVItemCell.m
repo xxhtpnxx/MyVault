@@ -156,9 +156,10 @@ static NSString *MVDisplayText(NSString *t) {
     // kiểu C: chưa tick = nền mờ, viền rõ, dấu ✓ nhạt · đã tick = nền xanh ngọc đậm, viền xanh ngọc, số thứ tự tick
     [_check setTitle:(on ? [NSString stringWithFormat:@"%ld", (long)MAX(order, 1)] : @"✓") forState:UIControlStateNormal];
     _check.titleLabel.font = [UIFont systemFontOfSize:(on ? 11 : 12) weight:UIFontWeightBold];
-    [_check setTitleColor:(on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithWhite:1 alpha:0.35]) forState:UIControlStateNormal];
-    _check.backgroundColor = on ? [UIColor colorWithRed:0.06 green:0.18 blue:0.165 alpha:1] : [UIColor colorWithWhite:1 alpha:0.07];
-    _check.layer.borderColor = (on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithWhite:1 alpha:0.38]).CGColor;
+    [_check setTitleColor:(on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:0.5]) forState:UIControlStateNormal];
+    _check.backgroundColor = on ? [UIColor colorWithRed:0.06 green:0.18 blue:0.165 alpha:1] : [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:0.08];
+    // viền ngoài có màu xanh ngọc (chưa tick: nhạt hơn)
+    _check.layer.borderColor = (on ? [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:1] : [UIColor colorWithRed:0.25 green:0.88 blue:0.77 alpha:0.6]).CGColor;
     _check.layer.borderWidth = 1.5;
     _check.layer.cornerRadius = 12;
     [self _updateSideColumn];

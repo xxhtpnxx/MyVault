@@ -1071,7 +1071,8 @@ static void MVAskSBTap(CGPoint p) {
 }
 
 + (void)_showListingsIn:(MVFolder *)folder {
-    NSArray<NSDictionary *> *listings = [self _listingsIn:folder];
+    // Số lớn = lưu sau = căn mới hơn: hiện từ cao xuống thấp (số thứ tự giữ nguyên như CopyHTPN)
+    NSArray<NSDictionary *> *listings = [self _listingsIn:folder].reverseObjectEnumerator.allObjects;
     MVFolder *parent = folder.parentID ? [[MVStore shared] folderWithID:folder.parentID] : nil;
     if (gSendMode) {                                                 // gửi khách: tích nhiều căn
         MVFBMultiPickController *vc = [MVFBMultiPickController new];
@@ -1119,7 +1120,7 @@ static void MVAskSBTap(CGPoint p) {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:folder.name
         message:mark ? @"Chọn căn đã cho thuê (sẽ ẩn khỏi danh sách, không xoá tin)" : @"Chọn căn để hiện lại trong danh sách"
         preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSDictionary *L in all) {
+    for (NSDictionary *L in all.reverseObjectEnumerator) {          // mới nhất trước
         if (MVFBRented(L) == mark) continue;
         [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[self _titleForListing:L number:[all indexOfObject:L] + 1] style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {

@@ -25,7 +25,8 @@
 // "Ảnh hiển thị": số ảnh / cao / rộng mỗi ảnh, riêng Lịch sử và Yêu thích
 + (void)setPhotoCount:(NSInteger)count height:(CGFloat)h width:(CGFloat)w favorites:(BOOL)fav;
 + (void)setGridOnLeft:(BOOL)left;
-+ (void)setGridPosition:(NSInteger)pos;     // 0 phải · 1 trái · 2 trên · 3 dưới
++ (void)setGridPosition:(NSInteger)pos;
++ (void)setGridPosition:(NSInteger)pos favorites:(BOOL)fav;     // 0 phải · 1 trái · 2 trên · 3 dưới
 + (void)setTitleStyle:(NSInteger)style favorites:(BOOL)fav;   // "Kiểu tiêu đề" từng tab
 + (void)setPlaceNames:(NSArray<NSString *> *)names;            // tên khu vực để tô 📍        // "Vị trí khung": trái / phải
 + (void)setGridCellSize:(CGFloat)size;   // "Cỡ ô khung bên phải" (20–34)

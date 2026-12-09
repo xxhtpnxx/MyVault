@@ -216,8 +216,27 @@
 			<key>footerText</key><string>Vị trí cụm khung (phải / trái tin, hoặc thanh ngang trên / dưới tin) và cỡ các ô vuông: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ, ▲▼. Cỡ mặc định 26.</string>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSStaticTextCell</string>
+			<key>label</key><string>Lịch sử</string>
+		</dict>
+		<dict>
 			<key>cell</key><string>PSSegmentCell</string>
 			<key>key</key><string>gridSide</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<key>validTitles</key>
+			<array><string>Phải</string><string>Trái</string><string>Trên</string><string>Dưới</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSStaticTextCell</string>
+			<key>label</key><string>Yêu thích</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSegmentCell</string>
+			<key>key</key><string>gridSideFav</string>
 			<key>default</key><integer>0</integer>
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>

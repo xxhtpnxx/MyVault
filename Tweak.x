@@ -105,7 +105,8 @@ static void MVLoadPrefs(void) {
     [MVItemCell setGridCellSize:[MVPref(@"gridCellSize", @26) doubleValue]];
     [MVItemCell setTitleStyle:[MVPref(@"titleStyleHist", @3) integerValue] favorites:NO];
     [MVItemCell setTitleStyle:[MVPref(@"titleStyleFav", @3) integerValue] favorites:YES];
-    [MVItemCell setGridPosition:[MVPref(@"gridSide", @0) integerValue]];
+    [MVItemCell setGridPosition:[MVPref(@"gridSide", @0) integerValue] favorites:NO];
+    [MVItemCell setGridPosition:[MVPref(@"gridSideFav", MVPref(@"gridSide", @0)) integerValue] favorites:YES];
     [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
@@ -198,6 +199,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"titleStyleHist": MVPref(@"titleStyleHist", @3),
         @"titleStyleFav": MVPref(@"titleStyleFav", @3),
         @"gridSide":     MVPref(@"gridSide", @0),
+        @"gridSideFav":  MVPref(@"gridSideFav", MVPref(@"gridSide", @0)),
         @"histPhotoCount": MVPref(@"histPhotoCount", @4),
         @"histPhotoH":   MVPref(@"histPhotoH", @64),
         @"histPhotoW":   MVPref(@"histPhotoW", @66),

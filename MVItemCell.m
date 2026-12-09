@@ -41,7 +41,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
 static const CGFloat kBarCol = 40;                 // cột icon app · giờ · ngày (kiểu thanh)
-static NSInteger gGridPos = 0;                    // cụm khung: 0 phải · 1 trái · 2 thanh trên · 3 thanh dưới
+static NSInteger gGridPosA[2] = {0, 0};           // cụm khung [lịch sử, yêu thích]: 0 phải · 1 trái · 2 thanh trên · 3 thanh dưới
+#define gGridPos (gGridPosA[self.favoritesLayout ? 1 : 0])
 #define gGridLeft (gGridPos == 1)
 static NSInteger gTitleStyle[2] = {3, 3};       // kiểu tiêu đề tin chữ: [Lịch sử, Yêu thích]                       // cụm khung nằm bên trái tin
 static CGFloat gGridCell = 26;                  // cỡ ô vuông trong khung bên phải
@@ -871,8 +872,9 @@ static NSString *MVDisplayText(NSString *t) {
     }
 }
 
-+ (void)setGridOnLeft:(BOOL)left { gGridPos = left ? 1 : 0; }
-+ (void)setGridPosition:(NSInteger)pos { gGridPos = MIN(MAX(pos, 0), 3); }
++ (void)setGridOnLeft:(BOOL)left { gGridPosA[0] = gGridPosA[1] = left ? 1 : 0; }
++ (void)setGridPosition:(NSInteger)pos { gGridPosA[0] = gGridPosA[1] = MIN(MAX(pos, 0), 3); }
++ (void)setGridPosition:(NSInteger)pos favorites:(BOOL)fav { gGridPosA[fav ? 1 : 0] = MIN(MAX(pos, 0), 3); }
 
 // Kiểu thanh (trên / dưới tin): thanh gồm [STT][tick][chia sẻ] ……… [▲][▼]
 // và một cột nhỏ bên phải nội dung: icon app, giờ, ngày xếp dọc.

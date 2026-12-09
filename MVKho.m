@@ -243,14 +243,10 @@ static NSTextAttachment *MVKPill(NSString *s, unsigned int fg, unsigned int bg, 
     id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
     BOOL installed = [ws respondsToSelector:NSSelectorFromString(@"applicationIsInstalled:")]
         && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, NSSelectorFromString(@"applicationIsInstalled:"), bid);
-    Class fbs = NSClassFromString(@"FBSSystemService");
-    id svc = [fbs respondsToSelector:NSSelectorFromString(@"sharedService")] ? ((id (*)(id, SEL))objc_msgSend)(fbs, NSSelectorFromString(@"sharedService")) : nil;
-    SEL open = NSSelectorFromString(@"openApplication:options:withResult:");
-    if (installed && [svc respondsToSelector:open]) {
-        NSDictionary *opts = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES };
-        ((void (*)(id, SEL, id, id, id))objc_msgSend)(svc, open, bid, opts, ^(NSError *e) {
-            if (e) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil]; });
-        });
+    // Mở app Zalo chính (SĐT đã chép sẵn để dán vào ô tìm) — không gọi dịch vụ hệ thống từ chính SpringBoard
+    SEL openApp = NSSelectorFromString(@"openApplicationWithBundleID:");
+    if (installed && [ws respondsToSelector:openApp]) {
+        ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, openApp, bid);
         return;
     }
     [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
@@ -433,6 +429,13 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
 }
 
 - (void)_pickPhotos {
+    if (![MVStore shared].isClient || !NSClassFromString(@"PHPickerViewController")) {   // bảng SpringBoard: không mở trình chọn ảnh (dễ làm treo SpringBoard)
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thêm ảnh từ Ảnh"
+            message:@"Mở bảng CopyHTPN bên trong một app (vuốt từ bàn phím) để chọn ảnh, hoặc chép ảnh rồi bấm Dán ảnh." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
     PHPickerConfiguration *cfg = [PHPickerConfiguration new];
     cfg.filter = [PHPickerFilter imagesFilter];
     cfg.selectionLimit = 0;

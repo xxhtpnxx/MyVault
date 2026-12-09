@@ -1346,13 +1346,13 @@ static NSSet *MVFolderStopWords(void) {
         [_folders addObject:f]; nf++;
     }
     NSMutableDictionary<NSString *, MVItem *> *byUID = [NSMutableDictionary dictionaryWithCapacity:_items.count];
-    NSMutableSet<NSString *> *keys = [NSMutableSet setWithCapacity:_items.count];
+    NSMutableDictionary<NSString *, MVItem *> *keys = [NSMutableDictionary dictionaryWithCapacity:_items.count];
     for (MVItem *o in _items) {
         if (o.uid) byUID[o.uid] = o;
         NSString *k = MVDuplicateKey(o);
-        if (k && o.type != MVItemTypeImage) [keys addObject:k];
+        if (k && o.type != MVItemTypeImage && (!keys[k] || o.folderID)) keys[k] = o;
     }
-    NSUInteger ni = 0, nu = 0, skipped = 0;
+    NSUInteger ni = 0, nu = 0, skipped = 0, moved = 0, elsewhere = 0;
     for (NSDictionary *d in items) {
         MVItem *i = [MVItem itemWithDictionary:d];
         if (i.folderID && remap[i.folderID]) i.folderID = remap[i.folderID];
@@ -1375,14 +1375,25 @@ static NSSet *MVFolderStopWords(void) {
             } else skipped++;
             continue;
         }
+        if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;
         NSString *key = MVDuplicateKey(i);
-        if (key && i.type != MVItemTypeImage && [keys containsObject:key]) { skipped++; continue; }
+        MVItem *same = (key && i.type != MVItemTypeImage) ? keys[key] : nil;
+        if (same) {
+            // the same text is already here: a plain history copy moves into the folder (one copy per text)
+            if (i.folderID && !same.folderID) {
+                same.folderID = i.folderID;
+                same.favoritedAt = i.favoritedAt ?: i.date;
+                if (!same.note.length && i.note.length) same.note = i.note;
+                moved++;
+            } else if (i.folderID && ![same.folderID isEqualToString:i.folderID]) elsewhere++;
+            else skipped++;
+            continue;
+        }
         for (NSString *n in names) {
             NSString *dest = [MVImageDir() stringByAppendingPathComponent:n];
             if (![fm fileExistsAtPath:dest]) [fm moveItemAtPath:[dir stringByAppendingPathComponent:n] toPath:dest error:nil];
         }
-        if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;
-        [_items addObject:i]; byUID[i.uid] = i; if (key && i.type != MVItemTypeImage) [keys addObject:key];
+        [_items addObject:i]; byUID[i.uid] = i; if (key && i.type != MVItemTypeImage) keys[key] = i;
         ni++;
     }
     [MVPendingImages() removeAllObjects];
@@ -1390,6 +1401,8 @@ static NSSet *MVFolderStopWords(void) {
     [self _saveItems];
     NSMutableString *r = [NSMutableString stringWithFormat:@"Đã nhập %lu tin, %lu thư mục mới", (unsigned long)ni, (unsigned long)nf];
     if (nu) [r appendFormat:@", thay ảnh gốc cho %lu tin đã có", (unsigned long)nu];
+    if (moved) [r appendFormat:@", chuyển %lu tin chữ từ Lịch sử vào đúng thư mục", (unsigned long)moved];
+    if (elsewhere) [r appendFormat:@", %lu tin chữ đã nằm sẵn trong thư mục khác nên giữ nguyên", (unsigned long)elsewhere];
     if (skipped) [r appendFormat:@" (bỏ qua %lu tin trùng)", (unsigned long)skipped];
     [r appendString:@"."];
     return r;

@@ -486,11 +486,11 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
-        [_sidebar.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:6],
+        [_sidebar.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:4],
         [_sidebar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-6],
         _sidebarWidth,
 
-        [header.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:8],
+        [header.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],   // ô tìm kiếm dài hết bảng
         [header.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
         [header.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:4],
 

@@ -314,10 +314,14 @@ static void MVExtToast(NSString *msg) {
         lbl.layer.cornerRadius = 6; lbl.clipsToBounds = YES;
     }
     if (lbl.superview != w) [w addSubview:lbl];
-    lbl.frame = CGRectMake(12, w.safeAreaInsets.top + 2, w.bounds.size.width - 24, 20);
+    lbl.numberOfLines = 0;
+    CGFloat lw = w.bounds.size.width - 24;
+    CGFloat lh = MAX(20, ceil([[@"FBMagic: " stringByAppendingString:msg] boundingRectWithSize:CGSizeMake(lw - 8, 400)
+                    options:NSStringDrawingUsesLineFragmentOrigin attributes:@{ NSFontAttributeName: lbl.font } context:nil].size.height) + 6);
+    lbl.frame = CGRectMake(12, w.safeAreaInsets.top + 2, lw, lh);
     lbl.text = [@"FBMagic: " stringByAppendingString:msg];
     [w bringSubviewToFront:lbl];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if ([lbl.text hasSuffix:msg]) [lbl removeFromSuperview];
     });
 }
@@ -480,8 +484,13 @@ static BOOL MVTapZaloCell(UIView *root) {
     }
     BOOL airdrop = NO; NSUInteger zaloLabels = 0;
     for (UILabel *l in labels) { if ([l.text isEqualToString:@"AirDrop"]) airdrop = YES; if (MVIsZaloText(l.text)) zaloLabels++; }
-    gTapZaloInfo = [NSString stringWithFormat:@"%lu cửa sổ, %lu ô, %lu nhãn, Zalo:%lu, AirDrop:%@",
-                    (unsigned long)roots.count, (unsigned long)cells.count, (unsigned long)labels.count, (unsigned long)zaloLabels, airdrop ? @"có" : @"không"];
+    NSUInteger remote = 0;
+    NSMutableArray *all = [NSMutableArray array];
+    for (UIView *r in roots) MVCollectViews(r, UIView.class, all);
+    for (UIView *v in all) if ([NSStringFromClass(v.class) containsString:@"Remote"]) remote++;
+    gTapZaloInfo = [NSString stringWithFormat:@"[%@] %lu cửa sổ, %lu ô, %lu nhãn, Zalo:%lu, AirDrop:%@, view từ xa:%lu",
+                    NSProcessInfo.processInfo.processName, (unsigned long)roots.count, (unsigned long)cells.count, (unsigned long)labels.count,
+                    (unsigned long)zaloLabels, airdrop ? @"có" : @"không", (unsigned long)remote];
     if (!root && !airdrop) return NO;                                // không phải bảng Chia sẻ
     // 1. ô có chữ "Zalo"
     for (UIView *c in cells) {
@@ -495,9 +504,13 @@ static BOOL MVTapZaloCell(UIView *root) {
             while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
             UICollectionView *cv = (UICollectionView *)v;
             NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)c];
-            if (ip && [cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
-                [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
-                return YES;
+            if (ip) {
+                if ([c accessibilityActivate]) return YES;                       // như VoiceOver bấm
+                [cv selectItemAtIndexPath:ip animated:NO scrollPosition:UICollectionViewScrollPositionNone];
+                if ([cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
+                    [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+                    return YES;
+                }
             }
         }
         if (MVTapView(c)) return YES;
@@ -514,6 +527,7 @@ static void MVShareSheetTry(int n) {
     if (MVTapZaloCell(nil)) {
         gTapZaloBusy = NO; gTapZaloDone = CFAbsoluteTimeGetCurrent();
         NSLog(@"[FBMagic] sharesheet: đã bấm Zalo");
+        MVExtToast([@"đã bấm Zalo · " stringByAppendingString:gTapZaloInfo ?: @""]);
         return;
     }
     if (n >= 12) {
@@ -1068,7 +1082,7 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
                    ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] || [path containsString:@"/Zalo.app/PlugIns/"]);
     // Bảng Chia sẻ của iOS chạy ở tiến trình hệ thống riêng: nghe lệnh "tapzalo" để bấm hộ icon Zalo.
     // Chỉ tiến trình đang hiện bảng có "AirDrop" mới bấm. Hoãn lại, không làm gì lúc +load.
-    if (!zaloExt && [bid hasPrefix:@"com.apple."] && ![bid isEqualToString:@"com.apple.springboard"])
+    if (!zaloExt && ![bid isEqualToString:kZaloApp] && ![bid isEqualToString:@"com.apple.springboard"])
         dispatch_async(dispatch_get_main_queue(), ^{ MVShareSheetListen(); });
     if (zaloExt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

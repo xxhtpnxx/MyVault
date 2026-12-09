@@ -976,6 +976,20 @@ static void MVShareSheetListen(void) {
     });
 }
 
+// Thu nhỏ ảnh (cạnh dài tối đa maxSide px): tiện ích chia sẻ của Zalo bị iOS giới hạn bộ nhớ,
+// nhiều ảnh gốc to là nó bị tắt ngay (màn tối một chút rồi trở lại).
+static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
+    CGSize px = CGSizeMake(im.size.width * im.scale, im.size.height * im.scale);
+    CGFloat k = maxSide / MAX(px.width, px.height);
+    if (k >= 1) return im;
+    CGSize sz = CGSizeMake(floor(px.width * k), floor(px.height * k));
+    UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
+    f.scale = 1; f.opaque = YES;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:f] imageWithActions:^(__unused UIGraphicsImageRendererContext *c) {
+        [im drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
+    }];
+}
+
 + (void)_shareImages:(MVItem *)img tries:(int)tries wait:(UIAlertController *)wait {
     MVStore *store = [MVStore shared];
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -989,7 +1003,7 @@ static void MVShareSheetListen(void) {
         if (![fm fileExistsAtPath:p]) {
             UIImage *im = [store fullImageForItem:img index:k];
             if (!im) { ready = NO; break; }
-            [UIImageJPEGRepresentation(im, 0.9) writeToFile:p atomically:YES];
+            [UIImageJPEGRepresentation(MVShrink(im, 1600), 0.8) writeToFile:p atomically:YES];
         }
         [files addObject:[NSURL fileURLWithPath:p]];
     }
@@ -1056,7 +1070,6 @@ static void MVShareSheetListen(void) {
     // mọi tiến trình khác Zalo đều nghe lệnh, chỉ nơi nào đang hiện bảng có "AirDrop" mới bấm.
     (void)MVShareSheetListen;                                       // tạm tắt (xem _tapZaloIn)
     if (zaloExt) {
-        return;   // beta80: tạm không chạy gì trong tiện ích chia sẻ của Zalo (khoanh vùng lỗi kẹt màn Chia sẻ)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             MVExtToast(@"đã nạp");
             MVZaloExtensionStart();

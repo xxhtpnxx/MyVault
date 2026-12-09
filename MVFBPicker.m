@@ -76,6 +76,9 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     return a;
 }
 
+@interface MVFBPicker : NSObject
+@end
+
 @interface MVFBPicker (Multi)
 + (NSString *)_titleForListing:(NSDictionary *)L number:(NSUInteger)n;
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls;
@@ -785,8 +788,6 @@ static void MVAskSBTap(CGPoint p) {
     notify_post("com.htpn.fbmagic/tapxy");
 }
 
-@interface MVFBPicker : NSObject
-@end
 
 // ---- Nhật ký đăng: nhóm theo ngày, mới nhất trên cùng ----
 @interface MVFBLogController : UITableViewController

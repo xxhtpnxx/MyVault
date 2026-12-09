@@ -81,6 +81,20 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
                 }
                 if (src) [fm copyItemAtPath:src toPath:dest error:nil];
             }
+            // ảnh 2 và 3: bảng hiện 3 ảnh nằm ngang
+            for (NSUInteger k = 1; k < MIN(i.imageCount, (NSUInteger)3); k++) {
+                NSString *d2 = [root stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];
+                if ([fm fileExistsAtPath:d2]) continue;
+                NSString *c2 = [[MVStore dataDirectory] stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", i.uid, (unsigned long)k];
+                NSString *s2 = nil;
+                if ([fm fileExistsAtPath:c2]) s2 = c2;
+                else if (generated < 40) { s2 = [store thumbnailPathForItem:i index:k]; generated++; }
+                else {
+                    MVItem *later = i;
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [store thumbnailPathForItem:later index:k]; });
+                }
+                if (s2) [fm copyItemAtPath:s2 toPath:d2 error:nil];
+            }
         }
         [items addObject:[i dictionary]];
     }

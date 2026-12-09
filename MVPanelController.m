@@ -104,6 +104,9 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     UIView *_selectBar;                   // bottom bar: Chọn tất cả · Huỷ · Xoá (n)
     UIButton *_selAllButton, *_selDeleteButton, *_selCancelButton;
     BOOL _sortItems;                      // "Sắp xếp tin": ≡ handles on the list, tap = move sheet
+    NSMutableArray<NSString *> *_gatherUIDs;   // ô tick cạnh cột giờ (Lịch sử), theo thứ tự tick
+    UIView *_gatherBar;                   // nút nổi "📦 Gom (n) vào thư mục…" · ✕
+    UIButton *_gatherButton;
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -305,9 +308,102 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     [_resizeHandle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_resize:)]];
 
     [self _buildSelectBar];
+    [self _buildGatherBar];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
                                                  name:MVStoreDidChangeNotification object:nil];
     [self _applyMode];
+}
+
+#pragma mark - Gom (ô tick cạnh cột giờ)
+
+- (void)_buildGatherBar {
+    _gatherUIDs = [NSMutableArray array];
+    _gatherBar = [UIView new];
+    _gatherBar.translatesAutoresizingMaskIntoConstraints = NO;
+    _gatherBar.backgroundColor = UIColor.systemTealColor;
+    _gatherBar.layer.cornerRadius = 22;
+    _gatherBar.hidden = YES;
+    _gatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _gatherButton.translatesAutoresizingMaskIntoConstraints = NO;
+    _gatherButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    [_gatherButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [_gatherButton addTarget:self action:@selector(_gatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
+    x.translatesAutoresizingMaskIntoConstraints = NO;
+    [x setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
+    x.tintColor = [UIColor colorWithWhite:1 alpha:0.85];
+    [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
+    [_gatherBar addSubview:_gatherButton];
+    [_gatherBar addSubview:x];
+    [self.view addSubview:_gatherBar];
+    [NSLayoutConstraint activateConstraints:@[
+        [_gatherBar.centerXAnchor constraintEqualToAnchor:_list.centerXAnchor],
+        [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-12],
+        [_gatherBar.heightAnchor constraintEqualToConstant:44],
+        [_gatherButton.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor constant:16],
+        [_gatherButton.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
+        [x.leadingAnchor constraintEqualToAnchor:_gatherButton.trailingAnchor constant:10],
+        [x.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor constant:-10],
+        [x.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
+        [x.widthAnchor constraintEqualToConstant:28],
+    ]];
+}
+
+- (BOOL)_showsGatherChecks { return ![self _isFavorites] && !_selectItems && !_sortItems && !_selectFolders; }
+
+- (void)_updateGatherBar {
+    BOOL show = _gatherUIDs.count > 0 && [self _showsGatherChecks];
+    _gatherBar.hidden = !show;
+    if (show) {
+        [_gatherButton setTitle:[NSString stringWithFormat:@"📦 Gom %lu tin vào thư mục…", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
+        [self.view bringSubviewToFront:_gatherBar];
+    }
+}
+
+- (void)_toggleGather:(MVItem *)i {
+    if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
+        if (ip.row >= (NSInteger)_data.count) continue;
+        MVItemCell *c = (MVItemCell *)[_list cellForRowAtIndexPath:ip];
+        if (![c isKindOfClass:MVItemCell.class]) continue;
+        NSUInteger k = [_gatherUIDs indexOfObject:_data[ip.row].uid];
+        [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
+    }
+    [self _updateGatherBar];
+}
+
+- (void)_clearGather {
+    [_gatherUIDs removeAllObjects];
+    [self _updateGatherBar];
+    [_list reloadData];
+}
+
+// Thứ tự vào thư mục: mỗi tin chữ, ngay sau là (các) tin ảnh của nó.
+// Ảnh tick trước khi có tin chữ nào thì đi theo tin chữ tick kế tiếp.
+- (void)_gatherTapped {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<NSMutableArray<MVItem *> *> *groups = [NSMutableArray array];
+    NSMutableArray<MVItem *> *waiting = [NSMutableArray array];
+    for (NSString *uid in _gatherUIDs) {
+        MVItem *i = [store itemWithUID:uid];
+        if (!i) continue;
+        if (i.type == MVItemTypeImage) {
+            if (groups.count) [groups.lastObject addObject:i]; else [waiting addObject:i];
+        } else {
+            NSMutableArray *g = [NSMutableArray arrayWithObject:i];
+            [g addObjectsFromArray:waiting];
+            [waiting removeAllObjects];
+            [groups addObject:g];
+        }
+    }
+    NSMutableArray<MVItem *> *ordered = [NSMutableArray array];
+    for (NSArray *g in groups) [ordered addObjectsFromArray:g];
+    [ordered addObjectsFromArray:waiting];                            // chỉ toàn ảnh
+    if (!ordered.count) { [self _clearGather]; return; }
+    MVItem *firstText = nil;
+    for (MVItem *i in ordered) if (i.type != MVItemTypeImage) { firstText = i; break; }
+    [self _pickFolderForItems:ordered suggestFrom:(firstText ?: ordered.firstObject) fromView:_gatherBar];
 }
 
 #pragma mark - Chọn nhiều (tin / thư mục)
@@ -1024,6 +1120,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     _numbers = nums;
     [_list reloadData];
     [self _restoreListSelection];
+    [self _updateGatherBar];
 }
 
 - (void)_updateCounts {
@@ -1263,20 +1360,25 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 }
 
 - (void)_pickFolderForText:(MVItem *)text image:(MVItem *)img fromView:(UIView *)source {
+    [self _pickFolderForItems:@[ text, img ] suggestFrom:text fromView:source];
+}
+
+// Đưa các tin vào thư mục theo đúng thứ tự (cách nhau 1 giây): số thứ tự liền nhau, FBMagic ghép chữ + ảnh thành 1 căn
+- (void)_pickFolderForItems:(NSArray<MVItem *> *)items suggestFrom:(MVItem *)text fromView:(UIView *)source {
     __weak typeof(self) ws = self;
     MVStore *store = [MVStore shared];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Gom tin + ảnh vào thư mục" message:nil
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Gom %lu tin vào thư mục", (unsigned long)items.count]
+        message:@"Tin chữ trước, ảnh ngay sau" preferredStyle:UIAlertControllerStyleActionSheet];
     void (^go)(MVFolder *) = ^(MVFolder *f) {
         if (!f) return;
-        [store moveItem:text toFolder:f];
-        [store moveItem:img toFolder:f];
-        // chữ trước, ảnh ngay sau (mới hơn 1 giây): số thứ tự liền nhau, FBMagic ghép thành 1 căn
         NSTimeInterval t = floor([NSDate date].timeIntervalSinceReferenceDate);
-        [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t] forItem:text];
-        [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t + 1] forItem:img];
+        [items enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {
+            [store moveItem:i toFolder:f];
+            [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t + k] forItem:i];
+        }];
         [[UIImpactFeedbackGenerator new] impactOccurred];
-        [ws _reloadListOnly];
+        __strong typeof(ws) s = ws;
+        if (s) { [s->_gatherUIDs removeAllObjects]; [s _updateGatherBar]; [s _reloadListOnly]; }
     };
     void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *label) {
         [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) { go(f); }]];
@@ -1781,6 +1883,14 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         __weak typeof(self) ws = self;
         c.onShare = i.imageCount ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
+        if ([self _showsGatherChecks] && !i.isBundle) {
+            NSUInteger k = [_gatherUIDs indexOfObject:i.uid];
+            [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
+            c.onCheck = ^{ [ws _toggleGather:i]; };
+        } else {
+            [c setCheckState:0 order:0];
+            c.onCheck = nil;
+        }
         return c;
     }
 

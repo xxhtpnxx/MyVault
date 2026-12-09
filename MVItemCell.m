@@ -79,6 +79,11 @@ static NSString *MVDisplayText(NSString *t) {
     MVPillLabel *_title;           // user-given name: bold, in its own rounded box
     NSLayoutConstraint *_titleHeightC;
     UIImageView *_thumb;
+    UIImageView *_thumb2, *_thumb3;          // ảnh 2, 3 nằm ngang bên phải ảnh đầu
+    NSLayoutConstraint *_w2, *_w3, *_g2, *_g3;
+    UIButton *_check;                        // ô tick cạnh cột giờ
+    NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
+    NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
     UILabel *_badge;
     UIImageView *_pin;
     NSLayoutConstraint *_thumbHeight;
@@ -114,6 +119,26 @@ static NSString *MVDisplayText(NSString *t) {
     }
 }
 
+- (void)_checkTapped {
+    if (self.onCheck) self.onCheck();
+}
+
+- (void)setCheckState:(NSInteger)state order:(NSInteger)order {
+    BOOL show = state > 0;
+    _check.hidden = !show;
+    _checkW.constant = show ? 24 : 0;
+    CGFloat extra = show ? 26 : 0;
+    _textTrailRight.constant = -4 - extra;
+    _titleTrailRight.constant = -4 - extra;
+    _infoTrailRight.constant = -4 - extra;
+    _badgeTrailRight.constant = -4 - extra;
+    if (gMetaStyle != 2) _textTrailing.constant = MIN(_textTrailing.constant, -8 - extra);
+    UIImageSymbolConfiguration *sc = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+    NSString *sym = state == 2 ? (order > 0 && order <= 50 ? [NSString stringWithFormat:@"%ld.circle.fill", (long)order] : @"checkmark.circle.fill") : @"circle";
+    [_check setImage:[UIImage systemImageNamed:sym withConfiguration:sc] forState:UIControlStateNormal];
+    _check.tintColor = state == 2 ? UIColor.systemTealColor : UIColor.tertiaryLabelColor;
+}
+
 - (void)_shareTapped {
     if (self.onShare) self.onShare(_shareButton);
 }
@@ -121,7 +146,9 @@ static NSString *MVDisplayText(NSString *t) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     self.onShare = nil;
+    self.onCheck = nil;
     self.accentColor = nil;
+    [self setCheckState:0 order:0];
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
@@ -191,6 +218,17 @@ static NSString *MVDisplayText(NSString *t) {
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
     _thumb.clipsToBounds = YES;
     _thumb.layer.cornerRadius = 8;
+    _thumb2 = [UIImageView new]; _thumb3 = [UIImageView new];
+    for (UIImageView *t in @[_thumb2, _thumb3]) {
+        t.contentMode = UIViewContentModeScaleAspectFill;
+        t.clipsToBounds = YES;
+        t.layer.cornerRadius = 8;
+        t.backgroundColor = MVColorBadge;
+    }
+    _check = [UIButton buttonWithType:UIButtonTypeSystem];
+    _check.translatesAutoresizingMaskIntoConstraints = NO;
+    _check.hidden = YES;
+    [_check addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
 
     _badge = [UILabel new];
     _badge.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
@@ -238,12 +276,13 @@ static NSString *MVDisplayText(NSString *t) {
     _numberDivider = [UIView new];
     _numberDivider.backgroundColor = MVColorSeparator;
 
-    for (UIView *v in @[_title, _number, _numberDivider, _day, _icon, _date, _text, _thumb, _imageInfo, _badge, _pin]) {
+    for (UIView *v in @[_title, _number, _numberDivider, _day, _icon, _date, _text, _thumb, _thumb2, _thumb3, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
 
     [cv addSubview:_countBadge];
+    [cv addSubview:_check];
     [cv addSubview:_shareButton];
     [cv addSubview:_metaIcon];
     [cv addSubview:_metaLabel];
@@ -290,9 +329,20 @@ static NSString *MVDisplayText(NSString *t) {
         [_thumb.topAnchor constraintEqualToAnchor:_text.topAnchor],
         _thumbHeight,
         _thumbWidth,
-        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:8],
-        [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:-3],
+        (_g2 = [_thumb2.leadingAnchor constraintEqualToAnchor:_thumb.trailingAnchor constant:0]),
+        (_g3 = [_thumb3.leadingAnchor constraintEqualToAnchor:_thumb2.trailingAnchor constant:0]),
+        [_thumb2.topAnchor constraintEqualToAnchor:_thumb.topAnchor],
+        [_thumb3.topAnchor constraintEqualToAnchor:_thumb.topAnchor],
+        [_thumb2.heightAnchor constraintEqualToAnchor:_thumb.heightAnchor],
+        [_thumb3.heightAnchor constraintEqualToAnchor:_thumb.heightAnchor],
+        (_w2 = [_thumb2.widthAnchor constraintEqualToConstant:0]),
+        (_w3 = [_thumb3.widthAnchor constraintEqualToConstant:0]),
+        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:8],
+        [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:-3],
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
+        (_checkW = [_check.widthAnchor constraintEqualToConstant:0]),
+        [_check.heightAnchor constraintEqualToConstant:30],
+        [_check.centerYAnchor constraintEqualToAnchor:_icon.centerYAnchor],
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
         [_imageInfo.centerYAnchor constraintEqualToAnchor:_thumb.centerYAnchor],
@@ -321,14 +371,17 @@ static NSString *MVDisplayText(NSString *t) {
     _metaToShare = [_metaLabel.trailingAnchor constraintEqualToAnchor:_shareButton.leadingAnchor constant:-6];
     _metaToEdge  = [_metaLabel.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-10];
     _textLeadEdge = [_text.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:31];
-    _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC];
+    _leftOnly = @[_columnLeading, _textLeadDay, _textTrailing, _titleTrailC, _infoTrailC, _shareTrailC, _shareBottomC, _badgeTrailC, _checkEdgeC];
+    _checkRightC = [_check.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:0];   // ngay bên trái cột giờ
+    _checkEdgeC = [_check.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6];
     _rightOnly = @[
         _textLeadEdge,
+        _checkRightC,
         [_day.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
-        [_text.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
-        [_title.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
-        [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:_day.leadingAnchor constant:-4],
-        [_badge.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4],
+        (_textTrailRight = [_text.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4]),
+        (_titleTrailRight = [_title.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4]),
+        (_infoTrailRight = [_imageInfo.trailingAnchor constraintLessThanOrEqualToAnchor:_day.leadingAnchor constant:-4]),
+        (_badgeTrailRight = [_badge.trailingAnchor constraintEqualToAnchor:_day.leadingAnchor constant:-4]),
         [_shareButton.centerXAnchor constraintEqualToAnchor:_day.centerXAnchor],
         [_shareButton.topAnchor constraintEqualToAnchor:_date.bottomAnchor constant:3],
         [cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_shareButton.bottomAnchor constant:4],
@@ -415,7 +468,20 @@ static NSString *MVDisplayText(NSString *t) {
     _countBadge.hidden = _imageCount < 2;
     _countBadge.text = [NSString stringWithFormat:@" ×%lu ", (unsigned long)_imageCount];
     _thumbHeight.constant = isImage ? gThumbHeight : 0;
-    _thumbWidth.constant  = isImage ? round(gThumbHeight * 1.5) : 0;
+    NSUInteger shown3 = isImage ? MIN(_imageCount, (NSUInteger)3) : 0;
+    if (shown3 >= 2) {                                   // nhiều ảnh: 2–3 ảnh vuông nằm ngang
+        CGFloat avail = UIScreen.mainScreen.bounds.size.width - 150;
+        CGFloat w = floor(MIN(gThumbHeight * 1.05, (avail - 3 * (shown3 - 1)) / shown3));
+        _thumbWidth.constant = w;
+        _w2.constant = w; _g2.constant = 3;
+        _w3.constant = shown3 >= 3 ? w : 0; _g3.constant = shown3 >= 3 ? 3 : 0;
+    } else {
+        _thumbWidth.constant = isImage ? round(gThumbHeight * 1.5) : 0;
+        _w2.constant = _w3.constant = _g2.constant = _g3.constant = 0;
+    }
+    _thumb2.hidden = shown3 < 2;
+    _thumb3.hidden = shown3 < 3;
+    _thumb2.image = _thumb3.image = nil;
     _text.hidden = isImage;
     _currentUID = item.uid;
     _thumb.image = nil;
@@ -483,7 +549,35 @@ static NSString *MVDisplayText(NSString *t) {
     _imageInfo.text = [NSString stringWithFormat:@"%@\n%.0f × %.0f", title, px.width, px.height];
 }
 
+- (void)_loadExtraThumb:(NSUInteger)k forItem:(MVItem *)item into:(UIImageView *)view {
+    NSString *uid = item.uid;
+    NSString *key = [NSString stringWithFormat:@"%@#%lu@%.0f", uid, (unsigned long)k, gThumbHeight];
+    UIImage *cached = [MVThumbCache() objectForKey:key];
+    if (cached) { view.image = cached; return; }
+    CGFloat side = gThumbHeight * UIScreen.mainScreen.scale * 1.1;
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *full = [item imageAtIndex:k];
+        if (!full) return;
+        CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
+        UIImage *thumb = nil;
+        if (@available(iOS 15.0, *)) {
+            CGFloat r = MAX(side / px.width, side / px.height);
+            if (r < 1) thumb = [full imageByPreparingThumbnailOfSize:CGSizeMake(px.width * r, px.height * r)];
+        }
+        if (!thumb) thumb = full;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [MVThumbCache() setObject:thumb forKey:key];
+            __strong typeof(ws) s = ws;
+            if (!s || ![s->_currentUID isEqualToString:uid]) return;
+            view.image = thumb;
+        });
+    });
+}
+
 - (void)_loadThumbnailForItem:(MVItem *)item {
+    if (!_thumb2.hidden) [self _loadExtraThumb:1 forItem:item into:_thumb2];
+    if (!_thumb3.hidden) [self _loadExtraThumb:2 forItem:item into:_thumb3];
     NSString *uid = item.uid;
     NSString *key = [NSString stringWithFormat:@"%@@%.0f", uid, gThumbHeight];
     UIImage *cached = [MVThumbCache() objectForKey:key];

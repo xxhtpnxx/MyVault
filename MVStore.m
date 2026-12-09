@@ -185,6 +185,14 @@ static NSString *MVNormalize(NSString *s) {
     return d ? [UIImage imageWithData:d] : nil;
 }
 
+- (UIImage *)imageAtIndex:(NSUInteger)k {
+    if (k == 0) return self.image;
+    if (gClient) return [UIImage imageWithContentsOfFile:[gClientRoot stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", self.uid, (unsigned long)k]];
+    if (k >= self.imageNames.count) return nil;
+    NSData *d = MVImageData(self.imageNames[k]);
+    return d ? [UIImage imageWithData:d] : nil;
+}
+
 - (NSUInteger)imageCount { return self.imageNames.count ?: (self.imageName ? 1 : 0); }
 
 - (BOOL)isFavorite { return self.folderID != nil; } // Yêu thích = saved into a folder
@@ -469,11 +477,14 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 }
 
 // Small JPEG thumbnail of the first image (SpringBoard), also records the pixel size
-- (NSString *)thumbnailPathForItem:(MVItem *)item {
-    if (item.imageCount == 0) return nil;
-    NSString *path = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", item.uid];
+- (NSString *)thumbnailPathForItem:(MVItem *)item { return [self thumbnailPathForItem:item index:0]; }
+
+- (NSString *)thumbnailPathForItem:(MVItem *)item index:(NSUInteger)k {
+    if (item.imageCount <= k) return nil;
+    NSString *path = k ? [MVThumbDir() stringByAppendingFormat:@"/%@-%lu.jpg", item.uid, (unsigned long)k]
+                       : [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", item.uid];
     if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return path;
-    UIImage *full = item.image;
+    UIImage *full = [item imageAtIndex:k];
     if (!full) return nil;
     CGSize px = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
     CGFloat r = MIN(1.0, 360.0 / MAX(px.width, px.height));
@@ -490,7 +501,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     NSData *jpg = UIImageJPEGRepresentation(small, 0.75);
     [[NSFileManager defaultManager] createDirectoryAtPath:MVThumbDir() withIntermediateDirectories:YES attributes:nil error:nil];
     if (![jpg writeToFile:path atomically:YES]) return nil;
-    if (item.pixelSize.width <= 0) {
+    if (k == 0 && item.pixelSize.width <= 0) {
         dispatch_async(dispatch_get_main_queue(), ^{ item.pixelSize = px; });
     }
     return path;

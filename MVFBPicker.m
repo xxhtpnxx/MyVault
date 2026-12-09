@@ -8,6 +8,8 @@
 #import <notify.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
+#import <mach/mach_time.h>
 #import "MVScriptRunner.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
@@ -549,6 +551,85 @@ static void MVShareSheetListen(void) {
     });
 }
 
+// ============================================================================
+// SpringBoard: giả một cú chạm thật của ngón tay vào toạ độ cố định (icon Zalo trong bảng Chia sẻ)
+// Toạ độ theo điểm màn hình dọc; mặc định đo trên iPhone 14 Pro Max (430 x 932): Zalo là ô thứ 4.
+// Đổi được bằng khoá "zaloTapX" / "zaloTapY" trong com.htpn.copyhtpn.
+// ============================================================================
+typedef struct __IOHIDEvent *MVHIDEventRef;
+typedef struct __IOHIDEventSystemClient *MVHIDClientRef;
+static MVHIDEventRef (*pCreateDigitizer)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
+                                         double, double, double, double, double, Boolean, Boolean, uint32_t);
+static MVHIDEventRef (*pCreateFinger)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t,
+                                      double, double, double, double, double, Boolean, Boolean, uint32_t);
+static void (*pAppend)(MVHIDEventRef, MVHIDEventRef, uint32_t);
+static void (*pSetInt)(MVHIDEventRef, uint32_t, long);
+static void (*pSetSender)(MVHIDEventRef, uint64_t);
+static MVHIDClientRef (*pClientCreate)(CFAllocatorRef);
+static void (*pDispatch)(MVHIDClientRef, MVHIDEventRef);
+
+static BOOL MVHIDLoad(void) {
+    static BOOL ok, tried;
+    if (tried) return ok;
+    tried = YES;
+    void *h = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW);
+    if (!h) return NO;
+    pCreateDigitizer = dlsym(h, "IOHIDEventCreateDigitizerEvent");
+    pCreateFinger    = dlsym(h, "IOHIDEventCreateDigitizerFingerEvent");
+    pAppend          = dlsym(h, "IOHIDEventAppendEvent");
+    pSetInt          = dlsym(h, "IOHIDEventSetIntegerValue");
+    pSetSender       = dlsym(h, "IOHIDEventSetSenderID");
+    pClientCreate    = dlsym(h, "IOHIDEventSystemClientCreate");
+    pDispatch        = dlsym(h, "IOHIDEventSystemClientDispatchEvent");
+    ok = pCreateDigitizer && pCreateFinger && pAppend && pSetInt && pSetSender && pClientCreate && pDispatch;
+    return ok;
+}
+
+// touching: YES = đặt ngón xuống, NO = nhấc lên. x, y: 0..1 theo màn hình dọc
+static void MVHIDTouch(double x, double y, BOOL touching) {
+    static MVHIDClientRef client;
+    if (!client) client = pClientCreate(kCFAllocatorDefault);
+    if (!client) return;
+    uint64_t now = mach_absolute_time();
+    uint32_t mask = 1 | 2;                                           // range | touch
+    MVHIDEventRef parent = pCreateDigitizer(kCFAllocatorDefault, now, 3 /* hand */, 0, 0, mask, 0, 0, 0, 0, 0, 0,
+                                            touching, touching, 0);
+    pSetInt(parent, 0xB0019 /* DigitizerIsDisplayIntegrated */, 1);
+    MVHIDEventRef finger = pCreateFinger(kCFAllocatorDefault, now, 1, 2, mask, x, y, 0, touching ? 1 : 0, 0,
+                                         touching, touching, 0);
+    pAppend(parent, finger, 0);
+    pSetSender(parent, 0x000000010000027F);
+    pDispatch(client, parent);
+    CFRelease(finger);
+    CFRelease(parent);
+}
+
+static void MVSpringBoardTapZalo(void) {
+    if (!MVHIDLoad()) { NSLog(@"[FBMagic] SB: không nạp được IOHID"); return; }
+    CGSize scr = UIScreen.mainScreen.bounds.size;
+    CGFloat w = MIN(scr.width, scr.height), h = MAX(scr.width, scr.height);
+    NSNumber *px = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("zaloTapX"), (__bridge CFStringRef)kMVPrefsDomain));
+    NSNumber *py = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("zaloTapY"), (__bridge CFStringRef)kMVPrefsDomain));
+    // mặc định: tỉ lệ đo trên 14 Pro Max (344/430, 559/932) -> dùng được cho máy cùng cỡ
+    double x = [px isKindOfClass:NSNumber.class] ? px.doubleValue / w : 344.0 / 430.0;
+    double y = [py isKindOfClass:NSNumber.class] ? py.doubleValue / h : 559.0 / 932.0;
+    NSLog(@"[FBMagic] SB: chạm Zalo tại %.3f, %.3f", x, y);
+    MVHIDTouch(x, y, YES);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        MVHIDTouch(x, y, NO);
+    });
+}
+
+static void MVSpringBoardListen(void) {
+    int tok;
+    notify_register_dispatch("com.htpn.fbmagic/tapxy", &tok, dispatch_get_main_queue(), ^(__unused int t) {
+        static CFAbsoluteTime last;
+        if (CFAbsoluteTimeGetCurrent() - last < 2) return;             // 1 chạm mỗi lượt
+        last = CFAbsoluteTimeGetCurrent();
+        MVSpringBoardTapZalo();
+    });
+}
+
 @interface MVFBPicker : NSObject
 @end
 
@@ -1052,7 +1133,8 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
         SEL perform = NSSelectorFromString(@"_performActivityOfType:");
         if (ext && [sh respondsToSelector:perform]) ((void (*)(id, SEL, id))objc_msgSend)(sh, perform, ext);
     }
-    if (tries == 1 || tries == 4) notify_post("com.htpn.fbmagic/tapzalo");   // nhờ tiến trình bảng Chia sẻ bấm hộ
+    if (tries == 1) notify_post("com.htpn.fbmagic/tapzalo");          // nhờ tiến trình bảng Chia sẻ bấm hộ
+    if (tries == 3) notify_post("com.htpn.fbmagic/tapxy");            // chưa được: SpringBoard chạm thật vào toạ độ icon Zalo
     if (MVTapZaloCell(sh.view) || MVTapZaloCell(nil)) return;        // bảng nằm ngay trong app
     if (tries == 10 && sh.view.window && !sh.isBeingDismissed)
         MVExtToast([@"chưa tự bấm được Zalo, bạn bấm tay · trong Zalo: " stringByAppendingString:gTapZaloInfo ?: @"?"]);
@@ -1082,7 +1164,11 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
                    ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] || [path containsString:@"/Zalo.app/PlugIns/"]);
     // Bảng Chia sẻ của iOS chạy ở tiến trình hệ thống riêng: nghe lệnh "tapzalo" để bấm hộ icon Zalo.
     // Chỉ tiến trình đang hiện bảng có "AirDrop" mới bấm. Hoãn lại, không làm gì lúc +load.
-    if (!zaloExt && ![bid isEqualToString:kZaloApp] && ![bid isEqualToString:@"com.apple.springboard"])
+    if ([bid isEqualToString:@"com.apple.springboard"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ MVSpringBoardListen(); });
+        return;
+    }
+    if (!zaloExt && ![bid isEqualToString:kZaloApp])
         dispatch_async(dispatch_get_main_queue(), ^{ MVShareSheetListen(); });
     if (zaloExt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

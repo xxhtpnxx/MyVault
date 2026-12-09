@@ -238,12 +238,24 @@ static NSArray<NSURL *> *MVGroupDirs(void) {
     return out;
 }
 
+static NSString *const kTargetPBType = @"com.htpn.fbmagic.target";
+
 static void MVWriteShareTarget(NSString *name) {
     NSDictionary *d = @{ @"name": name ?: @"", @"date": [NSDate date] };
     for (NSURL *u in MVGroupDirs()) [d writeToURL:[u URLByAppendingPathComponent:kShareFile] atomically:YES];
+    // dự phòng: gắn thêm tên vào bộ nhớ tạm (kiểu riêng, chữ vừa dán vẫn giữ nguyên)
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:d format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    if (data) [UIPasteboard.generalPasteboard addItems:@[ @{ kTargetPBType: data } ]];
 }
 
 static NSString *MVReadShareTarget(void) {
+    UIPasteboard *pb = UIPasteboard.generalPasteboard;
+    if ([pb containsPasteboardTypes:@[ kTargetPBType ]]) {
+        for (NSData *data in [pb dataForPasteboardType:kTargetPBType inItemSet:nil] ?: @[]) {
+            NSDictionary *d = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil];
+            if ([d[@"date"] isKindOfClass:NSDate.class] && -[d[@"date"] timeIntervalSinceNow] < 180 && [d[@"name"] length]) return d[@"name"];
+        }
+    }
     for (NSURL *u in MVGroupDirs()) {
         NSURL *f = [u URLByAppendingPathComponent:kShareFile];
         NSDictionary *d = [NSDictionary dictionaryWithContentsOfURL:f];
@@ -258,6 +270,36 @@ static void MVCollectViews(UIView *v, Class cls, NSMutableArray *out) {
     if (v.hidden || v.alpha < 0.01) return;
     if ([v isKindOfClass:cls]) [out addObject:v];
     for (UIView *s in v.subviews) MVCollectViews(s, cls, out);
+}
+
+static NSArray<UIWindow *> *MVAllWindows(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class]) [out addObjectsFromArray:((UIWindowScene *)sc).windows];
+    return out;
+}
+
+// Dòng báo nhỏ trong màn Chia sẻ của Zalo (để biết tweak đang làm gì)
+static void MVExtToast(NSString *msg) {
+    NSLog(@"[FBMagic] %@", msg);
+    static UILabel *lbl;
+    UIWindow *w = MVAllWindows().firstObject;
+    if (!w) return;
+    if (!lbl) {
+        lbl = [UILabel new];
+        lbl.font = [UIFont boldSystemFontOfSize:11];
+        lbl.textColor = UIColor.whiteColor;
+        lbl.textAlignment = NSTextAlignmentCenter;
+        lbl.backgroundColor = [UIColor colorWithRed:0.1 green:0.4 blue:0.95 alpha:0.9];
+        lbl.layer.cornerRadius = 6; lbl.clipsToBounds = YES;
+    }
+    if (lbl.superview != w) [w addSubview:lbl];
+    lbl.frame = CGRectMake(12, w.safeAreaInsets.top + 2, w.bounds.size.width - 24, 20);
+    lbl.text = [@"FBMagic: " stringByAppendingString:msg];
+    [w bringSubviewToFront:lbl];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if ([lbl.text hasSuffix:msg]) [lbl removeFromSuperview];
+    });
 }
 
 static UIWindow *MVKeyWindow(void) {
@@ -289,10 +331,12 @@ static NSString *MVNormName(NSString *s) {
 }
 
 static void MVZaloPickResult(NSString *name, int attempt) {
-    UIWindow *w = MVKeyWindow();
+    UIWindow *w = MVKeyWindow() ?: MVAllWindows().firstObject;
     NSMutableArray *cells = [NSMutableArray array];
-    MVCollectViews(w, UITableViewCell.class, cells);
-    MVCollectViews(w, UICollectionViewCell.class, cells);
+    for (UIWindow *x in MVAllWindows()) {
+        MVCollectViews(x, UITableViewCell.class, cells);
+        MVCollectViews(x, UICollectionViewCell.class, cells);
+    }
     NSMutableArray *hits = [NSMutableArray array];
     for (UIView *c in cells) {
         NSMutableArray *ls = [NSMutableArray array];
@@ -300,6 +344,7 @@ static void MVZaloPickResult(NSString *name, int attempt) {
         for (UILabel *l in ls) if ([MVNormName(l.text) isEqualToString:MVNormName(name)]) { [hits addObject:c]; break; }
     }
     if (hits.count != 1) {
+        if (attempt == 8) MVExtToast(hits.count ? @"nhiều kết quả trùng tên, bạn tự chọn" : @"không thấy ai khớp tên, bạn tự chọn");
         if (attempt < 8) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVZaloPickResult(name, attempt + 1); });
         return;                                                    // không khớp / nhiều người trùng tên: để bạn tự chọn
     }
@@ -307,6 +352,7 @@ static void MVZaloPickResult(NSString *name, int attempt) {
     UIView *sv = cell.superview;
     while (sv && ![sv isKindOfClass:UITableView.class] && ![sv isKindOfClass:UICollectionView.class]) sv = sv.superview;
     [w endEditing:YES];
+    MVExtToast([@"đã chọn " stringByAppendingString:name]);
     if ([sv isKindOfClass:UITableView.class]) {
         UITableView *tv = (UITableView *)sv;
         NSIndexPath *ip = [tv indexPathForCell:(UITableViewCell *)cell];
@@ -328,15 +374,22 @@ static void MVZaloExtensionStart(void) {
     __block int tries = 0;
     __block NSString *name = nil;
     [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *t) {
-        if (++tries > 30) { [t invalidate]; return; }               // ~12 giây
-        if (!name) name = MVReadShareTarget();
-        if (!name) { [t invalidate]; return; }                       // không phải gửi từ cây đũa
-        UIWindow *w = MVKeyWindow();
+        if (++tries > 40) { [t invalidate]; MVExtToast(@"không thấy ô tìm kiếm"); return; }   // ~16 giây
+        if (!name) {
+            name = MVReadShareTarget();
+            if (!name) {
+                if (tries == 3) { [t invalidate]; MVExtToast([NSString stringWithFormat:@"không nhận được tên (nhóm chung: %lu)", (unsigned long)MVGroupDirs().count]); }
+                return;                                               // không phải gửi từ cây đũa
+            }
+            MVExtToast([@"đang tìm: " stringByAppendingString:name]);
+        }
         NSMutableArray *fields = [NSMutableArray array];
-        MVCollectViews(w, UITextField.class, fields);
+        for (UIWindow *w in MVAllWindows()) MVCollectViews(w, UITextField.class, fields);
         UITextField *tf = nil;                                        // ô tìm kiếm: ô nhập chữ cao nhất màn hình
-        for (UITextField *f in fields)
+        for (UITextField *f in fields) {
+            if (!f.window) continue;
             if (!tf || [f convertRect:f.bounds toView:nil].origin.y < [tf convertRect:tf.bounds toView:nil].origin.y) tf = f;
+        }
         if (!tf) return;
         [t invalidate];
         [tf becomeFirstResponder];
@@ -831,7 +884,10 @@ static void MVZaloExtensionStart(void) {
     // Tiện ích chia sẻ của Zalo (chạy riêng): tự gõ tên người nhận nếu được gửi từ cây đũa
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
     if ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ MVZaloExtensionStart(); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            MVExtToast(@"đã nạp");
+            MVZaloExtensionStart();
+        });
         return;
     }
     // Facebook: đăng tin. Messenger / Zalo: gửi thông tin căn cho khách.

@@ -878,7 +878,7 @@ static NSString *MVDisplayText(NSString *t) {
 // và một cột nhỏ bên phải nội dung: icon app, giờ, ngày xếp dọc.
 - (void)_buildBarConstraints {
     UIView *cv = self.contentView;
-    const CGFloat S = round(gGridCell * 0.85), P = 3, G = 4, A = MAX(24, round(S * 1.1)), DH = MAX(16, round(S * 0.75));
+    const CGFloat S = round(gGridCell * 0.85), P = 3, G = 4, A = MAX(24, round(S * 1.1)), DH = MAX(15, round(S * 0.68));
     _gridW = 0;
     _barCell = S; _barArrow = A; _barDW = kBarCol;
     _timeToDateC = nil; _timeToEdgeC = nil;
@@ -886,7 +886,8 @@ static NSString *MVDisplayText(NSString *t) {
     NSMutableArray *c = [NSMutableArray arrayWithArray:@[
         [_grid.heightAnchor constraintEqualToConstant:S + 2 * P],
         [_grid.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],
-        [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        // thanh chỉ chạy tới trước cột phải → cột icon/giờ/ngày dùng chung chiều cao với tin + thanh, không để trống
+        [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8 - kBarCol - 6],
         (gGridPos == 2 ? [_grid.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6]
                        : [_grid.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6]),
         [_gNum.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
@@ -896,8 +897,7 @@ static NSString *MVDisplayText(NSString *t) {
         [_gUp.trailingAnchor constraintEqualToAnchor:_gDown.leadingAnchor constant:-G],
         // cột phải
         [_gIcon.centerXAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8 - kBarCol / 2],
-        (gGridPos == 2 ? [_gIcon.topAnchor constraintEqualToAnchor:_grid.bottomAnchor constant:6]
-                       : [_gIcon.topAnchor constraintEqualToAnchor:cv.topAnchor constant:7]),
+        [_gIcon.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
         [_gIcon.widthAnchor constraintEqualToConstant:S], [_gIcon.heightAnchor constraintEqualToConstant:S],
         [_gTime.topAnchor constraintEqualToAnchor:_gIcon.bottomAnchor constant:3],
         [_gDate.topAnchor constraintEqualToAnchor:_gTime.bottomAnchor constant:3],
@@ -923,7 +923,7 @@ static NSString *MVDisplayText(NSString *t) {
     } else {
         [c addObject:[_grid.topAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6]];
         [c addObject:[_grid.topAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:6]];
-        [c addObject:[_grid.topAnchor constraintGreaterThanOrEqualToAnchor:_gDate.bottomAnchor constant:6]];
+        [c addObject:[cv.bottomAnchor constraintGreaterThanOrEqualToAnchor:_gDate.bottomAnchor constant:6]];
     }
     _gridCons = c;
     [NSLayoutConstraint activateConstraints:_gridCons];

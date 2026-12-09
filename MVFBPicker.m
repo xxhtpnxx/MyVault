@@ -1056,6 +1056,7 @@ static void MVShareSheetListen(void) {
     // mọi tiến trình khác Zalo đều nghe lệnh, chỉ nơi nào đang hiện bảng có "AirDrop" mới bấm.
     (void)MVShareSheetListen;                                       // tạm tắt (xem _tapZaloIn)
     if (zaloExt) {
+        return;   // beta80: tạm không chạy gì trong tiện ích chia sẻ của Zalo (khoanh vùng lỗi kẹt màn Chia sẻ)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             MVExtToast(@"đã nạp");
             MVZaloExtensionStart();

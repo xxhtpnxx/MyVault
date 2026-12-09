@@ -8,12 +8,43 @@ static UILabel *gLabel;
 static NSLayoutConstraint *gWidthC, *gHeightC;
 static UIView *gRow;
 static NSInteger gGen;
+static NSLayoutConstraint *gIconW, *gIconH;
+static CGFloat gW = 82, gH = 24, gGlow = 0.9;
+static BOOL gBorder = YES;
+static NSInteger gBorderMode = 0;   // 0 theo loại, 1 trắng, 2 xám, 3 xanh, 4 hồng, 5 vàng
 static CFAbsoluteTime gLastPaste;
 
 @implementation MVToast
 
 + (void)setEnabled:(BOOL)on copy:(BOOL)copy paste:(BOOL)paste haptic:(BOOL)haptic {
     gOn = on; gCopy = copy; gPaste = paste; gHaptic = haptic;
+}
+
++ (void)setWidth:(CGFloat)w height:(CGFloat)h border:(BOOL)border borderColor:(NSInteger)mode glow:(CGFloat)glow {
+    gW = MAX(50, MIN(w, 200)); gH = MAX(18, MIN(h, 44));
+    gBorder = border; gBorderMode = mode; gGlow = MAX(0, MIN(glow, 1));
+}
+
+// Vừa dán xong: lần ghi bộ nhớ tạm ngay sau đó là của chính mình, không báo "đã chép"
++ (void)suppressCopy { gLastPaste = CFAbsoluteTimeGetCurrent(); }
+
++ (void)_applyStyle:(UIColor *)color {
+    gWidthC.constant = gW; gHeightC.constant = gH;
+    gPill.layer.cornerRadius = gH / 2;
+    CGFloat ic = round(gH * 0.62);
+    gIconW.constant = ic; gIconH.constant = ic;
+    gIcon.layer.cornerRadius = ic / 2;
+    gLabel.font = [UIFont systemFontOfSize:MAX(9, round(gH * 0.44 * 2) / 2) weight:UIFontWeightSemibold];
+    NSArray *bc = @[UIColor.whiteColor, [UIColor colorWithWhite:0.6 alpha:1],
+                    [UIColor colorWithRed:0.2 green:0.6 blue:1 alpha:1], [UIColor colorWithRed:1 green:0.4 blue:0.65 alpha:1],
+                    [UIColor colorWithRed:1 green:0.8 blue:0.2 alpha:1]];
+    UIColor *border = (gBorderMode >= 1 && gBorderMode <= 5) ? bc[gBorderMode - 1] : color;
+    gPill.layer.borderWidth = gBorder ? 1 : 0;
+    gPill.layer.borderColor = border.CGColor;
+    gIcon.layer.shadowColor = color.CGColor;
+    gIcon.layer.shadowOpacity = gGlow;
+    gIcon.layer.shadowRadius = 1 + 5 * gGlow;
+    [gWin.rootViewController.view layoutIfNeeded];
 }
 
 
@@ -67,13 +98,15 @@ static CFAbsoluteTime gLastPaste;
     gRow = row;
     CGFloat top = 11 + 37 + 5;
     if (UIApplication.sharedApplication.windows.firstObject.safeAreaInsets.top < 50) top = 6;   // máy không có đảo
+    gIconW = [gIcon.widthAnchor constraintEqualToConstant:15];
+    gIconH = [gIcon.heightAnchor constraintEqualToConstant:15];
     gWidthC = [gPill.widthAnchor constraintEqualToConstant:82];
     gHeightC = [gPill.heightAnchor constraintEqualToConstant:24];
     [NSLayoutConstraint activateConstraints:@[
         [gPill.centerXAnchor constraintEqualToAnchor:root.centerXAnchor],
         [gPill.topAnchor constraintEqualToAnchor:root.topAnchor constant:top],
         gWidthC, gHeightC,
-        [gIcon.widthAnchor constraintEqualToConstant:15], [gIcon.heightAnchor constraintEqualToConstant:15],
+        gIconW, gIconH,
         [row.centerXAnchor constraintEqualToAnchor:gPill.centerXAnchor],
         [row.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
         [row.widthAnchor constraintLessThanOrEqualToAnchor:gPill.widthAnchor constant:-10],
@@ -87,10 +120,9 @@ static CFAbsoluteTime gLastPaste;
         NSInteger gen = ++gGen;
         gIcon.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:7.5 weight:UIImageSymbolWeightBold]];
         gIcon.backgroundColor = color;
-        gIcon.layer.shadowColor = color.CGColor;
-        gPill.layer.borderColor = color.CGColor;
         gLabel.text = text;
         gWin.hidden = NO;
+        [self _applyStyle:color];
         // Trượt ra từ đảo xuống
         gPill.alpha = 0;
         gPill.transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -22), 0.6, 0.6);
@@ -113,7 +145,7 @@ static CFAbsoluteTime gLastPaste;
 
 + (void)showCopyText:(NSString *)text images:(NSUInteger)images {
     if (!gCopy) return;
-    if (CFAbsoluteTimeGetCurrent() - gLastPaste < 1.2) return;     // vừa dán: không báo "đã chép" chồng lên
+    if (CFAbsoluteTimeGetCurrent() - gLastPaste < 4) return;     // vừa dán: không báo "đã chép" chồng lên
     if (images) [self _show:[NSString stringWithFormat:@"%lu ảnh", (unsigned long)images] symbol:@"photo.fill" color:[UIColor colorWithRed:0.85 green:0.47 blue:0.16 alpha:1]];
     else [self _show:@"Đã chép" symbol:@"doc.on.doc.fill" color:[UIColor colorWithRed:0.11 green:0.56 blue:0.49 alpha:1]];
 }

@@ -117,6 +117,9 @@ static void MVLoadPrefs(void) {
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
+    [MVToast setWidth:[MVPref(@"toastW", @82) doubleValue] height:[MVPref(@"toastH", @24) doubleValue]
+               border:[MVPref(@"toastBorder", @YES) boolValue] borderColor:[MVPref(@"toastBorderColor", @0) integerValue]
+                 glow:[MVPref(@"toastGlow", @90) doubleValue] / 100.0];
     [MVPanelController setPairAllFolders:[MVPref(@"pairAllFolders", @YES) boolValue] picked:MVPref(@"pairFolders", @[])];
     [MVPanelController setSearchKeyboard:[MVPref(@"searchKeyboard", @0) integerValue]];
     [MVPanelController setSearchHandoff:^BOOL(NSInteger tab, NSString *folderID) {

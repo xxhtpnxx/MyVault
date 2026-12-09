@@ -277,6 +277,80 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thông báo · chiều rộng</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>toastW</string>
+			<key>default</key><real>82</real>
+			<key>min</key><real>60</real>
+			<key>max</key><real>160</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>20</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thông báo · chiều cao</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>toastH</string>
+			<key>default</key><real>24</real>
+			<key>min</key><real>18</real>
+			<key>max</key><real>40</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>11</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thông báo · viền và phát sáng</string>
+			<key>footerText</key><string>Phát sáng: 0 là tắt, 100 là đậm nhất (quầng màu quanh icon).</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Viền</string>
+			<key>key</key><string>toastBorder</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Màu viền</string>
+			<key>key</key><string>toastBorderColor</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
+			<key>validTitles</key>
+			<array><string>Theo loại (chép/ảnh/dán)</string><string>Trắng</string><string>Xám</string><string>Xanh dương</string><string>Hồng</string><string>Vàng</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thông báo · độ phát sáng</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>toastGlow</string>
+			<key>default</key><real>90</real>
+			<key>min</key><real>0</real>
+			<key>max</key><real>100</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>10</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Kiểu tiêu đề tin chữ</string>
 			<key>footerText</key><string>Dòng đầu của tin chữ: đậm, giá 💰 · diện tích 📐 · số tầng 🏢 · khu vực 📍 tô màu kèm icon. Khu vực lấy theo tên thư mục và tên phố đã thêm ở bộ lọc.</string>
 		</dict>

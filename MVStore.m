@@ -307,6 +307,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 - (void)pasteItem:(MVItem *)item { [self pasteItem:item text:nil]; }
 
 - (void)pasteItem:(MVItem *)item text:(NSString *)text {
+    if (!gClient && item) [MVToast suppressCopy];
     if (!gClient && item) [MVToast showPaste:(text ?: (item.type == MVItemTypeImage ? nil : item.text)) images:item.imageCount];
     if (gClient) {
         NSMutableDictionary *c = [@{ @"op": @"paste", @"uid": item.uid } mutableCopy];
@@ -381,7 +382,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"fullImages"])  { if (item) [self _writeFullImages:item toRoot:_commandRoot]; }
     else if ([op isEqualToString:@"selfCopy"])    {
         _expectText = c[@"text"];
-        if (item) { item.date = [NSDate date]; [self _saveItems]; [MVToast showCopyText:(c[@"text"] ?: item.text) images:(item.type == MVItemTypeImage ? item.imageCount : 0)]; }
+        if (item) { item.date = [NSDate date]; [self _saveItems]; [MVToast showPaste:(c[@"text"] ?: item.text) images:0]; }   // bảng trong app tự dán
     }
     else if ([op isEqualToString:@"folderColor"]) { if (folder) [self setColorIndex:[c[@"value"] integerValue] forFolder:folder]; }
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }

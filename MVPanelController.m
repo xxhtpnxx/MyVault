@@ -191,6 +191,7 @@ static NSString *MVStripFolderPrefix(NSString *name);
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
     id _kbObserver;
     NSArray<UIButton *> *_tabButtons;
+    UIStackView *_tabBar;
     NSMutableSet<NSString *> *_khoExpanded;   // căn kho đang mở tin gốc (giữ lâu)
     NSDictionary<NSString *, NSArray *> *_khoPhotos;
     BOOL _kbShown;
@@ -335,22 +336,24 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     for (NSInteger t = 0; t < 3; t++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         [b setTitle:tabTitles[t] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         b.titleLabel.lineBreakMode = NSLineBreakByClipping;
         b.tag = t;
         [b addTarget:self action:@selector(_tabTapped:) forControlEvents:UIControlEventTouchUpInside];
         [tabs addObject:b];
     }
     _tabButtons = tabs;
-    // khung cố định (không tự co giãn theo chữ — tránh vòng lặp bố cục làm treo SpringBoard)
-    UIView *tabBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 246, 34)];
-    CGFloat tw = (246 - 2 * 4) / 3.0;
-    for (NSInteger t = 0; t < 3; t++) {
-        UIButton *b = tabs[t];
-        b.frame = CGRectMake(t * (tw + 4), 0, tw, 34);
-        [tabBar addSubview:b];
-    }
-    self.navigationItem.titleView = tabBar;
+    // dòng thứ 2 dưới thanh trên: 3 tab rộng đều (khung cố định, không tự co giãn theo chữ)
+    UIStackView *tabBar = [[UIStackView alloc] initWithArrangedSubviews:tabs];
+    tabBar.distribution = UIStackViewDistributionFillEqually;
+    tabBar.spacing = 6;
+    tabBar.translatesAutoresizingMaskIntoConstraints = NO;
+    _tabBar = tabBar;
+    UILabel *navTitle = [UILabel new];
+    navTitle.text = @"CopyHTPN";
+    navTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    navTitle.textColor = [UIColor colorWithWhite:0.85 alpha:1];
+    self.navigationItem.titleView = navTitle;
     [self _updateTabButtons];
 
     UIButton *menuTile = MVTileButton(@"list.bullet", nil, kTintBlue);
@@ -473,16 +476,23 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
         [_sideBG.bottomAnchor constraintEqualToAnchor:_sidebar.bottomAnchor],
     ]];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [self.view addSubview:_tabBar];
+    [NSLayoutConstraint activateConstraints:@[
+        [_tabBar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
+        [_tabBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
+        [_tabBar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
+        [_tabBar.heightAnchor constraintEqualToConstant:34],
+    ]];
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
-        [_sidebar.topAnchor constraintEqualToAnchor:g.topAnchor constant:2],
+        [_sidebar.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:6],
         [_sidebar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-6],
         _sidebarWidth,
 
         [header.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:8],
         [header.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
-        [header.topAnchor constraintEqualToAnchor:g.topAnchor],
+        [header.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:4],
 
         [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],

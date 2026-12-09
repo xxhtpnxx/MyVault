@@ -110,6 +110,8 @@ static NSString *MVDisplayText(NSString *t) {
     NSLayoutConstraint *_textTopC, *_thumbTopC, *_textMidC, *_thumbMidC, *_textMinTopC;
     CGFloat _gridLaidCell, _gridW;
     NSInteger _gridLaidPos;
+    CGFloat _barCell, _barArrow, _barDW;
+    NSLayoutConstraint *_timeToDateC, *_timeToEdgeC;
     NSLayoutConstraint *_gridMidYC;
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
@@ -794,6 +796,8 @@ static NSString *MVDisplayText(NSString *t) {
     _gridLaidCell = S;
     _gridLaidPos = gGridPos;
     [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];
+    _timeToEdgeC.active = NO; _timeToEdgeC = nil; _timeToDateC = nil;
+    _gDate.hidden = _gTime.hidden = NO;
     if (gGridPos >= 2) { [self _buildBarConstraints]; return; }
     _gridW = W;
     _gridCons = @[
@@ -854,6 +858,11 @@ static NSString *MVDisplayText(NSString *t) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (gGridPos >= 2 && gMetaStyle == 2) {
+        BOOL dh = _gDate.hidden, th = _gTime.hidden;
+        [self _fitBarDates];
+        if (dh != _gDate.hidden || th != _gTime.hidden) [self setNeedsLayout];
+    }
     if (_photoRow && fabs(self.bounds.size.width - _photoLaidW) > 0.5) {   // bề ngang đổi (kéo cột thư mục, xoay…)
         [self _layoutPhotos];
         [self setNeedsLayout];
@@ -863,26 +872,29 @@ static NSString *MVDisplayText(NSString *t) {
 + (void)setGridOnLeft:(BOOL)left { gGridPos = left ? 1 : 0; }
 + (void)setGridPosition:(NSInteger)pos { gGridPos = MIN(MAX(pos, 0), 3); }
 
-// Thanh ngang: [tick][số][ngày][giờ] ……… [icon][chia sẻ][▲][▼]
+// Thanh ngang: [STT][tick][chia sẻ][▲][▼][icon app] ……… [giờ][ngày]   (icon nhỏ hơn khung lưới một chút)
 - (void)_buildBarConstraints {
     UIView *cv = self.contentView;
-    const CGFloat P = 4, S = gGridCell, G = 5, A = MAX(18, round(S * 0.8)), DW = MAX(36, round(S * 1.5)), DH = round(S * 0.8);
+    const CGFloat S = round(gGridCell * 0.85), P = 3, G = 4, A = MAX(18, round(S * 0.85)), DW = MAX(34, round(S * 1.6));
     _gridW = 0;
+    _barCell = S; _barArrow = A; _barDW = DW;
     NSMutableArray *c = [NSMutableArray arrayWithArray:@[
         [_grid.heightAnchor constraintEqualToConstant:S + 2 * P],
         [_grid.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],
         [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
         (gGridPos == 2 ? [_grid.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6]
                        : [_grid.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6]),
-        [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
-        [_gNum.leadingAnchor constraintEqualToAnchor:_gCheck.trailingAnchor constant:G],
-        [_gDate.leadingAnchor constraintEqualToAnchor:_gNum.trailingAnchor constant:G],
-        [_gTime.leadingAnchor constraintEqualToAnchor:_gDate.trailingAnchor constant:G],
-        [_gDown.trailingAnchor constraintEqualToAnchor:_grid.trailingAnchor constant:-P],
-        [_gUp.trailingAnchor constraintEqualToAnchor:_gDown.leadingAnchor constant:-G],
-        [_gShare.trailingAnchor constraintEqualToAnchor:_gUp.leadingAnchor constant:-G],
-        [_gIcon.trailingAnchor constraintEqualToAnchor:_gShare.leadingAnchor constant:-G],
+        [_gNum.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gCheck.leadingAnchor constraintEqualToAnchor:_gNum.trailingAnchor constant:G],
+        [_gShare.leadingAnchor constraintEqualToAnchor:_gCheck.trailingAnchor constant:G],
+        [_gUp.leadingAnchor constraintEqualToAnchor:_gShare.trailingAnchor constant:G],
+        [_gDown.leadingAnchor constraintEqualToAnchor:_gUp.trailingAnchor constant:G],
+        [_gIcon.leadingAnchor constraintEqualToAnchor:_gDown.trailingAnchor constant:G],
+        [_gDate.trailingAnchor constraintEqualToAnchor:_grid.trailingAnchor constant:-P],
     ]];
+    _timeToDateC = [_gTime.trailingAnchor constraintEqualToAnchor:_gDate.leadingAnchor constant:-G];
+    _timeToEdgeC = [_gTime.trailingAnchor constraintEqualToAnchor:_grid.trailingAnchor constant:-P];
+    [c addObject:_timeToDateC];
     for (UIView *v in @[_gCheck, _gNum, _gIcon, _gShare]) {
         [c addObject:[v.widthAnchor constraintEqualToConstant:S]];
         [c addObject:[v.heightAnchor constraintEqualToConstant:S]];
@@ -893,9 +905,9 @@ static NSString *MVDisplayText(NSString *t) {
         [c addObject:[v.heightAnchor constraintEqualToConstant:S]];
         [c addObject:[v.centerYAnchor constraintEqualToAnchor:_grid.centerYAnchor]];
     }
-    for (UIView *v in @[_gDate, _gTime]) {
+    for (UIView *v in @[_gDate, _gTime]) {                 // ô ngày, giờ cao bằng icon
         [c addObject:[v.widthAnchor constraintEqualToConstant:DW]];
-        [c addObject:[v.heightAnchor constraintEqualToConstant:DH]];
+        [c addObject:[v.heightAnchor constraintEqualToConstant:S]];
         [c addObject:[v.centerYAnchor constraintEqualToAnchor:_grid.centerYAnchor]];
     }
     if (gGridPos == 2) {
@@ -906,10 +918,23 @@ static NSString *MVDisplayText(NSString *t) {
     }
     _gridCons = c;
     [NSLayoutConstraint activateConstraints:_gridCons];
-    CGFloat fs = MAX(7.5, S * 0.34);
-    _gDate.font = _gTime.font = [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightMedium];
-    _gNum.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6.5, S * 0.3) weight:UIFontWeightBold];
-    _gCheck.titleLabel.font = [UIFont systemFontOfSize:MAX(9, S * 0.46) weight:UIFontWeightBold];
+    _gDate.font = _gTime.font = [UIFont monospacedDigitSystemFontOfSize:MAX(8, S * 0.4) weight:UIFontWeightSemibold];
+    _gNum.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6.5, S * 0.32) weight:UIFontWeightBold];
+    _gCheck.titleLabel.font = [UIFont systemFontOfSize:MAX(9, S * 0.48) weight:UIFontWeightBold];
+    [self _fitBarDates];
+}
+
+// Chật thì ẩn ngày trước, rồi đến giờ — không bao giờ đè lên các nút
+- (void)_fitBarDates {
+    if (gGridPos < 2 || _grid.hidden || !_timeToDateC) return;
+    CGFloat w = _grid.bounds.size.width > 50 ? _grid.bounds.size.width : self.contentView.bounds.size.width - 16;
+    CGFloat used = 3 + _barCell * 4 + _barArrow * 2 + 4 * 5 + 3;
+    CGFloat room = w - used;
+    BOOL showDate = room >= 2 * (_barDW + 4) + 4, showTime = room >= _barDW + 8;
+    _gDate.hidden = !showDate;
+    _gTime.hidden = !showTime;
+    _timeToDateC.active = showDate;
+    _timeToEdgeC.active = !showDate;
 }
 
 #pragma mark - Kiểu tiêu đề (dòng đầu của tin chữ)

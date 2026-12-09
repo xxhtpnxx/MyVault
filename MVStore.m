@@ -394,6 +394,19 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
     else if ([op isEqualToString:@"shortcut"])    { if (item) [self updateItem:item shortcut:c[@"shortcut"]]; }
     else if ([op isEqualToString:@"attach"])      { MVItem *img = [self itemWithUID:c[@"image"]]; if (item && img) [self _attachImagesOf:img toItem:item tag:c[@"tag"]]; }
+    else if ([op isEqualToString:@"addImages"])   {
+        NSMutableArray *datas = [NSMutableArray array];
+        NSString *dir = [_commandRoot stringByAppendingPathComponent:@"incoming"];
+        for (NSString *f in c[@"files"]) {
+            if (![f isKindOfClass:NSString.class] || [f containsString:@"/"]) continue;
+            NSString *p = [dir stringByAppendingPathComponent:f];
+            NSData *d = [NSData dataWithContentsOfFile:p];
+            if (d) [datas addObject:d];
+            [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+        }
+        if (item) [self _appendImageData:datas toItem:item];
+    }
+    else if ([op isEqualToString:@"openZalo"])    { if (self.actionHandler) self.actionHandler(@"openZalo", @{ @"phone": c[@"phone"] ?: @"" }, _commandRoot, nil); }
     else if ([op isEqualToString:@"detach"])      { if (item) [self _detachImagesFrom:item newUID:c[@"new"]]; }
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
@@ -1201,6 +1214,51 @@ static NSData *MVFreshJPEG(NSData *src) {
         if (![fm fileExistsAtPath:to]) [fm copyItemAtPath:from toPath:to error:nil];
     }
     [self _saveItems];
+}
+
+// Kho hàng: thêm ảnh vào tin (JPEG nén nhẹ, cạnh dài tối đa 1600)
+static NSData *MVKhoJPEG(UIImage *img) {
+    CGFloat side = MAX(img.size.width, img.size.height), scale = side > 1600 ? 1600 / side : 1;
+    if (scale < 1) {
+        CGSize sz = CGSizeMake(round(img.size.width * scale), round(img.size.height * scale));
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1;
+        img = [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:f] imageWithActions:^(UIGraphicsImageRendererContext *c) { [img drawInRect:(CGRect){CGPointZero, sz}]; }];
+    }
+    return UIImageJPEGRepresentation(img, 0.8);
+}
+
+- (void)_appendImageData:(NSArray<NSData *> *)datas toItem:(MVItem *)text {
+    if (!datas.count || !text) return;
+    NSMutableArray *names = [NSMutableArray arrayWithArray:text.imageNames ?: (text.imageName ? @[text.imageName] : @[])];
+    NSString *tag = [[NSUUID UUID].UUIDString substringToIndex:6];
+    [[NSFileManager defaultManager] createDirectoryAtPath:MVImageDir() withIntermediateDirectories:YES attributes:nil error:nil];
+    for (NSData *d in datas) {
+        NSString *name = [NSString stringWithFormat:@"%@-k%@-%lu.jpg", text.uid, tag, (unsigned long)names.count];
+        [d writeToFile:[MVImageDir() stringByAppendingPathComponent:name] atomically:YES];
+        [names addObject:name];
+    }
+    text.imageNames = names;
+    text.imageName = names.firstObject;
+    if (text.pixelSize.width <= 0) { UIImage *i = [UIImage imageWithData:datas.firstObject]; if (i) text.pixelSize = CGSizeMake(i.size.width * i.scale, i.size.height * i.scale); }
+    [self _saveItems];
+}
+
+- (void)addImages:(NSArray<UIImage *> *)images toItem:(MVItem *)item {
+    if (!images.count || !item) return;
+    NSMutableArray *datas = [NSMutableArray array];
+    for (UIImage *i in images) { NSData *d = MVKhoJPEG(i); if (d) [datas addObject:d]; }
+    if (gClient) {   // trong app: ghi file vào thư mục chung, SpringBoard nhận và gắn vào tin
+        NSString *dir = [gClientRoot stringByAppendingPathComponent:@"incoming"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSMutableArray *files = [NSMutableArray array];
+        for (NSData *d in datas) {
+            NSString *n = [[NSUUID UUID].UUIDString stringByAppendingPathExtension:@"jpg"];
+            if ([d writeToFile:[dir stringByAppendingPathComponent:n] atomically:YES]) [files addObject:n];
+        }
+        [self _send:@{ @"op": @"addImages", @"uid": item.uid, @"files": files }];
+        return;
+    }
+    [self _appendImageData:datas toItem:item];
 }
 
 - (void)copyImagesOfItem:(MVItem *)item {

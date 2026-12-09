@@ -190,6 +190,7 @@ static NSString *MVStripFolderPrefix(NSString *name);
     NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
     id _kbObserver;
+    NSArray<UIButton *> *_tabButtons;
     NSMutableSet<NSString *> *_khoExpanded;   // căn kho đang mở tin gốc (giữ lâu)
     NSDictionary<NSString *, NSArray *> *_khoPhotos;
     BOOL _kbShown;
@@ -270,6 +271,7 @@ static const MVTint kTintTeal   = { 0x0F2E2A, 0x1D8F7E, 0x3FE0C5 };
 static const MVTint kTintOrange = { 0x2B1606, 0xD9772A, 0xFFA45C };
 static const MVTint kTintGold   = { 0x2A2305, 0xCFAE2A, 0xF3D257 };
 static const MVTint kTintRed    = { 0x2A0B10, 0xC23A4E, 0xFF6B80 };
+static const MVTint kTintChipOff = { 0x161618, 0x3A3A3E, 0xD0D0D4 };
 
 static void MVStyleTile(UIButton *b, MVTint t, CGFloat radius) {
     b.backgroundColor = MVHex(t.bg);
@@ -327,7 +329,27 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
                                         NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] } forState:UIControlStateSelected];
     [_segment setTitleTextAttributes:@{ NSForegroundColorAttributeName: [UIColor colorWithWhite:0.72 alpha:1] } forState:UIControlStateNormal];
     [_segment addTarget:self action:@selector(_applyMode) forControlEvents:UIControlEventValueChanged];
-    self.navigationItem.titleView = _segment;
+    // 3 nút riêng: Lịch sử · Yêu thích · Kho hàng (_segment chỉ giữ trạng thái tab)
+    NSMutableArray *tabs = [NSMutableArray array];
+    NSArray *tabTitles = @[@"↺ Lịch sử", @"★ Yêu thích", @"📦 Kho"];
+    for (NSInteger t = 0; t < 3; t++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:tabTitles[t] forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        b.titleLabel.minimumScaleFactor = 0.75;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 5);
+        b.tag = t;
+        [b addTarget:self action:@selector(_tabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [b.heightAnchor constraintEqualToConstant:34].active = YES;
+        [tabs addObject:b];
+    }
+    _tabButtons = tabs;
+    UIStackView *tabBar = [[UIStackView alloc] initWithArrangedSubviews:tabs];
+    tabBar.spacing = 5;
+    tabBar.distribution = UIStackViewDistributionFillProportionally;
+    self.navigationItem.titleView = tabBar;
+    [self _updateTabButtons];
 
     UIButton *menuTile = MVTileButton(@"list.bullet", nil, kTintBlue);
     [menuTile.widthAnchor constraintEqualToConstant:36].active = YES;
@@ -957,7 +979,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     if (sel.parentID) [MVExpanded() addObject:sel.parentID];
     MVFolder *kho = [self _khoFolder];
     if ([self _inKho] && !_sidebar.isEditing) {           // chế độ Kho hàng: chỉ hiện khu vực của kho
-        rows = [NSMutableArray arrayWithObjects:@"<", kho, nil];
+        rows = [NSMutableArray arrayWithObjects:kho, nil];
         [rows addObjectsFromArray:[store childrenOfFolder:kho]];
         [rows addObject:@"👤"];
         [rows addObject:@"+"];
@@ -965,8 +987,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         return;
     }
     for (MVFolder *top in [store childrenOfFolder:nil]) {
+        if (top == kho && !_sidebar.isEditing) continue;   // kho hàng có nút riêng trên thanh trên
         [rows addObject:top];
-        if (top == kho && !_sidebar.isEditing) continue;   // thư mục con của kho chỉ hiện khi vào kho
         if (_sidebar.isEditing || [MVExpanded() containsObject:top.uid])
             [rows addObjectsFromArray:[store childrenOfFolder:top]];
     }
@@ -1404,6 +1426,7 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [_list reloadData];
     [self _restoreListSelection];
     [self _updateGatherBar];
+    [self _updateTabButtons];
 }
 
 - (void)_updateCounts {
@@ -1425,6 +1448,34 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 }
 
 #pragma mark - Kho hàng (chế độ riêng)
+
+- (void)_tabTapped:(UIButton *)b {
+    NSInteger t = b.tag;
+    BOOL wasKho = [self _inKho];
+    if (t == 2) {
+        MVFolder *k = [self _khoFolder] ?: [[MVStore shared] addFolderNamed:@"KHO HÀNG"];
+        _segment.selectedSegmentIndex = kTabFavorites;
+        gLastFolderID = k.uid;
+    } else {
+        _segment.selectedSegmentIndex = t == 0 ? kTabHistory : kTabFavorites;
+        if (t == 1 && wasKho) gLastFolderID = nil;
+    }
+    [_khoExpanded removeAllObjects];
+    _list.dragInteractionEnabled = YES;
+    [self _applyMode];
+    [self _updateTabButtons];
+}
+
+- (void)_updateTabButtons {
+    NSInteger cur = [self _inKho] ? 2 : ([self _isFavorites] ? 1 : 0);
+    MVTint tints[3] = { kTintBlue, kTintTeal, kTintGold };
+    for (UIButton *b in _tabButtons) {
+        BOOL on = b.tag == cur;
+        MVStyleTile(b, on ? tints[b.tag] : kTintChipOff, 5);
+        b.layer.borderWidth = on ? 1.5 : 1;
+        b.alpha = on ? 1 : 0.8;
+    }
+}
 
 - (NSUInteger)_photoCount:(NSArray<MVItem *> *)items {
     NSUInteger n = 0;
@@ -1724,7 +1775,6 @@ static BOOL gStartSearch = NO;
 
 #pragma mark - Bộ lọc tìm kiếm (2 hàng, hiện khi bấm ô tìm kiếm)
 
-static const MVTint kTintChipOff = { 0x161618, 0x3A3A3E, 0xD0D0D4 };
 static NSArray<NSString *> *MVFilterKeys(void) { return @[@"time", @"scope", @"place", @"price", @"area", @"floor"]; }
 static NSMutableArray<NSString *> *gCustomPlaces;   // khu vực tự nhập (giữ đến khi SpringBoard khởi động lại)
 

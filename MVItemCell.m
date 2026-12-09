@@ -40,7 +40,8 @@ static NSMutableDictionary<NSString *, NSValue *> *MVSizeCache(void) {
 
 static NSInteger gMetaStyle = 2;
 static NSInteger gPhotoCount[2] = { 4, 3 };   // [Lịch sử, Yêu thích]
-static BOOL gGridLeft = NO;
+static NSInteger gGridPos = 0;                    // cụm khung: 0 phải · 1 trái · 2 thanh trên · 3 thanh dưới
+#define gGridLeft (gGridPos == 1)
 static NSInteger gTitleStyle[2] = {3, 3};       // kiểu tiêu đề tin chữ: [Lịch sử, Yêu thích]                       // cụm khung nằm bên trái tin
 static CGFloat gGridCell = 26;                  // cỡ ô vuông trong khung bên phải
 static CGFloat gPhotoH[2] = { 64, 64 }, gPhotoW[2] = { 66, 66 };
@@ -108,6 +109,8 @@ static NSString *MVDisplayText(NSString *t) {
     NSArray<NSLayoutConstraint *> *_gridCons;
     NSLayoutConstraint *_textTopC, *_thumbTopC, *_textMidC, *_thumbMidC, *_textMinTopC;
     CGFloat _gridLaidCell, _gridW;
+    NSInteger _gridLaidPos;
+    NSLayoutConstraint *_gridMidYC;
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_checkUpC, *_checkMidC, *_numBelowC, *_numMidC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -179,9 +182,15 @@ static NSString *MVDisplayText(NSString *t) {
 // Cột nhỏ cạnh cột giờ: ô tick ở trên, số thứ tự ở dưới (cân đối giữa dòng)
 - (void)_updateSideColumn {
     if (gMetaStyle == 2) {                                // khung lưới bên phải thay cho cột cũ
-        if (_gridLaidCell != gGridCell) [self _buildGridConstraints];
-        _textTopC.active = NO; _thumbTopC.active = NO;
-        _textMinTopC.active = YES; _textMidC.active = YES; _thumbMidC.active = YES;
+        if (_gridLaidCell != gGridCell || _gridLaidPos != gGridPos) [self _buildGridConstraints];
+        BOOL bar = gGridPos >= 2;
+        if (bar) {                                        // thanh ngang trên / dưới tin: nội dung dùng hết bề ngang
+            _textMidC.active = NO; _thumbMidC.active = NO; _textMinTopC.active = NO; _gridMidYC.active = NO;
+            _textTopC.active = gGridPos == 3; _thumbTopC.active = YES;
+        } else {
+            _textTopC.active = NO; _thumbTopC.active = NO;
+            _textMinTopC.active = YES; _textMidC.active = YES; _thumbMidC.active = YES;
+        }
         BOOL tickOn = _check.hidden == NO || _gCheck.hidden == NO;
         (void)tickOn;
         _grid.hidden = NO;
@@ -189,8 +198,8 @@ static NSString *MVDisplayText(NSString *t) {
         _check.alpha = 0;
         _checkW.constant = 0;
         _checkUpC.active = NO; _numBelowC.active = NO; _checkMidC.active = YES; _numMidC.active = YES;
-        _gridTrailC.active = !gGridLeft; _gridLeadC.active = gGridLeft;
-        CGFloat extra = gGridLeft ? 8 - 48 - 4 : 6 + _gridW + 6 - 48 - 4;   // text dừng trước khung (hoặc sát mép phải khi khung bên trái)
+        _gridTrailC.active = !bar && !gGridLeft; _gridLeadC.active = !bar && gGridLeft;
+        CGFloat extra = (bar || gGridLeft) ? 8 - 48 - 4 : 6 + _gridW + 6 - 48 - 4;   // text dừng trước khung (hoặc sát mép phải khi khung bên trái)
         _textTrailRight.constant = -4 - extra;
         _titleTrailRight.constant = -4 - extra;
         _infoTrailRight.constant = -4 - extra;
@@ -199,6 +208,7 @@ static NSString *MVDisplayText(NSString *t) {
         return;
     }
     _grid.hidden = YES;
+    if (_gridCons.count) { [NSLayoutConstraint deactivateConstraints:_gridCons]; _gridCons = nil; _gridLaidCell = 0; }
     _textMidC.active = NO; _thumbMidC.active = NO; _textMinTopC.active = NO;
     _textTopC.active = YES; _thumbTopC.active = YES;
     for (UIView *v in @[_day, _icon, _date, _number, _shareButton, _sideBox, _sideSep, _pin, _check]) v.alpha = 1;
@@ -601,7 +611,7 @@ static NSString *MVDisplayText(NSString *t) {
     _gridLeadC = [_grid.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6];
     _rightOnly = @[
         _textLeadEdge,
-        [_grid.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        (_gridMidYC = [_grid.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor]),
         [cv.heightAnchor constraintGreaterThanOrEqualToAnchor:_grid.heightAnchor constant:10],
         [_sideBox.trailingAnchor constraintEqualToAnchor:_day.trailingAnchor constant:3],
         _checkRightC,
@@ -693,6 +703,7 @@ static NSString *MVDisplayText(NSString *t) {
     if (right) {
         [NSLayoutConstraint deactivateConstraints:_leftOnly];
         [NSLayoutConstraint activateConstraints:_rightOnly];
+        _gridMidYC.active = gGridPos < 2;
     } else {
         _gridTrailC.active = _gridLeadC.active = NO;
         [NSLayoutConstraint deactivateConstraints:_rightOnly];
@@ -777,7 +788,9 @@ static NSString *MVDisplayText(NSString *t) {
     const CGFloat A = MAX(16, round(S * 0.7)), C3 = C2 + S + G;         // cột ▲▼ (to hơn cho dễ bấm)
     const CGFloat W = C3 + A + P, DW = floor((W - 2 * P - G) / 2);       // ngày / giờ chia đều cả bề ngang
     _gridLaidCell = S;
+    _gridLaidPos = gGridPos;
     [NSLayoutConstraint deactivateConstraints:_gridCons ?: @[]];
+    if (gGridPos >= 2) { [self _buildBarConstraints]; return; }
     _gridW = W;
     _gridCons = @[
         [_grid.widthAnchor constraintEqualToConstant:W],
@@ -822,7 +835,8 @@ static NSString *MVDisplayText(NSString *t) {
     for (NSLayoutConstraint *c in ws) c.constant = 0;
     for (NSLayoutConstraint *c in gs) c.constant = 0;
     if (!_photoRow) { _thumbWidth.constant = 0; return; }
-    CGFloat frameW = gMetaStyle == 2 ? rowW - 11 - (_gridW + 12) - 6
+    CGFloat frameW = gMetaStyle == 2 && gGridPos >= 2 ? rowW - 11 - 14
+                   : gMetaStyle == 2 ? rowW - 11 - (_gridW + 12) - 6
                                      : rowW - 11 - 52 - (_checkW.constant > 0 ? (_sideBox.hidden ? 30 : 40) : 4) - 10;   // lề · khung / cột giờ · lề
     NSUInteger n = MAX(_photoShown, (NSUInteger)1);
     if (n == 1) {                                         // 1 ảnh: khung rộng 1,5 lần chiều cao, chừa chỗ cho chữ
@@ -842,7 +856,57 @@ static NSString *MVDisplayText(NSString *t) {
     }
 }
 
-+ (void)setGridOnLeft:(BOOL)left { gGridLeft = left; }
++ (void)setGridOnLeft:(BOOL)left { gGridPos = left ? 1 : 0; }
++ (void)setGridPosition:(NSInteger)pos { gGridPos = MIN(MAX(pos, 0), 3); }
+
+// Thanh ngang: [tick][số][ngày][giờ] ……… [icon][chia sẻ][▲][▼]
+- (void)_buildBarConstraints {
+    UIView *cv = self.contentView;
+    const CGFloat P = 4, S = gGridCell, G = 5, A = MAX(18, round(S * 0.8)), DW = MAX(36, round(S * 1.5)), DH = round(S * 0.8);
+    _gridW = 0;
+    NSMutableArray *c = [NSMutableArray arrayWithArray:@[
+        [_grid.heightAnchor constraintEqualToConstant:S + 2 * P],
+        [_grid.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],
+        [_grid.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        (gGridPos == 2 ? [_grid.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6]
+                       : [_grid.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6]),
+        [_gCheck.leadingAnchor constraintEqualToAnchor:_grid.leadingAnchor constant:P],
+        [_gNum.leadingAnchor constraintEqualToAnchor:_gCheck.trailingAnchor constant:G],
+        [_gDate.leadingAnchor constraintEqualToAnchor:_gNum.trailingAnchor constant:G],
+        [_gTime.leadingAnchor constraintEqualToAnchor:_gDate.trailingAnchor constant:G],
+        [_gDown.trailingAnchor constraintEqualToAnchor:_grid.trailingAnchor constant:-P],
+        [_gUp.trailingAnchor constraintEqualToAnchor:_gDown.leadingAnchor constant:-G],
+        [_gShare.trailingAnchor constraintEqualToAnchor:_gUp.leadingAnchor constant:-G],
+        [_gIcon.trailingAnchor constraintEqualToAnchor:_gShare.leadingAnchor constant:-G],
+    ]];
+    for (UIView *v in @[_gCheck, _gNum, _gIcon, _gShare]) {
+        [c addObject:[v.widthAnchor constraintEqualToConstant:S]];
+        [c addObject:[v.heightAnchor constraintEqualToConstant:S]];
+        [c addObject:[v.centerYAnchor constraintEqualToAnchor:_grid.centerYAnchor]];
+    }
+    for (UIView *v in @[_gUp, _gDown]) {
+        [c addObject:[v.widthAnchor constraintEqualToConstant:A]];
+        [c addObject:[v.heightAnchor constraintEqualToConstant:S]];
+        [c addObject:[v.centerYAnchor constraintEqualToAnchor:_grid.centerYAnchor]];
+    }
+    for (UIView *v in @[_gDate, _gTime]) {
+        [c addObject:[v.widthAnchor constraintEqualToConstant:DW]];
+        [c addObject:[v.heightAnchor constraintEqualToConstant:DH]];
+        [c addObject:[v.centerYAnchor constraintEqualToAnchor:_grid.centerYAnchor]];
+    }
+    if (gGridPos == 2) {
+        [c addObject:[_text.topAnchor constraintEqualToAnchor:_grid.bottomAnchor constant:6]];
+    } else {
+        [c addObject:[_grid.topAnchor constraintGreaterThanOrEqualToAnchor:_text.bottomAnchor constant:6]];
+        [c addObject:[_grid.topAnchor constraintGreaterThanOrEqualToAnchor:_thumb.bottomAnchor constant:6]];
+    }
+    _gridCons = c;
+    [NSLayoutConstraint activateConstraints:_gridCons];
+    CGFloat fs = MAX(7.5, S * 0.34);
+    _gDate.font = _gTime.font = [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightMedium];
+    _gNum.font = [UIFont monospacedDigitSystemFontOfSize:MAX(6.5, S * 0.3) weight:UIFontWeightBold];
+    _gCheck.titleLabel.font = [UIFont systemFontOfSize:MAX(9, S * 0.46) weight:UIFontWeightBold];
+}
 
 #pragma mark - Kiểu tiêu đề (dòng đầu của tin chữ)
 

@@ -9,7 +9,7 @@ TWEAK_NAME = CopyHTPN
 
 CopyHTPN_FILES = Tweak.x MVStore.m MVPanelController.m MVItemCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m MVSnapshot.m MVAppHost.m MVCardContainer.m MVLicense.m MVBackup.m MVScriptRunner.m MVExtras.m MVFBPicker.m MVCopyVault.m MVSettingsController.m MVKho.m
 CopyHTPN_CFLAGS = -fobjc-arc
-CopyHTPN_FRAMEWORKS = UIKit UniformTypeIdentifiers Security JavaScriptCore ImageIO
+CopyHTPN_FRAMEWORKS = UIKit PhotosUI UniformTypeIdentifiers Security JavaScriptCore ImageIO
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

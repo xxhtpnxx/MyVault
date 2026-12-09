@@ -15,7 +15,8 @@
 + (NSAttributedString *)pillsForLine:(NSString *)line fontSize:(CGFloat)size;
 + (BOOL)item:(MVItem *)item matchesQuery:(NSString *)q;         // tên, chữ, vài số cuối SĐT, tên đầu chủ
 + (void)call:(NSString *)phone;
-+ (void)zalo:(NSString *)phone;
++ (void)zalo:(NSString *)phone;                // Zalo chính (không phải bản nhân bản)
++ (void)openZaloInSpringBoard:(NSString *)phone;
 @end
 
 @interface MVKhoCell : UITableViewCell

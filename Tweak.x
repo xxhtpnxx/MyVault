@@ -104,7 +104,7 @@ static void MVLoadPrefs(void) {
     [MVItemCell setGridCellSize:[MVPref(@"gridCellSize", @26) doubleValue]];
     [MVItemCell setTitleStyle:[MVPref(@"titleStyleHist", @3) integerValue] favorites:NO];
     [MVItemCell setTitleStyle:[MVPref(@"titleStyleFav", @3) integerValue] favorites:YES];
-    [MVItemCell setGridOnLeft:[MVPref(@"gridSide", @0) integerValue] == 1];
+    [MVItemCell setGridPosition:[MVPref(@"gridSide", @0) integerValue]];
     [MVCardContainer setHeightRatio:[MVPref(@"panelHeight", @85) doubleValue] / 100.0];
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
@@ -864,6 +864,7 @@ static void MVPanelAction(NSString *name, NSDictionary *args, NSString *appRoot,
     if (isSB) {
         %init(SB);
         [MVStore shared].actionHandler = ^(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done) {
+            if ([name isEqualToString:@"openZalo"]) { [MVKho openZaloInSpringBoard:args[@"phone"]]; return; }
             MVPanelAction(name, args, appRoot, done);
         };
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditAck),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

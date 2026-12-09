@@ -3,6 +3,8 @@
 #import "MVShared.h"
 #import "MVTextPrompt.h"
 #import "MVItemCell.h"
+#import <PhotosUI/PhotosUI.h>
+#import <objc/message.h>
 
 static NSMutableArray<NSDictionary *> *gOwners;
 
@@ -226,7 +228,32 @@ static NSTextAttachment *MVKPill(NSString *s, unsigned int fg, unsigned int bg, 
 
 + (void)zalo:(NSString *)phone {
     if (!phone.length) return;
-    [UIApplication.sharedApplication openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:phone]] options:@{} completionHandler:nil];
+    MVStore *store = [MVStore shared];
+    UIPasteboard.generalPasteboard.string = phone;        // có sẵn số để dán nếu Zalo chưa tự mở đúng cuộc trò chuyện
+    [store syncChangeCount];
+    if (store.isClient) { [store sendCommand:@{ @"op": @"openZalo", @"phone": phone }]; return; }
+    [self openZaloInSpringBoard:phone];
+}
+
+// Mở đúng app Zalo chính (com.vng.zalo) kèm link zalo.me/<sđt> — không để iOS chọn "Zalo 2"
++ (void)openZaloInSpringBoard:(NSString *)phone {
+    if (![phone isKindOfClass:NSString.class] || !phone.length) return;
+    NSURL *url = [NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:phone]];
+    NSString *bid = @"com.vng.zalo";
+    id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
+    BOOL installed = [ws respondsToSelector:NSSelectorFromString(@"applicationIsInstalled:")]
+        && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, NSSelectorFromString(@"applicationIsInstalled:"), bid);
+    Class fbs = NSClassFromString(@"FBSSystemService");
+    id svc = [fbs respondsToSelector:NSSelectorFromString(@"sharedService")] ? ((id (*)(id, SEL))objc_msgSend)(fbs, NSSelectorFromString(@"sharedService")) : nil;
+    SEL open = NSSelectorFromString(@"openApplication:options:withResult:");
+    if (installed && [svc respondsToSelector:open]) {
+        NSDictionary *opts = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES };
+        ((void (*)(id, SEL, id, id, id))objc_msgSend)(svc, open, bid, opts, ^(NSError *e) {
+            if (e) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil]; });
+        });
+        return;
+    }
+    [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 @end
 
@@ -355,10 +382,81 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
 
 #pragma mark - Chi tiết căn (ảnh, tin gốc, đầu chủ)
 
+@interface MVKhoDetailController () <PHPickerViewControllerDelegate>
+@end
+
 @implementation MVKhoDetailController {
     MVItem *_item;
     NSArray<MVItem *> *_photoItems;
     NSMutableArray<UIImageView *> *_views;
+    UIStackView *_row;
+    UIScrollView *_gal;
+    UILabel *_countL;
+}
+
+- (UIImageView *)_addImageView:(UIImage *)img {
+    UIImageView *iv = [[UIImageView alloc] initWithImage:img];
+    iv.contentMode = UIViewContentModeScaleAspectFill;
+    iv.clipsToBounds = YES;
+    iv.layer.cornerRadius = 6;
+    iv.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1];
+    [iv.widthAnchor constraintEqualToConstant:150].active = YES;
+    [_row addArrangedSubview:iv];
+    [_views addObject:iv];
+    return iv;
+}
+
+- (void)_updateCount {
+    _countL.text = _views.count ? [NSString stringWithFormat:@"📷 %lu ảnh · nén nhẹ khi thêm (tối đa 1600px)", (unsigned long)_views.count]
+                                : @"📷 Chưa có ảnh — Thêm từ Ảnh, hoặc chép ảnh trong CopyHTPN rồi bấm Dán ảnh";
+}
+
+- (void)_addImages:(NSArray<UIImage *> *)imgs {
+    if (!imgs.count) return;
+    [[MVStore shared] addImages:imgs toItem:_item];
+    for (UIImage *i in imgs) [self _addImageView:i];
+    _gal.hidden = NO;
+    [self _updateCount];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+}
+
+- (void)_pastePhotos {
+    NSArray<UIImage *> *imgs = UIPasteboard.generalPasteboard.images;
+    if (!imgs.count) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Bộ nhớ tạm không có ảnh"
+            message:@"Chép ảnh trước (trong CopyHTPN: chạm tin ảnh / chia sẻ → Sao chép), rồi bấm Dán ảnh." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    [self _addImages:imgs];
+}
+
+- (void)_pickPhotos {
+    PHPickerConfiguration *cfg = [PHPickerConfiguration new];
+    cfg.filter = [PHPickerFilter imagesFilter];
+    cfg.selectionLimit = 0;
+    PHPickerViewController *p = [[PHPickerViewController alloc] initWithConfiguration:cfg];
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (!results.count) return;
+    NSMutableArray *imgs = [NSMutableArray array];
+    dispatch_group_t g = dispatch_group_create();
+    NSLock *lock = [NSLock new];
+    for (PHPickerResult *r in results) {
+        if (![r.itemProvider canLoadObjectOfClass:UIImage.class]) continue;
+        dispatch_group_enter(g);
+        [r.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(id obj, NSError *e) {
+            if ([obj isKindOfClass:UIImage.class]) { [lock lock]; [imgs addObject:obj]; [lock unlock]; }
+            dispatch_group_leave(g);
+        }];
+    }
+    __weak typeof(self) ws = self;
+    dispatch_group_notify(g, dispatch_get_main_queue(), ^{ [ws _addImages:imgs]; });
 }
 
 - (instancetype)initWithItem:(MVItem *)item photoItems:(NSArray<MVItem *> *)photoItems {
@@ -392,46 +490,47 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     // Ảnh: chỉ tải khi mở căn
     NSMutableArray<NSArray *> *refs = [NSMutableArray array];   // [item, index]
     for (MVItem *p in _photoItems) for (NSUInteger k = 0; k < p.imageCount; k++) [refs addObject:@[p, @(k)]];
-    if (refs.count) {
-        UIScrollView *gal = [UIScrollView new];
-        gal.showsHorizontalScrollIndicator = NO;
-        [gal.heightAnchor constraintEqualToConstant:200].active = YES;
-        UIStackView *row = [UIStackView new];
-        row.spacing = 6;
-        row.translatesAutoresizingMaskIntoConstraints = NO;
-        [gal addSubview:row];
-        [NSLayoutConstraint activateConstraints:@[
-            [row.leadingAnchor constraintEqualToAnchor:gal.contentLayoutGuide.leadingAnchor], [row.trailingAnchor constraintEqualToAnchor:gal.contentLayoutGuide.trailingAnchor],
-            [row.topAnchor constraintEqualToAnchor:gal.contentLayoutGuide.topAnchor], [row.bottomAnchor constraintEqualToAnchor:gal.contentLayoutGuide.bottomAnchor],
-            [row.heightAnchor constraintEqualToAnchor:gal.frameLayoutGuide.heightAnchor],
-        ]];
-        _views = [NSMutableArray array];
-        for (NSUInteger n = 0; n < refs.count; n++) {
-            UIImageView *iv = [UIImageView new];
-            iv.contentMode = UIViewContentModeScaleAspectFill;
-            iv.clipsToBounds = YES;
-            iv.layer.cornerRadius = 6;
-            iv.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1];
-            [iv.widthAnchor constraintEqualToConstant:150].active = YES;
-            [row addArrangedSubview:iv];
-            [_views addObject:iv];
-            MVItem *p = refs[n][0]; NSUInteger k = [refs[n][1] unsignedIntegerValue];
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-                UIImage *img = [[MVStore shared] fullImageForItem:p index:k] ?: [p imageAtIndex:k];
-                dispatch_async(dispatch_get_main_queue(), ^{ iv.image = img; });
-            });
-        }
-        [st addArrangedSubview:gal];
-        UIButton *share = MVKBtn(@"↑ Chia sẻ ảnh", 0x0B1E3A, 0x2F6FE0, 0x6AA3FF);
-        for (NSLayoutConstraint *c in share.constraints) if (c.firstAttribute == NSLayoutAttributeWidth) c.active = NO;
-        [share addTarget:self action:@selector(_shareImages:) forControlEvents:UIControlEventTouchUpInside];
-        UILabel *cnt = [UILabel new];
-        cnt.text = [NSString stringWithFormat:@"📷 %lu ảnh", (unsigned long)refs.count];
-        cnt.font = [UIFont systemFontOfSize:12]; cnt.textColor = UIColor.secondaryLabelColor;
-        UIStackView *bar = [[UIStackView alloc] initWithArrangedSubviews:@[cnt, share]];
-        bar.distribution = UIStackViewDistributionFillEqually; bar.spacing = 8;
-        [st addArrangedSubview:bar];
+    UIScrollView *gal = [UIScrollView new];
+    gal.showsHorizontalScrollIndicator = NO;
+    [gal.heightAnchor constraintEqualToConstant:200].active = YES;
+    _row = [UIStackView new];
+    _row.spacing = 6;
+    _row.translatesAutoresizingMaskIntoConstraints = NO;
+    [gal addSubview:_row];
+    [NSLayoutConstraint activateConstraints:@[
+        [_row.leadingAnchor constraintEqualToAnchor:gal.contentLayoutGuide.leadingAnchor], [_row.trailingAnchor constraintEqualToAnchor:gal.contentLayoutGuide.trailingAnchor],
+        [_row.topAnchor constraintEqualToAnchor:gal.contentLayoutGuide.topAnchor], [_row.bottomAnchor constraintEqualToAnchor:gal.contentLayoutGuide.bottomAnchor],
+        [_row.heightAnchor constraintEqualToAnchor:gal.frameLayoutGuide.heightAnchor],
+    ]];
+    _gal = gal;
+    _views = [NSMutableArray array];
+    for (NSUInteger n = 0; n < refs.count; n++) {
+        UIImageView *iv = [self _addImageView:nil];
+        MVItem *p = refs[n][0]; NSUInteger k = [refs[n][1] unsignedIntegerValue];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            UIImage *img = [[MVStore shared] fullImageForItem:p index:k] ?: [p imageAtIndex:k];
+            dispatch_async(dispatch_get_main_queue(), ^{ iv.image = img; });
+        });
     }
+    gal.hidden = refs.count == 0;
+    [st addArrangedSubview:gal];
+    _countL = [UILabel new];
+    _countL.font = [UIFont systemFontOfSize:12]; _countL.textColor = UIColor.secondaryLabelColor;
+    [self _updateCount];
+    UIButton *add = MVKBtn(@"＋ Thêm ảnh", 0x1D1A35, 0x5B4FD6, 0xC9C2FF);
+    UIButton *paste = MVKBtn(@"📋 Dán ảnh", 0x2B1606, 0xD9772A, 0xFFA45C);
+    UIButton *share = MVKBtn(@"↑ Chia sẻ", 0x0B1E3A, 0x2F6FE0, 0x6AA3FF);
+    for (UIButton *b in @[add, paste, share]) {
+        for (NSLayoutConstraint *c in b.constraints) if (c.firstAttribute == NSLayoutAttributeWidth) c.active = NO;
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+    }
+    [add addTarget:self action:@selector(_pickPhotos) forControlEvents:UIControlEventTouchUpInside];
+    [paste addTarget:self action:@selector(_pastePhotos) forControlEvents:UIControlEventTouchUpInside];
+    [share addTarget:self action:@selector(_shareImages:) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *bar = [[UIStackView alloc] initWithArrangedSubviews:@[add, paste, share]];
+    bar.distribution = UIStackViewDistributionFillEqually; bar.spacing = 6;
+    [st addArrangedSubview:_countL];
+    [st addArrangedSubview:bar];
 
     // Dòng đầu + nhãn
     NSString *line = [MVKho firstLine:_item.text];
@@ -552,24 +651,39 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     [self presentViewController:a animated:YES completion:nil];
 }
 
+- (void)_saveOwnerAt:(NSInteger)row name:(NSString *)nameIn phones:(NSString *)phonesIn role:(id)role {
+    NSArray *phones = [MVKho phonesInText:phonesIn ?: @""];
+    NSString *name = [nameIn ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (!phones.count && !name.length) return;
+    NSMutableArray *all = [[MVKho owners] mutableCopy];
+    NSDictionary *n = @{ @"name": name.length ? name : @"Chưa đặt tên", @"phones": phones, @"role": role ?: @0 };
+    if (row >= 0 && row < (NSInteger)all.count) all[row] = n; else [all insertObject:n atIndex:0];
+    [MVKho saveOwners:all];
+    [self.tableView reloadData];
+}
+
 - (void)_edit:(NSInteger)row {
     NSDictionary *o = row >= 0 ? [MVKho owners][row] : nil;
     __weak typeof(self) ws = self;
+    if ([MVStore shared].isClient) {                   // trong app: ô nhập thường, bàn phím iOS
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:(o ? @"Sửa đầu chủ" : @"Thêm đầu chủ")
+                                message:@"Nhiều số: cách nhau bằng dấu phẩy" preferredStyle:UIAlertControllerStyleAlert];
+        [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"Tên (VD: Tuấn Anh)"; tf.text = o[@"name"]; tf.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
+        [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"SĐT"; tf.text = [o[@"phones"] componentsJoinedByString:@", "]; tf.keyboardType = UIKeyboardTypePhonePad; }];
+        [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        __weak UIAlertController *wa = a;
+        [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [ws _saveOwnerAt:row name:wa.textFields[0].text phones:wa.textFields[1].text role:o[@"role"]];
+        }]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
     [MVTextPrompt showWithTitle:(o ? @"Sửa đầu chủ" : @"Thêm đầu chủ") message:@"Nhiều số: cách nhau bằng dấu phẩy"
                          fields:@[@"Tên (VD: Tuấn Anh)", @"SĐT"]
                          values:@[o[@"name"] ?: @"", [o[@"phones"] componentsJoinedByString:@", "] ?: @""]
-                         secure:NO okButton:@"Lưu" hideWindow:nil completion:^(NSInteger button, NSArray<NSString *> *texts) {
+                         secure:NO okButton:@"Lưu" hideWindow:self.view.window completion:^(NSInteger button, NSArray<NSString *> *texts) {
         if (button != 0 || texts.count < 2) return;
-        NSArray *phones = [MVKho phonesInText:texts[1]];
-        NSString *name = [texts[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (!phones.count && !name.length) return;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSMutableArray *all = [[MVKho owners] mutableCopy];
-            NSDictionary *n = @{ @"name": name.length ? name : @"Chưa đặt tên", @"phones": phones, @"role": o[@"role"] ?: @0 };
-            if (row >= 0 && row < (NSInteger)all.count) all[row] = n; else [all insertObject:n atIndex:0];
-            [MVKho saveOwners:all];
-            [ws.tableView reloadData];
-        });
+        dispatch_async(dispatch_get_main_queue(), ^{ [ws _saveOwnerAt:row name:texts[0] phones:texts[1] role:o[@"role"]]; });
     }];
 }
 

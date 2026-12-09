@@ -119,6 +119,8 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     double _fPMin, _fPMax, _fAMin, _fAMax;
     NSInteger _fFloors;
     NSMutableArray<NSString *> *_fPlaces;
+    NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
+    NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
 }
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
@@ -477,7 +479,13 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 }
 
 - (void)_toggleGather:(MVItem *)i {
-    if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
+    MVItem *mate = _pairOf[i.uid] ? [[MVStore shared] itemWithUID:_pairOf[i.uid]] : nil;
+    if (mate) {                                                       // cặp: tick 1 lần chọn cả 2, chữ trước ảnh sau
+        BOOL on = ![_gatherUIDs containsObject:i.uid];
+        MVItem *text = i.type == MVItemTypeImage ? mate : i, *photo = i.type == MVItemTypeImage ? i : mate;
+        [_gatherUIDs removeObject:text.uid]; [_gatherUIDs removeObject:photo.uid];
+        if (on) { [_gatherUIDs addObject:text.uid]; [_gatherUIDs addObject:photo.uid]; }
+    } else if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
     [[UISelectionFeedbackGenerator new] selectionChanged];
     for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
         if (ip.row >= (NSInteger)_data.count) continue;
@@ -1172,10 +1180,12 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *sortItems = [UIAction actionWithTitle:@"Sắp xếp tin" image:[UIImage systemImageNamed:@"arrow.up.arrow.down.circle"]
                                          identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; [s _setSortItems:!s->_sortItems]; }];
     if (_sortItems) sortItems.state = UIMenuElementStateOn;
+    UIAction *pairs = [UIAction actionWithTitle:@"🔗 Ghép cặp tin + ảnh…" image:nil
+                                     identifier:nil handler:^(id _) { [ws _showPairReport]; }];
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems]],
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs]],
                 [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
                 [self _purgeMenu], [self _trashAction]]];
 }
@@ -1253,6 +1263,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         NSPredicate *ok = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return [self _passesFilters:i favorites:favF]; }];
         _data = [_data filteredArrayUsingPredicate:ok];
     }
+    [self _refreshPairs];
+    if ([self _isFavorites] && _pairOf.count && (q.length || (_searchMode && [self _filtersActive])))
+        _data = [self _withPartners:_data scope:scope];
     if (_searchMode) {
         MVFolder *folder = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
         NSString *where = ![self _isFavorites] ? @"Lịch sử" : (_fAllFolders || !folder ? @"tất cả thư mục" : [@"📁 " stringByAppendingString:folder.name]);
@@ -1298,6 +1311,184 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [self _rebuildSidebarRows];
     [self _reloadListOnly];
     [_sidebar reloadData];
+}
+
+#pragma mark - Ghép cặp tin chữ + ảnh (Yêu thích)
+
+static NSString *MVStripFolderPrefix(NSString *name);
+
+static BOOL gAutoPair = YES;
++ (void)setAutoPair:(BOOL)on { gAutoPair = on; }
+
+// Quét mọi thư mục (theo thứ tự trong thư mục, cũ → mới): chữ ngay trước ảnh = 1 cặp.
+// Báo lệch: ảnh đứng đầu thư mục, 2 tin chữ liền nhau, 2 ảnh liền nhau.
+- (void)_scanPairs:(NSMutableDictionary<NSString *, NSString *> *)pairs issues:(NSMutableArray<NSDictionary *> *)issues bad:(NSMutableSet<NSString *> *)bad {
+    NSMutableDictionary<NSString *, NSMutableArray<MVItem *> *> *byFolder = [NSMutableDictionary dictionary];
+    for (MVItem *i in [MVStore shared].items) {
+        if (!i.folderID) continue;
+        NSMutableArray *a = byFolder[i.folderID];
+        if (!a) byFolder[i.folderID] = a = [NSMutableArray array];
+        [a addObject:i];
+    }
+    NSArray *folderOrder = [MVStore shared].folders;
+    for (MVFolder *f in folderOrder) {
+        NSArray<MVItem *> *L = [byFolder[f.uid] sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
+        NSInteger n = (NSInteger)L.count;
+        if (!n) continue;
+        // 't' chữ, 'i' ảnh, 'b' cả bộ (chữ có sẵn ảnh) — 'b' đứng riêng, không tính lệch
+        char (^kind)(MVItem *) = ^char(MVItem *i) { return i.type == MVItemTypeImage ? 'i' : (i.isBundle ? 'b' : 't'); };
+        for (NSInteger k = 0; k < n; ) {
+            if (k + 1 < n && kind(L[k]) == 't' && kind(L[k + 1]) == 'i') {
+                pairs[L[k].uid] = L[k + 1].uid; pairs[L[k + 1].uid] = L[k].uid;
+                k += 2;
+            } else k += 1;
+        }
+        void (^report)(NSInteger, NSInteger, NSString *) = ^(NSInteger a, NSInteger b, NSString *what) {
+            NSString *desc = b > a ? [NSString stringWithFormat:@"tin %ld–%ld: %@", (long)a + 1, (long)b + 1, what]
+                                   : [NSString stringWithFormat:@"tin %ld: %@", (long)a + 1, what];
+            [issues addObject:@{ @"folder": f.uid, @"uid": L[a].uid, @"desc": desc }];
+            [bad addObject:L[a].uid]; [bad addObject:L[b].uid];
+        };
+        if (kind(L[0]) == 'i') report(0, 0, @"ảnh đứng đầu, chưa có chữ");
+        for (NSInteger k = 0; k + 1 < n; k++) {
+            char a = kind(L[k]), b = kind(L[k + 1]);
+            if (a == 't' && b == 't') report(k, k + 1, @"2 tin chữ liền nhau");
+            else if (a == 'i' && b == 'i') report(k, k + 1, @"2 ảnh liền nhau");
+        }
+    }
+}
+
+- (void)_refreshPairs {
+    if (![self _isFavorites] || !gAutoPair) { _pairOf = nil; _issueUIDs = nil; return; }
+    NSMutableDictionary *p = [NSMutableDictionary dictionary];
+    NSMutableSet *bad = [NSMutableSet set];
+    [self _scanPairs:p issues:[NSMutableArray array] bad:bad];
+    _pairOf = p; _issueUIDs = bad;
+}
+
+// Kết quả tìm / lọc: có chữ thì kéo theo ảnh của nó (và ngược lại), trong cùng phạm vi
+- (NSArray<MVItem *> *)_withPartners:(NSArray<MVItem *> *)data scope:(NSArray<MVItem *> *)scope {
+    if (!_pairOf.count) return data;
+    NSMutableSet<NSString *> *inScope = [NSMutableSet setWithCapacity:scope.count];
+    for (MVItem *i in scope) [inScope addObject:i.uid];
+    NSMutableOrderedSet<MVItem *> *out = [NSMutableOrderedSet orderedSetWithArray:data];
+    MVStore *store = [MVStore shared];
+    for (MVItem *i in data) {
+        NSString *pu = _pairOf[i.uid];
+        if (!pu || ![inScope containsObject:pu]) continue;
+        MVItem *p = [store itemWithUID:pu];
+        if (p) [out addObject:p];
+    }
+    if (out.count == data.count) return data;
+    return [out.array sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(b, a); }];
+}
+
+- (NSInteger)_pairStateAt:(NSInteger)row {
+    MVItem *i = _data[row];
+    NSString *pu = _pairOf[i.uid];
+    if (pu) {
+        if (row > 0 && [_data[row - 1].uid isEqualToString:pu]) return 2;
+        if (row + 1 < (NSInteger)_data.count && [_data[row + 1].uid isEqualToString:pu]) return 1;
+    }
+    return [_issueUIDs containsObject:i.uid] ? 3 : 0;
+}
+
+// ▲▼: cặp đi cùng nhau, tin lẻ nhảy qua cả cặp (không tách cặp)
+- (NSRange)_unitAt:(NSInteger)k {
+    NSInteger s = [self _pairStateAt:k];
+    if (s == 1) return NSMakeRange(k, 2);
+    if (s == 2) return NSMakeRange(k - 1, 2);
+    return NSMakeRange(k, 1);
+}
+
+- (NSInteger)_rowOfUID:(NSString *)uid {
+    for (NSInteger r = 0; r < (NSInteger)_data.count; r++) if ([_data[r].uid isEqualToString:uid]) return r;
+    return NSNotFound;
+}
+
+- (void)_moveUnitAt:(NSInteger)k dir:(NSInteger)dir {
+    NSRange u = [self _unitAt:k];
+    NSInteger count = (NSInteger)_data.count;
+    if (dir < 0) {
+        if (u.location == 0) return;
+        NSRange v = [self _unitAt:(NSInteger)u.location - 1];
+        NSString *lastU = _data[NSMaxRange(u) - 1].uid;
+        NSMutableArray *vids = [NSMutableArray array];
+        for (NSUInteger r = v.location; r < NSMaxRange(v); r++) [vids addObject:_data[r].uid];
+        for (NSString *vid in vids.reverseObjectEnumerator) {          // đưa khối phía trên xuống dưới khối đang chuyển
+            NSInteger from = [self _rowOfUID:vid], at = [self _rowOfUID:lastU];
+            if (from == NSNotFound || at == NSNotFound) return;
+            [self _moveListItemFrom:from to:at];
+        }
+    } else {
+        if ((NSInteger)NSMaxRange(u) >= count) return;
+        NSRange v = [self _unitAt:(NSInteger)NSMaxRange(u)];
+        NSString *firstU = _data[u.location].uid;
+        NSMutableArray *vids = [NSMutableArray array];
+        for (NSUInteger r = v.location; r < NSMaxRange(v); r++) [vids addObject:_data[r].uid];
+        for (NSString *vid in vids) {                                    // đưa khối phía dưới lên trên
+            NSInteger from = [self _rowOfUID:vid], at = [self _rowOfUID:firstU];
+            if (from == NSNotFound || at == NSNotFound) return;
+            [self _moveListItemFrom:from to:at];
+        }
+    }
+}
+
+- (void)_showPairReport {
+    NSMutableArray<NSDictionary *> *issues = [NSMutableArray array];
+    [self _scanPairs:[NSMutableDictionary dictionary] issues:issues bad:[NSMutableSet set]];
+    MVStore *store = [MVStore shared];
+    NSMutableOrderedSet *badFolders = [NSMutableOrderedSet orderedSet];
+    for (NSDictionary *d in issues) [badFolders addObject:d[@"folder"]];
+    NSString *msg = !gAutoPair ? @"Đang tắt. Bật lên để tin chữ và ảnh đi liền nhau thành cặp (tìm, tick, ▲▼ cả cặp)."
+                  : issues.count ? [NSString stringWithFormat:@"⚠ %lu chỗ lệch ở %lu thư mục — chọn để tới chỗ cần sửa (dùng ▲▼ hoặc chuyển tin)", (unsigned long)issues.count, (unsigned long)badFolders.count]
+                  : @"✓ Tất cả thư mục đã đúng cặp chữ – ảnh";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"🔗 Ghép cặp tin + ảnh" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    if (gAutoPair) {
+        NSUInteger shown = 0;
+        for (NSDictionary *d in issues) {
+            if (++shown > 20) break;
+            MVFolder *f = [store folderWithID:d[@"folder"]];
+            NSString *t = [NSString stringWithFormat:@"📁 %@ · %@", MVStripFolderPrefix(f.name), d[@"desc"]];
+            UIAlertAction *act = [UIAlertAction actionWithTitle:t style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+                [ws _goToFolder:f uid:d[@"uid"]];
+            }];
+            [act setValue:[NSNumber numberWithInteger:NSTextAlignmentLeft] forKey:@"titleTextAlignment"];
+            [a addAction:act];
+        }
+    }
+    [a addAction:[UIAlertAction actionWithTitle:(gAutoPair ? @"Tắt ghép cặp tự động" : @"Bật ghép cặp tự động")
+                                          style:(gAutoPair ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault) handler:^(UIAlertAction *x) {
+        gAutoPair = !gAutoPair;
+        [[MVStore shared] setSharedPref:@"autoPair" value:@(gAutoPair)];
+        [ws _reloadListOnly];
+        if (gAutoPair) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws _showPairReport]; });
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_goToFolder:(MVFolder *)f uid:(NSString *)uid {
+    if (!f) return;
+    __weak typeof(self) ws = self;
+    void (^open)(void) = ^{
+        __strong typeof(ws) s = ws; if (!s) return;
+        if (s->_searchMode) [s _setSearchMode:NO];
+        if (f.parentID) [MVExpanded() addObject:f.parentID];
+        gLastFolderID = f.uid;
+        [s _reload];
+        NSInteger r = [s _rowOfUID:uid];
+        if (r == NSNotFound) return;
+        NSIndexPath *ip = [NSIndexPath indexPathForRow:r inSection:0];
+        [s->_list scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UITableViewCell *c = [s->_list cellForRowAtIndexPath:ip];
+            [c setHighlighted:YES animated:YES];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [c setHighlighted:NO animated:YES]; });
+        });
+    };
+    if ([self _folderNeedsPIN:f]) [self _askPINFor:f then:open]; else open();
 }
 
 #pragma mark - Bộ lọc tìm kiếm (2 hàng, hiện khi bấm ô tìm kiếm)
@@ -2446,8 +2637,10 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         __weak typeof(self) ws = self;
         c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
+        c.pairState = [self _pairStateAt:ip.row];
         BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
-        [c setMoveUp:(canMove && ip.row > 0) down:(canMove && ip.row + 1 < (NSInteger)_data.count)];
+        NSRange unit = [self _unitAt:ip.row];
+        [c setMoveUp:(canMove && unit.location > 0) down:(canMove && (NSInteger)NSMaxRange(unit) < (NSInteger)_data.count)];
         c.onMove = ^(NSInteger dir) {                        // ▲▼ trong khung: đổi chỗ với tin bên cạnh
             __strong typeof(ws) s = ws;
             if (!s || ![s _canReorderList]) return;
@@ -2456,7 +2649,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             NSInteger to = (NSInteger)k + dir;
             if (to < 0 || to >= (NSInteger)s->_data.count) return;
             [[UIImpactFeedbackGenerator new] impactOccurred];
-            [s _moveListItemFrom:(NSInteger)k to:to];
+            [s _moveUnitAt:(NSInteger)k dir:dir];                 // cặp chữ + ảnh đi cùng nhau
         };
         if ([self _showsGatherChecks] && !i.isBundle) {
             NSUInteger k = [_gatherUIDs indexOfObject:i.uid];

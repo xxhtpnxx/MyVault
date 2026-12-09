@@ -98,6 +98,7 @@ static NSString *MVDisplayText(NSString *t) {
     UIView *_sideSep;                        // kẻ mờ giữa ô tick và số thứ tự
     // Khung lưới bên phải (kiểu "cột bên phải"): [ngày][giờ] / [tick][icon] / [số][chia sẻ]
     UIView *_grid;
+    NSLayoutConstraint *_cardTopC, *_cardBotC;
     NSLayoutConstraint *_gridTrailC, *_gridLeadC;
     UILabel *_gDate, *_gTime, *_gNum;
     UIImageView *_gIcon;
@@ -281,8 +282,8 @@ static NSString *MVDisplayText(NSString *t) {
     [NSLayoutConstraint activateConstraints:@[
         [_cardBG.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:3],
         [_cardBG.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-4],
-        [_cardBG.topAnchor constraintEqualToAnchor:cv.topAnchor constant:2],
-        [_cardBG.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-2],
+        (_cardTopC = [_cardBG.topAnchor constraintEqualToAnchor:cv.topAnchor constant:2]),
+        (_cardBotC = [_cardBG.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-2]),
         [_stripe.leadingAnchor constraintEqualToAnchor:_cardBG.leadingAnchor],
         [_stripe.topAnchor constraintEqualToAnchor:_cardBG.topAnchor],
         [_stripe.bottomAnchor constraintEqualToAnchor:_cardBG.bottomAnchor],
@@ -839,6 +840,25 @@ static NSString *MVDisplayText(NSString *t) {
 }
 
 + (void)setGridOnLeft:(BOOL)left { gGridLeft = left; }
+
+// Ghép cặp: 1 = tin trên của cặp, 2 = tin dưới (2 thẻ dính liền, viền hồng), 3 = chỗ lệch cặp (viền đỏ)
+- (void)setPairState:(NSInteger)st {
+    _pairState = st;
+    _cardTopC.constant = st == 2 ? 0 : 2;
+    _cardBotC.constant = st == 1 ? 0 : -2;
+    CACornerMask top = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner, bot = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    _cardBG.layer.maskedCorners = st == 1 ? top : st == 2 ? bot : (top | bot);
+    if (st == 1 || st == 2) {
+        _cardBG.layer.borderWidth = 1.2;
+        _cardBG.layer.borderColor = [UIColor colorWithRed:0.88 green:0.34 blue:0.48 alpha:0.55].CGColor;
+    } else if (st == 3) {
+        _cardBG.layer.borderWidth = 1.6;
+        _cardBG.layer.borderColor = [UIColor colorWithRed:1.0 green:0.30 blue:0.30 alpha:0.9].CGColor;
+    } else {
+        _cardBG.layer.borderWidth = 1;
+        _cardBG.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.09].CGColor;
+    }
+}
 
 + (void)setGridCellSize:(CGFloat)size { gGridCell = MIN(MAX(size, 20), 34); }
 

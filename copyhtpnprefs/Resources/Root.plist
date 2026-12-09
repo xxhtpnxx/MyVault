@@ -112,6 +112,14 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>🔗 Ghép cặp tin chữ + ảnh tự động</string>
+			<key>key</key><string>autoPair</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
 			<key>label</key><string>Hiện số thứ tự</string>
 			<key>key</key><string>showNumbers</string>
 			<key>default</key><true/>

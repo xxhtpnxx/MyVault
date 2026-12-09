@@ -353,6 +353,22 @@ static NSString *MVNormName(NSString *s) {
             stringByReplacingOccurrencesOfString:@" " withString:@""];
 }
 
+static void MVAskSBTap(CGPoint p);
+
+// Số người đã chọn trong màn Chia sẻ của Zalo: tiêu đề "Chia sẻ (n)"
+static NSInteger MVZaloShareCount(void) {
+    NSMutableArray *labels = [NSMutableArray array];
+    for (UIWindow *w in MVAllWindows()) MVCollectViews(w, UILabel.class, labels);
+    for (UILabel *l in labels) {
+        if (![l.text hasPrefix:@"Chia sẻ"] || [l convertRect:l.bounds toView:nil].origin.y > 160) continue;
+        NSScanner *sc = [NSScanner scannerWithString:l.text];
+        [sc scanUpToCharactersFromSet:NSCharacterSet.decimalDigitCharacterSet intoString:nil];
+        NSInteger n = 0;
+        return [sc scanInteger:&n] ? n : 0;
+    }
+    return -1;
+}
+
 static BOOL MVZaloPickResult(NSString *name, int attempt) {
     UIWindow *w = MVKeyWindow() ?: MVAllWindows().firstObject;
     NSMutableArray *cells = [NSMutableArray array];
@@ -376,7 +392,15 @@ static BOOL MVZaloPickResult(NSString *name, int attempt) {
     UIView *sv = cell.superview;
     while (sv && ![sv isKindOfClass:UITableView.class] && ![sv isKindOfClass:UICollectionView.class]) sv = sv.superview;
     [w endEditing:YES];
+    NSInteger before = MVZaloShareCount();
+    CGPoint mid = [cell convertPoint:CGPointMake(CGRectGetMidX(cell.bounds), CGRectGetMidY(cell.bounds)) toView:nil];
+    if (cell.window) mid = [cell.window convertPoint:mid toCoordinateSpace:cell.window.screen.fixedCoordinateSpace];
     MVExtToast([@"đã chọn " stringByAppendingString:name]);
+    // Zalo không nhận lệnh chọn (số người trên tiêu đề không tăng): nhờ SpringBoard chạm thật vào dòng đó
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSInteger after = MVZaloShareCount();
+        if (before >= 0 && after == before) { MVExtToast([@"chạm chọn " stringByAppendingString:name]); MVAskSBTap(mid); }
+    });
     if ([sv isKindOfClass:UITableView.class]) {
         UITableView *tv = (UITableView *)sv;
         NSIndexPath *ip = [tv indexPathForCell:(UITableViewCell *)cell];
@@ -553,8 +577,7 @@ static void MVShareSheetListen(void) {
 
 // ============================================================================
 // SpringBoard: giả một cú chạm thật của ngón tay vào toạ độ cố định (icon Zalo trong bảng Chia sẻ)
-// Toạ độ theo điểm màn hình dọc; mặc định đo trên iPhone 14 Pro Max (430 x 932): Zalo là ô thứ 4.
-// Đổi được bằng khoá "zaloTapX" / "zaloTapY" trong com.htpn.copyhtpn.
+// Vị trí icon Zalo: tìm theo màu trên ảnh chụp màn hình (hàng gợi ý người nhận làm hàng app xê dịch).
 // ============================================================================
 typedef struct __IOHIDEvent *MVHIDEventRef;
 typedef struct __IOHIDEventSystemClient *MVHIDClientRef;
@@ -604,16 +627,51 @@ static void MVHIDTouch(double x, double y, BOOL touching) {
     CFRelease(parent);
 }
 
-static void MVSpringBoardTapZalo(void) {
+// Chụp màn hình và tìm icon Zalo theo màu xanh đặc trưng (khoảng 25% điểm ảnh trong khung icon;
+// AirDrop ~10%, Telegram / ảnh đại diện gần 0%). Trả về tâm icon theo điểm màn hình, không thấy -> NO.
+extern UIImage *_UICreateScreenUIImage(void);
+static BOOL MVFindZaloIcon(CGPoint *out) {
+    UIImage *shot = _UICreateScreenUIImage();
+    CGImageRef cg = shot.CGImage;
+    if (!cg) return NO;
+    size_t W = CGImageGetWidth(cg), H = CGImageGetHeight(cg);
+    uint8_t *buf = calloc(W * H, 4);
+    if (!buf) return NO;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(buf, W, H, 8, W * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(cs);
+    if (!ctx) { free(buf); return NO; }
+    CGContextDrawImage(ctx, CGRectMake(0, 0, W, H), cg);
+    CGContextRelease(ctx);
+    CGFloat pts = MIN(UIScreen.mainScreen.bounds.size.width, UIScreen.mainScreen.bounds.size.height);
+    double k = (double)MIN(W, H) / pts;                              // điểm ảnh / điểm
+    long half = (long)(28 * k), step = MAX(2, (long)(2 * k)), move = (long)(6 * k);
+    double best = 0; long bx = 0, by = 0;
+    for (long cy = (long)(H * 0.35); cy < (long)(H * 0.92); cy += move)
+        for (long cx = half; cx < (long)W - half; cx += move) {
+            long n = 0, hit = 0;
+            for (long y = cy - half; y < cy + half; y += step)
+                for (long x = cx - half; x < cx + half; x += step) {
+                    uint8_t *p = buf + (y * W + x) * 4;
+                    n++;
+                    if (p[0] < 45 && p[1] >= 80 && p[1] <= 128 && p[2] > 220) hit++;
+                }
+            double sc = n ? (double)hit / n : 0;
+            if (sc > best) { best = sc; bx = cx; by = cy; }
+        }
+    free(buf);
+    NSLog(@"[FBMagic] SB: icon Zalo điểm %.2f tại %ld,%ld", best, bx, by);
+    if (best < 0.17) return NO;
+    *out = CGPointMake(bx / k, by / k);
+    return YES;
+}
+
+static void MVSpringBoardTapAt(CGPoint pt) {
     if (!MVHIDLoad()) { NSLog(@"[FBMagic] SB: không nạp được IOHID"); return; }
     CGSize scr = UIScreen.mainScreen.bounds.size;
     CGFloat w = MIN(scr.width, scr.height), h = MAX(scr.width, scr.height);
-    NSNumber *px = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("zaloTapX"), (__bridge CFStringRef)kMVPrefsDomain));
-    NSNumber *py = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("zaloTapY"), (__bridge CFStringRef)kMVPrefsDomain));
-    // mặc định: tỉ lệ đo trên 14 Pro Max (344/430, 559/932) -> dùng được cho máy cùng cỡ
-    double x = [px isKindOfClass:NSNumber.class] ? px.doubleValue / w : 344.0 / 430.0;
-    double y = [py isKindOfClass:NSNumber.class] ? py.doubleValue / h : 559.0 / 932.0;
-    NSLog(@"[FBMagic] SB: chạm Zalo tại %.3f, %.3f", x, y);
+    double x = pt.x / w, y = pt.y / h;
+    NSLog(@"[FBMagic] SB: chạm tại %.1f, %.1f", pt.x, pt.y);
     MVHIDTouch(x, y, YES);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         MVHIDTouch(x, y, NO);
@@ -622,12 +680,27 @@ static void MVSpringBoardTapZalo(void) {
 
 static void MVSpringBoardListen(void) {
     int tok;
-    notify_register_dispatch("com.htpn.fbmagic/tapxy", &tok, dispatch_get_main_queue(), ^(__unused int t) {
+    notify_register_dispatch("com.htpn.fbmagic/tapxy", &tok, dispatch_get_main_queue(), ^(int t) {
         static CFAbsoluteTime last;
-        if (CFAbsoluteTimeGetCurrent() - last < 2) return;             // 1 chạm mỗi lượt
+        if (CFAbsoluteTimeGetCurrent() - last < 0.8) return;           // chống chạm đúp
         last = CFAbsoluteTimeGetCurrent();
-        MVSpringBoardTapZalo();
+        uint64_t st = 0;
+        notify_get_state(t, &st);
+        notify_set_state(t, 0);
+        if (st) { MVSpringBoardTapAt(CGPointMake((st >> 32) / 10.0, (st & 0xffffffff) / 10.0)); return; }   // toạ độ được gửi kèm
+        CGPoint p;
+        if (MVFindZaloIcon(&p)) MVSpringBoardTapAt(p);                 // icon Zalo trong bảng Chia sẻ
     });
+}
+
+// Nhờ SpringBoard chạm thật vào 1 điểm (toạ độ màn hình, đơn vị điểm)
+static void MVAskSBTap(CGPoint p) {
+    int t = 0;
+    if (notify_register_check("com.htpn.fbmagic/tapxy", &t) != NOTIFY_STATUS_OK) return;
+    uint64_t st = ((uint64_t)llround(MAX(p.x, 0) * 10) << 32) | (uint64_t)llround(MAX(p.y, 0) * 10);
+    notify_set_state(t, st);
+    notify_cancel(t);
+    notify_post("com.htpn.fbmagic/tapxy");
 }
 
 @interface MVFBPicker : NSObject

@@ -49,7 +49,7 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSDictionary *)dictionary;
 + (instancetype)itemWithDictionary:(NSDictionary *)d;
 - (UIImage *)image;          // first image
-- (UIImage *)imageAtIndex:(NSUInteger)k;   // ảnh thứ k (trong app: ảnh nhỏ, chỉ 3 ảnh đầu)
+- (UIImage *)imageAtIndex:(NSUInteger)k;   // ảnh thứ k (trong app: ảnh nhỏ, chỉ 4 ảnh đầu)
 - (NSUInteger)imageCount;
 - (BOOL)isFavorite; // saved into a folder (shown in the Yêu thích tab)
 - (NSString *)searchKey; // normalized text used by search

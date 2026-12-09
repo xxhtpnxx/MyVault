@@ -79,8 +79,8 @@ static NSString *MVDisplayText(NSString *t) {
     MVPillLabel *_title;           // user-given name: bold, in its own rounded box
     NSLayoutConstraint *_titleHeightC;
     UIImageView *_thumb;
-    UIImageView *_thumb2, *_thumb3;          // ảnh 2, 3 nằm ngang bên phải ảnh đầu
-    NSLayoutConstraint *_w2, *_w3, *_g2, *_g3;
+    UIImageView *_thumb2, *_thumb3, *_thumb4;   // ảnh 2–4 nằm ngang bên phải ảnh đầu
+    NSLayoutConstraint *_w2, *_w3, *_w4, *_g2, *_g3, *_g4;
     UIButton *_check;                        // ô tick cạnh cột giờ
     NSLayoutConstraint *_checkW, *_checkRightC, *_checkEdgeC;
     NSLayoutConstraint *_textTrailRight, *_titleTrailRight, *_infoTrailRight, *_badgeTrailRight;
@@ -221,8 +221,8 @@ static NSString *MVDisplayText(NSString *t) {
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
     _thumb.clipsToBounds = YES;
     _thumb.layer.cornerRadius = 8;
-    _thumb2 = [UIImageView new]; _thumb3 = [UIImageView new];
-    for (UIImageView *t in @[_thumb2, _thumb3]) {
+    _thumb2 = [UIImageView new]; _thumb3 = [UIImageView new]; _thumb4 = [UIImageView new];
+    for (UIImageView *t in @[_thumb2, _thumb3, _thumb4]) {
         t.contentMode = UIViewContentModeScaleAspectFill;
         t.clipsToBounds = YES;
         t.layer.cornerRadius = 8;
@@ -282,7 +282,7 @@ static NSString *MVDisplayText(NSString *t) {
     _numberDivider = [UIView new];
     _numberDivider.backgroundColor = MVColorSeparator;
 
-    for (UIView *v in @[_title, _number, _numberDivider, _day, _icon, _date, _text, _thumb, _thumb2, _thumb3, _imageInfo, _badge, _pin]) {
+    for (UIView *v in @[_title, _number, _numberDivider, _day, _icon, _date, _text, _thumb, _thumb2, _thumb3, _thumb4, _imageInfo, _badge, _pin]) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [cv addSubview:v];
     }
@@ -339,12 +339,16 @@ static NSString *MVDisplayText(NSString *t) {
         (_g3 = [_thumb3.leadingAnchor constraintEqualToAnchor:_thumb2.trailingAnchor constant:0]),
         [_thumb2.topAnchor constraintEqualToAnchor:_thumb.topAnchor],
         [_thumb3.topAnchor constraintEqualToAnchor:_thumb.topAnchor],
+        (_g4 = [_thumb4.leadingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:0]),
+        [_thumb4.topAnchor constraintEqualToAnchor:_thumb.topAnchor],
+        [_thumb4.heightAnchor constraintEqualToAnchor:_thumb.heightAnchor],
+        (_w4 = [_thumb4.widthAnchor constraintEqualToConstant:0]),
         [_thumb2.heightAnchor constraintEqualToAnchor:_thumb.heightAnchor],
         [_thumb3.heightAnchor constraintEqualToAnchor:_thumb.heightAnchor],
         (_w2 = [_thumb2.widthAnchor constraintEqualToConstant:0]),
         (_w3 = [_thumb3.widthAnchor constraintEqualToConstant:0]),
-        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:8],
-        [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:-3],
+        [_imageInfo.leadingAnchor constraintEqualToAnchor:_thumb4.trailingAnchor constant:8],
+        [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb4.trailingAnchor constant:-3],
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
         (_checkW = [_check.widthAnchor constraintEqualToConstant:0]),
         [_check.heightAnchor constraintEqualToConstant:30],   // khung vuông 30 x 30 khi hiện
@@ -474,28 +478,28 @@ static NSString *MVDisplayText(NSString *t) {
     _countBadge.hidden = _imageCount < 2;
     _countBadge.text = [NSString stringWithFormat:@" ×%lu ", (unsigned long)_imageCount];
     _thumbHeight.constant = isImage ? gThumbHeight : 0;
-    NSUInteger shown3 = isImage ? MIN(_imageCount, (NSUInteger)3) : 0;
-    if (shown3 >= 2) {                                   // nhiều ảnh: 2–3 ảnh vuông nằm ngang
-        CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    NSUInteger maxShown = rowW >= 380 ? 4 : 3;                // Lịch sử (rộng): 4 ảnh · Yêu thích (hẹp): 3 ảnh
+    NSUInteger shown3 = isImage ? MIN(_imageCount, maxShown) : 0;
+    BOOL roomForInfo = YES;
+    if (shown3 >= 2) {                                   // nhiều ảnh: các ảnh vuông nằm ngang
         CGFloat avail = rowW - (showNumber ? 25 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
-        BOOL roomForInfo = avail - 3 * gThumbHeight * 1.05 >= 90;
-        if (!roomForInfo) avail -= 0; else avail -= 90;
-        CGFloat w = floor(MIN(gThumbHeight * 1.05, (avail - 3 * (shown3 - 1)) / shown3));
-        w = MAX(w, 24);
+        roomForInfo = avail - shown3 * gThumbHeight * 1.05 - 3 * (shown3 - 1) >= 90;
+        if (roomForInfo) avail -= 90;
+        CGFloat w = MAX(24, floor(MIN(gThumbHeight * 1.05, (avail - 3 * (shown3 - 1)) / shown3)));
         _thumbWidth.constant = w;
         _w2.constant = w; _g2.constant = 3;
         _w3.constant = shown3 >= 3 ? w : 0; _g3.constant = shown3 >= 3 ? 3 : 0;
+        _w4.constant = shown3 >= 4 ? w : 0; _g4.constant = shown3 >= 4 ? 3 : 0;
     } else {
         _thumbWidth.constant = isImage ? round(gThumbHeight * 1.5) : 0;
-        _w2.constant = _w3.constant = _g2.constant = _g3.constant = 0;
+        _w2.constant = _w3.constant = _w4.constant = _g2.constant = _g3.constant = _g4.constant = 0;
     }
     _thumb2.hidden = shown3 < 2;
     _thumb3.hidden = shown3 < 3;
-    if (shown3 >= 2) {
-        CGFloat rowW2 = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
-        _imageInfo.hidden = rowW2 < 380;                 // danh sách hẹp (Yêu thích): chỉ để nhãn ×n trên ảnh
-    }
-    _thumb2.image = _thumb3.image = nil;
+    _thumb4.hidden = shown3 < 4;
+    if (isImage) _imageInfo.hidden = !roomForInfo;     // không đủ chỗ: chỉ để nhãn ×n trên ảnh
+    _thumb2.image = _thumb3.image = _thumb4.image = nil;
     _text.hidden = isImage;
     _currentUID = item.uid;
     _thumb.image = nil;
@@ -592,6 +596,7 @@ static NSString *MVDisplayText(NSString *t) {
 - (void)_loadThumbnailForItem:(MVItem *)item {
     if (!_thumb2.hidden) [self _loadExtraThumb:1 forItem:item into:_thumb2];
     if (!_thumb3.hidden) [self _loadExtraThumb:2 forItem:item into:_thumb3];
+    if (!_thumb4.hidden) [self _loadExtraThumb:3 forItem:item into:_thumb4];
     NSString *uid = item.uid;
     NSString *key = [NSString stringWithFormat:@"%@@%.0f", uid, gThumbHeight];
     UIImage *cached = [MVThumbCache() objectForKey:key];

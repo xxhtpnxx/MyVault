@@ -5,6 +5,7 @@
 #import "MVItemCell.h"
 #import <PhotosUI/PhotosUI.h>
 #import <Contacts/Contacts.h>
+#import "MVSearchKeyboard.h"
 #import <objc/message.h>
 
 static NSMutableArray<NSDictionary *> *gOwners;
@@ -600,6 +601,67 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     NSArray<NSDictionary *> *_all, *_shown;   // {name, phones[], key}
     UISearchBar *_search;
     UILabel *_empty;
+    MVSearchKeyboard *_kb;                    // bảng SpringBoard: bàn phím CopyHTPN
+    NSArray<NSString *> *_letters;            // mục A-Z (khi không tìm)
+    NSArray<NSArray<NSDictionary *> *> *_sections;
+}
+
+- (void)_regroup {
+    NSMutableArray *letters = [NSMutableArray array], *secs = [NSMutableArray array];
+    if (_search.text.length) { _letters = @[]; _sections = @[_shown ?: @[]]; return; }
+    for (NSDictionary *d in _shown) {
+        NSString *k = [d[@"key"] length] ? [[d[@"key"] substringToIndex:1] uppercaseString] : @"#";
+        unichar ch = [k characterAtIndex:0];
+        if (ch < 'A' || ch > 'Z') k = @"#";
+        if (![letters.lastObject isEqualToString:k]) { [letters addObject:k]; [secs addObject:[NSMutableArray array]]; }
+        [secs.lastObject addObject:d];
+    }
+    _letters = letters; _sections = secs;
+}
+
+- (BOOL)searchBarShouldBeginEditing:(UISearchBar *)sb {
+    if ([MVStore shared].isClient) return YES;          // trong app: bàn phím iOS
+    [self _showKeyboard];
+    return NO;
+}
+
+- (void)_setQuery:(NSString *)q {
+    _search.text = q;
+    [self searchBar:_search textDidChange:q];
+}
+
+- (void)_showKeyboard {
+    if (_kb) return;
+    __weak typeof(self) ws = self;
+    _kb = [MVSearchKeyboard new];
+    _kb.translatesAutoresizingMaskIntoConstraints = NO;
+    _kb.onInsert = ^(NSString *c) { __strong typeof(ws) s = ws; [s _setQuery:[(s->_search.text ?: @"") stringByAppendingString:c]]; };
+    _kb.onDelete = ^{
+        __strong typeof(ws) s = ws; NSString *t = s->_search.text;
+        if (t.length) [s _setQuery:[t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:t.length - 1].location]];
+    };
+    _kb.onClear = ^{ [ws _setQuery:@""]; };
+    _kb.onDone = ^{ [ws _hideKeyboard]; };
+    _kb.onAccentInput = ^{
+        __strong typeof(ws) s = ws;
+        [MVTextPrompt showWithTitle:@"Tìm trong danh bạ" message:nil placeholder:@"Tên hoặc số" text:s->_search.text okButton:@"Tìm" otherButton:nil
+                         hideWindow:s.view.window completion:^(NSInteger b, NSString *t) { if (b == 0) dispatch_async(dispatch_get_main_queue(), ^{ [ws _setQuery:t ?: @""]; }); }];
+    };
+    UIView *host = self.navigationController.view ?: self.view;
+    [host addSubview:_kb];
+    [NSLayoutConstraint activateConstraints:@[
+        [_kb.leadingAnchor constraintEqualToAnchor:host.leadingAnchor], [_kb.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+        [_kb.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+    ]];
+    [host layoutIfNeeded];
+    UIEdgeInsets in = self.tableView.contentInset; in.bottom = _kb.bounds.size.height;
+    self.tableView.contentInset = in; self.tableView.verticalScrollIndicatorInsets = in;
+}
+
+- (void)_hideKeyboard {
+    [_kb removeFromSuperview]; _kb = nil;
+    UIEdgeInsets in = self.tableView.contentInset; in.bottom = 0;
+    self.tableView.contentInset = in; self.tableView.verticalScrollIndicatorInsets = in;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -651,6 +713,7 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 __strong typeof(ws) s = ws; if (!s) return;
                 s->_all = rows; s->_shown = rows;
+                [s _regroup];
                 s->_empty.text = rows.count ? nil : @"Danh bạ không có ai có số điện thoại.";
                 s.tableView.backgroundView = rows.count ? nil : s->_empty;
                 [s.tableView reloadData];
@@ -669,13 +732,17 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
         }
         _shown = r;
     }
+    [self _regroup];
     [self.tableView reloadData];
 }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return (NSInteger)_shown.count; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return (NSInteger)_sections.count; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return (NSInteger)_sections[s].count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return s < (NSInteger)_letters.count ? _letters[s] : nil; }
+- (NSArray<NSString *> *)sectionIndexTitlesForTableView:(UITableView *)tv { return _letters.count > 1 ? _letters : nil; }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"c"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"c"];
-    NSDictionary *d = _shown[ip.row];
+    NSDictionary *d = _sections[ip.section][ip.row];
     c.backgroundColor = MVColorItemCard;
     c.textLabel.text = d[@"name"];
     NSMutableArray *f = [NSMutableArray array];
@@ -688,7 +755,7 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     return c;
 }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    NSDictionary *d = _shown[ip.row];
+    NSDictionary *d = _sections[ip.section][ip.row];
     if (self.onPick) self.onPick(d[@"name"], d[@"phones"]);
     [self dismissViewControllerAnimated:YES completion:nil];
 }

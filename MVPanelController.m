@@ -54,12 +54,12 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     [super layoutSubviews];
     UILabel *t = self.textLabel, *d = self.detailTextLabel;
     CGRect cb = self.contentView.bounds;
-    CGFloat left = 16 + self.indentationLevel * self.indentationWidth;
+    CGFloat left = 8 + self.indentationLevel * self.indentationWidth;    // sát trái: nội dung bên phải rộng hơn
     if (_dot && !_dot.hidden) {
-        _dot.frame = CGRectMake(left - 4, round((cb.size.height - 8) / 2), 8, 8);
-        left += 10;
+        _dot.frame = CGRectMake(left, round((cb.size.height - 8) / 2), 8, 8);
+        left += 13;
     }
-    CGFloat right = cb.size.width - 10;
+    CGFloat right = cb.size.width - 6;
     if (d.text.length) {
         [d sizeToFit];
         CGRect df = d.frame;
@@ -319,49 +319,48 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 
 - (void)_buildGatherBar {
     _gatherUIDs = [NSMutableArray array];
-    _gatherBar = [UIView new];
+    _gatherBar = [UIView new];                             // khung trong suốt chứa các nút riêng
     _gatherBar.translatesAutoresizingMaskIntoConstraints = NO;
-    _gatherBar.backgroundColor = [UIColor colorWithRed:0.16 green:0.62 blue:0.70 alpha:0.96];
-    _gatherBar.layer.cornerRadius = 12;                    // chữ nhật bo góc
-    _gatherBar.layer.cornerCurve = kCACornerCurveContinuous;
     _gatherBar.hidden = YES;
-    UIButton *(^btn)(NSString *, SEL) = ^UIButton *(NSString *t, SEL sel) {
+    UIColor *teal = [UIColor colorWithRed:0.16 green:0.62 blue:0.70 alpha:0.97];
+    UIButton *(^pill)(NSString *, SEL) = ^UIButton *(NSString *t, SEL sel) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
-        b.titleLabel.adjustsFontSizeToFitWidth = YES;
-        b.titleLabel.minimumScaleFactor = 0.7;
         [b setTitle:t forState:UIControlStateNormal];
         [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        b.backgroundColor = teal;
+        b.layer.cornerRadius = 12;
+        b.layer.cornerCurve = kCACornerCurveContinuous;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
         [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
         return b;
     };
-    UIButton *paste = btn(@"📋 Dán", @selector(_pasteGatherTapped));
-    _gatherButton = btn(@"📦 Gom", @selector(_gatherTapped));
-    UIButton *share = btn(@"↗︎ Chia sẻ", @selector(_shareGatherTapped));
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[paste, _gatherButton, share]];
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    row.distribution = UIStackViewDistributionFillEqually;
-    row.spacing = 4;
+    UIButton *paste = pill(@"📋 Dán", @selector(_pasteGatherTapped));
+    _gatherButton = pill(@"📦 Gom", @selector(_gatherTapped));
+    UIButton *share = pill(@"↗︎ Chia sẻ", @selector(_shareGatherTapped));
     UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
-    x.translatesAutoresizingMaskIntoConstraints = NO;
-    [x setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
-    x.tintColor = [UIColor colorWithWhite:1 alpha:0.85];
+    [x setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
+    x.tintColor = UIColor.whiteColor;
+    x.backgroundColor = [UIColor colorWithWhite:0.35 alpha:0.95];
+    x.layer.cornerRadius = 22;
     [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
+    [x.widthAnchor constraintEqualToConstant:44].active = YES;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[paste, _gatherButton, share, x]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.spacing = 8;
+    row.alignment = UIStackViewAlignmentFill;
     [_gatherBar addSubview:row];
-    [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [_gatherBar.leadingAnchor constraintEqualToAnchor:_list.leadingAnchor constant:8],
-        [_gatherBar.trailingAnchor constraintEqualToAnchor:_list.trailingAnchor constant:-8],
+        [_gatherBar.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],        // giữa toàn bộ bảng
+        [_gatherBar.leadingAnchor constraintGreaterThanOrEqualToAnchor:g.leadingAnchor constant:8],
         [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-10],
-        [_gatherBar.heightAnchor constraintEqualToConstant:46],
-        [row.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor constant:6],
+        [_gatherBar.heightAnchor constraintEqualToConstant:44],
+        [row.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor],
         [row.topAnchor constraintEqualToAnchor:_gatherBar.topAnchor],
         [row.bottomAnchor constraintEqualToAnchor:_gatherBar.bottomAnchor],
-        [x.leadingAnchor constraintEqualToAnchor:row.trailingAnchor constant:4],
-        [x.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor constant:-8],
-        [x.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [x.widthAnchor constraintEqualToConstant:26],
     ]];
 }
 
@@ -2006,9 +2005,17 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         // groups: ▸/▾ in front; sub-folders: indented, slightly dimmer
         NSString *prefix = group ? ([MVExpanded() containsObject:f.uid] || tv.isEditing ? @"▾ " : @"▸ ") : @"";
         NSString *lock = (gLockPIN && f.locked) ? ([MVUnlocked() containsObject:f.uid] ? @"🔓 " : @"🔒 ") : @"";
-        c.textLabel.text = [NSString stringWithFormat:@"%@%@%@", prefix, lock, f.name];
+        // thư mục con: bỏ tiền tố "NC - " / "CC - " khi hiển thị (tên thật không đổi)
+        NSString *shown = f.name ?: @"";
+        if (child) {
+            static NSRegularExpression *pre;
+            if (!pre) pre = [NSRegularExpression regularExpressionWithPattern:@"^\\s*[A-ZĐ]{1,4}\\s*-\\s+(?=\\S)" options:0 error:nil];
+            NSString *cut = [pre stringByReplacingMatchesInString:shown options:0 range:NSMakeRange(0, shown.length) withTemplate:@""];
+            if (cut.length >= 2) shown = cut;
+        }
+        c.textLabel.text = [NSString stringWithFormat:@"%@%@%@", prefix, lock, shown];
         c.indentationLevel = child ? 1 : 0;
-        c.indentationWidth = 14;
+        c.indentationWidth = 8;
         if (child) c.textLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1];
         NSInteger n = [self _folderNeedsPIN:f] ? 0 : [store countInFolder:f];
         c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%ld", (long)n] : nil;

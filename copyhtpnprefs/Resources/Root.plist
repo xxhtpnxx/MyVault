@@ -240,6 +240,43 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thông báo đảo động</string>
+			<key>footerText</key><string>Hiện thông báo nhỏ nở ra từ Dynamic Island khi sao chép hoặc dán (khoảng 1,5 giây, không chặn thao tác).</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Bật thông báo</string>
+			<key>key</key><string>toastOn</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Khi sao chép</string>
+			<key>key</key><string>toastCopy</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Khi dán</string>
+			<key>key</key><string>toastPaste</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Rung nhẹ</string>
+			<key>key</key><string>toastHaptic</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Kiểu tiêu đề tin chữ</string>
 			<key>footerText</key><string>Dòng đầu của tin chữ: đậm, giá 💰 · diện tích 📐 · số tầng 🏢 · khu vực 📍 tô màu kèm icon. Khu vực lấy theo tên thư mục và tên phố đã thêm ở bộ lọc.</string>
 		</dict>

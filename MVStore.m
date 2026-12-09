@@ -1,4 +1,5 @@
 #import "MVStore.h"
+#import "MVToast.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
@@ -306,6 +307,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 - (void)pasteItem:(MVItem *)item { [self pasteItem:item text:nil]; }
 
 - (void)pasteItem:(MVItem *)item text:(NSString *)text {
+    if (!gClient && item) [MVToast showPaste:(text ?: (item.type == MVItemTypeImage ? nil : item.text)) images:item.imageCount];
     if (gClient) {
         NSMutableDictionary *c = [@{ @"op": @"paste", @"uid": item.uid } mutableCopy];
         if (text) c[@"text"] = text;
@@ -379,7 +381,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"fullImages"])  { if (item) [self _writeFullImages:item toRoot:_commandRoot]; }
     else if ([op isEqualToString:@"selfCopy"])    {
         _expectText = c[@"text"];
-        if (item) { item.date = [NSDate date]; [self _saveItems]; }
+        if (item) { item.date = [NSDate date]; [self _saveItems]; [MVToast showCopyText:(c[@"text"] ?: item.text) images:(item.type == MVItemTypeImage ? item.imageCount : 0)]; }
     }
     else if ([op isEqualToString:@"folderColor"]) { if (folder) [self setColorIndex:[c[@"value"] integerValue] forFolder:folder]; }
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
@@ -770,6 +772,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             if (item.type == MVItemTypeImage) [self _removeFiles:item]; // drop the copy just written
             old.date = item.date;
             [self _saveItems];
+            if (!gClient) [MVToast showCopyText:old.text images:old.imageCount];
             return;
         }
     }
@@ -777,6 +780,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [_items addObject:item];
     [self _trim];
     [self _saveItems];
+    if (!gClient) [MVToast showCopyText:item.text images:item.imageCount];
     if (_autoPhoneNotes && item.type != MVItemTypeImage) [self addPhonesToNote:item];
 }
 

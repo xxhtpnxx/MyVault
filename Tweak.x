@@ -8,6 +8,7 @@
 #import "MVItemCell.h"
 #import "MVPanelController.h"
 #import "MVKho.h"
+#import "MVToast.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
 #import "MVSnapshot.h"
@@ -114,6 +115,8 @@ static void MVLoadPrefs(void) {
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
+    [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
+                  paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
     [MVPanelController setPairAllFolders:[MVPref(@"pairAllFolders", @YES) boolValue] picked:MVPref(@"pairFolders", @[])];
     [MVPanelController setSearchKeyboard:[MVPref(@"searchKeyboard", @0) integerValue]];
     [MVPanelController setSearchHandoff:^BOOL(NSInteger tab, NSString *folderID) {

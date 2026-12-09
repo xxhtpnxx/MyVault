@@ -467,41 +467,68 @@ static void MVZaloExtensionStart(void) {
 }
 
 // Tìm ô "Zalo" trong danh sách app của bảng Chia sẻ và chọn nó
+static NSString *gTapZaloInfo;                                       // để báo lỗi: thấy gì trên màn
+static BOOL MVIsZaloText(NSString *t) { return [t isEqualToString:@"Zalo"]; }
 static BOOL MVTapZaloCell(UIView *root) {
-    NSMutableArray *cells = [NSMutableArray array];
-    if (root) MVCollectViews(root, UICollectionViewCell.class, cells);
-    else for (UIWindow *w in MVAllWindows()) MVCollectViews(w, UICollectionViewCell.class, cells);
-    for (UICollectionViewCell *c in cells) {
+    NSArray *roots = root ? @[ root ] : MVAllWindows();
+    NSMutableArray *cells = [NSMutableArray array], *labels = [NSMutableArray array];
+    for (UIView *r in roots) {
+        MVCollectViews(r, UICollectionViewCell.class, cells);
+        MVCollectViews(r, UITableViewCell.class, cells);
+        MVCollectViews(r, UILabel.class, labels);
+    }
+    BOOL airdrop = NO; NSUInteger zaloLabels = 0;
+    for (UILabel *l in labels) { if ([l.text isEqualToString:@"AirDrop"]) airdrop = YES; if (MVIsZaloText(l.text)) zaloLabels++; }
+    gTapZaloInfo = [NSString stringWithFormat:@"%lu cửa sổ, %lu ô, %lu nhãn, Zalo:%lu, AirDrop:%@",
+                    (unsigned long)roots.count, (unsigned long)cells.count, (unsigned long)labels.count, (unsigned long)zaloLabels, airdrop ? @"có" : @"không"];
+    if (!root && !airdrop) return NO;                                // không phải bảng Chia sẻ
+    // 1. ô có chữ "Zalo"
+    for (UIView *c in cells) {
         NSMutableArray *ls = [NSMutableArray array];
         MVCollectViews(c, UILabel.class, ls);
-        BOOL zalo = [c.accessibilityLabel isEqualToString:@"Zalo"];
-        for (UILabel *l in ls) if ([l.text isEqualToString:@"Zalo"]) { zalo = YES; break; }
+        BOOL zalo = MVIsZaloText(c.accessibilityLabel);
+        for (UILabel *l in ls) if (MVIsZaloText(l.text)) { zalo = YES; break; }
         if (!zalo) continue;
-        UIView *v = c.superview;
-        while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
-        UICollectionView *cv = (UICollectionView *)v;
-        NSIndexPath *ip = [cv indexPathForCell:c];
-        if (ip && [cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
-            [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
-            return YES;
+        if ([c isKindOfClass:UICollectionViewCell.class]) {
+            UIView *v = c.superview;
+            while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
+            UICollectionView *cv = (UICollectionView *)v;
+            NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)c];
+            if (ip && [cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
+                [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+                return YES;
+            }
         }
         if (MVTapView(c)) return YES;
     }
+    // 2. không nằm trong ô: bấm thẳng vào nhãn / nút chứa nó
+    for (UILabel *l in labels) if (MVIsZaloText(l.text) && MVTapView(l)) return YES;
     return NO;
 }
 
-// Chạy trong tiến trình bảng Chia sẻ của iOS: Zalo báo "tapzalo" thì bấm ô Zalo
+// Chạy trong tiến trình hiện bảng Chia sẻ của iOS: Zalo báo "tapzalo" thì bấm ô Zalo
 static CFAbsoluteTime gTapZaloDone;
 static BOOL gTapZaloBusy;
 static void MVShareSheetTry(int n) {
-    if (MVTapZaloCell(nil)) { gTapZaloBusy = NO; gTapZaloDone = CFAbsoluteTimeGetCurrent(); NSLog(@"[FBMagic] sharesheet: đã bấm Zalo"); return; }
-    if (n >= 12) { gTapZaloBusy = NO; return; }
+    if (MVTapZaloCell(nil)) {
+        gTapZaloBusy = NO; gTapZaloDone = CFAbsoluteTimeGetCurrent();
+        NSLog(@"[FBMagic] sharesheet: đã bấm Zalo");
+        return;
+    }
+    if (n >= 12) {
+        gTapZaloBusy = NO;
+        if ([gTapZaloInfo containsString:@"AirDrop:có"]) MVExtToast([@"chưa bấm được Zalo · " stringByAppendingString:gTapZaloInfo]);
+        return;
+    }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVShareSheetTry(n + 1); });
 }
 static void MVShareSheetListen(void) {
     int tok;
     notify_register_dispatch("com.htpn.fbmagic/tapzalo", &tok, dispatch_get_main_queue(), ^(__unused int t) {
         if (gTapZaloBusy || CFAbsoluteTimeGetCurrent() - gTapZaloDone < 3) return;   // 1 lần mỗi lượt gửi
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground &&
+            ![NSBundle.mainBundle.bundlePath.pathExtension isEqualToString:@"appex"] &&
+            ![NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.apple."]) return;      // app khác đang chạy nền
         gTapZaloBusy = YES;
         MVShareSheetTry(0);
     });
@@ -997,7 +1024,9 @@ static void MVShareSheetListen(void) {
         if (ext && [sh respondsToSelector:perform]) ((void (*)(id, SEL, id))objc_msgSend)(sh, perform, ext);
     }
     if (tries == 1 || tries == 4) notify_post("com.htpn.fbmagic/tapzalo");
-    if (MVTapZaloCell(sh.view)) return;                              // iOS cũ: bảng nằm ngay trong app
+    if (MVTapZaloCell(sh.view) || MVTapZaloCell(nil)) return;        // bảng nằm ngay trong app
+    if (tries == 10 && sh.view.window && !sh.isBeingDismissed)
+        MVExtToast([@"chưa tự bấm được Zalo, bạn bấm tay · trong Zalo: " stringByAppendingString:gTapZaloInfo ?: @"?"]);
     if (tries < 10) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self _tapZaloIn:sh extension:ext tries:tries + 1];
@@ -1019,17 +1048,13 @@ static void MVShareSheetListen(void) {
     // Tiện ích chia sẻ của Zalo (chạy riêng): tự gõ tên người nhận nếu được gửi từ cây đũa
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
     NSString *path = NSBundle.mainBundle.bundlePath;
-    NSString *proc = NSProcessInfo.processInfo.processName;
-    BOOL shareSheet = [bid rangeOfString:@"sharesheet" options:NSCaseInsensitiveSearch].length ||
-                      [proc rangeOfString:@"sharesheet" options:NSCaseInsensitiveSearch].length ||
-                      ([bid hasPrefix:@"com.apple."] && [path rangeOfString:@"ShareSheet" options:NSCaseInsensitiveSearch].length);
-    if (shareSheet) {
-        MVShareSheetListen();                                          // bảng Chia sẻ của iOS: bấm hộ icon Zalo
-        return;
-    }
     NSString *host = [NSBundle bundleWithPath:path.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent].bundleIdentifier;
-    if ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] ||
-        ([path.pathExtension isEqualToString:@"appex"] && [host isEqualToString:kZaloApp])) {
+    BOOL zaloExt = [bid hasPrefix:[kZaloApp stringByAppendingString:@"."]] ||
+                   ([path.pathExtension isEqualToString:@"appex"] && [host isEqualToString:kZaloApp]);
+    // Bảng Chia sẻ của iOS có thể nằm ở tiến trình riêng (tên khác nhau tuỳ bản iOS):
+    // mọi tiến trình khác Zalo đều nghe lệnh, chỉ nơi nào đang hiện bảng có "AirDrop" mới bấm.
+    if (!zaloExt && ![bid isEqualToString:kZaloApp]) MVShareSheetListen();
+    if (zaloExt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             MVExtToast(@"đã nạp");
             MVZaloExtensionStart();

@@ -12,10 +12,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
-### Cài đặt ngay trong bảng (v1.0.0 beta 75)
+### Cài đặt ngay trong bảng (v1.0.0 beta 75–76)
 - Nút **⚙︎** cạnh nút Xong: mở các cài đặt của CopyHTPN ngay trong bảng (công tắc, thanh trượt, lựa chọn, ô chữ), lưu ngay khi đổi, không cần sang app Cài đặt
 - Danh sách lấy từ chính `Root.plist` của Cài đặt → CopyHTPN nên luôn khớp; thêm cài đặt mới vào đó là bảng tự có
-- Các nút cần app Cài đặt (kích hoạt, sao lưu / khôi phục, nhập CopyVault, màu riêng, gửi nhật ký) vẫn ở Cài đặt → CopyHTPN
+- (beta 76) Các nút cũng dùng được ngay trong bảng: Kích hoạt (nhập key, sao chép mã máy, xem trạng thái), Màu riêng, Sao lưu ngay / Khôi phục từ file, Nhập từ CopyVault (tất cả hoặc theo thư mục), Sao lưu lên iCloud, Thêm script, Gửi nhật ký lỗi, Xoá lịch sử, Liên hệ. SpringBoard làm việc như khi bấm trong app Cài đặt rồi trả kết quả về bảng
+- Khôi phục / nhập CopyVault từ bảng trong app: xong thì bảng tự đóng, mở lại để thấy dữ liệu mới
 - Đổi **Mã khoá thư mục** trong bảng phải nhập mã cũ trước
 - Một số thay đổi giao diện (màu nền, chiều cao bảng) hiện đầy đủ khi mở lại bảng
 

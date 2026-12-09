@@ -9,4 +9,6 @@
 + (NSDictionary *)currentPrefs;
 // Called after each change (the panel refreshes its look)
 @property (nonatomic, copy) void (^onChange)(NSString *key, id value);
+// The data behind the panel was replaced (khôi phục, CopyVault) in an app: close so it reopens fresh
+@property (nonatomic, copy) void (^onNeedsReopen)(void);
 @end

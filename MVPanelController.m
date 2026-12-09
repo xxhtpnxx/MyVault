@@ -846,6 +846,10 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         if ([key isEqualToString:@"autoPaste"]) s.pasteOnSelect = [value boolValue];
         [s _reload];
     };
+    vc.onNeedsReopen = ^{
+        typeof(self) s = ws;
+        [s dismissViewControllerAnimated:YES completion:^{ [s closePanel]; }];
+    };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     vc.navigationItem.rightBarButtonItem =

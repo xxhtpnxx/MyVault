@@ -720,6 +720,73 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
 %end // Keyboard
 
 // ============================================================================
+// ---- "⚙︎ Cài đặt" in the panel: the Settings app's buttons, done here ----
+// Same work as Cài đặt → CopyHTPN: set the inputs, start it the same way, wait for its "done"
+static void MVWhenDone(const char *doneName, void (^then)(void)) {
+    int token = 0;
+    notify_register_dispatch(doneName, &token, dispatch_get_main_queue(), ^(int t) {
+        notify_cancel(t);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        then();
+    });
+}
+
+static NSString *MVPrefString(NSString *key) {
+    id v = MVPref(key, @"");
+    return [v isKindOfClass:NSString.class] ? v : @"";
+}
+
+static void MVPanelAction(NSString *name, NSDictionary *args, NSString *appRoot, void (^done)(NSDictionary *)) {
+    NSString *path = [args[@"path"] isKindOfClass:NSString.class] ? args[@"path"] : @"";
+    if ([name isEqualToString:@"activate"]) {
+        MVSetPref(@"licenseKey", [args[@"key"] isKindOfClass:NSString.class] ? args[@"key"] : @"");
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        MVLoadPrefs();   // checks the key, writes licenseStatus
+        done(@{ @"status": MVPrefString(@"licenseStatus"), @"deviceCode": MVPrefString(@"deviceCode") });
+    } else if ([name isEqualToString:@"backup"]) {
+        MVWhenDone(kMVNotifyBackupDone, ^{
+            NSString *file = MVPrefString(@"backupPath");
+            if (file.length && appRoot.length) {   // the app can't read our folder: put a copy next to its snapshot
+                NSFileManager *fm = [NSFileManager defaultManager];
+                NSString *dest = [appRoot stringByAppendingPathComponent:file.lastPathComponent];
+                [fm removeItemAtPath:dest error:nil];
+                file = [fm copyItemAtPath:file toPath:dest error:nil] ? dest : @"";
+            }
+            done(@{ @"path": file, @"error": MVPrefString(@"backupError") });
+        });
+        MVRunBackup();
+    } else if ([name isEqualToString:@"restore"]) {
+        MVSetPref(@"restorePath", path);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        MVWhenDone(kMVNotifyRestoreDone, ^{ done(@{ @"result": MVPrefString(@"restoreResult") }); });
+        MVRunRestore();
+    } else if ([name isEqualToString:@"copyVaultList"]) {
+        MVWhenDone(kMVNotifyCopyVaultListDone, ^{
+            id groups = MVPref(@"copyVaultCategories", @[]);
+            done(@{ @"groups": [groups isKindOfClass:NSArray.class] ? groups : @[], @"error": MVPrefString(@"copyVaultListError") });
+        });
+        notify_post(kMVNotifyCopyVaultList);
+    } else if ([name isEqualToString:@"copyVault"]) {
+        MVSetPref(@"copyVaultOnly", [args[@"keys"] isKindOfClass:NSArray.class] ? args[@"keys"] : nil);   // none = everything
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        MVWhenDone(kMVNotifyCopyVaultDone, ^{ done(@{ @"result": MVPrefString(@"copyVaultResult") }); });
+        notify_post(kMVNotifyCopyVault);
+    } else if ([name isEqualToString:@"icloud"]) {
+        MVWhenDone(kMVNotifyICloudDone, ^{ done(@{ @"status": MVPrefString(@"icloudStatus") }); });
+        MVRunICloudBackup(YES);
+    } else if ([name isEqualToString:@"script"]) {
+        MVSetPref(@"scriptImportPath", path);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        MVWhenDone(kMVNotifyScriptImportDone, ^{ done(@{ @"result": MVPrefString(@"scriptImportResult") }); });
+        notify_post(kMVNotifyScriptImport);
+    } else if ([name isEqualToString:@"debugLog"]) {
+        MVWhenDone(kMVNotifyDebugExportDone, ^{ done(@{ @"text": MVPrefString(@"debugLogText") }); });
+        notify_post(kMVNotifyDebugExport);
+    } else {
+        done(@{ @"error": [NSString stringWithFormat:@"Không có thao tác “%@”.", name] });
+    }
+}
+
 %ctor {
     NSBundle *main = NSBundle.mainBundle;
     BOOL isSB  = [main.bundleIdentifier isEqualToString:@"com.apple.springboard"];
@@ -750,6 +817,9 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
 
     if (isSB) {
         %init(SB);
+        [MVStore shared].actionHandler = ^(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done) {
+            MVPanelAction(name, args, appRoot, done);
+        };
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditAck),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditSaved),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditCancel), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

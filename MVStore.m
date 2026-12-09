@@ -304,6 +304,37 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _copyItem:item text:text pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
+- (void)runAction:(NSString *)name args:(NSDictionary *)args completion:(MVActionDone)done {
+    MVActionDone finish = ^(NSDictionary *r) {
+        if (!done) return;
+        if ([NSThread isMainThread]) done(r ?: @{});
+        else dispatch_async(dispatch_get_main_queue(), ^{ done(r ?: @{}); });
+    };
+    if (!gClient) {
+        if (self.actionHandler) self.actionHandler(name, args ?: @{}, nil, finish);
+        else finish(@{ @"error": @"SpringBoard chưa sẵn sàng." });
+        return;
+    }
+    NSString *token = [NSUUID UUID].UUIDString;
+    [self _send:@{ @"op": @"action", @"name": name, @"args": args ?: @{}, @"token": token }];
+    NSString *path = [gClientRoot stringByAppendingPathComponent:[NSString stringWithFormat:@"result-%@.plist", token]];
+    [self _pollResult:path since:[NSDate date] done:finish];
+}
+
+// SpringBoard writes the result next to the snapshot; look for it a few times a second
+// (CopyVault with many photos can take minutes)
+- (void)_pollResult:(NSString *)path since:(NSDate *)start done:(MVActionDone)finish {
+    NSDictionary *r = [NSDictionary dictionaryWithContentsOfFile:path];
+    if (r) { [[NSFileManager defaultManager] removeItemAtPath:path error:nil]; finish(r); return; }
+    if (-[start timeIntervalSinceNow] > 15 * 60) {
+        finish(@{ @"error": @"Không nhận được kết quả từ SpringBoard. Thử lại hoặc dùng Cài đặt → CopyHTPN." });
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self _pollResult:path since:start done:finish];
+    });
+}
+
 - (void)setSharedPref:(NSString *)key value:(id)value {
     if (gClient) { [self _send:@{ @"op": @"pref", @"key": key, @"value": value }]; return; }
     CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, (__bridge CFStringRef)kMVPrefsDomain);
@@ -371,6 +402,17 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"edit"])        { if (item) [self updateItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"title"])       { if (item) [self updateItem:item title:c[@"title"]]; }
     else if ([op isEqualToString:@"move"])        { if (item) [self moveItem:item toFolder:folder]; }
+    else if ([op isEqualToString:@"action"])      {
+        NSString *root = _commandRoot, *token = c[@"token"];
+        NSDictionary *args = [c[@"args"] isKindOfClass:NSDictionary.class] ? c[@"args"] : @{};
+        void (^reply)(NSDictionary *) = ^(NSDictionary *r) {
+            if (!root.length || ![token isKindOfClass:NSString.class] || !token.length) return;
+            NSString *path = [root stringByAppendingPathComponent:[NSString stringWithFormat:@"result-%@.plist", token]];
+            if (![r ?: @{} writeToFile:path atomically:YES]) [MVStore log:@"action %@: result not written", c[@"name"]];
+        };
+        if (self.actionHandler) self.actionHandler(c[@"name"], args, root, reply);
+        else reply(@{ @"error": @"SpringBoard chưa sẵn sàng." });
+    }
     else if ([op isEqualToString:@"transfer"])    {
         NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : nil;
         NSArray *nu = [c[@"new"] isKindOfClass:NSArray.class] ? c[@"new"] : nil;

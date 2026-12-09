@@ -2,9 +2,89 @@
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVTextPrompt.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-// Keys never handed to apps
-static NSSet<NSString *> *MVPrivateKeys(void) { return [NSSet setWithArray:@[@"licenseKey"]]; }
+// Buttons of the Settings app that also work here (the rest are skipped)
+static NSSet<NSString *> *MVKnownActions(void) {
+    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"backupNow:", @"restoreFromFile:",
+                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:",
+                                 @"clearHistory:", @"contactAuthor:"]];
+}
+// Read-only rows: getter → preference holding the value
+static NSDictionary<NSString *, NSString *> *MVKnownGetters(void) {
+    return @{ @"licenseStatus:": @"licenseStatus", @"deviceCode:": @"deviceCode", @"icloudStatus:": @"icloudStatus", @"authorName:": @"" };
+}
+
+// "Nhập từ CopyVault theo thư mục…": tick the CopyVault groups to bring over
+@interface MVPanelCopyVaultPicker : UITableViewController
+@property (nonatomic, copy) NSArray<NSDictionary *> *groups;   // { name, key, count }
+@property (nonatomic, copy) void (^onImport)(NSArray<NSString *> *keys);
+@end
+
+@implementation MVPanelCopyVaultPicker {
+    NSMutableSet<NSString *> *_chosen;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Chọn thư mục CopyVault";
+    self.tableView.backgroundColor = MVColorCard;
+    _chosen = [NSMutableSet set];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Nhập" style:UIBarButtonItemStyleDone
+                                                                             target:self action:@selector(_import)];
+    [self _update];
+}
+- (void)_update {
+    NSUInteger items = 0;
+    for (NSDictionary *g in self.groups) if ([_chosen containsObject:g[@"key"]]) items += [g[@"count"] unsignedIntegerValue];
+    self.navigationItem.rightBarButtonItem.title = _chosen.count ? [NSString stringWithFormat:@"Nhập (%lu)", (unsigned long)_chosen.count] : @"Nhập";
+    self.navigationItem.rightBarButtonItem.enabled = _chosen.count > 0;
+    self.navigationItem.prompt = _chosen.count ? [NSString stringWithFormat:@"%lu thư mục · %lu tin", (unsigned long)_chosen.count, (unsigned long)items] : nil;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : self.groups.count; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return s == 1 ? @"Mỗi nhóm CopyVault thành một thư mục Yêu thích cùng tên (trùng tên thì gộp vào). Kèm ảnh gốc, không xoá dữ liệu đang có." : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    c.backgroundColor = MVColorItemCard;
+    if (ip.section == 0) {
+        BOOL all = _chosen.count == self.groups.count && self.groups.count;
+        c.textLabel.text = all ? @"Bỏ chọn tất cả" : @"Chọn tất cả";
+        c.textLabel.textColor = UIColor.systemBlueColor;
+        return c;
+    }
+    NSDictionary *g = self.groups[ip.row];
+    c.textLabel.text = g[@"name"];
+    c.detailTextLabel.text = [NSString stringWithFormat:@"%@ tin", g[@"count"]];
+    c.accessoryType = [_chosen containsObject:g[@"key"]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return c;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 0) {
+        if (_chosen.count == self.groups.count) [_chosen removeAllObjects];
+        else for (NSDictionary *g in self.groups) if (g[@"key"]) [_chosen addObject:g[@"key"]];
+    } else {
+        NSString *k = self.groups[ip.row][@"key"];
+        if (!k) return;
+        if ([_chosen containsObject:k]) [_chosen removeObject:k]; else [_chosen addObject:k];
+    }
+    [tv reloadData];
+    [self _update];
+}
+- (void)_import {
+    NSArray *keys = _chosen.allObjects;
+    void (^done)(NSArray *) = self.onImport;
+    [self.navigationController popViewControllerAnimated:YES];
+    if (done) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(keys); });
+}
+@end
+
+// Keys never handed to apps (the key itself; big one-off results)
+static NSSet<NSString *> *MVPrivateKeys(void) {
+    return [NSSet setWithArray:@[@"licenseKey", @"debugLogText", @"copyVaultCategories", @"copyVaultResult", @"restoreResult"]];
+}
 
 @interface MVSettingsSection : NSObject
 @property (nonatomic, copy) NSString *header;
@@ -14,9 +94,15 @@ static NSSet<NSString *> *MVPrivateKeys(void) { return [NSSet setWithArray:@[@"l
 @implementation MVSettingsSection
 @end
 
+@interface MVSettingsController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
+@end
+
 @implementation MVSettingsController {
     NSArray<MVSettingsSection *> *_sections;
     NSMutableDictionary *_values;
+    UIAlertController *_progress;
+    NSString *_colorKey;      // which "Màu riêng" is being picked
+    BOOL _pickingScript;      // document picker: script (YES) or backup file (NO)
 }
 
 #pragma mark Spec and values
@@ -76,12 +162,14 @@ static NSString *MVClientSettingsPath(void) {
             [sections addObject:cur];
             continue;
         }
-        BOOL usable = [cell isEqualToString:@"PSSwitchCell"] || [cell isEqualToString:@"PSSliderCell"]
+        BOOL button = [cell isEqualToString:@"PSButtonCell"] && [MVKnownActions() containsObject:it[@"action"]];
+        BOOL info = [cell isEqualToString:@"PSTitleValueCell"] && MVKnownGetters()[it[@"get"]] != nil;
+        BOOL usable = button || info || [cell isEqualToString:@"PSSwitchCell"] || [cell isEqualToString:@"PSSliderCell"]
                    || [cell isEqualToString:@"PSSegmentCell"] || [cell isEqualToString:@"PSLinkListCell"]
                    || [cell isEqualToString:@"PSEditTextCell"] || [cell isEqualToString:@"PSSecureEditTextCell"]
                    || [cell isEqualToString:@"PSStaticTextCell"];
-        if (!usable) continue;   // buttons and read-only rows (kích hoạt, sao lưu…) need the Settings app
-        if (![cell isEqualToString:@"PSStaticTextCell"] && ![it[@"key"] length]) continue;
+        if (!usable) continue;
+        if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![it[@"key"] length]) continue;
         if ([MVPrivateKeys() containsObject:it[@"key"]]) continue;
         if (!cur) {
             cur = [MVSettingsSection new];
@@ -91,7 +179,7 @@ static NSString *MVClientSettingsPath(void) {
         [cur.rows addObject:it];
     }
     [sections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(MVSettingsSection *s, id b) { 
-        for (NSDictionary *r in s.rows) if ([r[@"key"] length]) return YES;
+        for (NSDictionary *r in s.rows) if ([r[@"key"] length] || [r[@"action"] length] || [r[@"get"] length]) return YES;
         return NO;
     }]];
     _sections = sections;
@@ -138,7 +226,7 @@ static NSString *MVClientSettingsPath(void) {
     note.font = [UIFont systemFontOfSize:12];
     note.textColor = UIColor.secondaryLabelColor;
     note.textAlignment = NSTextAlignmentCenter;
-    note.text = @"Kích hoạt, sao lưu / khôi phục, nhập CopyVault, màu riêng và nhật ký lỗi vẫn ở Cài đặt → CopyHTPN.\nMột số thay đổi về giao diện bảng hiện đầy đủ khi mở lại bảng.";
+    note.text = @"Màu nền, màu riêng và chiều cao bảng hiện đầy đủ khi mở lại bảng.";
     CGSize sz = [note sizeThatFits:CGSizeMake(UIScreen.mainScreen.bounds.size.width - 40, 200)];
     note.frame = CGRectMake(0, 0, sz.width, sz.height + 24);
     self.tableView.tableFooterView = note;
@@ -249,6 +337,23 @@ static NSString *MVSliderText(double v) {
         c.detailTextLabel.text = s.length ? (secure ? @"••••" : s) : @"Chưa đặt";
         c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         c.selectionStyle = UITableViewCellSelectionStyleDefault;
+    } else if ([kind isEqualToString:@"PSButtonCell"]) {
+        c.selectionStyle = UITableViewCellSelectionStyleDefault;
+        BOOL danger = [it[@"action"] isEqualToString:@"clearHistory:"] || [it[@"action"] isEqualToString:@"restoreFromFile:"];
+        c.textLabel.textColor = danger ? UIColor.systemRedColor : UIColor.systemBlueColor;
+        NSString *ck = it[@"colorKey"];
+        if (ck) {   // "Màu riêng": a dot in the colour (hollow = not set)
+            uint32_t v = MVParseHexColor(_values[ck]);
+            UIColor *col = v ? [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1] : nil;
+            c.imageView.image = col ? [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:col renderingMode:UIImageRenderingModeAlwaysOriginal]
+                                    : [[UIImage systemImageNamed:@"circle.dashed"] imageWithTintColor:UIColor.systemGrayColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        }
+    } else if ([kind isEqualToString:@"PSTitleValueCell"]) {
+        NSString *src = MVKnownGetters()[it[@"get"]];
+        NSString *v = src.length ? ([_values[src] isKindOfClass:NSString.class] ? _values[src] : nil) : @"Phạm Tư Huynh";
+        if (!v.length) v = [src isEqualToString:@"deviceCode"] ? @"Respring để lấy mã" : ([src isEqualToString:@"icloudStatus"] ? @"Chưa có" : @"—");
+        c.detailTextLabel.text = v;
+        c.detailTextLabel.numberOfLines = 0;
     } else {   // PSStaticTextCell: label of the slider below it
         c.textLabel.textColor = UIColor.secondaryLabelColor;
         c.textLabel.font = [UIFont systemFontOfSize:13];
@@ -261,6 +366,11 @@ static NSString *MVSliderText(double v) {
     NSDictionary *it = _sections[ip.section].rows[ip.row];
     NSString *kind = it[@"cell"];
     __weak typeof(self) ws = self;
+    if ([kind isEqualToString:@"PSButtonCell"]) {
+        UIView *cell = [tv cellForRowAtIndexPath:ip];
+        [self _runButton:it from:(cell ?: (UIView *)tv)];
+        return;
+    }
     if ([kind isEqualToString:@"PSLinkListCell"]) {
         NSArray *vals = it[@"validValues"], *titles = it[@"validTitles"];
         id cur = [self _valueFor:it];
@@ -325,6 +435,255 @@ static NSString *MVSliderText(double v) {
                      hideWindow:self.view.window completion:^(NSInteger button, NSArray<NSString *> *texts) {
         if (button == 0 && done) done(texts.firstObject ?: @"");
     }];
+}
+
+#pragma mark Buttons (same as Cài đặt → CopyHTPN)
+
+- (void)_message:(NSString *)title text:(NSString *)msg {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_confirm:(NSString *)title text:(NSString *)msg button:(NSString *)ok destructive:(BOOL)red then:(void (^)(void))then {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:ok style:(red ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault)
+                                         handler:^(id _) { then(); }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// "Đang …" while SpringBoard works, then `then` with its answer
+- (void)_run:(NSString *)action args:(NSDictionary *)args title:(NSString *)title then:(void (^)(NSDictionary *r))then {
+    _progress = [UIAlertController alertControllerWithTitle:title message:@"Vui lòng chờ…" preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    // start once "Đang…" is on screen, so it can always be taken down again
+    [self presentViewController:_progress animated:YES completion:^{
+        [[MVStore shared] runAction:action args:args completion:^(NSDictionary *r) {
+            typeof(self) s = ws;
+            if (!s) return;
+            void (^next)(void) = ^{ then(r); };
+            UIAlertController *p = s->_progress;
+            s->_progress = nil;
+            if (p.presentingViewController) [p dismissViewControllerAnimated:YES completion:next];
+            else next();
+        }];
+    }];
+}
+
+- (void)_share:(NSURL *)url from:(UIView *)source {
+    UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = source ?: self.view;
+    share.popoverPresentationController.sourceRect = source ? source.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+- (void)_setValue:(id)v forPref:(NSString *)key {   // read-only rows refreshed from an answer
+    if (!key) return;
+    if (v) _values[key] = v; else [_values removeObjectForKey:key];
+    [self.tableView reloadData];
+}
+
+- (void)_runButton:(NSDictionary *)it from:(UIView *)source {
+    NSString *a = it[@"action"];
+    MVStore *store = [MVStore shared];
+    __weak typeof(self) ws = self;
+
+    if ([a isEqualToString:@"copyDeviceCode:"]) {
+        NSString *code = [_values[@"deviceCode"] isKindOfClass:NSString.class] ? _values[@"deviceCode"] : nil;
+        if (!code.length) { [self _message:@"Chưa có mã máy" text:@"Hãy respring một lần rồi mở lại."]; return; }
+        [store syncChangeCount];
+        [UIPasteboard generalPasteboard].string = code;
+        [store syncChangeCount];   // not a new history item
+        [self _message:@"Đã sao chép mã máy" text:[NSString stringWithFormat:@"%@\nGửi mã này cho người bán để nhận key.", code]];
+
+    } else if ([a isEqualToString:@"activate:"]) {
+        [self _ask:@"Nhập key" message:@"Dán key người bán gửi rồi bấm Lưu" value:@"" secure:NO number:NO then:^(NSString *key) {
+            key = [key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (!key.length) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [ws _run:@"activate" args:@{ @"key": key } title:@"Đang kích hoạt" then:^(NSDictionary *r) {
+                    [ws _setValue:r[@"status"] forPref:@"licenseStatus"];
+                    [ws _message:@"Kích hoạt" text:([r[@"status"] length] ? r[@"status"] : (r[@"error"] ?: @"Chưa nhận được kết quả, thử lại."))];
+                }];
+            });
+        }];
+
+    } else if ([a isEqualToString:@"pickColor:"]) {
+        _colorKey = it[@"colorKey"];
+        if (!_colorKey) return;
+        UIColorPickerViewController *p = [UIColorPickerViewController new];
+        p.supportsAlpha = NO;
+        p.title = it[@"label"];
+        uint32_t v = MVParseHexColor(_values[_colorKey]);
+        p.selectedColor = v ? [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1]
+                            : UIColor.darkGrayColor;
+        p.delegate = self;
+        [self presentViewController:p animated:YES completion:nil];
+
+    } else if ([a isEqualToString:@"resetColors:"]) {
+        for (NSString *k in MVCustomColorKeys()) [self _set:@"" for:@{ @"key": k }];
+        [self.tableView reloadData];
+
+    } else if ([a isEqualToString:@"backupNow:"]) {
+        [self _run:@"backup" args:nil title:@"Đang sao lưu" then:^(NSDictionary *r) {
+            NSString *path = r[@"path"];
+            if (![path length]) { [ws _message:@"Không sao lưu được" text:([r[@"error"] length] ? r[@"error"] : @"Thử lại sau.")]; return; }
+            if (![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
+                [ws _message:@"Đã sao lưu" text:[NSString stringWithFormat:@"File nằm ở:\n%@\n(mở bằng Filza để gửi đi)", path]];
+                return;
+            }
+            [ws _share:[NSURL fileURLWithPath:path] from:source];
+        }];
+
+    } else if ([a isEqualToString:@"restoreFromFile:"] || [a isEqualToString:@"importScript:"]) {
+        _pickingScript = [a isEqualToString:@"importScript:"];
+        NSArray *types = _pickingScript
+            ? @[[UTType typeWithFilenameExtension:@"js"] ?: UTTypeSourceCode, UTTypePlainText, UTTypeData]
+            : @[[UTType typeWithFilenameExtension:@"copyhtpn"] ?: UTTypeData, UTTypeData];
+        UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+        p.delegate = self;
+        p.allowsMultipleSelection = NO;
+        [self presentViewController:p animated:YES completion:nil];
+
+    } else if ([a isEqualToString:@"importCopyVault:"]) {
+        [self _confirm:@"Nhập từ CopyVault"
+                  text:@"Chuyển toàn bộ Lưu trữ (theo nhóm → thư mục Yêu thích) và Lịch sử của CopyVault sang CopyHTPN, kèm ảnh gốc. Không xoá dữ liệu đang có; mục đã nhập trước đó sẽ được thay ảnh nét.\n\nNhiều ảnh có thể mất vài phút, đừng tắt máy."
+                button:@"Nhập" destructive:NO then:^{ [ws _importCopyVault:nil]; }];
+
+    } else if ([a isEqualToString:@"importCopyVaultFolders:"]) {
+        [self _run:@"copyVaultList" args:nil title:@"Đang đọc CopyVault" then:^(NSDictionary *r) {
+            NSArray *groups = [r[@"groups"] isKindOfClass:NSArray.class] ? r[@"groups"] : nil;
+            if (!groups.count) {
+                NSString *err = [r[@"error"] length] ? r[@"error"] : @"Không có thư mục nào để nhập.";
+                [ws _message:@"CopyVault" text:err];
+                return;
+            }
+            MVPanelCopyVaultPicker *picker = [[MVPanelCopyVaultPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
+            picker.groups = groups;
+            picker.onImport = ^(NSArray<NSString *> *keys) { [ws _importCopyVault:keys]; };
+            [ws.navigationController pushViewController:picker animated:YES];
+        }];
+
+    } else if ([a isEqualToString:@"icloudNow:"]) {
+        [self _run:@"icloud" args:nil title:@"Đang sao lưu lên iCloud" then:^(NSDictionary *r) {
+            NSString *status = [r[@"status"] length] ? r[@"status"] : (r[@"error"] ?: @"Xong.");
+            [ws _setValue:r[@"status"] forPref:@"icloudStatus"];
+            [ws _message:@"iCloud Drive" text:([status hasPrefix:@"✅"]
+                ? [NSString stringWithFormat:@"Đã lưu lúc %@\nFile: iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn", [status substringFromIndex:2]]
+                : status)];
+        }];
+
+    } else if ([a isEqualToString:@"shareDebugLog:"]) {
+        [self _run:@"debugLog" args:nil title:@"Đang lấy nhật ký" then:^(NSDictionary *r) {
+            NSString *t = [r[@"text"] length] ? r[@"text"] : (r[@"error"] ?: @"(trống)");
+            NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN-nhat-ky.txt"];
+            [t writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            [ws _share:[NSURL fileURLWithPath:path] from:source];
+        }];
+
+    } else if ([a isEqualToString:@"clearHistory:"]) {
+        [self _confirm:@"Xoá lịch sử?" text:@"Mục đã ghim và nội dung trong thư mục sẽ được giữ lại." button:@"Xoá" destructive:YES
+                  then:^{ [[MVStore shared] clearUnpinned]; if (ws.onChange) ws.onChange(@"", nil); }];
+
+    } else if ([a isEqualToString:@"contactAuthor:"]) {
+        NSString *phone = @"0977003393";
+        UIAlertController *s = [UIAlertController alertControllerWithTitle:@"Phạm Tư Huynh" message:phone preferredStyle:UIAlertControllerStyleActionSheet];
+        [s addAction:[UIAlertAction actionWithTitle:@"Gọi điện" style:UIAlertActionStyleDefault handler:^(id _) {
+            [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"tel:" stringByAppendingString:phone]] options:@{} completionHandler:nil];
+        }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Nhắn Zalo" style:UIAlertActionStyleDefault handler:^(id _) {
+            [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:phone]] options:@{} completionHandler:nil];
+        }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Sao chép số" style:UIAlertActionStyleDefault handler:^(id _) {
+            [UIPasteboard generalPasteboard].string = phone;
+        }]];
+        [s addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        s.popoverPresentationController.sourceView = source;
+        s.popoverPresentationController.sourceRect = source.bounds;
+        [self presentViewController:s animated:YES completion:nil];
+    }
+}
+
+- (void)_importCopyVault:(NSArray<NSString *> *)keys {
+    __weak typeof(self) ws = self;
+    [self _run:@"copyVault" args:(keys ? @{ @"keys": keys } : nil) title:@"Đang nhập từ CopyVault" then:^(NSDictionary *r) {
+        NSString *msg = [r[@"result"] length] ? r[@"result"] : (r[@"error"] ?: @"Xong.");
+        [ws _dataReplaced:@"CopyVault" message:msg];
+    }];
+}
+
+// Restore / import changed the data behind the panel: in an app the panel shows a copy, so reopen it
+- (void)_dataReplaced:(NSString *)title message:(NSString *)msg {
+    BOOL client = [MVStore shared].isClient;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title
+        message:(client ? [msg stringByAppendingString:@"\n\nBảng sẽ đóng lại, mở lại để thấy dữ liệu mới."] : msg)
+        preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(id _) {
+        if (client) { if (ws.onNeedsReopen) ws.onNeedsReopen(); }
+        else if (ws.onChange) ws.onChange(@"", nil);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+#pragma mark Colour picker
+
+- (void)_saveColor:(UIColor *)c {
+    if (!_colorKey || !c) return;
+    CGFloat r, g, b, al;
+    if (![c getRed:&r green:&g blue:&b alpha:&al]) return;
+    NSString *hex = [NSString stringWithFormat:@"%02X%02X%02X", (int)lround(MIN(MAX(r, 0), 1) * 255),
+                     (int)lround(MIN(MAX(g, 0), 1) * 255), (int)lround(MIN(MAX(b, 0), 1) * 255)];
+    [self _set:hex for:@{ @"key": _colorKey }];
+    [self.tableView reloadData];
+}
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)vc { [self _saveColor:vc.selectedColor]; }
+- (void)colorPickerViewController:(UIColorPickerViewController *)vc didSelectColor:(UIColor *)color continuously:(BOOL)cont {
+    if (!cont) [self _saveColor:color];
+}
+
+#pragma mark Document picker (khôi phục / script)
+
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    NSString *path = url.path;
+    // an app's own files: put a copy next to the snapshot, where SpringBoard reads the app's commands
+    if ([MVStore shared].isClient) {
+        NSString *dest = [[MVStore clientRoot] stringByAppendingPathComponent:[@"incoming-" stringByAppendingString:url.lastPathComponent]];
+        [[NSFileManager defaultManager] removeItemAtPath:dest error:nil];
+        if ([[NSFileManager defaultManager] copyItemAtPath:path toPath:dest error:nil]) path = dest;
+    }
+    __weak typeof(self) ws = self;
+    if (_pickingScript) {
+        _pickingScript = NO;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [ws _run:@"script" args:@{ @"path": path } title:@"Đang thêm script" then:^(NSDictionary *r) {
+                NSString *res = [r[@"result"] length] ? r[@"result"] : (r[@"error"] ?: @"Xong.");
+                [ws _message:@"Script" text:([res hasPrefix:@"✅"]
+                    ? [res stringByAppendingString:@"\n\nGiờ nhấn giữ thư mục (VD: NGUYÊN CĂN) → Script khi dán → chọn script này."] : res)];
+            }];
+        });
+        return;
+    }
+    // a shared folder (from "Sao lưu / gửi thư mục này") is added, nothing is replaced
+    NSFileHandle *peek = [NSFileHandle fileHandleForReadingAtPath:path];
+    NSData *head = [peek readDataOfLength:4096];
+    [peek closeFile];
+    BOOL folderOnly = head && [head rangeOfData:[@"kind" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, head.length)].location != NSNotFound
+                           && [head rangeOfData:[@"folder" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, head.length)].location != NSNotFound;
+    NSString *msg = folderOnly
+        ? [NSString stringWithFormat:@"%@\n\nThư mục, tin và ảnh trong file được THÊM vào Yêu thích. Dữ liệu đang có giữ nguyên.", url.lastPathComponent]
+        : [NSString stringWithFormat:@"%@\n\nLịch sử, thư mục, ảnh và cài đặt hiện tại sẽ được thay bằng nội dung trong file. Key kích hoạt của máy này giữ nguyên.", url.lastPathComponent];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [ws _confirm:(folderOnly ? @"Nhập thư mục?" : @"Khôi phục bản sao lưu?") text:msg
+              button:(folderOnly ? @"Nhập" : @"Khôi phục") destructive:!folderOnly then:^{
+            [ws _run:@"restore" args:@{ @"path": path } title:@"Đang khôi phục" then:^(NSDictionary *r) {
+                [ws _dataReplaced:@"Khôi phục" message:([r[@"result"] length] ? r[@"result"] : (r[@"error"] ?: @"Xong."))];
+            }];
+        }];
+    });
 }
 
 @end

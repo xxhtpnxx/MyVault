@@ -172,5 +172,10 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSString *)mergeFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir; // folder backup import
 // CopyVault import: folders are matched by name; items already here (same uid) get their photos replaced
 - (NSString *)importFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir;
+// Settings-app buttons run from "⚙︎ Cài đặt" in the panel (sao lưu, kích hoạt, CopyVault…).
+// SpringBoard does the work (Tweak.x sets actionHandler); an app sends a command and waits for the result file.
+typedef void (^MVActionDone)(NSDictionary *result);
+@property (nonatomic, copy) void (^actionHandler)(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done);
+- (void)runAction:(NSString *)name args:(NSDictionary *)args completion:(MVActionDone)done;   // done on the main queue
 - (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end

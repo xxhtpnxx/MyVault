@@ -7,6 +7,7 @@
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
 #import "MVPanelController.h"
+#import "MVKho.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
 #import "MVSnapshot.h"
@@ -112,6 +113,7 @@ static void MVLoadPrefs(void) {
     [MVItemCell setTitleOpacity:[MVPref(@"titleOpacity", @72) doubleValue]];
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
+    [MVKho setOwners:MVPref(@"khoOwners", @[])];
     [MVPanelController setPairAllFolders:[MVPref(@"pairAllFolders", @YES) boolValue] picked:MVPref(@"pairFolders", @[])];
     [MVPanelController setSearchKeyboard:[MVPref(@"searchKeyboard", @0) integerValue]];
     [MVPanelController setSearchHandoff:^BOOL(NSInteger tab, NSString *folderID) {
@@ -209,6 +211,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"colorItem":    MVPref(@"colorItem", @""),
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
         @"autoPair": MVPref(@"autoPair", @YES),
+        @"khoOwners": MVPref(@"khoOwners", @[]),
         @"pairAllFolders": MVPref(@"pairAllFolders", @YES),
         @"pairFolders": MVPref(@"pairFolders", @[]),
         @"autoPaste":    @(gAutoPaste),

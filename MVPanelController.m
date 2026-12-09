@@ -13,6 +13,7 @@
 #import "MVBackup.h"
 #import "MVSettingsController.h"
 #import "MVAppHost.h"
+#import "MVKho.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -76,6 +77,7 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
 }
 @end
 
+static NSString *MVFold(NSString *s);
 static NSString *MVStripFolderPrefix(NSString *name);
 // Chọn những thư mục được ghép cặp tự động
 @interface MVPairFolderPicker : UITableViewController
@@ -188,6 +190,8 @@ static NSString *MVStripFolderPrefix(NSString *name);
     NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
     id _kbObserver;
+    NSMutableSet<NSString *> *_khoExpanded;   // căn kho đang mở tin gốc (giữ lâu)
+    NSDictionary<NSString *, NSArray *> *_khoPhotos;
     BOOL _kbShown;
 }
 
@@ -424,6 +428,10 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _list.estimatedRowHeight = 90;
     _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_list registerClass:MVItemCell.class forCellReuseIdentifier:@"item"];
+    [_list registerClass:MVKhoCell.class forCellReuseIdentifier:@"kho"];
+    UILongPressGestureRecognizer *khoLP = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_khoLongPress:)];
+    khoLP.minimumPressDuration = 0.45;
+    [_list addGestureRecognizer:khoLP];
 
     _sideBG = [UIView new];
     _sideBG.backgroundColor = MVColorSidebar;
@@ -947,8 +955,18 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     // keep the selected sub-folder visible
     MVFolder *sel = [store folderWithID:gLastFolderID];
     if (sel.parentID) [MVExpanded() addObject:sel.parentID];
+    MVFolder *kho = [self _khoFolder];
+    if ([self _inKho] && !_sidebar.isEditing) {           // chế độ Kho hàng: chỉ hiện khu vực của kho
+        rows = [NSMutableArray arrayWithObjects:@"<", kho, nil];
+        [rows addObjectsFromArray:[store childrenOfFolder:kho]];
+        [rows addObject:@"👤"];
+        [rows addObject:@"+"];
+        _sideRows = rows;
+        return;
+    }
     for (MVFolder *top in [store childrenOfFolder:nil]) {
         [rows addObject:top];
+        if (top == kho && !_sidebar.isEditing) continue;   // thư mục con của kho chỉ hiện khi vào kho
         if (_sidebar.isEditing || [MVExpanded() containsObject:top.uid])
             [rows addObjectsFromArray:[store childrenOfFolder:top]];
     }
@@ -1325,6 +1343,30 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
         }
     }
 
+    // Kho hàng: chỉ tin chữ (ảnh xem trong chi tiết), tìm cả theo vài số cuối SĐT / tên đầu chủ.
+    // Ngoài kho: tin kho không lẫn vào Tất cả / tìm kiếm thường.
+    if ([self _isFavorites]) {
+        NSSet *khoIDs = [self _khoIDs];
+        if ([self _inKho]) {
+            MVFolder *kf = [store folderWithID:gLastFolderID];
+            NSArray *base = [store itemsWithFilter:MVFilterFolder folder:kf favoritesOnly:YES query:nil];
+            [MVKho registerItems:base];
+            NSMutableArray *keep = [NSMutableArray array];
+            NSMutableDictionary *photos = [NSMutableDictionary dictionary];
+            for (MVItem *i in [base sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(b, a); }]) {
+                if (i.type == MVItemTypeImage) continue;
+                if (q.length && ![MVKho item:i matchesQuery:q]) continue;
+                [keep addObject:i];
+                photos[i.uid] = [self _khoPhotosFor:i];
+            }
+            _data = keep;
+            _khoPhotos = photos;
+            _list.dragInteractionEnabled = NO;
+        } else if (khoIDs.count) {
+            NSPredicate *notKho = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return !i.folderID || ![khoIDs containsObject:i.folderID]; }];
+            _data = [_data filteredArrayUsingPredicate:notKho];
+        }
+    }
     // Bộ lọc tìm kiếm: thời gian, khu vực, giá, diện tích, số tầng
     if (_searchMode && [self _filtersActive]) {
         BOOL favF = [self _isFavorites];
@@ -1380,6 +1422,75 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [self _rebuildSidebarRows];
     [self _reloadListOnly];
     [_sidebar reloadData];
+}
+
+#pragma mark - Kho hàng (chế độ riêng)
+
+- (NSUInteger)_photoCount:(NSArray<MVItem *> *)items {
+    NSUInteger n = 0;
+    for (MVItem *i in items) n += i.imageCount;
+    return n;
+}
+
+- (MVFolder *)_khoFolder {
+    for (MVFolder *f in [[MVStore shared] childrenOfFolder:nil]) {
+        NSString *n = MVFold(f.name);
+        if ([n containsString:@"kho hang"]) return f;
+    }
+    return nil;
+}
+
+- (NSSet<NSString *> *)_khoIDs {
+    MVFolder *k = [self _khoFolder];
+    if (!k) return [NSSet set];
+    NSMutableSet *s = [NSMutableSet setWithObject:k.uid];
+    for (MVFolder *c in [[MVStore shared] childrenOfFolder:k]) [s addObject:c.uid];
+    return s;
+}
+
+- (BOOL)_inKho {
+    if (![self _isFavorites] || !gLastFolderID) return NO;
+    return [[self _khoIDs] containsObject:gLastFolderID];
+}
+
+// Ảnh của 1 căn: ảnh trong chính tin (cả bộ) + các tin ảnh nằm ngay sau nó trong thư mục
+- (NSArray<MVItem *> *)_khoPhotosFor:(MVItem *)item {
+    NSMutableArray *out = [NSMutableArray array];
+    if (item.imageCount) [out addObject:item];
+    NSMutableArray<MVItem *> *L = [NSMutableArray array];
+    for (MVItem *i in [MVStore shared].items) if ([i.folderID isEqualToString:item.folderID]) [L addObject:i];
+    [L sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
+    NSUInteger k = [L indexOfObject:item];
+    if (k == NSNotFound) return out;
+    for (NSUInteger j = k + 1; j < L.count && L[j].type == MVItemTypeImage; j++) [out addObject:L[j]];
+    return out;
+}
+
+- (void)_khoLongPress:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan || ![self _inKho]) return;
+    NSIndexPath *ip = [_list indexPathForRowAtPoint:[g locationInView:_list]];
+    if (!ip || ip.row >= (NSInteger)_data.count) return;
+    NSString *uid = _data[ip.row].uid;
+    if (!_khoExpanded) _khoExpanded = [NSMutableSet set];
+    if ([_khoExpanded containsObject:uid]) [_khoExpanded removeObject:uid]; else [_khoExpanded addObject:uid];
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [_list reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationAutomatic];
+}
+
+- (void)_showKhoOwners {
+    MVKhoOwnersController *o = [[MVKhoOwnersController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    NSMutableArray *items = [NSMutableArray array];
+    NSSet *ids = [self _khoIDs];
+    for (MVItem *i in [MVStore shared].items) if (i.folderID && [ids containsObject:i.folderID] && i.type != MVItemTypeImage) [items addObject:i];
+    o.khoItems = items;
+    __weak typeof(self) ws = self;
+    o.onShowItemsOfPhone = ^(NSString *phone) {
+        __strong typeof(ws) s = ws; if (!s) return;
+        gLastFolderID = [s _khoFolder].uid;
+        if (!s->_searchMode) [s _setSearchMode:YES];
+        [s _setQuery:phone.length > 6 ? [phone substringFromIndex:phone.length - 6] : phone];
+    };
+    [self.navigationController pushViewController:o animated:YES];
 }
 
 #pragma mark - Ghép cặp tin chữ + ảnh (Yêu thích)
@@ -1445,8 +1556,10 @@ static BOOL gStartSearch = NO;
         [a addObject:i];
     }
     NSArray *folderOrder = [MVStore shared].folders;
+    NSSet *khoIDs = [self _khoIDs];
     for (MVFolder *f in folderOrder) {
         if (!gPairAll && ![gPairFolders containsObject:f.uid]) continue;   // thư mục không chọn ghép cặp
+        if ([khoIDs containsObject:f.uid]) continue;                        // kho hàng: không ghép / báo lệch
         NSArray<MVItem *> *L = [byFolder[f.uid] sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(a, b); }];
         NSInteger n = (NSInteger)L.count;
         if (!n) continue;
@@ -2787,6 +2900,15 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list && [self _inKho]) {
+        MVKhoCell *k = [tv dequeueReusableCellWithIdentifier:@"kho" forIndexPath:ip];
+        MVItem *i = _data[ip.row];
+        [k configureWithItem:i photos:[self _photoCount:_khoPhotos[i.uid]] expanded:[_khoExpanded containsObject:i.uid]];
+        NSString *phone = [MVKho phonesInText:i.text].firstObject;
+        k.onCall = ^{ [MVKho call:phone]; };
+        k.onZalo = ^{ [MVKho zalo:phone]; };
+        return k;
+    }
     if (tv == _list) {
         MVItemCell *c = [tv dequeueReusableCellWithIdentifier:@"item" forIndexPath:ip];
         MVItem *i = _data[ip.row];
@@ -2834,11 +2956,21 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     c.indentationLevel = 0;
 
     NSInteger r = ip.row;
+    id rowObj = r < (NSInteger)_sideRows.count ? _sideRows[r] : nil;
+    if ([rowObj isEqual:@"<"] || [rowObj isEqual:@"👤"]) {
+        BOOL back = [rowObj isEqual:@"<"];
+        c.textLabel.text = back ? @"‹ Yêu thích" : @"👤 Đầu chủ";
+        c.textLabel.textColor = back ? UIColor.systemBlueColor : [UIColor colorWithRed:0.50 green:0.94 blue:0.86 alpha:1];
+        c.detailTextLabel.text = back ? nil : [NSString stringWithFormat:@"%lu", (unsigned long)[MVKho owners].count];
+        if ([c isKindOfClass:MVSidebarCell.class]) ((MVSidebarCell *)c).dot.hidden = YES;
+        c.selectedBackgroundView = nil;
+        return c;
+    }
     if (r == 0) {
         c.textLabel.text = @"🗂 Tất cả";
         c.detailTextLabel.text = _favCount ? [NSString stringWithFormat:@"%lu", (unsigned long)_favCount] : nil;
     } else if ([self _isActionRow:r]) {
-        c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : @"＋ Thư mục";
+        c.textLabel.text = tv.isEditing ? (_sortMode ? @"✓ Xong sắp xếp" : @"Xong") : ([self _inKho] ? @"＋ Khu vực" : @"＋ Thư mục");
         if (_selectFolders) c.textLabel.text = @"Huỷ chọn";
         c.textLabel.textColor = UIColor.systemBlueColor;
     } else {
@@ -2858,6 +2990,10 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             if (cut.length >= 2) shown = cut;
         }
         c.textLabel.text = [NSString stringWithFormat:@"%@%@📁 %@", prefix, lock, shown];
+        if (f == [self _khoFolder]) {                                   // Kho hàng: vào chế độ riêng
+            c.textLabel.text = [self _inKho] ? @"📦 Tất cả" : [NSString stringWithFormat:@"%@📦 %@ ›", lock, f.name];
+            c.textLabel.textColor = [UIColor colorWithRed:0.96 green:0.75 blue:0.29 alpha:1];
+        }
         c.indentationLevel = child ? 1 : 0;
         c.indentationWidth = 8;
         if (child) c.textLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1];
@@ -2900,6 +3036,25 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     if (tv == _sidebar) {
+        id rowObj = ip.row < (NSInteger)_sideRows.count ? _sideRows[ip.row] : nil;
+        if ([rowObj isEqual:@"<"]) {                                    // rời Kho hàng
+            gLastFolderID = nil;
+            [_khoExpanded removeAllObjects];
+            _list.dragInteractionEnabled = YES;
+            [self _reload];
+            return;
+        }
+        if ([rowObj isEqual:@"👤"]) {
+            [tv deselectRowAtIndexPath:ip animated:YES];
+            [self _showKhoOwners];
+            return;
+        }
+        if ([self _isActionRow:ip.row] && [self _inKho] && !tv.isEditing) {
+            [tv deselectRowAtIndexPath:ip animated:YES];
+            __weak typeof(self) ws = self;
+            [self _promptFolderName:nil parent:[self _khoFolder] completion:^(MVFolder *f) { gLastFolderID = f.uid; [ws _reload]; }];
+            return;
+        }
         if ([self _isActionRow:ip.row]) {
             [tv deselectRowAtIndexPath:ip animated:YES];
             [self _folderActionsFromView:[tv cellForRowAtIndexPath:ip]];
@@ -2951,6 +3106,11 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
     MVItem *picked = _data[ip.row];
+    if ([self _inKho]) {                                                // Kho: mở chi tiết căn (ảnh, tin gốc, đầu chủ)
+        MVKhoDetailController *d = [[MVKhoDetailController alloc] initWithItem:picked photoItems:_khoPhotos[picked.uid] ?: [self _khoPhotosFor:picked]];
+        [self.navigationController pushViewController:d animated:YES];
+        return;
+    }
     if (picked.templateFields.count) {
         __weak typeof(self) ws = self;
         [self _fillTemplate:picked completion:^(NSString *filled) { [ws _usePicked:picked text:filled]; }];
@@ -3275,6 +3435,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     __weak typeof(self) ws = self;
 
     if ([self _selecting]) return nil;
+    if (tv == _list && [self _inKho]) return nil;                      // kho: giữ lâu = xem tin gốc
     // Sidebar folder: rename / delete
     if (tv == _sidebar) {
         MVFolder *f = [self _folderAtRow:ip.row];

@@ -2,6 +2,7 @@
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVPanelController.h"
+#import "MVKho.h"
 #import "MVItemCell.h"
 #import "MVCardContainer.h"
 #import <notify.h>
@@ -132,6 +133,7 @@ static void MVToast(NSString *text) {
     for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(s[MVCustomColorKeys()[k]]);
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
+    if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];

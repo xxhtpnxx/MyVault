@@ -2,7 +2,7 @@ name: Build .deb
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dau-chu ]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,7 @@ jobs:
 
       # Direct .deb download (no zip): Releases → "Bản mới nhất"
       - name: Publish latest release
+        if: github.ref == 'refs/heads/main'   # nhánh thử dùng bước "bản thử" bên dưới
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,3 +48,17 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest "$DEB#CopyHTPN-latest.deb" --title "CopyHTPN $VER (bản mới nhất)" \
             --notes "Tải file .deb bên dưới, mở bằng Sileo / Filza để cài." --latest
+
+      # Nhánh thử: bản .deb riêng ở Releases → "Bản thử (nhánh …)", không đụng bản mới nhất
+      - name: Publish test release (branch)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEB=$(ls packages/*.deb | tail -1)
+          VER=$(grep '^Version:' control | cut -d' ' -f2)
+          TAG="thu-${GITHUB_REF_NAME}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$DEB#CopyHTPN-${GITHUB_REF_NAME}.deb" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "CopyHTPN $VER (bản thử nhánh ${GITHUB_REF_NAME})" \
+            --notes "Bản thử, chưa gộp vào bản chính. Tải file .deb bên dưới, mở bằng Sileo / Filza để cài."

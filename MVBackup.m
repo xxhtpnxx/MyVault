@@ -96,6 +96,7 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
                                               @"items": @(items.count), @"folders": @(folders.count) }));
     MVTarAdd(out, @"history.plist", plist(items));
     MVTarAdd(out, @"folders.plist", plist(folders));
+    MVTarAdd(out, @"owners.plist", plist([NSArray arrayWithContentsOfFile:[dir stringByAppendingPathComponent:@"owners.plist"]] ?: @[]));
     MVTarAdd(out, @"prefs.plist", plist(prefs));
 
     // images, one file at a time
@@ -214,7 +215,7 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
                     [data writeToFile:[stage stringByAppendingFormat:@"/images/%@", file] atomically:NO];
                     imageCount++;
                 }
-            } else if ([@[@"manifest.plist", @"history.plist", @"folders.plist", @"prefs.plist"] containsObject:name]) {
+            } else if ([@[@"manifest.plist", @"history.plist", @"folders.plist", @"owners.plist", @"prefs.plist"] containsObject:name]) {
                 id o = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil];
                 if (o) plists[name] = o;
             }
@@ -243,6 +244,8 @@ static unsigned long long MVParseOctal(const char *f, size_t len) {
     // Swap in: history, folders, images (thumbnails are rebuilt on demand)
     [items writeToFile:[dir stringByAppendingPathComponent:@"history.plist"] atomically:YES];
     [folders writeToFile:[dir stringByAppendingPathComponent:@"folders.plist"] atomically:YES];
+    if ([plists[@"owners.plist"] isKindOfClass:NSArray.class])   // bản sao lưu cũ chưa có đầu chủ: giữ danh bạ hiện tại
+        [plists[@"owners.plist"] writeToFile:[dir stringByAppendingPathComponent:@"owners.plist"] atomically:YES];
     NSString *imgDir = [dir stringByAppendingPathComponent:@"images"];
     [fm removeItemAtPath:imgDir error:nil];
     [fm moveItemAtPath:[stage stringByAppendingPathComponent:@"images"] toPath:imgDir error:nil];

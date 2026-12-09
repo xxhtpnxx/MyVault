@@ -12,6 +12,17 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 - Bong bóng nổi kéo thả được, tự bám cạnh màn hình
 - Chạm một mục → copy lại vào clipboard (rung nhẹ) → bạn dán như bình thường
 
+### Đầu chủ (v1.0.0 beta 113.1 – bản thử nhánh `dau-chu`)
+- Nhấn giữ một tin → **Gán đầu chủ…** (hoặc **Đầu chủ: tên** khi đã có): mở bảng đầu chủ của tin
+- Bảng đầu chủ: chạm một người để gán cho tin, nút 📞 xanh để gọi ngay, vuốt trái để **Sửa** / **Xoá**; tìm theo tên hoặc số (trong app)
+- **Số tìm thấy trong tin**: các số trong nội dung / ghi chú chưa lưu → chạm để lưu thành đầu chủ và gán luôn
+- **Thêm đầu chủ mới**: nhập tên gợi nhớ + số điện thoại, gán luôn cho tin
+- **Mặc định cho thư mục**: bật thì mọi tin trong thư mục (và thư mục con của nhóm) chưa gán riêng sẽ theo đầu chủ này
+- **Bỏ gán**: tin quay về theo mặc định của thư mục (nếu có)
+- Đã có đầu chủ: nhấn giữ tin → Đầu chủ → **Gọi / Mở Zalo / Sao chép số**
+- Tìm kiếm tìm cả theo tên và số đầu chủ của tin
+- Đầu chủ lưu ở `owners.plist`, có trong Sao lưu / Khôi phục; không bao giờ bị dán kèm tin
+
 ### Cài đặt ngay trong bảng (v1.0.0 beta 75–76)
 - Nút **⚙︎** cạnh nút Xong: mở các cài đặt của CopyHTPN ngay trong bảng (công tắc, thanh trượt, lựa chọn, ô chữ), lưu ngay khi đổi, không cần sang app Cài đặt
 - Danh sách lấy từ chính `Root.plist` của Cài đặt → CopyHTPN nên luôn khớp; thêm cài đặt mới vào đó là bảng tự có

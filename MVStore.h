@@ -24,6 +24,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) BOOL locked;                // needs the PIN before its content is shown
 @property (nonatomic, copy) NSString *scriptName; // "Script khi dán" (file in Scripts), sub-folders inherit it
 @property (nonatomic) NSInteger colorIndex;       // group colour 0–7, -1 = automatic
+@property (nonatomic, copy) NSString *ownerID;    // "Đầu chủ" mặc định của thư mục (tin trong thư mục chưa gán thì theo người này)
 - (NSDictionary *)dictionary;
 + (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
@@ -44,6 +45,7 @@ extern NSString *const MVStoreDidChangeNotification;
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 @property (nonatomic, copy) NSString *note;       // private note, never pasted
 @property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
+@property (nonatomic, copy) NSString *ownerID;    // "Đầu chủ" gán riêng cho tin (nil = theo thư mục)
 - (BOOL)isBundle;            // text with photos attached ("cả bộ tin")
 - (NSArray<NSString *> *)templateFields; // {ô} names in the text, in order, unique
 - (NSDictionary *)dictionary;
@@ -53,6 +55,16 @@ extern NSString *const MVStoreDidChangeNotification;
 - (NSUInteger)imageCount;
 - (BOOL)isFavorite; // saved into a folder (shown in the Yêu thích tab)
 - (NSString *)searchKey; // normalized text used by search
+@end
+
+// "Đầu chủ": người đưa nguồn (chủ nhà / môi giới đầu chủ). Lưu riêng, không bao giờ bị dán ra ngoài.
+@interface MVOwner : NSObject
+@property (nonatomic, copy) NSString *uid;
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *phone;      // chỉ chữ số, VD 0912345678
+- (NSString *)prettyPhone;                        // 0912 345 678
+- (NSDictionary *)dictionary;
++ (instancetype)ownerWithDictionary:(NSDictionary *)d;
 @end
 
 // Thứ tự trong Yêu thích (cũ -> mới): lúc cho vào thư mục, trùng thì theo lúc chép, rồi theo uid
@@ -153,6 +165,21 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 @property (nonatomic) BOOL autoPhoneNotes;                    // put numbers of new copies into Ghi chú
 @property (nonatomic, copy) NSArray<NSString *> *ownPhones;  // never extracted (your own number)
 - (void)addPhonesToNote:(MVItem *)item;
+
+// "Đầu chủ" (danh bạ người đưa nguồn)
+@property (nonatomic, readonly) NSArray<MVOwner *> *owners;  // theo tên
+- (MVOwner *)ownerWithID:(NSString *)uid;
+- (MVOwner *)ownerWithPhone:(NSString *)phone;                // so theo chữ số
+- (MVOwner *)addOwnerNamed:(NSString *)name phone:(NSString *)phone;
+- (void)updateOwner:(MVOwner *)owner name:(NSString *)name phone:(NSString *)phone;
+- (void)deleteOwner:(MVOwner *)owner;                         // tin / thư mục đang gán người này thành chưa gán
+- (void)setOwner:(MVOwner *)owner forItem:(MVItem *)item;     // nil = bỏ gán (tin lại theo thư mục)
+- (void)setDefaultOwner:(MVOwner *)owner forFolder:(MVFolder *)folder; // nil = bỏ mặc định
+// Đầu chủ đang áp cho tin: gán riêng, nếu không thì mặc định của thư mục, rồi của nhóm.
+// *fromFolder = thư mục cho mặc định đó (nil khi gán riêng).
+- (MVOwner *)ownerForItem:(MVItem *)item fromFolder:(MVFolder **)fromFolder;
+- (NSUInteger)countItemsOfOwner:(MVOwner *)owner;             // tin đang theo người này (kể cả qua thư mục)
++ (NSString *)phoneDigits:(NSString *)s;                      // "+84 912.345.678" -> "0912345678"
 
 // Manual order in Yêu thích (the list is sorted by this date)
 - (void)setFavoriteDate:(NSDate *)date forItem:(MVItem *)item;

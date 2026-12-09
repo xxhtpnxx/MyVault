@@ -9,6 +9,7 @@
 #import <notify.h>
 #import "MVScriptRunner.h"
 #import "MVExtras.h"
+#import "MVOwnerPicker.h"
 #import "MVBackup.h"
 #import "MVSettingsController.h"
 #import "MVAppHost.h"
@@ -1669,6 +1670,45 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     (void)wait;
 }
 
+// "Đầu chủ": gọi nhanh người đưa nguồn, hoặc gán / đổi đầu chủ
+- (UIMenuElement *)_ownerMenuFor:(MVItem *)item {
+    __weak typeof(self) ws = self;
+    MVFolder *from = nil;
+    MVOwner *o = [[MVStore shared] ownerForItem:item fromFolder:&from];
+    UIAction *pick = [UIAction actionWithTitle:(o ? @"Đổi / bỏ đầu chủ…" : @"Gán đầu chủ…")
+        image:[UIImage systemImageNamed:@"person.crop.circle.badge.plus"] identifier:nil
+        handler:^(id _) { dispatch_async(dispatch_get_main_queue(), ^{ [ws _showOwnerPickerFor:item]; }); }];
+    if (!o) return pick;
+    NSMutableArray *kids = [NSMutableArray array];
+    if (o.phone.length) {
+        [kids addObject:[UIAction actionWithTitle:[@"Gọi " stringByAppendingString:o.prettyPhone] image:[UIImage systemImageNamed:@"phone.fill"]
+            identifier:nil handler:^(id _) { [MVOwnerPicker call:o]; }]];
+        [kids addObject:[UIAction actionWithTitle:@"Mở Zalo" image:[UIImage systemImageNamed:@"message"]
+            identifier:nil handler:^(id _) { [MVOwnerPicker zalo:o]; }]];
+        [kids addObject:[UIAction actionWithTitle:@"Sao chép số" image:[UIImage systemImageNamed:@"doc.on.doc"]
+            identifier:nil handler:^(id _) {
+                [UIPasteboard generalPasteboard].string = o.phone;
+                if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount];
+            }]];
+    }
+    [kids addObject:pick];
+    NSString *title = [NSString stringWithFormat:@"Đầu chủ: %@%@", o.name, from ? @" (theo thư mục)" : @""];
+    return [UIMenu menuWithTitle:title image:[UIImage systemImageNamed:@"person.crop.circle.fill"] identifier:nil options:0 children:kids];
+}
+
+- (void)_showOwnerPickerFor:(MVItem *)item {
+    MVOwnerPicker *vc = [[MVOwnerPicker alloc] initWithItem:item];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sp = nav.sheetPresentationController;
+        sp.detents = @[UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
+        sp.prefersGrabberVisible = YES;
+    }
+    if (self.presentedViewController) [self.presentedViewController dismissViewControllerAnimated:NO completion:nil];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
 // "Số điện thoại": the numbers in the text, each with copy / call / Zalo
 - (UIMenu *)_phoneMenuFor:(MVItem *)item {
     NSArray *phones = [MVStore phoneNumbersInText:item.text];
@@ -2696,6 +2736,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                     }]];
             }
             if (item.type != MVItemTypeImage) [children addObject:[ws _phoneMenuFor:item]];
+            [children addObject:[ws _ownerMenuFor:item]];
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
             NSMutableArray *more = [NSMutableArray array];

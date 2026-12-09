@@ -54,6 +54,7 @@ static NSString *MVDuplicateKey(MVItem *i) {
 static NSString *MVFolderPath(void) { return [MVDir() stringByAppendingPathComponent:@"folders.plist"]; }
 static NSString *MVThumbDir(void)   { return [MVDir() stringByAppendingPathComponent:@"thumbs"]; }
 static NSString *MVTrashPath(void)  { return [MVDir() stringByAppendingPathComponent:@"trash.plist"]; }
+static NSString *MVOwnerPath(void)  { return [MVDir() stringByAppendingPathComponent:@"owners.plist"]; }
 
 // Private APIs
 @interface SBApplication : NSObject
@@ -81,6 +82,7 @@ static void MVWritePlist(id obj, NSString *path);
     if (self.locked) d[@"locked"] = @YES;
     if (self.scriptName.length) d[@"script"] = self.scriptName;
     if (self.colorIndex >= 0) d[@"color"] = @(self.colorIndex);
+    if (self.ownerID.length) d[@"owner"] = self.ownerID;
     return d;
 }
 + (instancetype)folderWithDictionary:(NSDictionary *)d {
@@ -88,6 +90,7 @@ static void MVWritePlist(id obj, NSString *path);
     MVFolder *f = [MVFolder new];
     f.uid = d[@"uid"]; f.name = d[@"name"]; f.parentID = d[@"parentID"]; f.locked = [d[@"locked"] boolValue]; f.scriptName = d[@"script"];
     f.colorIndex = d[@"color"] ? [d[@"color"] integerValue] : -1;
+    f.ownerID = [d[@"owner"] isKindOfClass:NSString.class] ? d[@"owner"] : nil;
     return f;
 }
 @end
@@ -153,6 +156,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.pixelSize.width > 0) { d[@"pw"] = @(self.pixelSize.width); d[@"ph"] = @(self.pixelSize.height); }
     if (self.note.length) d[@"note"] = self.note;
     if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
+    if (self.ownerID.length) d[@"owner"] = self.ownerID;
     return d;
 }
 
@@ -173,6 +177,7 @@ static NSString *MVNormalize(NSString *s) {
     i.pixelSize = CGSizeMake([d[@"pw"] doubleValue], [d[@"ph"] doubleValue]);
     i.note = d[@"note"];
     i.shortcut = d[@"shortcut"];
+    i.ownerID = [d[@"owner"] isKindOfClass:NSString.class] ? d[@"owner"] : nil;
     return i;
 }
 
@@ -199,6 +204,29 @@ static NSString *MVNormalize(NSString *s) {
 
 @end
 
+#pragma mark - MVOwner
+
+@implementation MVOwner
+- (BOOL)isEqual:(id)o { return self == o || ([o isKindOfClass:MVOwner.class] && [((MVOwner *)o).uid isEqualToString:self.uid]); }
+- (NSUInteger)hash { return self.uid.hash; }
+- (NSString *)prettyPhone {
+    NSString *d = self.phone ?: @"";
+    if (d.length == 10) return [NSString stringWithFormat:@"%@ %@ %@", [d substringToIndex:4], [d substringWithRange:NSMakeRange(4, 3)], [d substringFromIndex:7]];
+    return d;
+}
+- (NSDictionary *)dictionary {
+    return @{ @"uid": self.uid ?: @"", @"name": self.name ?: @"", @"phone": self.phone ?: @"" };
+}
++ (instancetype)ownerWithDictionary:(NSDictionary *)d {
+    if (![d isKindOfClass:NSDictionary.class] || ![d[@"uid"] isKindOfClass:NSString.class] || ![d[@"uid"] length]) return nil;
+    MVOwner *o = [MVOwner new];
+    o.uid = d[@"uid"];
+    o.name = [d[@"name"] isKindOfClass:NSString.class] ? d[@"name"] : @"";
+    o.phone = [d[@"phone"] isKindOfClass:NSString.class] ? d[@"phone"] : @"";
+    return o;
+}
+@end
+
 #pragma mark - MVStore
 
 @implementation MVStore {
@@ -211,6 +239,7 @@ static NSString *MVNormalize(NSString *s) {
     NSUInteger _cmdCounter;
     NSString *_expectText;   // text the in-app panel just pasted itself (not a new copy)
     NSMutableArray<NSDictionary *> *_trash;
+    NSMutableArray<MVOwner *> *_owners;
 }
 
 + (instancetype)shared {
@@ -268,6 +297,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         if (f) [_folders addObject:f];
     }
     _trash = [([snap[@"trash"] isKindOfClass:NSArray.class] ? snap[@"trash"] : @[]) mutableCopy];
+    _owners = [self _ownersFrom:snap[@"owners"]];
     [self _notify];
 }
 
@@ -439,6 +469,16 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         [self orderFolders:list];
     }
     else if ([op isEqualToString:@"moveFolder"])  { [self moveFolderFromIndex:[c[@"from"] integerValue] toIndex:[c[@"to"] integerValue]]; }
+    else if ([op isEqualToString:@"ownerAdd"])    { [self _addOwnerUID:c[@"owner"] name:c[@"name"] phone:c[@"phone"]]; }
+    else if ([op isEqualToString:@"ownerEdit"])   { MVOwner *o = [self ownerWithID:c[@"owner"]]; if (o) [self updateOwner:o name:c[@"name"] phone:c[@"phone"]]; }
+    else if ([op isEqualToString:@"ownerDelete"]) { MVOwner *o = [self ownerWithID:c[@"owner"]]; if (o) [self deleteOwner:o]; }
+    else if ([op isEqualToString:@"setOwner"] || [op isEqualToString:@"folderOwner"]) {
+        NSString *oid = [c[@"owner"] isKindOfClass:NSString.class] ? c[@"owner"] : @"";
+        MVOwner *o = [self ownerWithID:oid];
+        if (oid.length && !o) { [MVStore log:@"%@: unknown owner %@", op, oid]; return; }   // never turn a lost add into "bỏ gán"
+        if ([op isEqualToString:@"setOwner"]) { if (item) [self setOwner:o forItem:item]; }
+        else if (folder) [self setDefaultOwner:o forFolder:folder];
+    }
     else if ([op isEqualToString:@"pref"])        { if (c[@"key"] && c[@"value"]) [self setSharedPref:c[@"key"] value:c[@"value"]]; }
 }
 
@@ -513,6 +553,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         _items = [NSMutableArray array];
         _folders = [NSMutableArray array];
         _trash = [NSMutableArray array];
+        _owners = [NSMutableArray array];
         if (gClient) return self; // filled by -reloadFromSnapshot
         _ioQueue = dispatch_queue_create("com.htpn.copyhtpn.io", DISPATCH_QUEUE_SERIAL);
         // Renamed from MyVault: carry the old history, folders and images over once
@@ -533,6 +574,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         }
         _selfChangeCount = -1;
         _trash = [([NSArray arrayWithContentsOfFile:MVTrashPath()] ?: @[]) mutableCopy];
+        _owners = [self _ownersFrom:[NSArray arrayWithContentsOfFile:MVOwnerPath()]];
     }
     return self;
 }
@@ -613,6 +655,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     }
     _items = items;
     _folders = folders;
+    _owners = [self _ownersFrom:[NSArray arrayWithContentsOfFile:MVOwnerPath()]];
     [MVPendingImages() removeAllObjects];
     [self syncChangeCount]; // whatever is on the clipboard now is not a new copy
     [[NSNotificationCenter defaultCenter] postNotificationName:MVStoreDidChangeNotification object:self];
@@ -652,8 +695,10 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         }
         if (terms.count) {
             // every word must appear (any order), in the text, the app id or the folder name
-            NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", i.searchKey,
-                             MVNormalize(i.sourceApp), MVNormalize([self folderWithID:i.folderID].name)];
+            MVOwner *own = _owners.count ? [self ownerForItem:i fromFolder:NULL] : nil;
+            NSString *hay = [NSString stringWithFormat:@"%@ %@ %@ %@ %@", i.searchKey,
+                             MVNormalize(i.sourceApp), MVNormalize([self folderWithID:i.folderID].name),
+                             MVNormalize(own.name), own.phone ?: @""];
             BOOL all = YES;
             for (NSString *t in terms) if (![hay containsString:t]) { all = NO; break; }
             if (!all) continue;
@@ -1899,6 +1944,129 @@ NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b) {
     if (r == NSOrderedSame) r = [(a.date ?: NSDate.distantPast) compare:(b.date ?: NSDate.distantPast)];
     if (r == NSOrderedSame) r = [a.uid ?: @"" compare:b.uid ?: @""];
     return r;
+}
+
+#pragma mark - Đầu chủ
+
+- (NSMutableArray<MVOwner *> *)_ownersFrom:(id)list {
+    NSMutableArray *out = [NSMutableArray array];
+    if (![list isKindOfClass:NSArray.class]) return out;
+    for (NSDictionary *d in list) { MVOwner *o = [MVOwner ownerWithDictionary:d]; if (o && ![out containsObject:o]) [out addObject:o]; }
+    return out;
+}
+
+- (NSArray<MVOwner *> *)owners {
+    return [_owners sortedArrayUsingComparator:^NSComparisonResult(MVOwner *a, MVOwner *b) {
+        return [a.name ?: @"" localizedCaseInsensitiveCompare:b.name ?: @""];
+    }];
+}
+
+- (MVOwner *)ownerWithID:(NSString *)uid {
+    if (![uid isKindOfClass:NSString.class] || !uid.length) return nil;
+    for (MVOwner *o in _owners) if ([o.uid isEqualToString:uid]) return o;
+    return nil;
+}
+
++ (NSString *)phoneDigits:(NSString *)s {
+    if (![s isKindOfClass:NSString.class]) return @"";
+    NSMutableString *d = [NSMutableString string];
+    for (NSUInteger k = 0; k < s.length; k++) {
+        unichar c = [s characterAtIndex:k];
+        if (c >= '0' && c <= '9') [d appendFormat:@"%C", c];
+    }
+    if ([d hasPrefix:@"84"] && d.length >= 11) [d replaceCharactersInRange:NSMakeRange(0, 2) withString:@"0"];
+    return d;
+}
+
+- (MVOwner *)ownerWithPhone:(NSString *)phone {
+    NSString *d = [MVStore phoneDigits:phone];
+    if (!d.length) return nil;
+    for (MVOwner *o in _owners) if ([o.phone isEqualToString:d]) return o;
+    return nil;
+}
+
+- (void)_saveOwners {
+    if (gClient) { [self _notify]; return; }
+    NSMutableArray *arr = [NSMutableArray array];
+    for (MVOwner *o in _owners) [arr addObject:[o dictionary]];
+    dispatch_async(_ioQueue, ^{ MVWritePlist(arr, MVOwnerPath()); });
+    [self _notify];
+}
+
+- (MVOwner *)_addOwnerUID:(NSString *)uid name:(NSString *)name phone:(NSString *)phone {
+    if (![uid isKindOfClass:NSString.class] || !uid.length) return nil;
+    MVOwner *o = [self ownerWithID:uid];
+    if (!o) { o = [MVOwner new]; o.uid = uid; [_owners addObject:o]; }
+    o.name = [([name isKindOfClass:NSString.class] ? name : @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    o.phone = [MVStore phoneDigits:phone];
+    [self _saveOwners];
+    return o;
+}
+
+- (MVOwner *)addOwnerNamed:(NSString *)name phone:(NSString *)phone {
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    NSString *digits = [MVStore phoneDigits:phone];
+    if (!name.length) name = digits.length ? digits : @"Đầu chủ";
+    NSString *uid = [NSUUID UUID].UUIDString;
+    [self _send:@{ @"op": @"ownerAdd", @"owner": uid, @"name": name, @"phone": digits }];
+    return [self _addOwnerUID:uid name:name phone:digits];
+}
+
+- (void)updateOwner:(MVOwner *)owner name:(NSString *)name phone:(NSString *)phone {
+    if (!owner) return;
+    name = [([name isKindOfClass:NSString.class] ? name : @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *digits = [MVStore phoneDigits:phone];
+    [self _send:@{ @"op": @"ownerEdit", @"owner": owner.uid, @"name": name.length ? name : (owner.name ?: @""), @"phone": digits }];
+    if (name.length) owner.name = name;
+    owner.phone = digits;
+    [self _saveOwners];
+}
+
+- (void)deleteOwner:(MVOwner *)owner {
+    if (!owner) return;
+    [self _send:@{ @"op": @"ownerDelete", @"owner": owner.uid }];
+    BOOL items = NO, folders = NO;
+    for (MVItem *i in _items) if ([i.ownerID isEqualToString:owner.uid]) { i.ownerID = nil; items = YES; }
+    for (MVFolder *f in _folders) if ([f.ownerID isEqualToString:owner.uid]) { f.ownerID = nil; folders = YES; }
+    [_owners removeObject:owner];
+    if (items) [self _saveItems];
+    if (folders) [self _saveFolders];
+    [self _saveOwners];
+}
+
+- (void)setOwner:(MVOwner *)owner forItem:(MVItem *)item {
+    if (!item) return;
+    [self _send:@{ @"op": @"setOwner", @"uid": item.uid, @"owner": owner.uid ?: @"" }];
+    item.ownerID = owner.uid;
+    [self _saveItems];
+}
+
+- (void)setDefaultOwner:(MVOwner *)owner forFolder:(MVFolder *)folder {
+    if (!folder) return;
+    [self _send:@{ @"op": @"folderOwner", @"folder": folder.uid, @"owner": owner.uid ?: @"" }];
+    folder.ownerID = owner.uid;
+    [self _saveFolders];
+}
+
+- (MVOwner *)ownerForItem:(MVItem *)item fromFolder:(MVFolder **)fromFolder {
+    if (fromFolder) *fromFolder = nil;
+    if (!item) return nil;
+    MVOwner *o = [self ownerWithID:item.ownerID];
+    if (o) return o;
+    MVFolder *f = [self folderWithID:item.folderID];
+    for (int depth = 0; f && depth < 3; depth++) {   // thư mục, rồi nhóm của nó
+        o = [self ownerWithID:f.ownerID];
+        if (o) { if (fromFolder) *fromFolder = f; return o; }
+        f = f.parentID ? [self folderWithID:f.parentID] : nil;
+    }
+    return nil;
+}
+
+- (NSUInteger)countItemsOfOwner:(MVOwner *)owner {
+    if (!owner) return 0;
+    NSUInteger n = 0;
+    for (MVItem *i in _items) if ([[self ownerForItem:i fromFolder:NULL] isEqual:owner]) n++;
+    return n;
 }
 
 - (void)_saveItems {

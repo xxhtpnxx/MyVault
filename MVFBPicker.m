@@ -80,6 +80,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 @end
 
 @interface MVFBPicker (Multi)
++ (void)_stopQueue;
 + (NSString *)_titleForListing:(NSDictionary *)L number:(NSUInteger)n;
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls;
 + (void)_showFolder:(MVFolder *)folder;
@@ -131,7 +132,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.listings.count; }
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    return self.listings.count ? @"Chạm để tích một hoặc nhiều căn, rồi bấm Gửi" : @"Thư mục này chưa có tin";
+    return self.listings.count ? @"Tích một hoặc nhiều căn. Mỗi lần dán 1 căn, bạn bấm Gửi xong thì tự dán căn tiếp theo" : @"Thư mục này chưa có tin";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -957,6 +958,7 @@ static void MVAskSBTap(CGPoint p) {
     } else {
         [store reloadFromSnapshotIfChanged];
     }
+    [self _stopQueue];                                                // mở lại bảng: huỷ hàng chờ gửi
     gFBResponder = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
     gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
@@ -1218,38 +1220,76 @@ static void MVAskSBTap(CGPoint p) {
     }];
 }
 
-// Gửi khách 1 hoặc nhiều căn. Chữ các căn gộp lại dán 1 lần, ảnh gửi đủ của mọi căn.
+// Gửi khách 1 hoặc nhiều căn, từng căn một: dán căn 1 -> bạn bấm Gửi -> ô chat trống lại
+// -> tự dán căn tiếp theo. Mở lại bảng chọn thì huỷ hàng chờ.
+static NSMutableArray<NSDictionary *> *gQueue;
+static NSUInteger gQueueTotal;
+static NSTimer *gQueueTimer;
+
+static NSString *MVResponderText(UIResponder *r) {
+    if ([r respondsToSelector:@selector(text)]) {
+        id t = ((id (*)(id, SEL))objc_msgSend)(r, @selector(text));
+        if ([t isKindOfClass:NSString.class]) return t;
+        if ([t isKindOfClass:NSAttributedString.class]) return [(NSAttributedString *)t string];
+    }
+    if ([r conformsToProtocol:@protocol(UITextInput)]) {
+        id<UITextInput> ti = (id<UITextInput>)r;
+        UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+        return all ? [ti textInRange:all] : nil;
+    }
+    return nil;
+}
+
++ (void)_stopQueue {
+    [gQueueTimer invalidate];
+    gQueueTimer = nil;
+    gQueue = nil;
+}
+
++ (void)_sendOne:(NSDictionary *)L {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) [self _next:^{ [self _zaloShare:L]; }];
+    else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];      // bản gốc, không tính lượt đăng
+}
+
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls {
+    [self _stopQueue];
     if (!Ls.count) { [gFBResponder becomeFirstResponder]; return; }
-    BOOL zalo = [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp];
-    if (Ls.count == 1) {
-        NSDictionary *L = Ls.firstObject;
-        if (zalo) [self _next:^{ [self _zaloShare:L]; }];
-        else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];   // bản gốc, không tính lượt đăng
-        return;
-    }
-    MVItem *firstText = nil;
-    NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    NSMutableArray<MVItem *> *imgs = [NSMutableArray array];
-    for (NSDictionary *L in Ls) {
-        MVItem *t = L[@"text"], *i = L[@"img"] ?: (t.imageCount ? t : nil);
-        if (t.text.length) { if (!firstText) firstText = t; [texts addObject:t.text]; }
-        if (i.imageCount) [imgs addObject:i];
-    }
-    NSString *joined = [texts componentsJoinedByString:@"\n\n━━━━━━━━━━\n\n"];
-    if (zalo) { [self _next:^{ [self _zaloShareText:firstText text:joined images:imgs]; }]; return; }
-    // Messenger: dán chữ gộp, rồi lần lượt ảnh của từng căn
-    [gFBResponder becomeFirstResponder];
-    MVStore *store = [MVStore shared];
-    [self _next:^{
-        if (firstText) [store pasteLocally:firstText text:joined];
-        [imgs enumerateObjectsUsingBlock:^(MVItem *img, NSUInteger k, __unused BOOL *stop) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1.0 + 3.0 * k) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [gFBResponder becomeFirstResponder];
-                [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
-                [store pasteItem:img text:nil];
-            });
-        }];
+    [self _sendOne:Ls.firstObject];
+    if (Ls.count == 1) return;
+    gQueue = [[Ls subarrayWithRange:NSMakeRange(1, Ls.count - 1)] mutableCopy];
+    gQueueTotal = Ls.count;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        MVExtToast([NSString stringWithFormat:@"căn 1/%lu đã dán · bấm Gửi, mình dán tiếp căn 2", (unsigned long)gQueueTotal]);
+    });
+    [self _watchQueue];
+}
+
+// Chờ bạn gửi căn vừa dán: ô chat có chữ rồi trống lại (và không còn bảng nào đang mở)
++ (void)_watchQueue {
+    __block BOOL filled = NO;
+    __block int empty = 0;
+    __block int ticks = 0;
+    [gQueueTimer invalidate];
+    gQueueTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
+        if (!gQueue.count || ++ticks > 1200) { [self _stopQueue]; return; }      // tối đa ~10 phút mỗi căn
+        if (ticks < 6) return;                                                   // chờ dán xong
+        UIViewController *root = MVKeyWindow().rootViewController;
+        if (root.presentedViewController) { empty = 0; return; }                 // đang mở bảng Chia sẻ / màn khác
+        NSString *txt = [MVResponderText(gFBResponder) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (txt.length) { filled = YES; empty = 0; return; }
+        if (!filled) return;
+        if (++empty < 3) return;                                                 // trống ổn định ~1,5 giây = đã gửi
+        [t invalidate];
+        gQueueTimer = nil;
+        NSDictionary *L = gQueue.firstObject;
+        [gQueue removeObjectAtIndex:0];
+        NSUInteger k = gQueueTotal - gQueue.count;
+        MVExtToast(gQueue.count ? [NSString stringWithFormat:@"căn %lu/%lu · bấm Gửi, mình dán tiếp căn %lu", (unsigned long)k, (unsigned long)gQueueTotal, (unsigned long)k + 1]
+                                : [NSString stringWithFormat:@"căn %lu/%lu (căn cuối)", (unsigned long)k, (unsigned long)gQueueTotal]);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self _sendOne:L];
+            if (gQueue.count) [self _watchQueue]; else gQueue = nil;
+        });
     }];
 }
 

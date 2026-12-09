@@ -5,7 +5,7 @@ static UIWindow *gWin;
 static UIView *gPill;
 static UIImageView *gIcon;
 static UILabel *gLabel;
-static NSLayoutConstraint *gWidthC;
+static NSLayoutConstraint *gWidthC, *gHeightC;
 static NSInteger gGen;
 static CFAbsoluteTime gLastPaste;
 
@@ -62,14 +62,14 @@ static NSString *MVToastPreview(NSString *t) {
     [NSLayoutConstraint activateConstraints:@[
         [gPill.centerXAnchor constraintEqualToAnchor:root.centerXAnchor],
         [gPill.topAnchor constraintEqualToAnchor:root.topAnchor constant:top],
-        [gPill.heightAnchor constraintEqualToConstant:37],
+        (gHeightC = [gPill.heightAnchor constraintEqualToConstant:37]),
         gWidthC,
         [gIcon.leadingAnchor constraintEqualToAnchor:gPill.leadingAnchor constant:9],
-        [gIcon.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
+        [gIcon.centerYAnchor constraintEqualToAnchor:gPill.bottomAnchor constant:-19],   // nội dung nằm dưới camera
         [gIcon.widthAnchor constraintEqualToConstant:22], [gIcon.heightAnchor constraintEqualToConstant:22],
         [gLabel.leadingAnchor constraintEqualToAnchor:gIcon.trailingAnchor constant:8],
         [gLabel.trailingAnchor constraintEqualToAnchor:gPill.trailingAnchor constant:-14],
-        [gLabel.centerYAnchor constraintEqualToAnchor:gPill.centerYAnchor],
+        [gLabel.centerYAnchor constraintEqualToAnchor:gIcon.centerYAnchor],
     ]];
 }
 
@@ -81,17 +81,18 @@ static NSString *MVToastPreview(NSString *t) {
         gIcon.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]];
         gIcon.backgroundColor = color;
         gLabel.text = text;
-        CGFloat w = MIN(MAX(ceil([text sizeWithAttributes:@{ NSFontAttributeName: gLabel.font }].width) + 9 + 22 + 8 + 16, 150), UIScreen.mainScreen.bounds.size.width - 40);
+        CGFloat w = MIN(MAX(ceil([text sizeWithAttributes:@{ NSFontAttributeName: gLabel.font }].width) + 9 + 22 + 8 + 16, 190), UIScreen.mainScreen.bounds.size.width - 30);
         UIView *root = gWin.rootViewController.view;
         BOOL wasHidden = gWin.hidden;
         gWin.hidden = NO;
         if (wasHidden) {                                    // nở ra từ kích thước đảo
-            gWidthC.constant = 126;
+            gWidthC.constant = 126; gHeightC.constant = 37;
             gIcon.alpha = gLabel.alpha = 0;
             gPill.alpha = 1;
             [root layoutIfNeeded];
         }
-        gWidthC.constant = w;
+        gWidthC.constant = w; gHeightC.constant = 37 + 36;   // nở xuống dưới đảo, chữ không bị camera che
+        gPill.layer.cornerRadius = 26;
         [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.6 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
             [root layoutIfNeeded];
             gIcon.alpha = gLabel.alpha = 1;
@@ -99,14 +100,14 @@ static NSString *MVToastPreview(NSString *t) {
         if (gHaptic) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (gen != gGen) return;
-            gWidthC.constant = 126;
+            gWidthC.constant = 126; gHeightC.constant = 37;
             [UIView animateWithDuration:0.32 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
                 [root layoutIfNeeded];
                 gIcon.alpha = gLabel.alpha = 0;
             } completion:^(BOOL f) {
                 if (gen != gGen) return;
                 [UIView animateWithDuration:0.15 animations:^{ gPill.alpha = 0; } completion:^(BOOL f2) {
-                    if (gen == gGen) { gWin.hidden = YES; gPill.alpha = 1; }
+                    if (gen == gGen) { gWin.hidden = YES; gPill.alpha = 1; gPill.layer.cornerRadius = 18.5; }
                 }];
             }];
         });

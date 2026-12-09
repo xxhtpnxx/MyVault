@@ -1216,6 +1216,86 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+// ---- Gom tin chữ + tin ảnh vào cùng thư mục: chữ trước, ảnh ngay sau ----
+static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
+
+- (void)_gatherItem:(MVItem *)item fromView:(UIView *)source {
+    BOOL wantImage = !MVIsPhotoItem(item);
+    MVStore *store = [MVStore shared];
+    NSMutableArray<MVItem *> *pool = [NSMutableArray array];
+    for (MVItem *o in store.items) {
+        if (o == item || [self _isHidden:o]) continue;
+        if (wantImage ? !MVIsPhotoItem(o) : (MVIsPhotoItem(o) || o.isBundle)) continue;
+        [pool addObject:o];
+    }
+    NSDate *t0 = item.date ?: [NSDate date];
+    [pool sortUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) {   // gần lúc chép nhất trước
+        double da = fabs([a.date ?: NSDate.distantPast timeIntervalSinceDate:t0]), db = fabs([b.date ?: NSDate.distantPast timeIntervalSinceDate:t0]);
+        return da < db ? NSOrderedAscending : da > db ? NSOrderedDescending : NSOrderedSame;
+    }];
+    if (pool.count > 12) [pool removeObjectsInRange:NSMakeRange(12, pool.count - 12)];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:(wantImage ? @"Gom với tin ảnh nào?" : @"Gom với tin chữ nào?")
+        message:@"Rồi chọn thư mục: chữ vào trước, ảnh ngay sau" preferredStyle:UIAlertControllerStyleActionSheet];
+    static NSDateFormatter *df;
+    if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM"; }
+    __weak typeof(self) ws = self;
+    [pool enumerateObjectsUsingBlock:^(MVItem *o, NSUInteger idx, BOOL *stop) {
+        NSNumber *n = self->_numbers[o.uid];
+        NSString *what;
+        if (wantImage) what = [NSString stringWithFormat:@"🖼 %lu ảnh", (unsigned long)o.imageCount];
+        else {
+            NSString *t = o.title.length ? o.title : [[o.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
+            if (t.length > 34) t = [[t substringToIndex:34] stringByAppendingString:@"…"];
+            what = t ?: @"";
+        }
+        NSString *label = [NSString stringWithFormat:@"%@%@%@ · %@%@", idx == 0 ? @"✨ " : @"", n ? [NSString stringWithFormat:@"#%@ ", n] : @"",
+                           what, [df stringFromDate:o.date], o.folderID ? @" (đã trong thư mục)" : @""];
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) {
+            MVItem *text = wantImage ? item : o, *img = wantImage ? o : item;
+            dispatch_async(dispatch_get_main_queue(), ^{ [ws _pickFolderForText:text image:img fromView:source]; });
+        }]];
+    }];
+    if (!pool.count) sheet.message = wantImage ? @"Không có tin ảnh nào" : @"Không có tin chữ nào";
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = source;
+    sheet.popoverPresentationController.sourceRect = source.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)_pickFolderForText:(MVItem *)text image:(MVItem *)img fromView:(UIView *)source {
+    __weak typeof(self) ws = self;
+    MVStore *store = [MVStore shared];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Gom tin + ảnh vào thư mục" message:nil
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    void (^go)(MVFolder *) = ^(MVFolder *f) {
+        if (!f) return;
+        [store moveItem:text toFolder:f];
+        [store moveItem:img toFolder:f];
+        // chữ trước, ảnh ngay sau (mới hơn 1 giây): số thứ tự liền nhau, FBMagic ghép thành 1 căn
+        NSTimeInterval t = floor([NSDate date].timeIntervalSinceReferenceDate);
+        [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t] forItem:text];
+        [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t + 1] forItem:img];
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        [ws _reloadListOnly];
+    };
+    void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *label) {
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) { go(f); }]];
+    };
+    MVFolder *sug = [store suggestedFolderForItem:text];
+    if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
+    for (MVFolder *top in [store childrenOfFolder:nil]) {
+        add(top, top.name);
+        for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới…" style:UIAlertActionStyleDefault handler:^(id _) {
+        [ws _promptFolderName:nil completion:^(MVFolder *f) { go(f); }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = source;
+    sheet.popoverPresentationController.sourceRect = source.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 // Pick a folder for an item (used by swipe "Lưu" in Lịch sử)
 - (void)_pickFolderForItem:(MVItem *)item fromView:(UIView *)source {
     __weak typeof(self) ws = self;
@@ -2132,7 +2212,14 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
             [ws _pickFolderForItem:i fromView:v];
         }];
     save.backgroundColor = UIColor.systemYellowColor;
-    return [UISwipeActionsConfiguration configurationWithActions:@[save]];
+    if (i.isBundle) return [UISwipeActionsConfiguration configurationWithActions:@[save]];
+    UIContextualAction *gather = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:@"📦 Gom" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+            done(YES);
+            [ws _gatherItem:i fromView:v];
+        }];
+    gather.backgroundColor = UIColor.systemTealColor;
+    return [UISwipeActionsConfiguration configurationWithActions:@[save, gather]];
 }
 
 #pragma mark - Long-press menus
@@ -2297,6 +2384,13 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                     identifier:nil handler:^(id _) { [ws _editItem:item]; }]];
             }
             [children addObject:move];
+            if (!item.isBundle) {
+                UIView *cellView3 = [tv cellForRowAtIndexPath:ip];
+                [children addObject:[UIAction actionWithTitle:(item.type == MVItemTypeImage ? @"Gom với tin chữ vào thư mục…" : @"Gom tin + ảnh vào thư mục…")
+                    image:[UIImage systemImageNamed:@"square.stack.3d.down.right"] identifier:nil handler:^(id _) {
+                        dispatch_async(dispatch_get_main_queue(), ^{ [ws _gatherItem:item fromView:cellView3 ?: ws.view]; });
+                    }]];
+            }
             if ([MVScriptRunner scriptForItem:item]) {
                 [children insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
                     [UIAction actionWithTitle:@"Xem trước bản random" image:[UIImage systemImageNamed:@"wand.and.stars"]

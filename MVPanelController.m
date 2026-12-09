@@ -91,6 +91,7 @@ static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
     MVSearchKeyboard *_keyboard;          // in-panel search keyboard
     NSDictionary<NSString *, NSNumber *> *_numbers; // uid -> sequence number (older = smaller)
     MVItem *_pasteItem;
+    NSArray<MVItem *> *_pasteMulti;       // dán nhiều tin đã tick
     NSString *_pasteText;                 // filled template to paste instead of the item text
     MVFolder *_newFolderParent;           // group the folder(s) being created go into
     MVFolder *_scriptFolder;              // folder waiting for a picked .js
@@ -320,49 +321,47 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _gatherUIDs = [NSMutableArray array];
     _gatherBar = [UIView new];
     _gatherBar.translatesAutoresizingMaskIntoConstraints = NO;
-    _gatherBar.backgroundColor = UIColor.systemTealColor;
-    _gatherBar.layer.cornerRadius = 22;
+    _gatherBar.backgroundColor = [UIColor colorWithRed:0.16 green:0.62 blue:0.70 alpha:0.96];
+    _gatherBar.layer.cornerRadius = 12;                    // chữ nhật bo góc
+    _gatherBar.layer.cornerCurve = kCACornerCurveContinuous;
     _gatherBar.hidden = YES;
-    _gatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    _gatherButton.translatesAutoresizingMaskIntoConstraints = NO;
-    _gatherButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    [_gatherButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    [_gatherButton addTarget:self action:@selector(_gatherTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *(^btn)(NSString *, SEL) = ^UIButton *(NSString *t, SEL sel) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        b.titleLabel.minimumScaleFactor = 0.7;
+        [b setTitle:t forState:UIControlStateNormal];
+        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
+        return b;
+    };
+    UIButton *paste = btn(@"📋 Dán", @selector(_pasteGatherTapped));
+    _gatherButton = btn(@"📦 Gom", @selector(_gatherTapped));
+    UIButton *share = btn(@"↗︎ Chia sẻ", @selector(_shareGatherTapped));
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[paste, _gatherButton, share]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.distribution = UIStackViewDistributionFillEqually;
+    row.spacing = 4;
     UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
     x.translatesAutoresizingMaskIntoConstraints = NO;
     [x setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
     x.tintColor = [UIColor colorWithWhite:1 alpha:0.85];
     [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
-    UIButton *share = [UIButton buttonWithType:UIButtonTypeSystem];
-    share.translatesAutoresizingMaskIntoConstraints = NO;
-    share.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    [share setTitle:@"↗︎ Chia sẻ" forState:UIControlStateNormal];
-    [share setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    [share addTarget:self action:@selector(_shareGatherTapped) forControlEvents:UIControlEventTouchUpInside];
-    UIView *sep = [UIView new];
-    sep.translatesAutoresizingMaskIntoConstraints = NO;
-    sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.45];
-    [_gatherBar addSubview:_gatherButton];
-    [_gatherBar addSubview:sep];
-    [_gatherBar addSubview:share];
+    [_gatherBar addSubview:row];
     [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
     [NSLayoutConstraint activateConstraints:@[
-        [_gatherBar.centerXAnchor constraintEqualToAnchor:_list.centerXAnchor],
-        [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-12],
-        [_gatherBar.heightAnchor constraintEqualToConstant:44],
-        [_gatherButton.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor constant:16],
-        [_gatherButton.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [sep.leadingAnchor constraintEqualToAnchor:_gatherButton.trailingAnchor constant:12],
-        [sep.widthAnchor constraintEqualToConstant:1],
-        [sep.heightAnchor constraintEqualToConstant:22],
-        [sep.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [share.leadingAnchor constraintEqualToAnchor:sep.trailingAnchor constant:12],
-        [share.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [x.leadingAnchor constraintEqualToAnchor:share.trailingAnchor constant:10],
-        [x.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor constant:-10],
+        [_gatherBar.leadingAnchor constraintEqualToAnchor:_list.leadingAnchor constant:8],
+        [_gatherBar.trailingAnchor constraintEqualToAnchor:_list.trailingAnchor constant:-8],
+        [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-10],
+        [_gatherBar.heightAnchor constraintEqualToConstant:46],
+        [row.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor constant:6],
+        [row.topAnchor constraintEqualToAnchor:_gatherBar.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:_gatherBar.bottomAnchor],
+        [x.leadingAnchor constraintEqualToAnchor:row.trailingAnchor constant:4],
+        [x.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor constant:-8],
         [x.centerYAnchor constraintEqualToAnchor:_gatherBar.centerYAnchor],
-        [x.widthAnchor constraintEqualToConstant:28],
+        [x.widthAnchor constraintEqualToConstant:26],
     ]];
 }
 
@@ -373,6 +372,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     _gatherBar.hidden = !show;
     if (show) {
         [_gatherButton setTitle:[NSString stringWithFormat:@"📦 Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
+        [self.view bringSubviewToFront:_gatherBar];
         [self.view bringSubviewToFront:_gatherBar];
     }
 }
@@ -396,6 +396,17 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     [_list reloadData];
 }
 
+// Dán các tin đã tick vào ô đang gõ: chữ (nối lại) dán trước, rồi lần lượt từng tin ảnh
+- (void)_pasteGatherTapped {
+    NSArray<MVItem *> *ordered = [self _gatherOrdered];
+    if (!ordered.count) return;
+    _pasteMulti = ordered;
+    [_gatherUIDs removeAllObjects];
+    [self _updateGatherBar];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [self _closePasting:YES];
+}
+
 // Chia sẻ các tin đã tick: chữ (gộp) + mọi ảnh, theo thứ tự tick
 - (void)_shareGatherTapped {
     MVStore *store = [MVStore shared];
@@ -406,7 +417,7 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
 
 // Thứ tự vào thư mục: mỗi tin chữ, ngay sau là (các) tin ảnh của nó.
 // Ảnh tick trước khi có tin chữ nào thì đi theo tin chữ tick kế tiếp.
-- (void)_gatherTapped {
+- (NSArray<MVItem *> *)_gatherOrdered {
     MVStore *store = [MVStore shared];
     NSMutableArray<NSMutableArray<MVItem *> *> *groups = [NSMutableArray array];
     NSMutableArray<MVItem *> *waiting = [NSMutableArray array];
@@ -425,6 +436,11 @@ static NSMutableDictionary<NSString *, NSString *> *MVFieldMemory(void) {
     NSMutableArray<MVItem *> *ordered = [NSMutableArray array];
     for (NSArray *g in groups) [ordered addObjectsFromArray:g];
     [ordered addObjectsFromArray:waiting];                            // chỉ toàn ảnh
+    return ordered;
+}
+
+- (void)_gatherTapped {
+    NSArray<MVItem *> *ordered = [self _gatherOrdered];
     if (!ordered.count) { [self _clearGather]; return; }
     MVItem *firstText = nil;
     for (MVItem *i in ordered) if (i.type != MVItemTypeImage) { firstText = i; break; }
@@ -1237,16 +1253,50 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
 - (void)_close { [self _closePasting:NO]; }
 - (void)closePanel { [self _close]; }
 
+// Dán nhiều tin: chữ nối lại dán 1 lần, sau đó từng tin ảnh (cách nhau ~2,5 giây để kịp dán)
+static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<MVItem *> *photos = [NSMutableArray array];
+    MVItem *firstText = nil;
+    for (MVItem *i in items) {
+        if (i.type == MVItemTypeImage || i.isBundle) { [photos addObject:i]; continue; }
+        if (!i.text.length) continue;
+        if (!firstText) firstText = i;
+        [texts addObject:i.text];
+    }
+    NSString *joined = [texts componentsJoinedByString:@"\n\n"];
+    double t = 0;
+    if (texts.count) {
+        if (client) [store pasteLocally:firstText text:joined];
+        else { [UIPasteboard generalPasteboard].string = joined; notify_post(kMVNotifyPaste); }
+        t = 1.2;
+    }
+    for (MVItem *img in photos) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (client) {
+                [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPaste" object:nil];
+                [store pasteItem:img text:nil];
+            } else {
+                [store copyItemToPasteboard:img text:nil completion:^{ notify_post(kMVNotifyPaste); }];
+            }
+        });
+        t += 2.5;
+    }
+}
+
 - (void)_closePasting:(BOOL)paste {
     [self.view endEditing:YES];
     MVItem *pending = _pasteItem;
     NSString *pendingText = _pasteText;
-    _pasteItem = nil; _pasteText = nil;
+    NSArray<MVItem *> *multi = _pasteMulti;
+    _pasteItem = nil; _pasteText = nil; _pasteMulti = nil;
     [MVUnlocked() removeAllObjects];      // locked folders lock again when the panel closes
     BOOL client = [MVStore shared].isClient;
     void (^finish)(void) = ^{
         if (self.onDismiss) self.onDismiss();   // in-app: restores the text field first
         if (!paste) return;
+        if (multi.count) { MVPasteMany(multi, client); return; }
         if (client) {
             if (!pending) return;
             // Text: the app pastes it itself right away. Photos need SpringBoard (full-size files).

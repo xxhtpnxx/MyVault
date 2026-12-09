@@ -126,8 +126,8 @@ static NSString *MVDisplayText(NSString *t) {
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order {
     BOOL show = state > 0;
     _check.hidden = !show;
-    _checkW.constant = show ? 24 : 0;
-    CGFloat extra = show ? 26 : 0;
+    _checkW.constant = show ? 30 : 0;
+    CGFloat extra = show ? 30 : 0;
     _textTrailRight.constant = -4 - extra;
     _titleTrailRight.constant = -4 - extra;
     _infoTrailRight.constant = -4 - extra;
@@ -231,6 +231,9 @@ static NSString *MVDisplayText(NSString *t) {
     _check = [UIButton buttonWithType:UIButtonTypeSystem];
     _check.translatesAutoresizingMaskIntoConstraints = NO;
     _check.hidden = YES;
+    _check.imageView.contentMode = UIViewContentModeScaleAspectFit;   // tròn hẳn, không bị kéo méo
+    _check.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
+    _check.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
     [_check addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
 
     _badge = [UILabel new];
@@ -344,7 +347,7 @@ static NSString *MVDisplayText(NSString *t) {
         [_countBadge.trailingAnchor constraintEqualToAnchor:_thumb3.trailingAnchor constant:-3],
         [_countBadge.bottomAnchor constraintEqualToAnchor:_thumb.bottomAnchor constant:-3],
         (_checkW = [_check.widthAnchor constraintEqualToConstant:0]),
-        [_check.heightAnchor constraintEqualToConstant:30],
+        [_check.heightAnchor constraintEqualToConstant:30],   // khung vuông 30 x 30 khi hiện
         [_check.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],   // giữa chiều cao dòng
         [_countBadge.heightAnchor constraintEqualToConstant:18],
         [_countBadge.widthAnchor constraintGreaterThanOrEqualToConstant:26],
@@ -473,8 +476,12 @@ static NSString *MVDisplayText(NSString *t) {
     _thumbHeight.constant = isImage ? gThumbHeight : 0;
     NSUInteger shown3 = isImage ? MIN(_imageCount, (NSUInteger)3) : 0;
     if (shown3 >= 2) {                                   // nhiều ảnh: 2–3 ảnh vuông nằm ngang
-        CGFloat avail = UIScreen.mainScreen.bounds.size.width - 150;
+        CGFloat rowW = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+        CGFloat avail = rowW - (showNumber ? 25 : 3) - 4 - 52 - 34 - 12;   // số · cột giờ · ô tick · lề
+        BOOL roomForInfo = avail - 3 * gThumbHeight * 1.05 >= 90;
+        if (!roomForInfo) avail -= 0; else avail -= 90;
         CGFloat w = floor(MIN(gThumbHeight * 1.05, (avail - 3 * (shown3 - 1)) / shown3));
+        w = MAX(w, 24);
         _thumbWidth.constant = w;
         _w2.constant = w; _g2.constant = 3;
         _w3.constant = shown3 >= 3 ? w : 0; _g3.constant = shown3 >= 3 ? 3 : 0;
@@ -484,6 +491,10 @@ static NSString *MVDisplayText(NSString *t) {
     }
     _thumb2.hidden = shown3 < 2;
     _thumb3.hidden = shown3 < 3;
+    if (shown3 >= 2) {
+        CGFloat rowW2 = self.bounds.size.width > 50 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+        _imageInfo.hidden = rowW2 < 380;                 // danh sách hẹp (Yêu thích): chỉ để nhãn ×n trên ảnh
+    }
     _thumb2.image = _thumb3.image = nil;
     _text.hidden = isImage;
     _currentUID = item.uid;

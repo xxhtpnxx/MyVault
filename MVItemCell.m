@@ -854,7 +854,7 @@ static NSArray<NSString *> *gPlaceNames;
     gPlaceNames = [names sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return a.length > b.length ? NSOrderedAscending : a.length < b.length ? NSOrderedDescending : NSOrderedSame; }];
 }
 
-static UIColor *MVRGB(unsigned int h) { return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1]; }
+static UIColor *MVHexC(unsigned int h) { return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1]; }
 
 // Ô màu nhỏ (icon + số liệu) vẽ thành ảnh để chèn vào dòng chữ
 static NSTextAttachment *MVPill(NSString *s, unsigned int fg, unsigned int bg, unsigned int border, BOOL solid, UIFont *font) {
@@ -863,7 +863,7 @@ static NSTextAttachment *MVPill(NSString *s, unsigned int fg, unsigned int bg, u
     NSString *key = [NSString stringWithFormat:@"%@|%x|%d|%.1f", s, fg, solid, font.pointSize];
     UIImage *img = [cache objectForKey:key];
     UIFont *f = [UIFont systemFontOfSize:MAX(7, font.pointSize - 1) weight:UIFontWeightBold];
-    UIColor *fill = solid ? MVRGB(border) : MVRGB(bg), *ink = solid ? UIColor.whiteColor : MVRGB(fg);
+    UIColor *fill = solid ? MVHexC(border) : MVHexC(bg), *ink = solid ? UIColor.whiteColor : MVHexC(fg);
     if (!img) {
         NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: ink };
         CGSize ts = [s sizeWithAttributes:at];
@@ -872,7 +872,7 @@ static NSTextAttachment *MVPill(NSString *s, unsigned int fg, unsigned int bg, u
         img = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
             UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectInset((CGRect){CGPointZero, size}, 0.5, 0.5) cornerRadius:3];
             [fill setFill]; [p fill];
-            if (!solid) { [MVRGB(border) setStroke]; p.lineWidth = 1; [p stroke]; }
+            if (!solid) { [MVHexC(border) setStroke]; p.lineWidth = 1; [p stroke]; }
             [s drawAtPoint:CGPointMake(5, (size.height - ts.height) / 2) withAttributes:at];
         }];
         [cache setObject:img forKey:key];
@@ -894,7 +894,7 @@ typedef struct { NSRange r; int kind; } MVHit;   // 0 giá, 1 m², 2 tầng, 3 k
     NSString *title = [shown substringWithRange:line];
     UIFont *bf = base[NSFontAttributeName];
     UIFont *tf = [UIFont systemFontOfSize:bf.pointSize + 1 weight:UIFontWeightBold];
-    UIColor *titleColor = st == 4 ? MVRGB(0x3FE0C5) : UIColor.whiteColor;
+    UIColor *titleColor = st == 4 ? MVHexC(0x3FE0C5) : UIColor.whiteColor;
     // các dòng sau mờ đi một chút để tiêu đề nổi lên
     if (line.length < shown.length)
         [out addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithWhite:0.68 alpha:1] range:NSMakeRange(NSMaxRange(line), shown.length - NSMaxRange(line))];
@@ -935,7 +935,7 @@ typedef struct { NSRange r; int kind; } MVHit;   // 0 giá, 1 m², 2 tầng, 3 k
         NSString *txt = [NSString stringWithFormat:@"%@ %@", icons[k], [title substringWithRange:r]];
         if (st == 2) {
             [out replaceCharactersInRange:r withAttributedString:[[NSAttributedString alloc] initWithString:txt attributes:@{
-                NSFontAttributeName: tf, NSForegroundColorAttributeName: MVRGB(FG[k]) }]];
+                NSFontAttributeName: tf, NSForegroundColorAttributeName: MVHexC(FG[k]) }]];
         } else {
             NSTextAttachment *a = MVPill(txt, FG[k], BG[k], BD[k], st == 5, tf);
             [out replaceCharactersInRange:r withAttributedString:[NSAttributedString attributedStringWithAttachment:a]];

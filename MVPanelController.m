@@ -1397,6 +1397,26 @@ static NSSet<NSString *> *gPairFolders;
 static NSInteger gSearchKeyboard = 0;          // 0 = bàn phím máy, 1 = bàn phím CopyHTPN
 + (void)setSearchKeyboard:(NSInteger)k { gSearchKeyboard = k; }
 
+// Bảng SpringBoard đè lên app không lấy được bàn phím iOS: khi bấm tìm, chuyển bảng vào trong app
+// (app đang mở) với ô tìm kiếm đã bật — bàn phím iOS lên như bình thường.
+static BOOL (^gSearchHandoff)(NSInteger tab, NSString *folderID);
+static BOOL gStartSearch = NO;
++ (void)setSearchHandoff:(BOOL (^)(NSInteger, NSString *))h { gSearchHandoff = [h copy]; }
++ (void)requestStartSearchTab:(NSInteger)tab folder:(NSString *)fid {
+    gStartSearch = YES;
+    gLastTab = tab;
+    gLastFolderID = [fid isKindOfClass:NSString.class] && fid.length ? fid : nil;
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (gStartSearch) {
+        gStartSearch = NO;
+        [self _setSearchMode:YES];
+        [_searchBar becomeFirstResponder];
+    }
+}
+
 - (void)_pickPairFolders {
     MVPairFolderPicker *p = [[MVPairFolderPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
     p.all = gPairAll;
@@ -1959,7 +1979,19 @@ static NSString *MVFmt(double v) {
     static NSMutableSet<NSString *> *noKB;
     if (!noKB) noKB = [NSMutableSet set];
     NSString *front = [MVStore frontmostBundleID] ?: @"com.apple.springboard";
-    if (gSearchKeyboard == 1 || [noKB containsObject:front]) { [self _showSearchKeyboard]; return NO; }
+    if (gSearchKeyboard == 1) { [self _showSearchKeyboard]; return NO; }
+    if (gSearchHandoff && ![front isEqualToString:@"com.apple.springboard"] && ![noKB containsObject:front]
+        && gSearchHandoff(_segment.selectedSegmentIndex, gLastFolderID)) {
+        __weak typeof(self) wh = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(wh) s = wh;
+            if (!s || !s.view.window || s->_keyboard) return;      // đã chuyển vào app (bảng này đóng)
+            [noKB addObject:front];                                  // app không nhận: dùng bàn phím CopyHTPN
+            [s _showSearchKeyboard];
+        });
+        return NO;
+    }
+    if ([noKB containsObject:front]) { [self _showSearchKeyboard]; return NO; }
     if (!_kbObserver) {
         __weak typeof(self) wk = self;
         _kbObserver = [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue

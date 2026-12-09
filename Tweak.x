@@ -34,6 +34,7 @@ static int  gStateToken = 0;
 static BOOL gAutoPaste = YES;
 static BOOL gInAppPanel = YES;   // show the panel inside the frontmost app (real keyboard)
 static BOOL gShowAcked = NO;
+static BOOL gSearchHandoffPending = NO;   // bảng SpringBoard chờ app mở bảng tìm kiếm rồi tự đóng
 static BOOL gClientShowingFlag = NO;   // an app is showing its own panel right now
 static CFAbsoluteTime gClientShownAt = 0;
 #define gClientShowing (gClientShowingFlag && CFAbsoluteTimeGetCurrent() - gClientShownAt < 600)
@@ -111,6 +112,21 @@ static void MVLoadPrefs(void) {
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVPanelController setPairAllFolders:[MVPref(@"pairAllFolders", @YES) boolValue] picked:MVPref(@"pairFolders", @[])];
     [MVPanelController setSearchKeyboard:[MVPref(@"searchKeyboard", @0) integerValue]];
+    [MVPanelController setSearchHandoff:^BOOL(NSInteger tab, NSString *folderID) {
+        if (!gInAppPanel || [MVStore shared].isClient) return NO;
+        NSString *bid = [MVStore frontmostBundleID];
+        if (!bid || [bid isEqualToString:@"com.apple.springboard"]) return NO;
+        NSMutableDictionary *s = [MVPanelSettings() mutableCopy];
+        s[@"startSearchAt"] = @(CFAbsoluteTimeGetCurrent());
+        s[@"startTab"] = @(tab);
+        if (folderID) s[@"startFolder"] = folderID;
+        if (![MVSnapshot exportForBundleID:bid settings:s]) return NO;
+        gShowAcked = NO;
+        gSearchHandoffPending = YES;
+        notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, bid].UTF8String);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ gSearchHandoffPending = NO; });
+        return YES;
+    }];
     [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @40) doubleValue]];
     [MVPanelController setSidebarTextAlignment:[MVPref(@"sidebarAlign", @0) integerValue]];
     gMVTheme = [MVPref(@"theme", @0) intValue];
@@ -400,6 +416,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
             gShowAcked = YES;
+            if (gSearchHandoffPending) { gSearchHandoffPending = NO; [[MVBubbleWindow shared] closePanelQuietly]; }
             gClientShowingFlag = YES; gClientShownAt = CFAbsoluteTimeGetCurrent();
         } else if ([n isEqualToString:@kMVNotifyClosed]) {
             gClientShowingFlag = NO;

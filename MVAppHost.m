@@ -106,6 +106,9 @@ static void MVToast(NSString *text) {
 
 + (void)_applySettings {
     NSDictionary *s = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
+    NSNumber *searchAt = s[@"startSearchAt"];               // bảng SpringBoard vừa chuyển vào để tìm kiếm
+    if ([searchAt isKindOfClass:NSNumber.class] && CFAbsoluteTimeGetCurrent() - searchAt.doubleValue < 4)
+        [MVPanelController requestStartSearchTab:[s[@"startTab"] integerValue] folder:s[@"startFolder"]];
     if (s[@"fontSize"])    [MVItemCell setFontSize:[s[@"fontSize"] doubleValue]];
     if (s[@"titleFontSize"]) [MVItemCell setTitleFontSize:[s[@"titleFontSize"] doubleValue]];
     if (s[@"titleHeight"])   [MVItemCell setTitleHeight:[s[@"titleHeight"] doubleValue]];

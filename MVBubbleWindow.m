@@ -104,6 +104,18 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     }
 }
 
+static MVPanelController *MVFindPanel(UIViewController *vc) {
+    if (!vc) return nil;
+    if ([vc isKindOfClass:MVPanelController.class]) return (MVPanelController *)vc;
+    for (UIViewController *c in vc.childViewControllers) { MVPanelController *p = MVFindPanel(c); if (p) return p; }
+    return MVFindPanel(vc.presentedViewController);
+}
+
+- (void)closePanelQuietly {
+    MVPanelController *p = MVFindPanel(self.rootViewController.presentedViewController);
+    if (p) [p closePanel];
+}
+
 - (void)showPanel {
     if (self.canOpen && !self.canOpen()) return;
     [self showPanelPasting:NO];

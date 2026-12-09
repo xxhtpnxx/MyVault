@@ -6,7 +6,8 @@
 @property (nonatomic) BOOL bubbleEnabled;   // from Settings: "Hiện bong bóng nổi"
 @property (nonatomic, copy) BOOL (^canOpen)(void); // activation check before opening from the bubble
 + (instancetype)shared;
-+ (void)requestKeyboardFocusFor:(UIWindow *)window;   // xin bàn phím máy cho cửa sổ SpringBoard
++ (void)requestKeyboardFocusFor:(UIWindow *)window;
+- (void)closePanelQuietly;                  // đóng bảng SpringBoard (bảng đã chuyển vào app)   // xin bàn phím máy cho cửa sổ SpringBoard
 - (void)showPanel;                          // from bubble: picking an item only copies it
 - (void)showPanelPasting:(BOOL)paste;       // from keyboard: picking an item also pastes it
 @end

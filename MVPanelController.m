@@ -589,13 +589,8 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 }
 
 - (void)_toggleGather:(MVItem *)i {
-    MVItem *mate = _pairOf[i.uid] ? [[MVStore shared] itemWithUID:_pairOf[i.uid]] : nil;
-    if (mate) {                                                       // cặp: tick 1 lần chọn cả 2, chữ trước ảnh sau
-        BOOL on = ![_gatherUIDs containsObject:i.uid];
-        MVItem *text = i.type == MVItemTypeImage ? mate : i, *photo = i.type == MVItemTypeImage ? i : mate;
-        [_gatherUIDs removeObject:text.uid]; [_gatherUIDs removeObject:photo.uid];
-        if (on) { [_gatherUIDs addObject:text.uid]; [_gatherUIDs addObject:photo.uid]; }
-    } else if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
+    // tick từng ô (cả khi tin nằm trong cặp chữ + ảnh); Gom / Dán vẫn xếp chữ trước ảnh
+    if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
     [[UISelectionFeedbackGenerator new] selectionChanged];
     for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
         if (ip.row >= (NSInteger)_data.count) continue;

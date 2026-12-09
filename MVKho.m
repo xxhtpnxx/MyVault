@@ -4,6 +4,7 @@
 #import "MVTextPrompt.h"
 #import "MVItemCell.h"
 #import <PhotosUI/PhotosUI.h>
+#import <Contacts/Contacts.h>
 #import <objc/message.h>
 
 static NSMutableArray<NSDictionary *> *gOwners;
@@ -588,6 +589,111 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
 }
 @end
 
+
+#pragma mark - Chọn đầu chủ từ Danh bạ (danh sách riêng, đọc thẳng Danh bạ iPhone)
+
+@interface MVKhoContactsPicker : UITableViewController <UISearchBarDelegate>
+@property (nonatomic, copy) void (^onPick)(NSString *name, NSArray<NSString *> *phones);
+@end
+
+@implementation MVKhoContactsPicker {
+    NSArray<NSDictionary *> *_all, *_shown;   // {name, phones[], key}
+    UISearchBar *_search;
+    UILabel *_empty;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"📇 Danh bạ";
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.tableView.backgroundColor = MVColorSidebar;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(_cancel)];
+    _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+    _search.placeholder = @"Tìm tên hoặc số";
+    _search.searchBarStyle = UISearchBarStyleMinimal;
+    _search.delegate = self;
+    self.tableView.tableHeaderView = _search;
+    _empty = [UILabel new];
+    _empty.textAlignment = NSTextAlignmentCenter;
+    _empty.numberOfLines = 0;
+    _empty.textColor = UIColor.secondaryLabelColor;
+    _empty.text = @"Đang đọc danh bạ…";
+    self.tableView.backgroundView = _empty;
+    [self _load];
+}
+- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_load {
+    Class storeCls = NSClassFromString(@"CNContactStore");
+    if (!storeCls) { _empty.text = @"Không mở được Danh bạ trên máy này."; return; }
+    CNContactStore *store = [storeCls new];
+    __weak typeof(self) ws = self;
+    [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError *err) {
+        if (!granted) {
+            dispatch_async(dispatch_get_main_queue(), ^{ __strong typeof(ws) s = ws; if (s) s->_empty.text = @"Chưa có quyền đọc Danh bạ.\nVào Cài đặt → Quyền riêng tư → Danh bạ để cho phép, hoặc dùng Tự nhập."; });
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSMutableArray *rows = [NSMutableArray array];
+            CNContactFetchRequest *req = [[CNContactFetchRequest alloc] initWithKeysToFetch:@[CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey, CNContactPhoneNumbersKey]];
+            req.sortOrder = CNContactSortOrderGivenName;
+            [store enumerateContactsWithFetchRequest:req error:nil usingBlock:^(CNContact *ct, BOOL *stop) {
+                NSMutableArray *ph = [NSMutableArray array];
+                for (CNLabeledValue<CNPhoneNumber *> *lv in ct.phoneNumbers) {
+                    NSArray *p = [MVKho phonesInText:lv.value.stringValue];
+                    if (p.count) [ph addObject:p.firstObject];
+                    else if (lv.value.stringValue.length) [ph addObject:lv.value.stringValue];
+                }
+                if (!ph.count) return;
+                NSString *name = [[NSString stringWithFormat:@"%@ %@", ct.givenName ?: @"", ct.familyName ?: @""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                if (!name.length) name = ct.organizationName.length ? ct.organizationName : ph.firstObject;
+                NSString *key = [NSString stringWithFormat:@"%@ %@", MVKFold(name), [ph componentsJoinedByString:@" "]];
+                [rows addObject:@{ @"name": name, @"phones": ph, @"key": key }];
+            }];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                s->_all = rows; s->_shown = rows;
+                s->_empty.text = rows.count ? nil : @"Danh bạ không có ai có số điện thoại.";
+                s.tableView.backgroundView = rows.count ? nil : s->_empty;
+                [s.tableView reloadData];
+            });
+        });
+    }];
+}
+- (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)t {
+    NSString *q = MVKFold([t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]);
+    NSString *dq = MVKDigits(q);
+    if (!q.length) _shown = _all;
+    else {
+        NSMutableArray *r = [NSMutableArray array];
+        for (NSDictionary *d in _all) {
+            if ([d[@"key"] containsString:q] || (dq.length >= 3 && [MVKDigits(d[@"key"]) containsString:dq])) [r addObject:d];
+        }
+        _shown = r;
+    }
+    [self.tableView reloadData];
+}
+- (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return (NSInteger)_shown.count; }
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"c"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"c"];
+    NSDictionary *d = _shown[ip.row];
+    c.backgroundColor = MVColorItemCard;
+    c.textLabel.text = d[@"name"];
+    NSMutableArray *f = [NSMutableArray array];
+    for (NSString *p in d[@"phones"]) [f addObject:[MVKho formatPhone:p]];
+    c.detailTextLabel.text = [f componentsJoinedByString:@" · "];
+    c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    BOOL known = NO;
+    for (NSString *p in d[@"phones"]) if ([MVKho ownerForPhone:p]) { known = YES; break; }
+    c.accessoryType = known ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return c;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *d = _shown[ip.row];
+    if (self.onPick) self.onPick(d[@"name"], d[@"phones"]);
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
 #pragma mark - Danh bạ đầu chủ
 
 @implementation MVKhoOwnersController
@@ -690,5 +796,35 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     }];
 }
 
-- (void)_add { [self _edit:-1]; }
+- (void)_add {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thêm đầu chủ" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"📇 Chọn từ Danh bạ" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        MVKhoContactsPicker *p = [[MVKhoContactsPicker alloc] initWithStyle:UITableViewStylePlain];
+        p.onPick = ^(NSString *name, NSArray<NSString *> *phones) {
+            __strong typeof(ws) s = ws; if (!s) return;
+            NSMutableArray *all = [[MVKho owners] mutableCopy];
+            NSInteger idx = NSNotFound;
+            for (NSUInteger k = 0; k < all.count && idx == NSNotFound; k++)
+                for (NSString *ph in phones) if ([all[k][@"phones"] containsObject:ph]) { idx = (NSInteger)k; break; }
+            if (idx != NSNotFound) {                       // đã có số này: cập nhật tên + gộp số
+                NSMutableDictionary *m = [all[idx] mutableCopy];
+                NSMutableOrderedSet *ps = [NSMutableOrderedSet orderedSetWithArray:m[@"phones"]];
+                [ps addObjectsFromArray:phones];
+                m[@"name"] = name; m[@"phones"] = ps.array;
+                all[idx] = m;
+            } else {
+                [all insertObject:@{ @"name": name, @"phones": phones, @"role": @0 } atIndex:0];
+            }
+            [MVKho saveOwners:all];
+            [s.tableView reloadData];
+        };
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:p];
+        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        [ws presentViewController:nav animated:YES completion:nil];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"✍️ Tự nhập tên + SĐT" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [ws _edit:-1]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 @end

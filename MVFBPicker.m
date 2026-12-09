@@ -1244,8 +1244,21 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     if (!zaloExt && ![bid isEqualToString:kZaloApp])
         dispatch_async(dispatch_get_main_queue(), ^{ MVShareSheetListen(); });
     if (zaloExt) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            @try { MVExtToast(@"đã nạp"); MVZaloExtensionStart(); } @catch (__unused id e) {}
+        // Tiện ích hay được dùng lại cho lần chia sẻ sau (không nạp lại): chạy lại mỗi khi màn Chia sẻ hiện ra
+        void (^kick)(void) = ^{
+            static CFAbsoluteTime last;
+            if (CFAbsoluteTimeGetCurrent() - last < 4) return;           // 1 lần mỗi lượt chia sẻ
+            last = CFAbsoluteTimeGetCurrent();
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                @try { MVExtToast(@"đã nạp"); MVZaloExtensionStart(); } @catch (__unused id e) {}
+            });
+        };
+        dispatch_async(dispatch_get_main_queue(), ^{
+            kick();
+            NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+            for (NSString *n in @[ @"NSExtensionHostDidBecomeActiveNotification", @"NSExtensionHostWillEnterForegroundNotification",
+                                   UIWindowDidBecomeVisibleNotification, UIApplicationDidBecomeActiveNotification ])
+                [nc addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *x) { kick(); }];
         });
         return;
     }

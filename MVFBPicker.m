@@ -212,6 +212,140 @@ static void MVAIPrefetch(MVItem *item) {
     });
 }
 
+// ============================================================================
+// Zalo: gửi căn qua bảng Chia sẻ (đủ chữ + mọi ảnh), tự gõ tên người nhận
+// ============================================================================
+static NSString *const kZaloApp = @"vn.com.vng.zingalo";
+static NSString *const kShareFile = @"FBMagicShareTarget.plist";
+
+typedef struct __SecTask *MVSecTaskRef;
+extern MVSecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern CFTypeRef SecTaskCopyValueForEntitlement(MVSecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
+// Thư mục chung (App Group) giữa Zalo và tiện ích chia sẻ của Zalo
+static NSArray<NSURL *> *MVGroupDirs(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    MVSecTaskRef t = SecTaskCreateFromSelf(NULL);
+    if (!t) return out;
+    CFTypeRef v = SecTaskCopyValueForEntitlement(t, CFSTR("com.apple.security.application-groups"), NULL);
+    CFRelease(t);
+    NSArray *groups = (__bridge_transfer NSArray *)v;
+    if (![groups isKindOfClass:NSArray.class]) return out;
+    for (NSString *g in groups) {
+        NSURL *u = [[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:g];
+        if (u) [out addObject:u];
+    }
+    return out;
+}
+
+static void MVWriteShareTarget(NSString *name) {
+    NSDictionary *d = @{ @"name": name ?: @"", @"date": [NSDate date] };
+    for (NSURL *u in MVGroupDirs()) [d writeToURL:[u URLByAppendingPathComponent:kShareFile] atomically:YES];
+}
+
+static NSString *MVReadShareTarget(void) {
+    for (NSURL *u in MVGroupDirs()) {
+        NSURL *f = [u URLByAppendingPathComponent:kShareFile];
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfURL:f];
+        if (!d) continue;
+        [[NSFileManager defaultManager] removeItemAtURL:f error:nil];       // dùng 1 lần
+        if ([d[@"date"] isKindOfClass:NSDate.class] && -[d[@"date"] timeIntervalSinceNow] < 180 && [d[@"name"] length]) return d[@"name"];
+    }
+    return nil;
+}
+
+static void MVCollectViews(UIView *v, Class cls, NSMutableArray *out) {
+    if (v.hidden || v.alpha < 0.01) return;
+    if ([v isKindOfClass:cls]) [out addObject:v];
+    for (UIView *s in v.subviews) MVCollectViews(s, cls, out);
+}
+
+static UIWindow *MVKeyWindow(void) {
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) return w;
+    }
+    return nil;
+}
+
+// Tên cuộc trò chuyện đang mở trong Zalo: chữ to nhất ở thanh tiêu đề
+static NSString *MVZaloChatTitle(void) {
+    UIWindow *w = MVKeyWindow();
+    NSMutableArray *labels = [NSMutableArray array];
+    MVCollectViews(w, UILabel.class, labels);
+    UILabel *best = nil;
+    for (UILabel *l in labels) {
+        CGRect f = [l convertRect:l.bounds toView:nil];
+        if (!l.text.length || f.origin.y < 30 || f.origin.y > 140 || f.origin.x < 40) continue;
+        if (!best || l.font.pointSize > best.font.pointSize) best = l;
+    }
+    return best.text;
+}
+
+// Trong tiện ích chia sẻ của Zalo: gõ tên vào ô tìm kiếm, nếu đúng 1 người khớp thì tích chọn luôn
+static NSString *MVNormName(NSString *s) {
+    return [[s stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil]
+            stringByReplacingOccurrencesOfString:@" " withString:@""];
+}
+
+static void MVZaloPickResult(NSString *name, int attempt) {
+    UIWindow *w = MVKeyWindow();
+    NSMutableArray *cells = [NSMutableArray array];
+    MVCollectViews(w, UITableViewCell.class, cells);
+    MVCollectViews(w, UICollectionViewCell.class, cells);
+    NSMutableArray *hits = [NSMutableArray array];
+    for (UIView *c in cells) {
+        NSMutableArray *ls = [NSMutableArray array];
+        MVCollectViews(c, UILabel.class, ls);
+        for (UILabel *l in ls) if ([MVNormName(l.text) isEqualToString:MVNormName(name)]) { [hits addObject:c]; break; }
+    }
+    if (hits.count != 1) {
+        if (attempt < 8) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVZaloPickResult(name, attempt + 1); });
+        return;                                                    // không khớp / nhiều người trùng tên: để bạn tự chọn
+    }
+    UIView *cell = hits.firstObject;
+    UIView *sv = cell.superview;
+    while (sv && ![sv isKindOfClass:UITableView.class] && ![sv isKindOfClass:UICollectionView.class]) sv = sv.superview;
+    [w endEditing:YES];
+    if ([sv isKindOfClass:UITableView.class]) {
+        UITableView *tv = (UITableView *)sv;
+        NSIndexPath *ip = [tv indexPathForCell:(UITableViewCell *)cell];
+        if (ip && [tv.delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) {
+            [tv selectRowAtIndexPath:ip animated:YES scrollPosition:UITableViewScrollPositionNone];
+            [tv.delegate tableView:tv didSelectRowAtIndexPath:ip];
+        }
+    } else if ([sv isKindOfClass:UICollectionView.class]) {
+        UICollectionView *cv = (UICollectionView *)sv;
+        NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)cell];
+        if (ip && [cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
+            [cv selectItemAtIndexPath:ip animated:YES scrollPosition:UICollectionViewScrollPositionNone];
+            [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+        }
+    }
+}
+
+static void MVZaloExtensionStart(void) {
+    __block int tries = 0;
+    __block NSString *name = nil;
+    [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *t) {
+        if (++tries > 30) { [t invalidate]; return; }               // ~12 giây
+        if (!name) name = MVReadShareTarget();
+        if (!name) { [t invalidate]; return; }                       // không phải gửi từ cây đũa
+        UIWindow *w = MVKeyWindow();
+        NSMutableArray *fields = [NSMutableArray array];
+        MVCollectViews(w, UITextField.class, fields);
+        UITextField *tf = nil;                                        // ô tìm kiếm: ô nhập chữ cao nhất màn hình
+        for (UITextField *f in fields)
+            if (!tf || [f convertRect:f.bounds toView:nil].origin.y < [tf convertRect:tf.bounds toView:nil].origin.y) tf = f;
+        if (!tf) return;
+        [t invalidate];
+        [tf becomeFirstResponder];
+        tf.text = @"";
+        [tf insertText:name];                                         // như bạn tự gõ
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVZaloPickResult(name, 0); });
+    }];
+}
+
 @interface MVFBPicker : NSObject
 @end
 
@@ -505,6 +639,7 @@ static void MVAIPrefetch(MVItem *item) {
         NSUInteger num = [all indexOfObject:L] + 1;
         [sheet addAction:[UIAlertAction actionWithTitle:[self _titleForListing:L number:num] style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {
+            if (gSendMode && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) { [self _next:^{ [self _zaloShare:L]; }]; return; }
             if (gSendMode) { [self _doPaste:L[@"text"] image:L[@"img"] output:nil]; return; }   // bản gốc, không tính lượt đăng
             [self _next:^{ [self _guard:L then:^{ [self _pasteListing:L folder:folder]; }]; }];
         }]];
@@ -633,7 +768,64 @@ static void MVAIPrefetch(MVItem *item) {
     }];
 }
 
+// Zalo: hỏi tên người nhận (điền sẵn tên cuộc trò chuyện) rồi mở bảng Chia sẻ với chữ + mọi ảnh
++ (void)_zaloShare:(NSDictionary *)L {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Gửi qua Zalo cho"
+        message:@"Chọn Zalo trong bảng Chia sẻ, tên này sẽ được tự gõ và chọn" preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.text = MVZaloChatTitle();
+        tf.placeholder = @"Tên Zalo người nhận";
+        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Mở Chia sẻ" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
+        NSString *name = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (name.length) MVWriteShareTarget(name);
+        [self _presentShare:L tries:0];
+    }]];
+    [[self _topVC] presentViewController:a animated:YES completion:nil];
+}
+
++ (void)_presentShare:(NSDictionary *)L tries:(int)tries {
+    MVStore *store = [MVStore shared];
+    MVItem *text = L[@"text"], *img = L[@"img"] ?: (text.imageCount ? text : nil);
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FBMagic-share"];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (tries == 0) [fm removeItemAtPath:dir error:nil];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSMutableArray *files = [NSMutableArray array];
+    BOOL ready = YES;
+    for (NSUInteger k = 0; k < img.imageCount; k++) @autoreleasepool {
+        NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
+        if (![fm fileExistsAtPath:p]) {
+            UIImage *im = [store fullImageForItem:img index:k];      // ảnh lấy từ SpringBoard, có thể cần chờ
+            if (!im) { ready = NO; break; }
+            [UIImageJPEGRepresentation(im, 0.9) writeToFile:p atomically:YES];
+        }
+        [files addObject:[NSURL fileURLWithPath:p]];
+    }
+    if (!ready && tries < 60) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _presentShare:L tries:tries + 1]; });
+        return;
+    }
+    NSMutableArray *things = [NSMutableArray array];
+    if (text.text.length) [things addObject:text.text];
+    [things addObjectsFromArray:files];
+    if (!things.count) { [self _alert:@"Không lấy được nội dung căn này."]; return; }
+    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
+    UIViewController *top = [self _topVC];
+    sh.popoverPresentationController.sourceView = top.view;
+    sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 40, 1, 1);
+    [top presentViewController:sh animated:YES completion:nil];
+}
+
 + (void)load {
+    // Tiện ích chia sẻ của Zalo (chạy riêng): tự gõ tên người nhận nếu được gửi từ cây đũa
+    NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+    if ([bid hasPrefix:[kZaloApp stringByAppendingString:@"."]]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ MVZaloExtensionStart(); });
+        return;
+    }
     // Facebook: đăng tin. Messenger / Zalo: gửi thông tin căn cho khách.
     NSArray *apps = @[ @"com.facebook.Facebook", @"com.facebook.Messenger", @"vn.com.vng.zingalo" ];
     if (![apps containsObject:NSBundle.mainBundle.bundleIdentifier]) return;

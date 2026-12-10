@@ -138,6 +138,11 @@ static inline uint32_t MVParseHexColor(id v) {
     return 0x01000000 | (x & 0xFFFFFF);
 }
 
+// Màu riêng của thanh nút bàn phím (nền thanh, nền nút, viền, chữ)
+static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorBg", @"kbColorBtn", @"kbColorBorder", @"kbColorText"]; }
+#define kMVNotifyKBColors1 "com.htpn.copyhtpn/kbcolors1"   // state: nền thanh | nền nút << 32 (mỗi màu 0x01RRGGBB, 0 = theo bảng màu)
+#define kMVNotifyKBColors2 "com.htpn.copyhtpn/kbcolors2"   // state: viền | chữ << 32
+
 static inline NSArray<NSString *> *MVGroupColorNames(void) {
     return @[@"Xanh ngọc", @"Cam san hô", @"Tím", @"Vàng hổ phách", @"Hồng", @"Xanh dương", @"Xanh lá", @"Đỏ"];
 }

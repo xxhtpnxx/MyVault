@@ -136,6 +136,15 @@ static UIColor *MVPrefColor(NSString *key) {
     if (!cont) [self _saveColor:color];
 }
 
+- (void)resetKeyBarColors:(PSSpecifier *)spec {
+    for (NSString *k in MVKeyBarColorKeys())
+        CFPreferencesSetAppValue((__bridge CFStringRef)k, NULL, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [self _updateColorSwatches];
+    [self reloadSpecifiers];
+}
+
 - (void)resetColors:(PSSpecifier *)spec {
     for (NSString *k in MVCustomColorKeys())
         CFPreferencesSetAppValue((__bridge CFStringRef)k, NULL, (__bridge CFStringRef)kMVPrefsDomain);

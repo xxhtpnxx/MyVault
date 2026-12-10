@@ -6,7 +6,7 @@
 
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
-    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"backupNow:", @"restoreFromFile:",
+    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
                                  @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
@@ -520,6 +520,10 @@ static NSString *MVSliderText(double v) {
                             : UIColor.darkGrayColor;
         p.delegate = self;
         [self presentViewController:p animated:YES completion:nil];
+
+    } else if ([a isEqualToString:@"resetKeyBarColors:"]) {
+        for (NSString *k in MVKeyBarColorKeys()) [self _set:@"" for:@{ @"key": k }];
+        [self.tableView reloadData];
 
     } else if ([a isEqualToString:@"resetColors:"]) {
         for (NSString *k in MVCustomColorKeys()) [self _set:@"" for:@{ @"key": k }];

@@ -10,6 +10,7 @@
 // báo cho app bàn phím cao thêm đúng bằng thanh nút -> ô nhập chữ của app tự đẩy lên, không bị che
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info;
 + (void)setButtonSize:(int)idx;                        // 0 vừa (32) · 1 26 · 2 28 · 3 30 · 4 34 · 5 36 · 6 40 · 7 44
++ (void)setCustomColors:(uint32_t)bar button:(uint32_t)btn border:(uint32_t)border text:(uint32_t)text;   // 0x01RRGGBB, 0 = theo bảng màu
 + (void)setColorsBar:(int)bar button:(int)btn border:(int)border text:(int)text;   // chỉ số bảng màu 0–7
 @property (class, nonatomic, copy) void (^openTab)(NSInteger tab);   // 0 Lịch sử · 1 Yêu thích · 2 Kho
 @end

@@ -361,6 +361,35 @@
 			<array><string>Xanh lá</string><string>Trắng</string><string>Xanh dương</string><string>Vàng</string><string>Hồng</string><string>Cam</string><string>Đen</string><string>Xám</string></array>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Màu riêng · nền thanh</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>kbColorBg</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Màu riêng · nền nút</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>kbColorBtn</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Màu riêng · viền nút</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>kbColorBorder</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Màu riêng · chữ / icon</string>
+			<key>action</key><string>pickColor:</string>
+			<key>colorKey</key><string>kbColorText</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Bỏ màu riêng thanh nút (về bảng màu)</string>
+			<key>action</key><string>resetKeyBarColors:</string>
+		</dict>
+		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Facebook</string>
 			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>

@@ -178,6 +178,17 @@ static void MVLoadPrefs(void) {
                                   | MVEncodeKeyBarColors([MVPref(@"keyBarBg", @0) intValue], [MVPref(@"keyBarBtn", @0) intValue],
                                                          [MVPref(@"keyBarBorder", @0) intValue], [MVPref(@"keyBarText", @0) intValue])
                                   | MVEncodeKeyBarSize([MVPref(@"keyBarSize", @0) intValue]));
+    {   // màu riêng thanh nút -> 2 trạng thái notify (app sandbox không đọc được file cài đặt)
+        static int t1, t2;
+        if (!t1) notify_register_check(kMVNotifyKBColors1, &t1);
+        if (!t2) notify_register_check(kMVNotifyKBColors2, &t2);
+        NSArray *ks = MVKeyBarColorKeys();
+        uint64_t c[4];
+        for (int k = 0; k < 4; k++) c[k] = MVParseHexColor(MVPref(ks[k], @""));
+        notify_set_state(t1, c[0] | (c[1] << 32));
+        notify_set_state(t2, c[2] | (c[3] << 32));
+        [MVKeyBar setCustomColors:(uint32_t)c[0] button:(uint32_t)c[1] border:(uint32_t)c[2] text:(uint32_t)c[3]];
+    }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
     [MVKeyBar setButtonSize:[MVPref(@"keyBarSize", @0) intValue]];
@@ -525,6 +536,13 @@ static void MVReadKBState(void) {
     notify_get_state(gKBToken, &gKBState);
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
     [MVKeyBar setButtonSize:(int)((gKBState >> 57) & 7)];
+    {
+        static int t1, t2; uint64_t a = 0, b = 0;
+        if (!t1) notify_register_check(kMVNotifyKBColors1, &t1);
+        if (!t2) notify_register_check(kMVNotifyKBColors2, &t2);
+        notify_get_state(t1, &a); notify_get_state(t2, &b);
+        [MVKeyBar setCustomColors:(uint32_t)(a & 0xFFFFFFFF) button:(uint32_t)(a >> 32) border:(uint32_t)(b & 0xFFFFFFFF) text:(uint32_t)(b >> 32)];
+    }
     [MVKeyBar setColorsBar:(int)((gKBState >> 45) & 7) button:(int)((gKBState >> 48) & 7) border:(int)((gKBState >> 51) & 7) text:(int)((gKBState >> 54) & 7)];
 }
 

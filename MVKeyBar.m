@@ -271,6 +271,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         }
         [self _relayoutAccessory];
         [self _layout];
+        [self _applyColors];   // áp lại cỡ chữ / icon tuỳ chỉnh
     });
 }
 
@@ -313,11 +314,12 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         NSInteger fi = (NSInteger)MVKB3DNum(@"kb3dFont", 0);
         NSString *fname = fi == 1 ? @"Georgia-Bold" : fi == 2 ? @"AvenirNext-Bold" : fi == 3 ? @"Menlo-Bold" : nil;
         if (fi == 4) { id bf = MVKBBroadPrefs()[@"font"]; fname = [bf isKindOfClass:NSString.class] && [bf length] ? bf : @"Georgia"; }
-        CGFloat fs = MAX(10, round(gBtnH * 0.38));
+        CGFloat fs = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
+        CGFloat is = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
         UIFont *font = fname ? ([UIFont fontWithName:fname size:fs] ?: [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold]) : [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold];
         BOOL icons = MVKB3DBool(@"kb3dIcons", YES);
         NSArray *defs = [self _buttons];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:fs weight:UIImageSymbolWeightSemibold];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:is weight:UIImageSymbolWeightSemibold];
         for (UIButton *b in gBtns) {
             b.backgroundColor = UIColor.clearColor;
             b.layer.borderWidth = 0;
@@ -335,6 +337,14 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     for (UIButton *b in gBtns) {
         if ([b isKindOfClass:MVKB3DButton.class]) { ((MVKB3DButton *)b).deco = NO; b.contentEdgeInsets = UIEdgeInsetsZero; }
         [b setTitleColor:nil forState:UIControlStateNormal];
+        {   // cỡ chữ / icon cũng áp cho kiểu phẳng
+            CGFloat fs2 = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
+            CGFloat is2 = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
+            b.titleLabel.font = [UIFont systemFontOfSize:fs2 weight:UIFontWeightSemibold];
+            NSArray *defs2 = [self _buttons];
+            if (b.tag < (NSInteger)defs2.count)
+                [b setImage:[UIImage systemImageNamed:defs2[b.tag][1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:is2 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        }
         b.backgroundColor = gXBtn ? MVKBHex(gXBtn & 0xFFFFFF, 1) : (gCBtn == 3 ? UIColor.clearColor : MVKBHex(kBtnColors[gCBtn], 1));
         b.layer.borderWidth = (!gXBorder && gCBorder == 1) ? 0 : 1;
         b.layer.borderColor = (gXBorder ? MVKBHex(gXBorder & 0xFFFFFF, 1) : MVKBHex(kBorderColors[gCBorder], 1)).CGColor;

@@ -2419,6 +2419,22 @@
 			<string>facebook</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>wmVary</string>
+			<key>label</key>
+			<string>Đổi nhẹ ảnh mỗi lần dán (đỡ báo trùng)</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>

@@ -16,6 +16,7 @@
 #import "MVKho.h"
 #import "MVAutoSort.h"
 #import "MVKhach.h"
+#import "MVWatermark.h"
 #import "MVImageTrim.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -3758,6 +3759,8 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                     identifier:nil handler:^(id _) { [ws _shareItem:item fromView:cellView2]; }] atIndex:1];
                 [children insertObject:[UIAction actionWithTitle:@"Xem ảnh lớn" image:[UIImage systemImageNamed:@"photo.on.rectangle.angled"]
                     identifier:nil handler:^(id _) { [MVImageViewer presentForItem:item from:ws]; }] atIndex:1];
+                [children insertObject:[UIAction actionWithTitle:@"🖼 Đóng dấu ảnh" image:nil
+                    identifier:nil handler:^(id _) { [MVWatermarkController presentForItem:item from:ws]; }] atIndex:MIN((NSUInteger)2, children.count)];
                 if (item.imageCount > 1) {
                     UIAction *trim = [UIAction actionWithTitle:@"Xoá bớt ảnh…" image:[UIImage systemImageNamed:@"photo.badge.minus"]
                         identifier:nil handler:^(id _) { [MVImageTrimController presentForItem:item from:ws]; }];

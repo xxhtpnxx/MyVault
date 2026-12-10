@@ -976,6 +976,9 @@ static NSData *MVPasteData(NSString *name, NSString **utiOut) {
 
 // Same photo, new file: crop 1–2 px from the edges and re-save as JPEG with a slightly
 // different quality, so every post carries photos that aren't byte-identical.
+static BOOL gVaryPhotos = YES;
++ (void)setVaryPhotos:(BOOL)on { gVaryPhotos = on; }
+
 static NSData *MVFreshJPEG(NSData *src) {
     UIImage *img = [UIImage imageWithData:src];
     CGImageRef cg = img.CGImage;
@@ -985,8 +988,19 @@ static NSData *MVFreshJPEG(NSData *src) {
     CGFloat l = arc4random_uniform(3), t = arc4random_uniform(3), r = 1 + arc4random_uniform(2), b = 1 + arc4random_uniform(2);
     CGImageRef cut = CGImageCreateWithImageInRect(cg, CGRectMake(l, t, w - l - r, h - t - b));
     if (!cut) return nil;
-    UIImage *out = [UIImage imageWithCGImage:cut scale:img.scale orientation:img.imageOrientation];
+    UIImage *cropped = [UIImage imageWithCGImage:cut scale:1 orientation:img.imageOrientation];
     CGImageRelease(cut);
+    // sáng / tối đi 1–2% để ảnh không trùng từng điểm ảnh với lần đăng trước
+    UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+    fmt.scale = 1; fmt.opaque = YES;
+    CGSize sz = cropped.size;
+    BOOL lighter = arc4random_uniform(2);
+    CGFloat amt = (1 + arc4random_uniform(2)) / 100.0;
+    UIImage *out = [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        [cropped drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
+        [[(lighter ? UIColor.whiteColor : UIColor.blackColor) colorWithAlphaComponent:amt] setFill];
+        [c fillRect:CGRectMake(0, 0, sz.width, sz.height)];
+    }];
     CGFloat q = 0.86 + arc4random_uniform(9) / 100.0;   // 0.86–0.94
     return UIImageJPEGRepresentation(out, q);
 }
@@ -1025,7 +1039,7 @@ static NSData *MVFreshJPEG(NSData *src) {
 //  3 text pasted, then photos put on the clipboard and pasted automatically
 - (void)_copyItem:(MVItem *)item text:(NSString *)override pasting:(BOOL)pasting completion:(void (^)(void))done {
     BOOL scripted = [MVScriptRunner scriptForItem:item] != nil;
-    BOOL fresh = _refreshImages && scripted && item.imageCount > 0;
+    BOOL fresh = (_refreshImages && scripted && item.imageCount > 0) || (pasting && gVaryPhotos && item.imageCount > 0);   // đổi nhẹ ảnh mỗi lần dán
     if (gClient || (!item.isBundle && !fresh)) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
     NSString *text = override ?: item.text ?: @"";
     NSInteger mode = _bundlePasteMode;

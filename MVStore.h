@@ -161,6 +161,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)setDate:(NSDate *)date forItem:(MVItem *)item;          // "Sắp xếp tin" in Lịch sử
 
 // Large photos for the viewer
++ (void)setVaryPhotos:(BOOL)on;   // đổi nhẹ ảnh (cắt 1–2px, sáng/tối 1–2%) mỗi lần dán từ app
 - (void)requestFullImagesForItem:(MVItem *)item;             // app: ask SpringBoard for big copies
 - (UIImage *)fullImageForItem:(MVItem *)item index:(NSUInteger)k;   // nil while not ready (app)
 

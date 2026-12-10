@@ -1,3 +1,4 @@
+#import <objc/message.h>
 #import "MVAppHost.h"
 #import "MVStore.h"
 #import "MVShared.h"
@@ -57,6 +58,38 @@ static void MVToast(NSString *text) {
     [w addSubview:l];
     [UIView animateWithDuration:0.15 animations:^{ l.alpha = 1; }];
     [UIView animateWithDuration:0.3 delay:2.5 options:0 animations:^{ l.alpha = 0; } completion:^(BOOL f) { [l removeFromSuperview]; }];
+}
+
+
+// Cửa sổ bàn phím của app (bàn phím + thanh phía trên): ẩn tạm khi bảng mở đè lên
+static NSMapTable<UIWindow *, NSNumber *> *gKBHidden;
+static NSArray<UIWindow *> *MVAllWindows(void) {
+    NSMutableOrderedSet *o = [NSMutableOrderedSet orderedSet];
+    SEL sel = NSSelectorFromString(@"allWindowsIncludingInternalWindows:onlyVisibleWindows:");
+    if ([UIWindow respondsToSelector:sel]) {
+        NSArray *a = ((NSArray *(*)(id, SEL, BOOL, BOOL))objc_msgSend)(UIWindow.class, sel, YES, NO);
+        if ([a isKindOfClass:NSArray.class]) [o addObjectsFromArray:a];
+    }
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class]) [o addObjectsFromArray:((UIWindowScene *)sc).windows];
+    return o.array;
+}
+static BOOL MVIsKeyboardWindow(UIWindow *w) {
+    NSString *n = NSStringFromClass(w.class);
+    return [n containsString:@"Keyboard"] || [n containsString:@"TextEffects"];
+}
+static void MVHideKeyboardWindows(BOOL hide) {
+    if (hide) {
+        if (!gKBHidden) gKBHidden = [NSMapTable weakToStrongObjectsMapTable];
+        for (UIWindow *w in MVAllWindows()) {
+            if (w == gHostWindow || !MVIsKeyboardWindow(w) || [gKBHidden objectForKey:w]) continue;
+            [gKBHidden setObject:@(w.alpha) forKey:w];
+            w.alpha = 0;
+        }
+    } else {
+        for (UIWindow *w in gKBHidden.keyEnumerator.allObjects) w.alpha = [[gKBHidden objectForKey:w] doubleValue] ?: 1;
+        [gKBHidden removeAllObjects];
+    }
 }
 
 @implementation MVAppHost
@@ -209,6 +242,7 @@ static void MVToast(NSString *text) {
     root.view.backgroundColor = UIColor.clearColor;
     gHostWindow.rootViewController = root;
     gHostWindow.hidden = NO;
+    MVHideKeyboardWindows(YES);
 
     MVPanelController *panel = [MVPanelController new];
     NSDictionary *st = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
@@ -229,6 +263,7 @@ static void MVToast(NSString *text) {
 // và cho cửa sổ bảng thành cửa sổ chính để gõ được
 + (void)prepareKeyFor:(UIResponder *)r {
     if (!gHostWindow || ![r isKindOfClass:UIView.class] || ((UIView *)r).window != gHostWindow) return;
+    MVHideKeyboardWindows(NO);
     gHostWindow.windowLevel = UIWindowLevelAlert + 1;
     if (!gHostWindow.isKeyWindow) [gHostWindow makeKeyWindow];
 }
@@ -255,6 +290,7 @@ static void MVToast(NSString *text) {
     if (!gHostWindow) return;
     gHostWindow.hidden = YES;
     gHostWindow = nil;
+    MVHideKeyboardWindows(NO);
     [gPreviousKey makeKeyWindow];
     UIResponder *r = gSavedResponder;
     if (r && !r.isFirstResponder && [r canBecomeFirstResponder]) [r becomeFirstResponder];

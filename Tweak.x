@@ -45,6 +45,7 @@ static CFAbsoluteTime gClientShownAt = 0;
 #define gClientShowing (gClientShowingFlag && CFAbsoluteTimeGetCurrent() - gClientShownAt < 600)
 
 static NSDictionary *MVPanelSettings(void);
+static CFAbsoluteTime gOpenTabAt; static NSInteger gOpenTab; static NSString *gOpenFolder;   // nút script: tab cần mở (gửi kèm sang app)
 
 // Keep the frontmost app's snapshot fresh in the background, so the panel can open
 // instantly inside the app (no round trip to SpringBoard first)
@@ -234,6 +235,9 @@ static NSDictionary *MVPanelSettings(void) {
         // "⚙︎ Cài đặt" inside the panel
         @"prefSpec":     [MVSettingsController bundleSpec],
         @"allPrefs":     [MVSettingsController currentPrefs],
+        @"openTabAt":    @(gOpenTabAt),
+        @"openTab":      @(gOpenTab),
+        @"openFolder":   gOpenFolder ?: @"",
     };
 }
 
@@ -1238,6 +1242,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
             if (sl.location != NSNotFound) { head = [c substringToIndex:sl.location].lowercaseString; folder = [c substringFromIndex:sl.location + 1]; }
             NSInteger tab = [head hasPrefix:@"kho"] ? 2 : [head hasPrefix:@"yt"] ? 1 : 0;
             [MVPanelController requestOpenTab:tab folderName:folder];
+            gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = folder;
             MVOpenPanelFromKeyboard();
         }];
         [MVStore shared].actionHandler = ^(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done) {

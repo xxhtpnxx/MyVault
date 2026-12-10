@@ -111,6 +111,14 @@ static void MVToast(NSString *text) {
     NSNumber *searchAt = s[@"startSearchAt"];               // bảng SpringBoard vừa chuyển vào để tìm kiếm
     if ([searchAt isKindOfClass:NSNumber.class] && CFAbsoluteTimeGetCurrent() - searchAt.doubleValue < 4)
         [MVPanelController requestStartSearchTab:[s[@"startTab"] integerValue] folder:s[@"startFolder"]];
+    NSNumber *openAt = s[@"openTabAt"];                     // nút script (chạy ngoài app) muốn mở 1 tab
+    static double lastOpenAt;
+    if ([openAt isKindOfClass:NSNumber.class] && openAt.doubleValue != lastOpenAt && CFAbsoluteTimeGetCurrent() - openAt.doubleValue < 5) {
+        lastOpenAt = openAt.doubleValue;
+        NSString *fn = [s[@"openFolder"] isKindOfClass:NSString.class] && [s[@"openFolder"] length] ? s[@"openFolder"] : nil;
+        [MVPanelController requestOpenTab:[s[@"openTab"] integerValue] folderName:fn];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+    }
     if (s[@"fontSize"])    [MVItemCell setFontSize:[s[@"fontSize"] doubleValue]];
     if (s[@"titleFontSize"]) [MVItemCell setTitleFontSize:[s[@"titleFontSize"] doubleValue]];
     if (s[@"titleHeight"])   [MVItemCell setTitleHeight:[s[@"titleHeight"] doubleValue]];

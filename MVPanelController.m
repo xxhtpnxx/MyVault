@@ -45,6 +45,37 @@ static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 // ("Căn chữ thư mục"), and is cut with … before it reaches the count.
 static NSInteger gSidebarAlign = 0;   // 0 trái, 1 giữa, 2 phải
 
+
+// ⭐ Thư mục hay dùng: ngôi sao thay chấm tròn, đứng đầu các danh sách chọn thư mục để lưu / gom
+static NSMutableOrderedSet<NSString *> *gStars;
+static NSMutableOrderedSet<NSString *> *MVStars(void) {
+    if (!gStars) {
+        id raw = nil;
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"])
+            raw = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("starFolders"), (__bridge CFStringRef)kMVPrefsDomain));
+        else {
+            NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+            raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"starFolders"];
+        }
+        gStars = [NSMutableOrderedSet orderedSet];
+        if ([raw isKindOfClass:NSArray.class]) for (id x in raw) if ([x isKindOfClass:NSString.class]) [gStars addObject:x];
+    }
+    return gStars;
+}
+static BOOL MVIsStar(MVFolder *f) { return f.uid && [MVStars() containsObject:f.uid]; }
+static void MVToggleStar(MVFolder *f) {
+    if (!f.uid) return;
+    NSMutableOrderedSet *st = MVStars();
+    if ([st containsObject:f.uid]) [st removeObject:f.uid]; else [st addObject:f.uid];
+    [[MVStore shared] setSharedPref:@"starFolders" value:st.array];
+}
+static NSArray<MVFolder *> *MVStarFolders(void) {
+    NSMutableArray *o = [NSMutableArray array];
+    MVStore *st = [MVStore shared];
+    for (NSString *u in MVStars()) { MVFolder *f = [st folderWithID:u]; if (f && ![st isFolderLocked:f]) [o addObject:f]; }
+    return o;
+}
+
 @interface MVSidebarCell : UITableViewCell
 @property (nonatomic, strong) UIView *dot;   // group colour, on top-level folders
 @end
@@ -314,6 +345,7 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    gStars = nil;   // đọc lại thư mục ⭐ mỗi lần mở bảng
     self.view.backgroundColor = MVColorCard;
 
     // Một số app (Zalo) bật tiêu đề lớn cho cả app: tắt để không chừa trống phía trên ô tìm kiếm
@@ -2524,6 +2556,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     }
     for (NSDictionary *g in sugs)
         add(g[@"folder"], [NSString stringWithFormat:@"✨ %@  ·  %@%%", [g[@"folder"] name], g[@"score"]]);
+    for (MVFolder *f in MVStarFolders()) add(f, [@"⭐ " stringByAppendingString:f.name]);
     if (!sugs.count) {
         MVFolder *sug = [store suggestedFolderForItem:text];
         if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
@@ -2555,6 +2588,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     };
     MVFolder *sug = [store suggestedFolderForItem:item];
     if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
+    for (MVFolder *f in MVStarFolders()) add(f, [@"⭐ " stringByAppendingString:f.name]);
     for (MVFolder *top in [store childrenOfFolder:nil]) {
         add(top, top.name);
         for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
@@ -3116,7 +3150,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             NSString *cut = [pre stringByReplacingMatchesInString:shown options:0 range:NSMakeRange(0, shown.length) withTemplate:@""];
             if (cut.length >= 2) shown = cut;
         }
-        c.textLabel.text = [NSString stringWithFormat:@"%@%@📁 %@", prefix, lock, shown];
+        c.textLabel.text = [NSString stringWithFormat:@"%@%@%@ %@", prefix, lock, MVIsStar(f) ? @"⭐" : @"📁", shown];
         if (f == [self _khoFolder]) {                                   // Kho hàng: vào chế độ riêng
             c.textLabel.text = [self _inKho] ? @"📦 Tất cả" : [NSString stringWithFormat:@"%@📦 %@ ›", lock, f.name];
             c.textLabel.textColor = [UIColor colorWithRed:0.96 green:0.75 blue:0.29 alpha:1];
@@ -3134,7 +3168,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     BOOL topLevel = rowFolder && !(rowFolder.parentID && [[MVStore shared] folderWithID:rowFolder.parentID]);
     if ([c isKindOfClass:MVSidebarCell.class]) {
         UIView *dot = ((MVSidebarCell *)c).dot;
-        dot.hidden = !(topLevel && gc);
+        dot.hidden = !(topLevel && gc) || MVIsStar(rowFolder);   // thư mục hay dùng: ngôi sao thay chấm
         dot.backgroundColor = gc;
     }
     if (topLevel && gc && !tv.isEditing) {
@@ -3594,6 +3628,9 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             actionProvider:^UIMenu *(NSArray *s) {
                 MVStore *store = [MVStore shared];
                 NSMutableArray *menu = [NSMutableArray array];
+                BOOL starred = MVIsStar(f);
+                [menu addObject:[UIAction actionWithTitle:starred ? @"Bỏ ⭐ hay dùng" : @"⭐ Đánh dấu hay dùng" image:[UIImage systemImageNamed:starred ? @"star.slash" : @"star.fill"]
+                    identifier:nil handler:^(id _) { MVToggleStar(f); __strong typeof(ws) s2 = ws; [s2->_sidebar reloadData]; }]];
                 [menu addObject:[UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
                     identifier:nil handler:^(id _) { [ws _promptFolderName:f completion:nil]; }]];
                 NSUInteger kwn = [MVAutoSort keywordsForFolder:f].count;
@@ -3721,6 +3758,16 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                 [inner addObject:folderAction(top, [NSString stringWithFormat:@"%@ (chung)", top.name])];
                 [folderActions addObject:[UIMenu menuWithTitle:top.name image:[UIImage systemImageNamed:@"folder.fill"]
                                                     identifier:nil options:0 children:inner]];
+            }
+            NSArray *stars = MVStarFolders();
+            if (stars.count) {
+                NSMutableArray *sa = [NSMutableArray array];
+                for (MVFolder *f in stars) {
+                    UIAction *a = folderAction(f, f.name);
+                    a.image = [UIImage systemImageNamed:@"star.fill"];
+                    [sa addObject:a];
+                }
+                [folderActions insertObject:[UIMenu menuWithTitle:@"⭐ Hay dùng" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:sa] atIndex:0];
             }
             MVFolder *sug = [store suggestedFolderForItem:item];
             if (sug && ![sug.uid isEqualToString:item.folderID]) {

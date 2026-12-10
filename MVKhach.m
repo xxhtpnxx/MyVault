@@ -397,7 +397,7 @@ static void KHOpenURL(NSString *u) {
 
 // rows: 0 tên, 1 SĐT, 2 nguồn | 0 khu, 1 chọn khu | 0 giá từ, 1 giá đến, 2 m², 3 tầng, 4 loại | 0 cần trước | 0 ghi chú
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 5; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return @[ @3, @2, @5, @1, @1 ][s].integerValue; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [@[ @3, @2, @5, @1, @1 ][s] integerValue]; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return @[ @"Khách", @"Khu vực", @"Nhu cầu", @"Thời gian", @"Ghi chú" ][s]; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     return s == 1 ? @"Nhiều khu cách nhau bằng dấu phẩy, vd: Văn Quán, Văn Phú" : s == 2 ? @"Giá theo triệu/tháng. Bỏ trống = không giới hạn." : nil;

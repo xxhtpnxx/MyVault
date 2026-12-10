@@ -200,13 +200,15 @@ static void MVToast(NSString *text) {
     for (UIWindow *w in scene.windows) if (w.isKeyWindow) gPreviousKey = w;
 
     gHostWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    gHostWindow.windowLevel = UIWindowLevelAlert + 1;
+    // Đè lên bàn phím (như CopyVault): cửa sổ cao hơn bàn phím và KHÔNG thành cửa sổ chính,
+    // nên ô đang gõ của app giữ bàn phím, không bị hạ xuống rồi hiện lại (nhanh, không giật)
+    gHostWindow.windowLevel = 10000001;
     gHostWindow.backgroundColor = UIColor.clearColor;
     gHostWindow.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = UIColor.clearColor;
     gHostWindow.rootViewController = root;
-    [gHostWindow makeKeyAndVisible];
+    gHostWindow.hidden = NO;
 
     MVPanelController *panel = [MVPanelController new];
     NSDictionary *st = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
@@ -221,6 +223,32 @@ static void MVToast(NSString *text) {
     [root presentViewController:card animated:NO completion:nil];
 
     notify_post(kMVNotifyShowAck);
+}
+
+// Một ô gõ trong bảng (tìm kiếm, sửa tin…) sắp nhận bàn phím: hạ bảng xuống dưới bàn phím
+// và cho cửa sổ bảng thành cửa sổ chính để gõ được
++ (void)prepareKeyFor:(UIResponder *)r {
+    if (!gHostWindow || ![r isKindOfClass:UIView.class] || ((UIView *)r).window != gHostWindow) return;
+    gHostWindow.windowLevel = UIWindowLevelAlert + 1;
+    if (!gHostWindow.isKeyWindow) [gHostWindow makeKeyWindow];
+}
+
+// Mở sẵn dữ liệu (snapshot) lúc bàn phím vừa hiện, để bấm mở bảng là hiện ngay
++ (void)warmUp {
+    if ([MVStore shared].isClient || gHostWindow) return;
+    if (![self canShowInstantly]) return;
+    [MVStore enterClientModeWithRoot:[self _root]];
+    [self _applySettings];
+}
+
++ (void)load {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVAppHost warmUp]; });
+        }];
+    });
 }
 
 + (void)_cleanup {

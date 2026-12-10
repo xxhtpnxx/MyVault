@@ -75,7 +75,10 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
         [MVScriptRunner exportToClientRoot:quickRoot];
         // ảnh nhỏ làm nền lần trước giờ đã xong: chép sang (chỉ chép, không làm mới ngay)
         [[NSFileManager defaultManager] createDirectoryAtPath:[quickRoot stringByAppendingPathComponent:@"thumbs"] withIntermediateDirectories:YES attributes:nil error:nil];
-        for (MVItem *i in [MVStore shared].items) if (i.type == MVItemTypeImage) MVSyncThumbs(i, quickRoot, 40);
+        NSArray *imgs = [[MVStore shared].items copy];   // chép ảnh nhỏ sau khi báo app mở bảng (mở nhanh hơn)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (MVItem *i in imgs) if (i.type == MVItemTypeImage) MVSyncThumbs(i, quickRoot, 40);
+        });
         gActiveRoot = quickRoot;
         return quickRoot;   // already up to date
     }

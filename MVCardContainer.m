@@ -154,11 +154,18 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
     for (UIViewController *c in self.childViewControllers) [c.view setNeedsLayout];
 }
 
+static BOOL MVHasFirstResponder(UIView *v) {
+    if (v.isFirstResponder) return YES;
+    for (UIView *c in v.subviews) if (MVHasFirstResponder(c)) return YES;
+    return NO;
+}
+
 - (void)_keyboardWillChange:(NSNotification *)n {
     CGRect kb = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     CGRect local = [self.view convertRect:kb fromCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
     CGFloat overlap = MAX(0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(local));
     if ([n.name isEqualToString:UIKeyboardWillHideNotification] || local.size.height < 1) overlap = 0;
+    if (!MVHasFirstResponder(self.view)) overlap = 0;   // bàn phím của app bên dưới: bảng đè lên, không né
     _bottom.constant = overlap > 0 ? -(overlap + 6) : -kEdge;
     NSTimeInterval d = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
     [UIView animateWithDuration:(d > 0 ? d : 0.25) animations:^{ [self.view layoutIfNeeded]; }
@@ -176,7 +183,7 @@ static UIBezierPath *MVCardPath(CGRect b, CGFloat top, CGFloat bottom) {
     [super viewDidAppear:animated];
     if (_shown) return;
     _shown = YES;
-    [UIView animateWithDuration:0.2 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0.6
+    [UIView animateWithDuration:0.16 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0.6
                         options:UIViewAnimationOptionAllowUserInteraction animations:^{
         self->_card.transform = CGAffineTransformIdentity;
         self->_dim.alpha = 1;

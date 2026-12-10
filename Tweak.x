@@ -815,6 +815,7 @@ static BOOL MVHandleOpenCommand(NSString *s) {
 %hook UITextField
 - (UIView *)inputAccessoryView { return [MVKeyBar accessoryFor:self original:%orig]; }
 - (BOOL)becomeFirstResponder {
+    [MVAppHost prepareKeyFor:self];
     if ([MVKeyBar coverClassOf:self base:UITextField.class]) {
         BOOL r = %orig;
         [self reloadInputViews];
@@ -826,6 +827,7 @@ static BOOL MVHandleOpenCommand(NSString *s) {
 %hook UITextView
 - (UIView *)inputAccessoryView { return [MVKeyBar accessoryFor:self original:%orig]; }
 - (BOOL)becomeFirstResponder {
+    [MVAppHost prepareKeyFor:self];
     if ([MVKeyBar coverClassOf:self base:UITextView.class]) {
         BOOL r = %orig;
         [self reloadInputViews];

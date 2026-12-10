@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <notify.h>
+#import <CoreText/CoreText.h>
 #import <objc/runtime.h>
 #import "MVShared.h"
 #import "MVSettingsController.h"
@@ -870,11 +871,61 @@ static BOOL MVFBHideOn(void) {
 
 static BOOL MVFBMatch(NSString *t) {
     if (![t isKindOfClass:NSString.class] || t.length < 12 || t.length > 400) return NO;
+    if ([t rangeOfString:@"duy"].location == NSNotFound && [t rangeOfString:@"pprov"].location == NSNotFound
+        && [t rangeOfString:@"ubmitted"].location == NSNotFound) return NO;     // lọc nhanh
     NSStringCompareOptions o = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
     return [t rangeOfString:@"quan tri vien phe duyet" options:o].location != NSNotFound
         || ([t rangeOfString:@"gui bai viet" options:o].location != NSNotFound && [t rangeOfString:@"phe duyet" options:o].location != NSNotFound)
         || [t rangeOfString:@"admin approv" options:o].location != NSNotFound
         || [t rangeOfString:@"submitted your post" options:o].location != NSNotFound;
+}
+
+// Facebook tự vẽ chữ nên không biết view nào chứa câu đó: khi thấy câu được dựng chữ,
+// tìm khung đen bo góc rộng gần hết màn hình ở nửa dưới, không nằm trong danh sách cuộn → giấu
+static BOOL MVFBInScroll(UIView *v) {
+    for (UIView *p = v.superview; p; p = p.superview) if ([p isKindOfClass:UIScrollView.class]) return YES;
+    return NO;
+}
+static BOOL MVFBDark(UIView *v) {
+    UIColor *c = v.backgroundColor;
+    if (!c && v.layer.backgroundColor) c = [UIColor colorWithCGColor:v.layer.backgroundColor];
+    if (!c) return NO;
+    CGFloat w = 1, al = 0;
+    if (![c getWhite:&w alpha:&al]) {
+        CGFloat r, g, bb;
+        if (![c getRed:&r green:&g blue:&bb alpha:&al]) return NO;
+        w = (r + g + bb) / 3;
+    }
+    return al > 0.6 && w < 0.35;
+}
+static void MVFBCollect(UIView *v, UIWindow *win, NSMutableArray *out, int depth) {
+    if (depth > 40 || v.hidden || v.alpha < 0.05) return;
+    if ([v isKindOfClass:UIScrollView.class]) return;
+    CGRect r = [v convertRect:v.bounds toView:nil];
+    CGFloat W = win.bounds.size.width, H = win.bounds.size.height;
+    if (r.size.height >= 40 && r.size.height <= 150 && r.size.width >= W * 0.8 && r.size.width <= W + 1
+        && r.origin.y >= H * 0.45 && v.layer.cornerRadius >= 6 && MVFBDark(v))
+        [out addObject:v];
+    for (UIView *c in v.subviews) MVFBCollect(c, win, out, depth + 1);
+}
+static void MVFBSweep(void) {
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.hidden) continue;
+        NSMutableArray *found = [NSMutableArray array];
+        MVFBCollect(w, w, found, 0);
+        UIView *v = found.lastObject;                       // khung trên cùng
+        if (v && !MVFBInScroll(v)) { v.alpha = 0; v.hidden = YES; v.userInteractionEnabled = NO; }
+    }
+}
+static void MVFBTextSeen(void) {
+    static CFAbsoluteTime last;
+    if (CFAbsoluteTimeGetCurrent() - last < 0.5) return;
+    last = CFAbsoluteTimeGetCurrent();
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!MVFBHideOn()) return;
+        for (NSNumber *d in @[@0.05, @0.25, @0.6, @1.0, @1.6, @2.5])
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVFBSweep(); });
+    });
 }
 
 // Leo lên khung thông báo (cao tối đa ~170pt) rồi giấu nó
@@ -910,10 +961,34 @@ static BOOL MVFBScan(UIView *v, int depth) {
 }
 
 %group FBSnack
+%hookf(CTFramesetterRef, CTFramesetterCreateWithAttributedString, CFAttributedStringRef str) {
+    if (str && MVFBMatch((__bridge NSString *)CFAttributedStringGetString(str))) MVFBTextSeen();
+    return %orig;
+}
+%hookf(CTTypesetterRef, CTTypesetterCreateWithAttributedString, CFAttributedStringRef str) {
+    if (str && MVFBMatch((__bridge NSString *)CFAttributedStringGetString(str))) MVFBTextSeen();
+    return %orig;
+}
+%hookf(CTLineRef, CTLineCreateWithAttributedString, CFAttributedStringRef str) {
+    if (str && MVFBMatch((__bridge NSString *)CFAttributedStringGetString(str))) MVFBTextSeen();
+    return %orig;
+}
+%hook NSTextStorage
+- (void)setAttributedString:(NSAttributedString *)str {
+    %orig;
+    if (MVFBMatch(str.string)) MVFBTextSeen();
+}
+%end
+%hook NSAttributedString
+- (CGRect)boundingRectWithSize:(CGSize)size options:(NSStringDrawingOptions)options context:(NSStringDrawingContext *)context {
+    if (MVFBMatch(self.string)) MVFBTextSeen();
+    return %orig;
+}
+%end
 %hook UIView
 - (void)setAccessibilityLabel:(NSString *)label {
     %orig;
-    if (MVFBMatch(label) && MVFBHideOn()) MVFBHideFrom(self, 0);
+    if (MVFBMatch(label) && MVFBHideOn()) { MVFBHideFrom(self, 0); MVFBTextSeen(); }
 }
 - (void)didMoveToWindow {
     %orig;

@@ -4,10 +4,10 @@
 
 static BOOL gOn = NO;
 static UIWindow *gWin;
-static UIScrollView *gScroll;
+static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
-static const CGFloat kBarH = 40;
+static const CGFloat kBarH = 80;   // 2 hàng × (32 + 5) + lề
 
 @interface UIResponder (MVKeyBar)
 - (void)mvkb_capture:(id)sender;
@@ -45,9 +45,11 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
 
 + (NSArray *)_buttons {
     // tiêu đề, icon, thao tác
+    // 5 cột × 2 hàng, nút trên thẳng cột với nút dưới
     return @[@[@"L.Sử", @"clock.arrow.circlepath", @"ls"], @[@"Thích", @"star.fill", @"yt"], @[@"Kho", @"shippingbox.fill", @"kho"],
-             @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"S.Chép", @"doc.on.doc", @"copy"],
-             @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"]];
+             @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"],
+             @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
+             @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"]];
 }
 
 + (void)_build:(UIWindowScene *)scene {
@@ -58,12 +60,7 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
     gWin.rootViewController = [UIViewController new];
     UIView *root = gWin.rootViewController.view;
     root.backgroundColor = MVKBHex(0x1c1c1e, 0.97);
-    gScroll = [[UIScrollView alloc] initWithFrame:root.bounds];
-    gScroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    gScroll.showsHorizontalScrollIndicator = NO;
-    gScroll.alwaysBounceHorizontal = YES;
-    [root addSubview:gScroll];
-    CGFloat x = 5;
+    gBtns = [NSMutableArray array];
     NSInteger tag = 0;
     UIFont *f = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     for (NSArray *b in [self _buttons]) {
@@ -72,18 +69,25 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
         [btn setTitle:[@" " stringByAppendingString:b[0]] forState:UIControlStateNormal];
         [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
         btn.titleLabel.font = f;
+        btn.titleLabel.adjustsFontSizeToFitWidth = YES;
+        btn.titleLabel.minimumScaleFactor = 0.75;
         btn.tintColor = MVKBHex(0x7CFC7C, 1);
         btn.backgroundColor = MVKBHex(0x2c2c2e, 1);
         btn.layer.cornerRadius = 8;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = MVKBHex(0x3a3a3c, 1).CGColor;
-        CGFloat w = ceil([btn.currentTitle sizeWithAttributes:@{ NSFontAttributeName: f }].width) + 32;
-        btn.frame = CGRectMake(x, 5, w, kBarH - 10);
-        [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
-        [gScroll addSubview:btn];
-        x += w + 5;
+        if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
+            UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_clearHold:)];
+            lp.minimumPressDuration = 0.5;
+            [btn addGestureRecognizer:lp];
+            [btn addTarget:self action:@selector(_clearTap) forControlEvents:UIControlEventTouchUpInside];
+        } else {
+            [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
+        }
+        [root addSubview:btn];
+        [gBtns addObject:btn];
     }
-    gScroll.contentSize = CGSizeMake(x, kBarH);
+    [self _layout];
 }
 
 + (UIWindowScene *)_scene {
@@ -106,9 +110,33 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
         gWin.hidden = NO;
     }
     [UIView animateWithDuration:MAX(dur, 0.15) animations:^{ gWin.frame = fr; }];
+    [self _layout];
 }
 
 + (void)_kbHide:(NSNotification *)n { gWin.hidden = YES; }
+
++ (void)_layout {          // lưới đều: 5 cột, 2 hàng
+    CGFloat W = gWin.bounds.size.width > 0 ? gWin.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    CGFloat pad = 5, gap = 5, h = 32;
+    CGFloat w = floor((W - 2 * pad - 4 * gap) / 5);
+    CGFloat x0 = floor((W - (5 * w + 4 * gap)) / 2);
+    for (NSUInteger i = 0; i < gBtns.count; i++) {
+        NSUInteger col = i % 5, row = i / 5;
+        gBtns[i].frame = CGRectMake(x0 + col * (w + gap), pad + row * (h + gap), w, h);
+    }
+}
+
++ (void)_clearTap { [self _flash:@"Giữ lâu nút Xoá để xoá hết chữ"]; }
+
++ (void)_clearHold:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    UIResponder *r = [self _responder];
+    if (![r conformsToProtocol:@protocol(UITextInput)]) return;
+    id<UITextInput> ti = (id<UITextInput>)r;
+    UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+    if (all) [ti replaceRange:all withText:@""];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+}
 
 + (UIResponder *)_responder {
     gResp = nil;

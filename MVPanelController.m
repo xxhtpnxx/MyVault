@@ -1383,8 +1383,9 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                                          identifier:nil handler:^(id _) { [ws _confirmDeleteHistoryPhotos]; }];
     delPhotos.attributes = UIMenuElementAttributesDestructive;
     UIAction *autoSort = [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }];
+    UIAction *gomKho = [UIAction actionWithTitle:@"📦 Auto gom tin có HH vào Kho hàng" image:nil identifier:nil handler:^(id _) { [ws _autoGomKho]; }];
     UIAction *khach = [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }];
-    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[khach, [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }], autoSort, sortItems, pickItems, delPhotos]];
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[khach, [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }], gomKho, autoSort, sortItems, pickItems, delPhotos]];
     return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 
@@ -1803,6 +1804,64 @@ static NSString *MVOTFold(NSString *s) {
             [self _moveListItemFrom:from to:at];
         }
     }
+}
+
+
+// Tin có hoa hồng (HH 50, 50%, HH 1/2, HH 3tr, HH100%, H1/4…) = tin kho hàng
+static BOOL MVLooksLikeKho(NSString *text) {
+    if (!text.length) return NO;
+    static NSArray<NSRegularExpression *> *res;
+    if (!res) {
+        NSMutableArray *a = [NSMutableArray array];
+        for (NSString *p in @[ @"(^|[^a-z0-9])hh\\s*[:\\-=]?\\s*\\d",                       // hh 50, hh2, hh 1/2, hh100%, hh 3tr
+                               @"(^|[^a-z0-9])hoa\\s*hong\\s*[:\\-=]?\\s*\\d",              // hoa hồng 50%
+                               @"(^|[^a-z0-9])h\\s*\\d+\\s*/\\s*\\d",                        // h1/4, h 1/3
+                               @"(^|[^0-9])(50|100)\\s*%" ])                                // 50%, 100%
+            [a addObject:[NSRegularExpression regularExpressionWithPattern:p options:NSRegularExpressionAnchorsMatchLines error:nil]];
+        res = a;
+    }
+    NSString *f = MVFold(text);
+    for (NSRegularExpression *re in res) if ([re firstMatchInString:f options:0 range:NSMakeRange(0, f.length)]) return YES;
+    return NO;
+}
+
+- (void)_autoGomKho {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<MVItem *> *hits = [NSMutableArray array];
+    for (MVItem *i in store.items) {
+        if (i.isFavorite || i.type == MVItemTypeImage) continue;
+        if (MVLooksLikeKho(i.text)) [hits addObject:i];
+    }
+    if (!hits.count) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"📦 Auto gom Kho hàng" message:@"Không có tin nào trong Lịch sử có hoa hồng (HH 50, 50%, HH 1/2, HH 3tr, H1/4…)." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    NSMutableString *msg = [NSMutableString stringWithFormat:@"Tìm thấy %lu tin có hoa hồng. Gom vào KHO HÀNG (kèm tin ảnh ngay sau)?\n", (unsigned long)hits.count];
+    for (MVItem *i in [hits subarrayWithRange:NSMakeRange(0, MIN(hits.count, (NSUInteger)6))]) {
+        NSString *t = [[i.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject] ?: @"";
+        if (t.length > 46) t = [[t substringToIndex:44] stringByAppendingString:@"…"];
+        [msg appendFormat:@"\n• %@", t];
+    }
+    if (hits.count > 6) [msg appendFormat:@"\n… và %lu tin nữa", (unsigned long)(hits.count - 6)];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"📦 Auto gom Kho hàng" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Gom %lu tin", (unsigned long)hits.count] style:UIAlertActionStyleDefault handler:^(id _) {
+        __strong typeof(ws) s = ws; if (!s) return;
+        MVFolder *kho = [s _khoFolder] ?: [store addFolderNamed:@"KHO HÀNG"];
+        if (!kho) return;
+        NSUInteger n = 0;
+        for (MVItem *i in hits) if (!i.isFavorite) n += [MVAutoSort moveItem:i toFolder:kho].count;
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [s _reload];
+        UIAlertController *ok = [UIAlertController alertControllerWithTitle:nil message:[NSString stringWithFormat:@"✅ Đã gom %lu tin vào %@", (unsigned long)n, kho.name] preferredStyle:UIAlertControllerStyleAlert];
+        [s presentViewController:ok animated:YES completion:^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ok dismissViewControllerAnimated:YES completion:nil]; });
+        }];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)_showStats {

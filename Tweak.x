@@ -715,6 +715,9 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
     }
 }
 
+@interface UIInputSetHostView : UIView
+@end
+
 %group Keyboard
 
 // Nút script của SquidExtender (hoặc app bất kỳ) mở thẳng 1 tab:
@@ -741,6 +744,13 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     });
     return YES;
 }
+
+%hook UIInputSetHostView
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
+    if ([MVKeyBar containsPoint:p inView:self]) return YES;
+    return %orig;
+}
+%end
 
 %hook NSNotificationCenter
 - (void)postNotificationName:(NSNotificationName)name object:(id)obj userInfo:(NSDictionary *)info {

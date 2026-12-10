@@ -7,6 +7,7 @@
 + (void)setEnabled:(BOOL)on;
 + (BOOL)isActive;                                     // đang chạy trong app này + đang bật
 + (CGFloat)barHeight;
++ (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v;   // chạm vào thanh (nằm ngoài khung bàn phím)
 // báo cho app bàn phím cao thêm đúng bằng thanh nút -> ô nhập chữ của app tự đẩy lên, không bị che
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info;
 + (void)setButtonSize:(int)idx;                        // 0 vừa (32) · 1 26 · 2 28 · 3 30 · 4 34 · 5 36 · 6 40 · 7 44

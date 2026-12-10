@@ -3,7 +3,8 @@
 #import "MVAppHost.h"
 
 static BOOL gOn = NO, gStarted = NO;
-static UIWindow *gWin;
+static UIWindow *gWin;          // dự phòng khi không tìm thấy khung bàn phím
+static UIView *gBar;            // thanh nút: gắn thẳng lên khung bàn phím để đi liền cùng bàn phím
 static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
@@ -50,7 +51,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
             b.titleLabel.font = f;
             [b setImage:[UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] forState:UIControlStateNormal];
         }
-        if (gWin && !gWin.hidden) { CGRect fr = gWin.frame; fr.origin.y = CGRectGetMaxY(fr) - kBarH; fr.size.height = kBarH; gWin.frame = fr; }
+        [self _place];
         [self _layout];
     });
 }
@@ -72,8 +73,8 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 }
 
 + (void)_applyColors {
-    if (!gWin) return;
-    gWin.rootViewController.view.backgroundColor = [self _barColor];
+    if (!gBar) return;
+    gBar.backgroundColor = [self _barColor];
     for (UIButton *b in gBtns) {
         b.backgroundColor = gXBtn ? MVKBHex(gXBtn & 0xFFFFFF, 1) : (gCBtn == 3 ? UIColor.clearColor : MVKBHex(kBtnColors[gCBtn], 1));
         b.layer.borderWidth = (!gXBorder && gCBorder == 1) ? 0 : 1;
@@ -87,7 +88,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 
 + (void)setEnabled:(BOOL)on {
     gOn = on;
-    if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; });
+    if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; [gBar removeFromSuperview]; });
 }
 
 + (BOOL)isActive { return gOn && gStarted; }
@@ -128,14 +129,11 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
              @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"]];
 }
 
-+ (void)_build:(UIWindowScene *)scene {
-    if (gWin) return;
-    gWin = scene ? [[MVKeyBarWindow alloc] initWithWindowScene:scene] : [[MVKeyBarWindow alloc] initWithFrame:CGRectZero];
-    BOOL sb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
-    gWin.windowLevel = sb ? UIWindowLevelAlert + 10 : UIWindowLevelStatusBar - 1;   // màn hình chính (Tìm kiếm): nằm trên lớp Spotlight
-    gWin.backgroundColor = UIColor.clearColor;
-    gWin.rootViewController = [UIViewController new];
-    UIView *root = gWin.rootViewController.view;
++ (void)_build {
+    if (gBar) return;
+    gBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, UIScreen.mainScreen.bounds.size.width, kBarH)];
+    gBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIView *root = gBar;
     root.backgroundColor = MVKBHex(0x1c1c1e, 0.97);
     gBtns = [NSMutableArray array];
     NSInteger tag = 0;
@@ -174,13 +172,70 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     return nil;
 }
 
+// Khung chứa bàn phím (UIInputSetHostView) trong cửa sổ bàn phím của app
+static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
+    if (depth > 6) return nil;
+    if ([v isKindOfClass:cls] && v.bounds.size.height > 100 && !v.hidden) return v;
+    for (UIView *c in v.subviews) { UIView *h = MVKBFindHost(c, cls, depth + 1); if (h) return h; }
+    return nil;
+}
+
++ (UIView *)_host {
+    Class cls = NSClassFromString(@"UIInputSetHostView");
+    if (!cls) return nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) {
+            if (w == gWin) continue;
+            UIView *h = MVKBFindHost(w, cls, 0);
+            if (h) return h;
+        }
+    }
+    return nil;
+}
+
+// Đặt thanh ngay trên đỉnh khung bàn phím: bàn phím trượt lên/xuống thì thanh đi theo đúng nhịp
++ (BOOL)_place {
+    UIView *host = [self _host];
+    if (!host) return NO;
+    if (gBar.superview != host) { [gBar removeFromSuperview]; [host addSubview:gBar]; }
+    gWin.hidden = YES;
+    gBar.hidden = NO;
+    gBar.frame = CGRectMake(0, -kBarH, host.bounds.size.width, kBarH);
+    [host bringSubviewToFront:gBar];
+    [self _layout];
+    return YES;
+}
+
++ (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v {
+    return gBar && !gBar.hidden && gBar.superview == v && CGRectContainsPoint(gBar.frame, p);
+}
+
 + (void)_kb:(NSNotification *)n {
     if (!gOn) return;
     CGRect end = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     CGRect scr = UIScreen.mainScreen.bounds;
     BOOL shown = end.size.height > 120 && end.origin.y < scr.size.height - 40 && CGRectGetMaxY(end) >= scr.size.height - 1;
     if (!shown) { [self _kbHide:n]; return; }
-    [self _build:[self _scene]];
+    [self _build];
+    if ([self _place]) {
+        // khung bàn phím có khi được tạo ngay sau thông báo: đặt lại 1 nhịp sau
+        dispatch_async(dispatch_get_main_queue(), ^{ [self _place]; });
+        return;
+    }
+    // Dự phòng: cửa sổ riêng
+    if (!gWin) {
+        UIWindowScene *scene = [self _scene];
+        gWin = scene ? [[MVKeyBarWindow alloc] initWithWindowScene:scene] : [[MVKeyBarWindow alloc] initWithFrame:CGRectZero];
+        BOOL sb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+        gWin.windowLevel = sb ? UIWindowLevelAlert + 10 : UIWindowLevelStatusBar - 1;
+        gWin.backgroundColor = UIColor.clearColor;
+        gWin.rootViewController = [UIViewController new];
+    }
+    if (gBar.superview != gWin.rootViewController.view) { [gBar removeFromSuperview]; [gWin.rootViewController.view addSubview:gBar]; }
+    gBar.frame = gWin.rootViewController.view.bounds;
+    gBar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    gBar.hidden = NO;
     double dur = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
     // khung đã được nới cao thêm kBarH (adjustKeyboardInfo): thanh nằm ở phần nới đó
     BOOL adjusted = [n.userInfo[@"MVKeyBarAdjusted"] boolValue];
@@ -189,14 +244,17 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         gWin.frame = CGRectOffset(fr, 0, end.size.height);
         gWin.hidden = NO;
     }
-    [UIView animateWithDuration:MAX(dur, 0.15) animations:^{ gWin.frame = fr; }];
+    UIViewAnimationOptions curve = (UIViewAnimationOptions)([n.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue] << 16);
+    [UIView animateWithDuration:MAX(dur, 0.15) delay:0 options:curve | UIViewAnimationOptionBeginFromCurrentState animations:^{ gWin.frame = fr; } completion:nil];
     [self _layout];
 }
 
-+ (void)_kbHide:(NSNotification *)n { gWin.hidden = YES; }
++ (void)_kbHide:(NSNotification *)n {
+    gWin.hidden = YES;                       // thanh gắn trên khung bàn phím thì tự trượt xuống cùng bàn phím
+}
 
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
-    CGFloat W = gWin.bounds.size.width > 0 ? gWin.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
     CGFloat pad = 5, gap = 5, h = gBtnH;
     CGFloat w = floor((W - 2 * pad - 4 * gap) / 5);
     CGFloat x0 = floor((W - (5 * w + 4 * gap)) / 2);
@@ -225,7 +283,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 }
 
 + (void)_flash:(NSString *)msg {
-    UIView *root = gWin.rootViewController.view;
+    UIView *root = gBar;
     UILabel *l = [[UILabel alloc] initWithFrame:root.bounds];
     l.backgroundColor = (gCBar == 2 && !gXBar) ? MVKBHex(0x1c1c1e, 0.9) : [self _barColor];
     l.textColor = [self _textColor];

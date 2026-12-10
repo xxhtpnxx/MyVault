@@ -48,6 +48,106 @@ static const unsigned kBtnColors[8]    = { 0x2c2c2e, 0x000000, 0x3a3a3c, 0x00000
 static const unsigned kBorderColors[8] = { 0x3a3a3c, 0x000000, 0x7cfc7c, 0x0a84ff, 0xffffff, 0x8e8e93, 0xff6fae, 0xffd60a };   // 1 = không viền
 static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60a, 0xff6fae, 0xff9f0a, 0x000000, 0x8e8e93 };
 
+
+// ---- Nút kiểu phím BroadHTPN: viền kim loại, mặt lõm, thân phím + bóng đổ ----
+static NSInteger gStyle = 0;   // 0 = giống bàn phím (3D), 1 = phẳng
+static NSDictionary *MVKBBroadPrefs(void) {
+    static NSDictionary *d; static CFAbsoluteTime at;
+    if (!d || CFAbsoluteTimeGetCurrent() - at > 5) {
+        d = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/BroadHTPN/prefs.plist"] ?: @{};
+        at = CFAbsoluteTimeGetCurrent();
+    }
+    return d;
+}
+static UIColor *MVKBBH(NSString *key, unsigned def) {
+    id v = MVKBBroadPrefs()[key];
+    if ([v isKindOfClass:NSString.class]) {
+        NSString *h = [[v stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        unsigned x = 0;
+        if (h.length == 6 && [[NSScanner scannerWithString:h] scanHexInt:&x]) return MVKBHex(x, 1);
+    }
+    return MVKBHex(def, 1);
+}
+static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
+    CGFloat r, g, b, a;
+    if (![c getRed:&r green:&g blue:&b alpha:&a]) return c;
+    return [UIColor colorWithRed:r * (1 - f) green:g * (1 - f) blue:b * (1 - f) alpha:a];
+}
+
+@interface MVKB3DButton : UIButton
+@property (nonatomic) BOOL deco;
+@end
+@implementation MVKB3DButton {
+    CALayer *_shadow;
+    CAGradientLayer *_base, *_ring, *_face, *_gloss;
+    CAShapeLayer *_inner;
+}
+static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
+- (void)_ensure {
+    if (_face) return;
+    _shadow = [CALayer layer]; _shadow.shadowColor = UIColor.blackColor.CGColor;
+    _base = [CAGradientLayer layer]; _base.masksToBounds = YES;
+    _ring = [CAGradientLayer layer]; _ring.masksToBounds = YES;
+    _ring.borderWidth = 0.6; _ring.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    _face = [CAGradientLayer layer]; _face.masksToBounds = YES;
+    _face.borderWidth = 1; _face.borderColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+    _face.locations = @[ @0, @0.45, @1 ];
+    _inner = [CAShapeLayer layer]; _inner.masksToBounds = YES; _inner.fillRule = kCAFillRuleEvenOdd;
+    _inner.fillColor = UIColor.blackColor.CGColor; _inner.shadowColor = UIColor.blackColor.CGColor;
+    _gloss = [CAGradientLayer layer];
+    NSArray *ls = @[ _shadow, _base, _ring, _face, _inner, _gloss ];
+    for (NSUInteger k = 0; k < ls.count; k++) [self.layer insertSublayer:ls[k] atIndex:(unsigned)k];
+}
+- (void)setDeco:(BOOL)d {
+    _deco = d;
+    if (d) [self _ensure];
+    for (CALayer *l in @[ _shadow ?: [CALayer layer], _base ?: [CALayer layer], _ring ?: [CALayer layer], _face ?: [CALayer layer], _inner ?: [CALayer layer], _gloss ?: [CALayer layer] ]) l.hidden = !d;
+    [self setNeedsLayout];
+}
+- (void)setHighlighted:(BOOL)h { [super setHighlighted:h]; if (_deco) [self setNeedsLayout]; }
+- (void)layoutSubviews {
+    if (_deco) {
+        BOOL p = self.highlighted;
+        UIEdgeInsets want = UIEdgeInsetsMake(p ? kPress : 0, 6, p ? kDepth - kPress : kDepth, 6);
+        if (!UIEdgeInsetsEqualToEdgeInsets(self.contentEdgeInsets, want)) self.contentEdgeInsets = want;
+    }
+    [super layoutSubviews];
+    if (!_deco) return;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    BOOL p = self.highlighted;
+    CGRect b = self.bounds;
+    CGRect shape = CGRectMake(0, 0, b.size.width, b.size.height - kDepth);
+    CGFloat r = MIN(shape.size.height / 2, 14);
+    CGRect baseR = CGRectOffset(shape, 0, kDepth);
+    _shadow.frame = baseR;
+    _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_shadow.bounds cornerRadius:r].CGPath;
+    _shadow.shadowOffset = CGSizeMake(0, p ? 1.5 : 4);
+    _shadow.shadowRadius = p ? 2 : 4;
+    _shadow.shadowOpacity = p ? 0.7 : 0.9;
+    UIColor *base = MVKBBH(@"baseColor", 0x2A2A2E);
+    _base.frame = baseR; _base.cornerRadius = r;
+    _base.colors = @[ (id)base.CGColor, (id)MVKBDarker(base, 0.12).CGColor ];
+    CGRect moved = CGRectOffset(shape, 0, p ? kPress : 0);
+    _ring.frame = moved; _ring.cornerRadius = r;
+    _ring.colors = @[ (id)MVKBBH(@"ringTop", 0x9A9AA0).CGColor, (id)MVKBBH(@"ringBot", 0x2A2A2D).CGColor ];
+    CGRect faceR = CGRectInset(moved, kRing, kRing);
+    CGFloat fr = MAX(0, r - kRing);
+    UIColor *top = MVKBBH(@"faceTop", 0x3A3A3F), *bot = MVKBBH(@"faceBot", 0x1E1E21);
+    _face.frame = faceR; _face.cornerRadius = fr;
+    _face.colors = @[ (id)MVKBDarker(bot, 0.65).CGColor, (id)bot.CGColor, (id)top.CGColor ];
+    _face.opacity = p ? 0.9 : 1;
+    _inner.frame = faceR; _inner.cornerRadius = fr;
+    UIBezierPath *ip = [UIBezierPath bezierPathWithRect:CGRectInset(_inner.bounds, -20, -20)];
+    [ip appendPath:[UIBezierPath bezierPathWithRoundedRect:_inner.bounds cornerRadius:fr]];
+    _inner.path = ip.CGPath; _inner.shadowPath = ip.CGPath;
+    _inner.shadowOffset = CGSizeMake(0, p ? 2 : 3.4); _inner.shadowRadius = p ? 2.5 : 4; _inner.shadowOpacity = 0.75;
+    _gloss.frame = CGRectMake(faceR.origin.x + faceR.size.width * 0.15, CGRectGetMaxY(faceR) - faceR.size.height * 0.38, faceR.size.width * 0.7, faceR.size.height * 0.34);
+    _gloss.colors = @[ (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.14].CGColor ];
+    _gloss.cornerRadius = MIN(_gloss.bounds.size.width, _gloss.bounds.size.height) / 2;
+    [CATransaction commit];
+}
+@end
+
 @interface MVKeyBar (Private)
 + (void)_layout;
 @end
@@ -123,10 +223,27 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     return gCBar == 2 ? UIColor.clearColor : MVKBHex(kBarColors[gCBar], 0.97);
 }
 
++ (void)setStyle:(NSInteger)st {
+    if (st == gStyle) return;
+    gStyle = st;
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _applyColors]; });
+}
+
 + (void)_applyColors {
     if (!gBar) return;
+    if (gStyle == 0) {   // giống bàn phím BroadHTPN
+        gBar.backgroundColor = gXBar ? MVKBHex(gXBar & 0xFFFFFF, 0.97) : MVKBBH(@"bgColor", 0x141416);
+        for (UIButton *b in gBtns) {
+            b.backgroundColor = UIColor.clearColor;
+            b.layer.borderWidth = 0;
+            b.tintColor = [self _textColor];
+            if ([b isKindOfClass:MVKB3DButton.class]) ((MVKB3DButton *)b).deco = YES;
+        }
+        return;
+    }
     gBar.backgroundColor = [self _barColor];
     for (UIButton *b in gBtns) {
+        if ([b isKindOfClass:MVKB3DButton.class]) { ((MVKB3DButton *)b).deco = NO; b.contentEdgeInsets = UIEdgeInsetsZero; }
         b.backgroundColor = gXBtn ? MVKBHex(gXBtn & 0xFFFFFF, 1) : (gCBtn == 3 ? UIColor.clearColor : MVKBHex(kBtnColors[gCBtn], 1));
         b.layer.borderWidth = (!gXBorder && gCBorder == 1) ? 0 : 1;
         b.layer.borderColor = (gXBorder ? MVKBHex(gXBorder & 0xFFFFFF, 1) : MVKBHex(kBorderColors[gCBorder], 1)).CGColor;
@@ -226,7 +343,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     NSInteger tag = 0;
     UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
     for (NSArray *b in [self _buttons]) {
-        UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIButton *btn = [MVKB3DButton buttonWithType:UIButtonTypeSystem];
         btn.tag = tag++;
         [btn setTitle:[@" " stringByAppendingString:b[0]] forState:UIControlStateNormal];
         [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];

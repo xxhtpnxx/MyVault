@@ -192,7 +192,9 @@ static void MVLoadPrefs(void) {
         uint64_t c[4];
         for (int k = 0; k < 4; k++) c[k] = MVParseHexColor(MVPref(ks[k], @""));
         notify_set_state(t1, c[0] | (c[1] << 32));
-        notify_set_state(t2, c[2] | (c[3] << 32));
+        uint64_t style = (uint64_t)([MVPref(@"keyBarStyle", @0) intValue] & 3);
+        notify_set_state(t2, c[2] | (style << 28) | (c[3] << 32));
+        [MVKeyBar setStyle:(NSInteger)style];
         [MVKeyBar setCustomColors:(uint32_t)c[0] button:(uint32_t)c[1] border:(uint32_t)c[2] text:(uint32_t)c[3]];
     }
     {   // thứ tự + số nút trên thanh
@@ -607,7 +609,8 @@ static void MVReadKBState(void) {
         if (!t1) notify_register_check(kMVNotifyKBColors1, &t1);
         if (!t2) notify_register_check(kMVNotifyKBColors2, &t2);
         notify_get_state(t1, &a); notify_get_state(t2, &b);
-        [MVKeyBar setCustomColors:(uint32_t)(a & 0xFFFFFFFF) button:(uint32_t)(a >> 32) border:(uint32_t)(b & 0xFFFFFFFF) text:(uint32_t)(b >> 32)];
+        [MVKeyBar setCustomColors:(uint32_t)(a & 0xFFFFFFFF) button:(uint32_t)(a >> 32) border:(uint32_t)(b & 0x0FFFFFFF) text:(uint32_t)(b >> 32)];
+        [MVKeyBar setStyle:(NSInteger)((b >> 28) & 3)];
     }
     [MVKeyBar setColorsBar:(int)((gKBState >> 45) & 7) button:(int)((gKBState >> 48) & 7) border:(int)((gKBState >> 51) & 7) text:(int)((gKBState >> 54) & 7)];
 }

@@ -14,6 +14,7 @@
 + (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v;   // chạm vào thanh (nằm ngoài khung bàn phím)
 // báo cho app bàn phím cao thêm đúng bằng thanh nút -> ô nhập chữ của app tự đẩy lên, không bị che
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info;
++ (void)setSnippets:(NSString *)s;                       // SpringBoard: câu mẫu (cách nhau |)
 + (void)setOrder:(NSArray<NSString *> *)ids;           // mã nút theo thứ tự (1–15 nút)
 + (void)setButtonWidth:(int)idx;                       // 0 = 100% · 1 95 · 2 90 · 3 85 · 4 80 · 5 75 · 6 70 · 7 60 (% bề ngang)
 + (void)setButtonSize:(int)idx;                        // 0 vừa (32) · 1 26 · 2 28 · 3 30 · 4 34 · 5 36 · 6 40 · 7 44

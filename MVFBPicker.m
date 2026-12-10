@@ -1530,3 +1530,9 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
 }
 
 @end
+
+// Thanh nút bàn phím → nút "AI": viết lại chữ trong ô gõ bằng Claude (dùng key/model/giọng văn của FBMagic)
+void MVKBAIRewrite(NSString *orig, void (^done)(NSString *out, NSString *err)) {
+    if (!MVAIOn()) { done(nil, @"Chưa bật Claude AI: Cài đặt → Facebook · FBMagic → Claude AI (cần API key), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
+    MVAIRequest(orig, done);
+}

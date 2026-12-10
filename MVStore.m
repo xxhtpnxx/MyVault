@@ -425,6 +425,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
+    else if ([op isEqualToString:@"pasteLatest"]) { [self _pasteLatestPair]; }
     else if ([op isEqualToString:@"removeImages"]) {
         NSMutableIndexSet *ix = [NSMutableIndexSet indexSet];
         for (NSNumber *n in c[@"idx"]) if ([n isKindOfClass:NSNumber.class]) [ix addIndex:n.unsignedIntegerValue];
@@ -2005,6 +2006,26 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
 }
 
 #pragma mark Persistence
+
+// Nút "Dán căn" (thanh nút bàn phím): dán tin chữ + bộ ảnh vừa chép (2 tin mới nhất trong 15 phút)
+- (void)_pasteLatestPair {
+    NSArray *sorted = [_items sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return [b.date compare:a.date]; }];
+    if (!sorted.count) return;
+    MVItem *a = sorted[0], *b = sorted.count > 1 ? sorted[1] : nil;
+    MVItem *text = nil, *img = nil;
+    BOOL near = b && fabs([a.date timeIntervalSinceDate:b.date]) < 15 * 60;
+    if (a.type == MVItemTypeImage) { img = a; if (near && b.type != MVItemTypeImage) text = b; }
+    else { text = a; if (near && b.type == MVItemTypeImage) img = b; }
+    double t = 0;
+    if (text.text.length) {
+        [self copyItemToPasteboard:text text:nil completion:^{ notify_post(kMVNotifyPaste); }];
+        t = 1.5;
+    }
+    MVItem *photos = text.isBundle ? nil : img;
+    if (photos) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self copyItemToPasteboard:photos text:nil completion:^{ notify_post(kMVNotifyPaste); }];
+    });
+}
 
 - (void)removeImagesAtIndexes:(NSIndexSet *)indexes fromItem:(MVItem *)item {
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);

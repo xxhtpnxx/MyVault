@@ -199,6 +199,7 @@ static void MVLoadPrefs(void) {
         if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = MVKeyBarDefaultOrder();
         notify_set_state(to, MVEncodeKeyBarOrder(ord));
         [MVKeyBar setOrder:ord];
+        [MVKeyBar setSnippets:MVPref(@"keyBarSnippets", MVKeyBarDefaultSnippets())];
     }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
@@ -539,6 +540,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
 
 static uint64_t       gKBState = 0;
 static int            gKBToken = 0;
+static CFAbsoluteTime gMultiPasteUntil = 0;   // nút "Dán căn": dán mọi lần SpringBoard báo trong 20 giây
 static CFAbsoluteTime gPendingPaste = 0;   // set when THIS process asked SpringBoard to open the panel
 static const void    *kMVButtonKey = &kMVButtonKey;
 static const void    *kMVMicKey    = &kMVMicKey;
@@ -688,7 +690,8 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         // A second one within 3 s is the photos of a bundle ("Dán chữ rồi tự dán ảnh").
         static CFAbsoluteTime secondUntil = 0;
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        if (gPendingPaste != 0 && now - gPendingPaste <= 300) {
+        if (gMultiPasteUntil > now) { if (MVFBHandlePaste()) return; }     // nút "Dán căn": chữ rồi ảnh
+        else if (gPendingPaste != 0 && now - gPendingPaste <= 300) {
             gPendingPaste = 0; secondUntil = now + 3;
             if (MVFBHandlePaste()) { secondUntil = 0; return; }
         }
@@ -1330,6 +1333,8 @@ static BOOL MVFBScan(UIView *v, int depth) {
         // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];
+        [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPasteMulti" object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) { gMultiPasteUntil = CFAbsoluteTimeGetCurrent() + 20; }];
         NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
         CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);

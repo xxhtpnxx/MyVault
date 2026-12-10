@@ -3,6 +3,9 @@
 #import "MVKeyBar.h"
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
+#import "MVAutoSort.h"
+#import "MVStore.h"
+extern void MVKBAIRewrite(NSString *orig, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
 static UIWindow *gWin;          // dự phòng khi không tìm thấy khung bàn phím
@@ -219,7 +222,15 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         btn.layer.cornerRadius = 8;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = MVKBHex(0x3a3a3c, 1).CGColor;
-        if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
+        if ([b[2] isEqualToString:@"snip"]) {       // Mẫu: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
+            btn.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+                NSMutableArray *acts = [NSMutableArray array];
+                for (NSString *sn in [MVKeyBar _snippets])
+                    [acts addObject:[UIAction actionWithTitle:sn image:nil identifier:nil handler:^(id _) { [MVKeyBar _insert:sn]; }]];
+                done(acts);
+            }]]];
+            btn.showsMenuAsPrimaryAction = YES;
+        } else if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
             UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_clearHold:)];
             lp.minimumPressDuration = 0.5;
             [btn addGestureRecognizer:lp];
@@ -482,6 +493,78 @@ static MVKBHolder *gHolder;
     else { [UIPasteboard generalPasteboard].string = out; [self _flash:@"Đã chép bài viết lại vào bộ nhớ tạm"]; }
 }
 
+static NSString *gSnippetsSB;
++ (void)setSnippets:(NSString *)s { gSnippetsSB = s; }
++ (NSArray<NSString *> *)_snippets {
+    NSString *raw = gSnippetsSB;
+    if (!raw) {   // trong app: lấy từ settings.plist (SpringBoard ghi khi mở bảng)
+        NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"keyBarSnippets"];
+        raw = [v isKindOfClass:NSString.class] ? v : nil;
+    }
+    if (!raw.length) raw = MVKeyBarDefaultSnippets();
+    NSMutableArray *o = [NSMutableArray array];
+    for (NSString *x in [raw componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"|\n"]]) {
+        NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (t.length) [o addObject:t];
+    }
+    return o;
+}
+
++ (void)_insert:(NSString *)text {
+    UIResponder *r = [self _responder];
+    if ([r conformsToProtocol:@protocol(UIKeyInput)]) [(id<UIKeyInput>)r insertText:text];
+}
+
++ (NSString *)_fieldText:(UITextRange **)rangeOut input:(id<UITextInput> *)tiOut {
+    UIResponder *r = [self _responder];
+    id<UITextInput> ti = [r conformsToProtocol:@protocol(UITextInput)] ? (id<UITextInput>)r : nil;
+    UITextRange *all = ti ? [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument] : nil;
+    if (rangeOut) *rangeOut = all;
+    if (tiOut) *tiOut = ti;
+    return all ? [ti textInRange:all] : nil;
+}
+
++ (void)_tag {
+    UITextRange *all = nil; id<UITextInput> ti = nil;
+    NSString *txt = [self _fieldText:&all input:&ti];
+    if (![txt stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) { [self _flash:@"Ô gõ đang trống"]; return; }
+    NSString *tags = [MVAutoSort hashtagsFor:txt];
+    if (!tags.length) { [self _flash:@"Đã có đủ hashtag"]; return; }
+    UITextPosition *end = ti.endOfDocument;
+    [ti replaceRange:[ti textRangeFromPosition:end toPosition:end] withText:[([txt hasSuffix:@"\n"] ? @"\n" : @"\n\n") stringByAppendingString:tags]];
+}
+
++ (void)_ai {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Nút AI dùng trong app (Facebook, Zalo…)"]; return; }
+    UITextRange *all = nil; id<UITextInput> ti = nil;
+    NSString *txt = [self _fieldText:&all input:&ti];
+    BOOL fromField = [txt stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
+    if (!fromField) txt = [UIPasteboard generalPasteboard].string ?: @"";
+    if (txt.length < 20) { [self _flash:@"Cần bài viết (ô gõ hoặc bộ nhớ tạm) để AI viết lại"]; return; }
+    [self _flash:@"✨ Claude đang viết lại…"];
+    MVKBAIRewrite(txt, ^(NSString *out, NSString *err) {
+        if (!out.length) { [self _flash:err ?: @"AI lỗi"]; return; }
+        UITextRange *now = nil; id<UITextInput> t2 = nil;
+        [self _fieldText:&now input:&t2];
+        if (t2 && now) {
+            if (fromField) [t2 replaceRange:now withText:out];
+            else [t2 replaceRange:t2.selectedTextRange ?: now withText:out];
+            [self _flash:@"✨ Đã viết lại"];
+        } else { [UIPasteboard generalPasteboard].string = out; [self _flash:@"✨ Đã chép bản viết lại vào bộ nhớ tạm"]; }
+    });
+}
+
++ (void)_can {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Dán căn dùng trong app"]; return; }
+    [MVAppHost prepareScripts];
+    MVStore *st = [MVStore shared];
+    if (!st.isClient) { [self _flash:@"Mở bảng CopyHTPN 1 lần trong app này trước"]; return; }
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPasteMulti" object:nil];
+    [st sendCommand:@{ @"op": @"pasteLatest" }];
+    [self _flash:@"Đang dán tin + ảnh vừa chép…"];
+}
+
 + (void)_tap:(UIButton *)b {
     NSString *act = [self _buttons][b.tag][2];
     UIApplication *app = UIApplication.sharedApplication;
@@ -495,6 +578,9 @@ static MVKBHolder *gHolder;
     else if ([act isEqualToString:@"cc"]) [self _runScript:YES];
     else if ([act isEqualToString:@"nc"]) [self _runScript:NO];
     else if ([act isEqualToString:@"hide"]) [app sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];
+    else if ([act isEqualToString:@"tag"]) [self _tag];
+    else if ([act isEqualToString:@"ai"]) [self _ai];
+    else if ([act isEqualToString:@"can"]) [self _can];
     else {
         UIResponder *r = [self _responder];
         if ([act isEqualToString:@"undo"]) { [r.undoManager undo]; return; }

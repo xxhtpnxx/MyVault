@@ -1310,6 +1310,22 @@
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>keyBarSnippets</string>
+			<key>label</key>
+			<string>Câu mẫu (nút Mẫu)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<true/>

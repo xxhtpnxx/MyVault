@@ -12,6 +12,7 @@
 + (void)setFolderKeywords:(NSDictionary *)map;
 + (NSArray<NSString *> *)keywordsForFolder:(MVFolder *)f;
 + (void)saveKeywords:(NSArray<NSString *> *)words forFolder:(MVFolder *)f;
++ (NSString *)hashtagsFor:(NSString *)text;   // vd "#chothue #nguyencan #nhuegiang #hadong"
 + (void)setAutoEnabled:(BOOL)on threshold:(NSInteger)threshold;
 + (void)itemCaptured:(MVItem *)item;   // SpringBoard: tin mới chép (tự xếp nếu bật)
 + (NSArray<MVItem *> *)moveItem:(MVItem *)item toFolder:(MVFolder *)folder;   // kèm tin ảnh ngay sau

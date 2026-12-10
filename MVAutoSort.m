@@ -304,6 +304,39 @@ static NSDictionary *gFolderKW;
     return out;
 }
 
++ (NSString *)hashtagsFor:(NSString *)raw {
+    if (raw.length < 8) return @"";
+    NSString *t = MVASFold(raw);
+    NSInteger ccCue = 0, ncCue = 0;
+    for (NSString *k in @[@" chung cu ", @" can ho ", @" cc ", @" ccmn ", @" toa ", @" studio ", @" duplex "]) if ([t rangeOfString:k].location != NSNotFound) ccCue++;
+    for (NSString *k in @[@" nguyen can ", @" nha rieng ", @" lien ke ", @" mat pho ", @" ngo ", @" nha dan ", @" biet thu ", @" shophouse "]) if ([t rangeOfString:k].location != NSNotFound) ncCue++;
+    NSString *matched = nil;
+    NSString *project = MVASProject(t, &matched);
+    BOOL strongProject = project && (![MVASGenericProjects() containsObject:project] || ccCue > 0);
+    BOOL isCC = strongProject ? (ncCue < 2 || ccCue > 0) : (ccCue > ncCue);
+    NSString *(^tag)(NSString *) = ^NSString *(NSString *x) {
+        NSString *f = [MVASFold(x) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        f = [[f componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""];
+        return f.length ? [@"#" stringByAppendingString:f] : nil;
+    };
+    NSMutableArray *tags = [NSMutableArray arrayWithObject:@"#chothue"];
+    [tags addObject:isCC ? @"#chungcu" : @"#nguyencan"];
+    NSString *place = strongProject && isCC ? project : MVASLocation(raw);
+    NSString *pt = place ? tag(place) : nil;
+    if (pt) [tags addObject:pt];
+    if (strongProject && isCC) { NSString *area = MVASProjectAreaList(project).firstObject; NSString *at = area ? tag(area) : nil; if (at && ![tags containsObject:at]) [tags addObject:at]; }
+    if (![tags containsObject:@"#hadong"]) [tags addObject:@"#hadong"];
+    // giá: "7tr", "11 triệu" -> #7tr
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@" (\\d{1,3}(?:[.,]\\d)?) ?(tr|trieu) " options:0 error:nil];
+    NSTextCheckingResult *m = [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)];
+    if (m) [tags addObject:[NSString stringWithFormat:@"#%@tr", [[t substringWithRange:[m rangeAtIndex:1]] stringByReplacingOccurrencesOfString:@"," withString:@"."]]];
+    // bỏ hashtag đã có sẵn trong bài
+    NSMutableArray *out = [NSMutableArray array];
+    NSString *low = raw.lowercaseString;
+    for (NSString *x in tags) if ([low rangeOfString:x].location == NSNotFound && ![out containsObject:x]) [out addObject:x];
+    return [out componentsJoinedByString:@" "];
+}
+
 + (NSDictionary *)suggestionFor:(MVItem *)item {
     if (item.type == MVItemTypeImage || item.text.length < 8) return nil;
     NSString *raw = item.text;

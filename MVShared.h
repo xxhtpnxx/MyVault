@@ -157,8 +157,11 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"],
              @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
              @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"],
-             @[@"Hoàn tác", @"arrow.uturn.backward", @"undo"], @[@"Làm lại", @"arrow.uturn.forward", @"redo"],
-             @[@"◀", @"chevron.left", @"left"], @[@"▶", @"chevron.right", @"right"], @[@"Đầu", @"arrow.up.to.line", @"top"]];
+             @[@"Mẫu", @"text.bubble", @"snip"], @[@"AI", @"sparkles", @"ai"],
+             @[@"Hashtag", @"number", @"tag"], @[@"Dán căn", @"photo.on.rectangle.angled", @"can"]];
+}
+static inline NSString *MVKeyBarDefaultSnippets(void) {
+    return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";
 }
 #define kMVNotifyKBOrder "com.htpn.copyhtpn/kborder"   // state: mỗi 4 bit = (chỉ số nút + 1), 0 = hết; tối đa 15 nút
 static inline uint64_t MVEncodeKeyBarOrder(NSArray *ids) {

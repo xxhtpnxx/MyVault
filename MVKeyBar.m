@@ -100,7 +100,7 @@ static uint32_t MVKBColorOf(id v) {
     unsigned x = 0;
     return h.length == 6 && [[NSScanner scannerWithString:h] scanHexInt:&x] ? (0x01000000 | x) : 0;
 }
-+ (NSArray<NSNumber *> *)encode3D:(NSDictionary *)d {   // SpringBoard
+static NSArray<NSNumber *> *MVKB3DEncode(NSDictionary *d) {   // SpringBoard
     uint64_t a = MVKB3DPack(d, kKB3DA, sizeof(kKB3DA) / sizeof(kKB3DA[0]));
     uint64_t b = (MVKBColorOf(d[@"kb3dBg"]) & 0x01FFFFFF) | (MVKB3DPack(d, kKB3DGW, 1) << 25) | ((uint64_t)MVKBColorOf(d[@"kb3dFaceTop"]) << 32);
     uint64_t c = (MVKBColorOf(d[@"kb3dFaceBot"]) & 0x01FFFFFF) | (MVKB3DPack(d, kKB3DMT, 1) << 25) | ((uint64_t)MVKBColorOf(d[@"kb3dRingTop"]) << 32);
@@ -365,6 +365,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     if (gXBar) return MVKBHex(gXBar & 0xFFFFFF, 0.97);
     return gCBar == 2 ? UIColor.clearColor : MVKBHex(kBarColors[gCBar], 0.97);
 }
+
++ (NSArray<NSNumber *> *)encode3D:(NSDictionary *)d { return MVKB3DEncode(d); }
 
 + (void)set3DSettings:(NSDictionary *)d {   // SpringBoard
     gKB3DSB = [d copy];

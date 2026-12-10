@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <notify.h>
 #import <CoreText/CoreText.h>
+#include <substrate.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "MVShared.h"

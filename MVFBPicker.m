@@ -967,6 +967,16 @@ static void MVAskSBTap(CGPoint p) {
     gFBResponder = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
     gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
+    gShowEmpty = NO;
+    NSDictionary *lu = [UD dictionaryForKey:kLastUseKey];
+    MVFolder *lf = [lu[@"fid"] isKindOfClass:NSString.class] ? [[MVStore shared] folderWithID:lu[@"fid"]] : nil;
+    if (!gSendMode && lf && [lu[@"date"] isKindOfClass:NSDate.class] && -[lu[@"date"] timeIntervalSinceNow] < 30 * 60
+        && ![[MVStore shared] isFolderLocked:lf]) {
+        // vừa đăng trong 30′: vào thẳng thư mục cha của thư mục vừa dùng (vd NGUYÊN CĂN), thư mục vừa dùng có 🕘 ở đầu
+        MVFolder *p = lf.parentID ? [[MVStore shared] folderWithID:lf.parentID] : nil;
+        [self _showFolder:p];
+        return;
+    }
     [self _showFolder:nil];
 }
 
@@ -984,6 +994,98 @@ static void MVAskSBTap(CGPoint p) {
     [top presentViewController:sheet animated:YES completion:nil];
 }
 
+// ---- Thống kê thư mục: số căn, chưa đăng, lượt hôm nay, lần cuối, 🔥 ----
+static NSString *const kRecentKey = @"FBMagicRecentFolders";   // [uid] thư mục vừa dùng, mới nhất trước
+static NSString *const kLastUseKey = @"FBMagicLastUse";        // {fid, date}: mở lại trong 30′ thì vào thẳng
+static NSString *const kQuickKey = @"FBMagicQuickPaste";       // 1 = bấm thư mục là dán luôn căn tiếp theo
+static BOOL gShowEmpty = NO;
+
++ (BOOL)_quick { id v = [UD objectForKey:kQuickKey]; return v ? [v boolValue] : YES; }
+
++ (BOOL)_log:(NSDictionary *)e isFolder:(MVFolder *)f {
+    if ([e[@"fid"] length]) return [e[@"fid"] isEqualToString:f.uid];
+    NSString *n = e[@"folder"];                                   // bản ghi cũ: "Nhóm › Thư mục"
+    return [n isKindOfClass:NSString.class] && ([n isEqualToString:f.name] || [n hasSuffix:[@" › " stringByAppendingString:f.name]]);
+}
+
+// Căn đăng lâu nhất (chưa đăng bao giờ đứng trước), bỏ căn đã cho thuê
++ (NSDictionary *)_nextListingIn:(MVFolder *)f {
+    NSDictionary *posted = [UD dictionaryForKey:kPostedKey] ?: @{};
+    NSDictionary *best = nil; NSDate *bestD = nil;
+    for (NSDictionary *L in [self _listingsIn:f].reverseObjectEnumerator) {   // mới lưu trước khi bằng nhau
+        NSDate *d = posted[MVFBKey(L)];
+        if (!d) return L;
+        if (!bestD || [d compare:bestD] == NSOrderedAscending) { best = L; bestD = d; }
+    }
+    return best;
+}
+
+// {n: số căn, fresh: chưa đăng (trong số ngày đăng lại), today: lượt hôm nay, last: NSDate}
++ (NSDictionary *)_statsFor:(MVFolder *)f {
+    NSArray *kids = [self _childrenOf:f];
+    if (kids.count) {
+        NSUInteger n = 0, fresh = 0, today = 0; NSDate *last = nil;
+        for (MVFolder *k in kids) {
+            NSDictionary *x = [self _statsFor:k];
+            n += [x[@"n"] unsignedIntegerValue]; fresh += [x[@"fresh"] unsignedIntegerValue]; today += [x[@"today"] unsignedIntegerValue];
+            if (x[@"last"] && (!last || [x[@"last"] compare:last] == NSOrderedDescending)) last = x[@"last"];
+        }
+        NSMutableDictionary *o = [@{ @"n": @(n), @"fresh": @(fresh), @"today": @(today) } mutableCopy];
+        if (last) o[@"last"] = last;
+        return o;
+    }
+    NSDictionary *posted = [UD dictionaryForKey:kPostedKey] ?: @{};
+    NSInteger days = MAX(MVFBInt(@"fbmRepostDays", 3), 1);
+    NSArray *Ls = [self _listingsIn:f];
+    NSUInteger fresh = 0;
+    for (NSDictionary *L in Ls) { NSDate *d = posted[MVFBKey(L)]; if (!d || -d.timeIntervalSinceNow >= days * 86400.0) fresh++; }
+    NSUInteger today = 0; NSDate *last = nil;
+    for (NSDictionary *e in [self _log]) {
+        if (![e[@"date"] isKindOfClass:NSDate.class] || ![self _log:e isFolder:f]) continue;
+        if ([NSCalendar.currentCalendar isDateInToday:e[@"date"]]) today++;
+        if (!last || [e[@"date"] compare:last] == NSOrderedDescending) last = e[@"date"];
+    }
+    NSMutableDictionary *o = [@{ @"n": @(Ls.count), @"fresh": @(fresh), @"today": @(today) } mutableCopy];
+    if (last) o[@"last"] = last;
+    return o;
+}
+
++ (NSString *)_rowTitle:(MVFolder *)f stats:(NSDictionary *)x prefix:(NSString *)pre {
+    NSUInteger n = [x[@"n"] unsignedIntegerValue], fresh = [x[@"fresh"] unsignedIntegerValue], today = [x[@"today"] unsignedIntegerValue];
+    NSDate *last = x[@"last"];
+    BOOL fire = n && (!last || -last.timeIntervalSinceNow >= 3 * 86400.0);          // 🔥 3 ngày chưa đăng gì
+    NSMutableArray *bits = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"%lu căn", (unsigned long)n]];
+    if (n && fresh) [bits addObject:fresh == n ? @"chưa đăng" : [NSString stringWithFormat:@"%lu chưa đăng", (unsigned long)fresh]];
+    if (today) [bits addObject:[NSString stringWithFormat:@"hôm nay %lu", (unsigned long)today]];
+    else if (last) [bits addObject:MVFBAgo(last)];
+    BOOL hasKids = [self _childrenOf:f].count > 0;
+    return [NSString stringWithFormat:@"%@%@%@%@  (%@)", pre ?: @"", fire ? @"🔥 " : @"", f.name, hasKids ? @" ›" : @"",
+            [bits componentsJoinedByString:@" · "]];
+}
+
++ (void)_noteRecent:(MVFolder *)f {
+    if (!f.uid) return;
+    NSMutableArray *r = [([UD arrayForKey:kRecentKey] ?: @[]) mutableCopy];
+    [r removeObject:f.uid]; [r insertObject:f.uid atIndex:0];
+    if (r.count > 3) [r removeObjectsInRange:NSMakeRange(3, r.count - 3)];
+    [UD setObject:r forKey:kRecentKey];
+    [UD setObject:@{ @"fid": f.uid, @"date": [NSDate date] } forKey:kLastUseKey];
+}
+
+// Bấm thư mục: dán nhanh căn tiếp theo, hoặc mở danh sách căn / thư mục con
++ (void)_openFolder:(MVFolder *)f {
+    if ([self _childrenOf:f].count || ![self _quick] || gSendMode) { [self _showFolder:f]; return; }
+    NSDictionary *L = [self _nextListingIn:f];
+    if (!L) { [self _showFolder:f]; return; }
+    [self _guard:L then:^{ [self _pasteListing:L folder:f]; }];
+}
+
++ (void)_addFolderAction:(MVFolder *)f to:(UIAlertController *)sheet prefix:(NSString *)pre stats:(NSDictionary *)x {
+    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[self _rowTitle:f stats:x prefix:pre] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [self _next:^{ [self _openFolder:f]; }];
+    }])];
+}
+
 // folder nil = danh sách nhóm trên cùng. Thư mục có thư mục con -> chọn tiếp, không có -> hiện các căn.
 + (void)_showFolder:(MVFolder *)folder {
     MVStore *st = [MVStore shared];
@@ -994,22 +1096,41 @@ static void MVAskSBTap(CGPoint p) {
 
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:folder ? [@"FBMagic · " stringByAppendingString:folder.name] : @"FBMagic"
                                                                    message:@"Chọn thư mục" preferredStyle:UIAlertControllerStyleActionSheet];
+    // Gần đây: 3 thư mục vừa dùng
+    if (!folder) {
+        for (NSString *fid in [UD arrayForKey:kRecentKey]) {
+            MVFolder *f = [st folderWithID:fid];
+            if (!f || [st isFolderLocked:f] || [self _childrenOf:f].count) continue;
+            [self _addFolderAction:f to:sheet prefix:@"🕘 " stats:[self _statsFor:f]];
+        }
+    }
+    NSUInteger hidden = 0;
+    NSString *lastFid = folder ? [UD dictionaryForKey:kLastUseKey][@"fid"] : nil;   // trong nhóm: thư mục vừa dùng có 🕘
     for (MVFolder *f in kids) {
-        NSUInteger n = [self _listingsIn:f].count;
-        BOOL hasKids = [self _childrenOf:f].count > 0;
-        NSString *title = hasKids ? [f.name stringByAppendingString:@"  ›"]
-                                  : [NSString stringWithFormat:@"%@  (%lu căn)", f.name, (unsigned long)n];
-        [sheet addAction:MVLeft([UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [self _next:^{ [self _showFolder:f]; }];
-        }])];
+        NSDictionary *x = [self _statsFor:f];
+        if (!gShowEmpty && ![x[@"n"] unsignedIntegerValue]) { hidden++; continue; }   // ẩn thư mục trống
+        [self _addFolderAction:f to:sheet prefix:[f.uid isEqual:lastFid] ? @"🕘 " : nil stats:x];
+    }
+    if (hidden) {
+        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"👁 Hiện %lu thư mục trống", (unsigned long)hidden] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            gShowEmpty = YES;
+            [self _next:^{ [self _showFolder:folder]; }];
+        }]];
     }
     if (folder && [self _directItemsIn:folder].count) {   // tin để thẳng trong nhóm, ngoài thư mục con
         [sheet addAction:MVLeft([UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tin trong %@", folder.name] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showListingsIn:folder]; }];
         }])];
     }
+    if (!gSendMode) {
+        BOOL q = [self _quick];
+        [sheet addAction:[UIAlertAction actionWithTitle:q ? @"⚡ Bấm thư mục: dán luôn căn tiếp theo  (đổi)" : @"📋 Bấm thư mục: chọn căn  (đổi)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [UD setBool:!q forKey:kQuickKey];
+            [self _next:^{ [self _showFolder:folder]; }];
+        }]];
+    }
     if (folder) {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Quay lại" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [sheet addAction:[UIAlertAction actionWithTitle:parent ? @"‹ Quay lại" : @"‹ Tất cả thư mục" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showFolder:parent]; }];
         }]];
     } else if (gSendMode) {
@@ -1036,8 +1157,17 @@ static void MVAskSBTap(CGPoint p) {
 }
 
 + (NSString *)_usageLine {
-    return [NSString stringWithFormat:@"Đã đăng: %lu lượt trong 1 giờ · %lu lượt hôm nay",
-            (unsigned long)[self _postsWithin:3600], (unsigned long)[self _postsToday]];
+    NSMutableSet *uids = [NSMutableSet set], *folders = [NSMutableSet set];
+    NSUInteger n = 0;
+    for (NSDictionary *e in [self _log]) {
+        if (![e[@"date"] isKindOfClass:NSDate.class] || ![NSCalendar.currentCalendar isDateInToday:e[@"date"]]) continue;
+        n++;
+        if (e[@"uid"]) [uids addObject:e[@"uid"]];
+        id f = [e[@"fid"] length] ? e[@"fid"] : e[@"folder"];
+        if (f) [folders addObject:f];
+    }
+    return [NSString stringWithFormat:@"📊 Hôm nay: %lu lượt · %lu căn · %lu thư mục\nTrong 1 giờ qua: %lu lượt",
+            (unsigned long)n, (unsigned long)uids.count, (unsigned long)folders.count, (unsigned long)[self _postsWithin:3600]];
 }
 
 + (NSUInteger)_postsToday {
@@ -1149,12 +1279,13 @@ static void MVAskSBTap(CGPoint p) {
     // nhật ký (FBMagic thêm tên nhóm sau khi tích xong)
     NSMutableArray *log = [[self _log] mutableCopy];
     MVFolder *parent = folder.parentID ? [[MVStore shared] folderWithID:folder.parentID] : nil;
-    [log addObject:@{ @"date": [NSDate date], @"uid": MVFBKey(L),
+    [log addObject:@{ @"date": [NSDate date], @"uid": MVFBKey(L), @"fid": folder.uid ?: @"",
                       @"title": text ? [self _firstLine:text] : @"(chỉ có ảnh)",
                       @"folder": parent ? [NSString stringWithFormat:@"%@ › %@", parent.name, folder.name] : (folder.name ?: @""),
                       @"groups": @[] }];
     if (log.count > 500) [log removeObjectsInRange:NSMakeRange(0, log.count - 500)];
     [UD setObject:log forKey:kLogKey];
+    [self _noteRecent:folder];
 
     // Claude AI: dùng bản viết sẵn, chưa có thì viết ngay (hiện "Claude đang viết…")
     if (text && MVAIOn()) {

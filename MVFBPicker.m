@@ -85,6 +85,9 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (NSString *)_titleForListing:(NSDictionary *)L number:(NSUInteger)n;
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls;
 + (void)_showFolder:(MVFolder *)folder;
++ (void)_guard:(NSDictionary *)L then:(void (^)(void))ok;
++ (void)_pasteListing:(NSDictionary *)L folder:(MVFolder *)folder;
++ (void)_showRentedIn:(MVFolder *)folder mark:(BOOL)mark;
 @end
 
 // ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
@@ -156,6 +159,143 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 }
 
 @end
+// ---- Tự chọn: mỗi căn 1 dòng, ảnh đầu tiên bên trái, dòng tiêu đề hiện đầy đủ. Chạm = FBMagic chạy như thường ----
+@interface MVFBListingPickController : UITableViewController
+@property (nonatomic, strong) MVFolder *folder;
+@property (nonatomic, strong) MVFolder *parent;
+@property (nonatomic, copy) NSArray<NSDictionary *> *listings;
+@property (nonatomic, copy) NSArray<NSDictionary *> *all;
+@end
+
+@implementation MVFBListingPickController {
+    NSCache *_thumbs;
+}
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _thumbs = [NSCache new];
+    self.title = self.folder.name;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 104;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
+}
+
+- (void)_back {
+    MVFolder *parent = self.parent;
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showFolder:parent]; }];
+}
+
+- (void)_rented {
+    MVFolder *f = self.folder;
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showRentedIn:f mark:YES]; }];
+}
+
++ (NSString *)_fullFirstLine:(MVItem *)i {
+    NSString *t = i.title.length ? i.title : i.text ?: @"";
+    for (NSString *line in [t componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        NSString *x = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (x.length) return x;
+    }
+    return t;
+}
+
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.listings.count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    return self.listings.count ? @"Chạm căn để FBMagic dán chữ + ảnh và tự tích nhóm · số lớn = mới hơn" : @"Thư mục này chưa có tin";
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"L"];
+    UIImageView *iv; UILabel *num, *pics, *title, *state;
+    if (!c) {
+        c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"L"];
+        iv = [UIImageView new]; iv.tag = 1;
+        iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 8;
+        iv.backgroundColor = UIColor.tertiarySystemFillColor;
+        num = [UILabel new]; num.tag = 2; pics = [UILabel new]; pics.tag = 3;
+        for (UILabel *b in @[ num, pics ]) {
+            b.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]; b.textColor = UIColor.whiteColor;
+            b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55]; b.layer.cornerRadius = 5; b.clipsToBounds = YES;
+            b.textAlignment = NSTextAlignmentCenter; b.translatesAutoresizingMaskIntoConstraints = NO;
+            [iv addSubview:b];
+        }
+        title = [UILabel new]; title.tag = 4; title.numberOfLines = 0; title.font = [UIFont systemFontOfSize:15];
+        state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:12];
+        UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ title, state ]];
+        txt.axis = UILayoutConstraintAxisVertical; txt.spacing = 4;
+        for (UIView *v in @[ iv, txt ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [c.contentView addSubview:v]; }
+        UILayoutGuide *m = c.contentView.layoutMarginsGuide;
+        NSLayoutConstraint *minH = [c.contentView.heightAnchor constraintGreaterThanOrEqualToConstant:104];
+        minH.priority = UILayoutPriorityDefaultHigh;
+        [NSLayoutConstraint activateConstraints:@[
+            [iv.leadingAnchor constraintEqualToAnchor:m.leadingAnchor],
+            [iv.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:10],
+            [iv.widthAnchor constraintEqualToConstant:84], [iv.heightAnchor constraintEqualToConstant:84],
+            [iv.bottomAnchor constraintLessThanOrEqualToAnchor:c.contentView.bottomAnchor constant:-10],
+            [num.leadingAnchor constraintEqualToAnchor:iv.leadingAnchor constant:4], [num.topAnchor constraintEqualToAnchor:iv.topAnchor constant:4],
+            [num.heightAnchor constraintEqualToConstant:16], [num.widthAnchor constraintGreaterThanOrEqualToConstant:22],
+            [pics.trailingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:-4], [pics.bottomAnchor constraintEqualToAnchor:iv.bottomAnchor constant:-4],
+            [pics.heightAnchor constraintEqualToConstant:16], [pics.widthAnchor constraintGreaterThanOrEqualToConstant:34],
+            [txt.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:10],
+            [txt.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
+            [txt.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:10],
+            [txt.bottomAnchor constraintLessThanOrEqualToAnchor:c.contentView.bottomAnchor constant:-10],
+            minH,
+        ]];
+    }
+    iv = [c.contentView viewWithTag:1]; num = [iv viewWithTag:2]; pics = [iv viewWithTag:3];
+    title = [c.contentView viewWithTag:4]; state = [c.contentView viewWithTag:5];
+
+    NSDictionary *L = self.listings[ip.row];
+    MVItem *text = L[@"text"], *img = L[@"img"];
+    MVItem *photo = img ?: (text.imageCount ? text : nil);
+    NSUInteger photos = photo.imageCount;
+    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)[self.all indexOfObject:L] + 1];
+    pics.text = photos ? [NSString stringWithFormat:@" %lu ảnh ", (unsigned long)photos] : nil;
+    pics.hidden = !photos;
+    title.text = text ? [MVFBListingPickController _fullFirstLine:text] : @"(chỉ có ảnh)";
+    NSDate *when = ([UD dictionaryForKey:kPostedKey] ?: @{})[(text ?: img).uid];
+    NSInteger days = MAX(MVFBInt(@"fbmRepostDays", 3), 1);
+    BOOL recent = when && -when.timeIntervalSinceNow < days * 86400.0;
+    state.text = when ? [@"✓ đã đăng " stringByAppendingString:MVFBAgo(when)] : @"chưa đăng";
+    state.textColor = recent ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
+
+    NSString *key = photo.uid;
+    UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
+    iv.image = cached;
+    c.accessibilityIdentifier = key;
+    if (photo && !cached) {
+        __weak typeof(self) ws = self;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            UIImage *im = [photo image];
+            if (!im) return;
+            CGFloat side = 168;
+            CGFloat sc = MAX(side / MAX(im.size.width, 1), side / MAX(im.size.height, 1));
+            CGSize sz = CGSizeMake(im.size.width * sc, im.size.height * sc);
+            UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:sz];
+            UIImage *small = [r imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) { [im drawInRect:CGRectMake(0, 0, sz.width, sz.height)]; }];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                [s->_thumbs setObject:small forKey:key];
+                if ([c.accessibilityIdentifier isEqualToString:key]) ((UIImageView *)[c.contentView viewWithTag:1]).image = small;
+            });
+        });
+    }
+    return c;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSDictionary *L = self.listings[ip.row];
+    MVFolder *f = self.folder;
+    [self dismissViewControllerAnimated:YES completion:^{
+        [MVFBPicker _guard:L then:^{ [MVFBPicker _pasteListing:L folder:f]; }];
+    }];
+}
+@end
+
 @implementation UIResponder (MVFBCapture)
 - (void)mvfb_capture:(id)sender { gFBResponder = self; }
 @end
@@ -968,16 +1108,8 @@ static void MVAskSBTap(CGPoint p) {
     [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
     gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
     gShowEmpty = NO;
-    NSDictionary *lu = [UD dictionaryForKey:kLastUseKey];
-    MVFolder *lf = [lu[@"fid"] isKindOfClass:NSString.class] ? [[MVStore shared] folderWithID:lu[@"fid"]] : nil;
-    if (!gSendMode && lf && [lu[@"date"] isKindOfClass:NSDate.class] && -[lu[@"date"] timeIntervalSinceNow] < 30 * 60
-        && ![[MVStore shared] isFolderLocked:lf]) {
-        // vừa đăng trong 30′: vào thẳng thư mục cha của thư mục vừa dùng (vd NGUYÊN CĂN), thư mục vừa dùng có 🕘 ở đầu
-        MVFolder *p = lf.parentID ? [[MVStore shared] folderWithID:lf.parentID] : nil;
-        [self _showFolder:p];
-        return;
-    }
-    [self _showFolder:nil];
+    if (gSendMode) { [self _showFolder:nil]; return; }
+    [self _showModes];
 }
 
 + (void)_next:(void (^)(void))block {
@@ -997,10 +1129,10 @@ static void MVAskSBTap(CGPoint p) {
 // ---- Thống kê thư mục: số căn, chưa đăng, lượt hôm nay, lần cuối, 🔥 ----
 static NSString *const kRecentKey = @"FBMagicRecentFolders";   // [uid] thư mục vừa dùng, mới nhất trước
 static NSString *const kLastUseKey = @"FBMagicLastUse";        // {fid, date}: mở lại trong 30′ thì vào thẳng
-static NSString *const kQuickKey = @"FBMagicQuickPaste";       // 1 = bấm thư mục là dán luôn căn tiếp theo
 static BOOL gShowEmpty = NO;
 
-+ (BOOL)_quick { id v = [UD objectForKey:kQuickKey]; return v ? [v boolValue] : YES; }
+static BOOL gAutoMode = YES;      // chọn ở bước đầu: Auto (bấm thư mục là dán) / Tự chọn (xem ảnh từng căn)
++ (BOOL)_quick { return gAutoMode; }
 
 + (BOOL)_log:(NSDictionary *)e isFolder:(MVFolder *)f {
     if ([e[@"fid"] length]) return [e[@"fid"] isEqualToString:f.uid];
@@ -1086,6 +1218,35 @@ static BOOL gShowEmpty = NO;
     }])];
 }
 
+// Bước đầu khi bấm cây đũa: Auto / Tự chọn
++ (void)_showModes {
+    NSString *aiErr = [UD stringForKey:kAIErrKey];
+    NSString *msg = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
+                                 : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? [@"\n" stringByAppendingString:MVAIUsageLine()] : @""];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"FBMagic" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"⚡  Auto · bấm thư mục là dán căn lâu chưa đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        gAutoMode = YES; [self _next:^{ [self _enterFolders]; }];
+    }])];
+    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"🖼  Tự chọn · xem ảnh + tiêu đề từng căn" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        gAutoMode = NO; [self _next:^{ [self _enterFolders]; }];
+    }])];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [self _next:^{ [self _showLog]; }];
+    }]];
+    [self _present:sheet];
+}
+
+// Mở lại trong 30′ sau khi đăng: vào thẳng nhóm của thư mục vừa dùng
++ (void)_enterFolders {
+    NSDictionary *lu = [UD dictionaryForKey:kLastUseKey];
+    MVFolder *lf = [lu[@"fid"] isKindOfClass:NSString.class] ? [[MVStore shared] folderWithID:lu[@"fid"]] : nil;
+    if (lf && [lu[@"date"] isKindOfClass:NSDate.class] && -[lu[@"date"] timeIntervalSinceNow] < 30 * 60 && ![[MVStore shared] isFolderLocked:lf]) {
+        [self _showFolder:lf.parentID ? [[MVStore shared] folderWithID:lf.parentID] : nil];
+        return;
+    }
+    [self _showFolder:nil];
+}
+
 // folder nil = danh sách nhóm trên cùng. Thư mục có thư mục con -> chọn tiếp, không có -> hiện các căn.
 + (void)_showFolder:(MVFolder *)folder {
     MVStore *st = [MVStore shared];
@@ -1094,8 +1255,10 @@ static BOOL gShowEmpty = NO;
 
     if (folder && !kids.count) { [self _showListingsIn:folder]; return; }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:folder ? [@"FBMagic · " stringByAppendingString:folder.name] : @"FBMagic"
-                                                                   message:@"Chọn thư mục" preferredStyle:UIAlertControllerStyleActionSheet];
+    NSString *modeName = gSendMode ? @"" : (gAutoMode ? @" · Auto" : @" · Tự chọn");
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[(folder ? [@"FBMagic · " stringByAppendingString:folder.name] : @"FBMagic") stringByAppendingString:modeName]
+                                                                   message:gSendMode ? @"Chọn thư mục" : (gAutoMode ? @"Bấm thư mục là dán luôn căn lâu chưa đăng nhất" : @"Chọn thư mục để xem ảnh từng căn")
+                                                                preferredStyle:UIAlertControllerStyleActionSheet];
     // Gần đây: 3 thư mục vừa dùng
     if (!folder) {
         for (NSString *fid in [UD arrayForKey:kRecentKey]) {
@@ -1122,13 +1285,6 @@ static BOOL gShowEmpty = NO;
             [self _next:^{ [self _showListingsIn:folder]; }];
         }])];
     }
-    if (!gSendMode) {
-        BOOL q = [self _quick];
-        [sheet addAction:[UIAlertAction actionWithTitle:q ? @"⚡ Bấm thư mục: dán luôn căn tiếp theo  (đổi)" : @"📋 Bấm thư mục: chọn căn  (đổi)" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [UD setBool:!q forKey:kQuickKey];
-            [self _next:^{ [self _showFolder:folder]; }];
-        }]];
-    }
     if (folder) {
         [sheet addAction:[UIAlertAction actionWithTitle:parent ? @"‹ Quay lại" : @"‹ Tất cả thư mục" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
             [self _next:^{ [self _showFolder:parent]; }];
@@ -1137,11 +1293,8 @@ static BOOL gShowEmpty = NO;
         sheet.title = @"FBMagic · Gửi thông tin căn cho khách";
         sheet.message = @"Chọn căn: dán chữ + ảnh vào ô chat, bạn tự bấm Gửi";
     } else {
-        NSString *aiErr = [UD stringForKey:kAIErrKey];
-        sheet.message = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
-                                     : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? [@"\n" stringByAppendingString:MVAIUsageLine()] : @""];
-        [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [self _next:^{ [self _showLog]; }];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Auto / Tự chọn" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [self _next:^{ [self _showModes]; }];
         }]];
     }
     [self _present:sheet];
@@ -1209,6 +1362,14 @@ static BOOL gShowEmpty = NO;
     // Số lớn = lưu sau = căn mới hơn: hiện từ cao xuống thấp (số thứ tự giữ nguyên như CopyHTPN)
     NSArray<NSDictionary *> *listings = [self _listingsIn:folder].reverseObjectEnumerator.allObjects;
     MVFolder *parent = folder.parentID ? [[MVStore shared] folderWithID:folder.parentID] : nil;
+    if (!gSendMode && !gAutoMode) {                                  // Tự chọn: danh sách có ảnh + tiêu đề đầy đủ
+        MVFBListingPickController *vc = [MVFBListingPickController new];
+        vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+        nav.modalPresentationStyle = UIModalPresentationPageSheet;
+        [[self _topVC] presentViewController:nav animated:YES completion:nil];
+        return;
+    }
     if (gSendMode) {                                                 // gửi khách: tích nhiều căn
         MVFBMultiPickController *vc = [MVFBMultiPickController new];
         vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];

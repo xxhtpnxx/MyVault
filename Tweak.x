@@ -200,6 +200,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"titleStyleFav": MVPref(@"titleStyleFav", @3),
         @"gridSide":     MVPref(@"gridSide", @0),
         @"gridSideFav":  MVPref(@"gridSideFav", MVPref(@"gridSide", @0)),
+        @"fbHideApproval": MVPref(@"fbHideApproval", @YES),
         @"histPhotoCount": MVPref(@"histPhotoCount", @4),
         @"histPhotoH":   MVPref(@"histPhotoH", @64),
         @"histPhotoW":   MVPref(@"histPhotoW", @66),
@@ -855,6 +856,94 @@ static void MVPanelAction(NSString *name, NSDictionary *args, NSString *appRoot,
     }
 }
 
+// ===== Facebook: tự ẩn thông báo "Bạn đã gửi bài viết… quản trị viên phê duyệt" =====
+static BOOL MVFBHideOn(void) {
+    static CFAbsoluteTime last; static BOOL on = YES;
+    if (CFAbsoluteTimeGetCurrent() - last > 5) {
+        last = CFAbsoluteTimeGetCurrent();
+        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        NSNumber *v = [NSDictionary dictionaryWithContentsOfFile:path][@"fbHideApproval"];
+        on = v ? v.boolValue : YES;
+    }
+    return on;
+}
+
+static BOOL MVFBMatch(NSString *t) {
+    if (![t isKindOfClass:NSString.class] || t.length < 12 || t.length > 400) return NO;
+    NSStringCompareOptions o = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    return [t rangeOfString:@"quan tri vien phe duyet" options:o].location != NSNotFound
+        || ([t rangeOfString:@"gui bai viet" options:o].location != NSNotFound && [t rangeOfString:@"phe duyet" options:o].location != NSNotFound)
+        || [t rangeOfString:@"admin approv" options:o].location != NSNotFound
+        || [t rangeOfString:@"submitted your post" options:o].location != NSNotFound;
+}
+
+// Leo lên khung thông báo (cao tối đa ~170pt) rồi giấu nó
+static void MVFBHideFrom(UIView *v, int tries) {
+    if (!v) return;
+    UIWindow *w = v.window;
+    if (!w) {
+        if (tries < 6) {
+            __weak UIView *wv = v;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVFBHideFrom(wv, tries + 1); });
+        }
+        return;
+    }
+    UIView *best = nil;
+    for (UIView *p = v; p && p != w && p != w.rootViewController.view; p = p.superview) {
+        CGRect r = [p convertRect:p.bounds toView:nil];
+        if (r.size.height > 170 || r.size.width > w.bounds.size.width + 1) break;
+        best = p;
+    }
+    if (!best) return;
+    best.alpha = 0;
+    best.hidden = YES;
+    best.userInteractionEnabled = NO;
+}
+
+static BOOL MVFBScan(UIView *v, int depth) {
+    if (depth > 8) return NO;
+    NSString *t = v.accessibilityLabel;
+    if (!t && [v isKindOfClass:UILabel.class]) t = ((UILabel *)v).text;
+    if (MVFBMatch(t)) return YES;
+    for (UIView *c in v.subviews) if (MVFBScan(c, depth + 1)) return YES;
+    return NO;
+}
+
+%group FBSnack
+%hook UIView
+- (void)setAccessibilityLabel:(NSString *)label {
+    %orig;
+    if (MVFBMatch(label) && MVFBHideOn()) MVFBHideFrom(self, 0);
+}
+- (void)didMoveToWindow {
+    %orig;
+    if (!self.window) return;
+    CGSize sz = self.bounds.size;
+    if (sz.height > 170 || sz.height < 30) return;
+    NSString *cn = NSStringFromClass(self.class);
+    if ([cn rangeOfString:@"Snack" options:NSCaseInsensitiveSearch].location == NSNotFound
+        && [cn rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location == NSNotFound) return;
+    __weak UIView *wv = self;
+    for (NSNumber *d in @[@0.05, @0.3, @0.8]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *v = wv;
+            if (v && !v.hidden && MVFBScan(v, 0) && MVFBHideOn()) MVFBHideFrom(v, 0);
+        });
+    }
+}
+%end
+%hook UILabel
+- (void)setText:(NSString *)text {
+    %orig;
+    if (MVFBMatch(text) && MVFBHideOn()) MVFBHideFrom(self, 0);
+}
+- (void)setAttributedText:(NSAttributedString *)text {
+    %orig;
+    if ([text isKindOfClass:NSAttributedString.class] && MVFBMatch(text.string) && MVFBHideOn()) MVFBHideFrom(self, 0);
+}
+%end
+%end
+
 %ctor {
     NSBundle *main = NSBundle.mainBundle;
     BOOL isSB  = [main.bundleIdentifier isEqualToString:@"com.apple.springboard"];
@@ -869,6 +958,7 @@ static void MVPanelAction(NSString *name, NSDictionary *args, NSString *appRoot,
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
     if (!isSB && main.bundleIdentifier) {
+        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
         // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];

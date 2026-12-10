@@ -259,6 +259,19 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Facebook</string>
+			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Ẩn thông báo chờ duyệt</string>
+			<key>key</key><string>fbHideApproval</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Thông báo đảo động</string>
 			<key>footerText</key><string>Hiện thông báo nhỏ nở ra từ Dynamic Island khi sao chép hoặc dán (khoảng 1,5 giây, không chặn thao tác).</string>
 		</dict>

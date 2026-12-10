@@ -296,6 +296,58 @@
 			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Nền thanh</string>
+			<key>key</key><string>keyBarBg</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<key>validTitles</key>
+			<array><string>Than chì</string><string>Đen</string><string>Trong suốt</string><string>Xám</string><string>Xanh đêm</string><string>Nâu</string><string>Trắng</string><string>Xám sáng</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Nền nút</string>
+			<key>key</key><string>keyBarBtn</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<key>validTitles</key>
+			<array><string>Xám tối</string><string>Đen</string><string>Xám</string><string>Trong suốt</string><string>Xanh lá tối</string><string>Xanh dương tối</string><string>Trắng</string><string>Xám sáng</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Viền nút</string>
+			<key>key</key><string>keyBarBorder</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<key>validTitles</key>
+			<array><string>Xám</string><string>Không viền</string><string>Xanh lá</string><string>Xanh dương</string><string>Trắng</string><string>Xám nhạt</string><string>Hồng</string><string>Vàng</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Màu chữ / icon</string>
+			<key>key</key><string>keyBarText</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<key>validTitles</key>
+			<array><string>Xanh lá</string><string>Trắng</string><string>Xanh dương</string><string>Vàng</string><string>Hồng</string><string>Cam</string><string>Đen</string><string>Xám</string></array>
+		</dict>
+		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Facebook</string>
 			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>

@@ -174,7 +174,9 @@ static void MVLoadPrefs(void) {
                                   | MVEncodeKBLayout([MVPref(@"kbOffsetX", @0) intValue], [MVPref(@"kbOffsetY", @0) intValue],
                                                      [MVPref(@"kbIconSize", @26) intValue])
                                   | MVEncodeKBStyle([MVPref(@"kbIconStyle", @0) intValue])
-                                  | ([MVPref(@"keyBar", @YES) boolValue] && enabled && usable ? MVKBBar : 0));
+                                  | ([MVPref(@"keyBar", @YES) boolValue] && enabled && usable ? MVKBBar : 0)
+                                  | MVEncodeKeyBarColors([MVPref(@"keyBarBg", @0) intValue], [MVPref(@"keyBarBtn", @0) intValue],
+                                                         [MVPref(@"keyBarBorder", @0) intValue], [MVPref(@"keyBarText", @0) intValue]));
     notify_post(kMVNotifyKBState);
 }
 
@@ -516,6 +518,7 @@ static void MVReadKBState(void) {
     if (!gKBToken) notify_register_check(kMVNotifyKBState, &gKBToken);
     notify_get_state(gKBToken, &gKBState);
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
+    [MVKeyBar setColorsBar:(int)((gKBState >> 45) & 7) button:(int)((gKBState >> 48) & 7) border:(int)((gKBState >> 51) & 7) text:(int)((gKBState >> 54) & 7)];
 }
 
 static MVKeyboardMode MVCurrentKBMode(void) {

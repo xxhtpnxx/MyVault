@@ -27,7 +27,29 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:a];
 }
 
+static int gCBar, gCBtn, gCBorder, gCText;
+static const unsigned kBarColors[8]    = { 0x1c1c1e, 0x000000, 0x000000, 0x2c2c2e, 0x0d1b2a, 0x2b1d14, 0xf2f2f7, 0xd1d3d9 };   // 2 = trong suốt
+static const unsigned kBtnColors[8]    = { 0x2c2c2e, 0x000000, 0x3a3a3c, 0x000000, 0x1f3324, 0x1d2b45, 0xffffff, 0xe5e5ea };   // 3 = trong suốt
+static const unsigned kBorderColors[8] = { 0x3a3a3c, 0x000000, 0x7cfc7c, 0x0a84ff, 0xffffff, 0x8e8e93, 0xff6fae, 0xffd60a };   // 1 = không viền
+static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60a, 0xff6fae, 0xff9f0a, 0x000000, 0x8e8e93 };
+
 @implementation MVKeyBar
+
++ (void)setColorsBar:(int)bar button:(int)btn border:(int)border text:(int)text {
+    gCBar = bar & 7; gCBtn = btn & 7; gCBorder = border & 7; gCText = text & 7;
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _applyColors]; });
+}
+
++ (void)_applyColors {
+    if (!gWin) return;
+    gWin.rootViewController.view.backgroundColor = gCBar == 2 ? UIColor.clearColor : MVKBHex(kBarColors[gCBar], 0.97);
+    for (UIButton *b in gBtns) {
+        b.backgroundColor = gCBtn == 3 ? UIColor.clearColor : MVKBHex(kBtnColors[gCBtn], 1);
+        b.layer.borderWidth = gCBorder == 1 ? 0 : 1;
+        b.layer.borderColor = MVKBHex(kBorderColors[gCBorder], 1).CGColor;
+        b.tintColor = MVKBHex(kTextColors[gCText], 1);
+    }
+}
 
 + (void)setOpenTab:(void (^)(NSInteger))b { gOpenTab = [b copy]; }
 + (void (^)(NSInteger))openTab { return gOpenTab; }
@@ -88,6 +110,7 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
         [gBtns addObject:btn];
     }
     [self _layout];
+    [self _applyColors];
 }
 
 + (UIWindowScene *)_scene {
@@ -147,8 +170,8 @@ static UIColor *MVKBHex(unsigned h, CGFloat a) {
 + (void)_flash:(NSString *)msg {
     UIView *root = gWin.rootViewController.view;
     UILabel *l = [[UILabel alloc] initWithFrame:root.bounds];
-    l.backgroundColor = MVKBHex(0x1c1c1e, 0.97);
-    l.textColor = MVKBHex(0x7CFC7C, 1);
+    l.backgroundColor = gCBar == 2 ? MVKBHex(0x1c1c1e, 0.9) : MVKBHex(kBarColors[gCBar], 0.97);
+    l.textColor = MVKBHex(kTextColors[gCText], 1);
     l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     l.textAlignment = NSTextAlignmentCenter;
     l.text = msg;

@@ -56,6 +56,10 @@ typedef NS_ENUM(NSInteger, MVKeyboardMode) {
 #define MVKBSwipe       (1ULL << 3)
 #define MVKBInstant     (1ULL << 4)   // activated + in-app panel on: apps may open the panel themselves
 #define MVKBBar         (1ULL << 44)  // thanh nút trên bàn phím (Cài đặt → Thanh nút trên bàn phím)
+// Màu thanh nút (mỗi mục 3 bit = 8 màu): nền thanh · nền nút · viền · chữ
+static inline uint64_t MVEncodeKeyBarColors(int bar, int btn, int border, int text) {
+    return ((uint64_t)(bar & 7) << 45) | ((uint64_t)(btn & 7) << 48) | ((uint64_t)(border & 7) << 51) | ((uint64_t)(text & 7) << 54);
+}
 #define MVKBModeShift   8
 #define MVKBSensShift   10
 

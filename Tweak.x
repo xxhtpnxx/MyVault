@@ -117,6 +117,8 @@ static void MVLoadPrefs(void) {
     [MVItemCell setShowNumbers:[MVPref(@"showNumbers", @YES) boolValue]];
     [MVItemCell setFontSize:[MVPref(@"fontSize", @13) doubleValue]];
     [MVItemCell setTitleFontSize:[MVPref(@"titleFontSize", @12) doubleValue]];
+    [MVItemCell setFontSize:[MVPref(@"fontSizeFav", MVPref(@"fontSize", @13)) doubleValue] favorites:YES];
+    [MVItemCell setTitleFontSize:[MVPref(@"titleFontSizeFav", MVPref(@"titleFontSize", @12)) doubleValue] favorites:YES];
     [MVItemCell setTitleHeight:[MVPref(@"titleHeight", @22) doubleValue]];
     [MVItemCell setTitleOpacity:[MVPref(@"titleOpacity", @72) doubleValue]];
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
@@ -246,6 +248,8 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),
         @"titleFontSize": MVPref(@"titleFontSize", @12),
+        @"fontSizeFav":  MVPref(@"fontSizeFav", MVPref(@"fontSize", @13)),
+        @"titleFontSizeFav": MVPref(@"titleFontSizeFav", MVPref(@"titleFontSize", @12)),
         @"titleHeight":  MVPref(@"titleHeight", @22),
         @"titleOpacity": MVPref(@"titleOpacity", @72),
         @"thumbHeight":  @(thumbHeights[thumb]),

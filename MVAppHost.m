@@ -155,6 +155,8 @@ static void MVHideKeyboardWindows(BOOL hide) {
     }
     if (s[@"fontSize"])    [MVItemCell setFontSize:[s[@"fontSize"] doubleValue]];
     if (s[@"titleFontSize"]) [MVItemCell setTitleFontSize:[s[@"titleFontSize"] doubleValue]];
+    if (s[@"fontSizeFav"]) [MVItemCell setFontSize:[s[@"fontSizeFav"] doubleValue] favorites:YES];
+    if (s[@"titleFontSizeFav"]) [MVItemCell setTitleFontSize:[s[@"titleFontSizeFav"] doubleValue] favorites:YES];
     if (s[@"titleHeight"])   [MVItemCell setTitleHeight:[s[@"titleHeight"] doubleValue]];
     if (s[@"titleOpacity"])  [MVItemCell setTitleOpacity:[s[@"titleOpacity"] doubleValue]];
     if (s[@"thumbHeight"]) [MVItemCell setThumbnailHeight:[s[@"thumbHeight"] doubleValue]];

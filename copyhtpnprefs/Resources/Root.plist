@@ -474,7 +474,7 @@
 			<key>footerText</key>
 			<string>Áp dụng cho nội dung, ngày giờ và danh sách thư mục. Mặc định 13.</string>
 			<key>label</key>
-			<string>Cỡ chữ trong CopyHTPN</string>
+			<string>Cỡ chữ trong CopyHTPN · Lịch sử</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>
@@ -506,9 +506,43 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Áp dụng cho nội dung, ngày giờ và danh sách thư mục. Mặc định 13.</string>
+			<key>label</key>
+			<string>Cỡ chữ trong CopyHTPN · Yêu thích</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>13.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fontSizeFav</string>
+			<key>max</key>
+			<real>15.0</real>
+			<key>min</key>
+			<real>7.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>8</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Cỡ chữ của ô tên (khi đặt tên cho mục). Mặc định 12.</string>
 			<key>label</key>
-			<string>Cỡ chữ tên mục</string>
+			<string>Cỡ chữ tên mục · Lịch sử</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>
@@ -525,6 +559,40 @@
 			<true/>
 			<key>key</key>
 			<string>titleFontSize</string>
+			<key>max</key>
+			<real>18.0</real>
+			<key>min</key>
+			<real>7.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>11</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Cỡ chữ của ô tên (khi đặt tên cho mục). Mặc định 12.</string>
+			<key>label</key>
+			<string>Cỡ chữ tên mục · Yêu thích</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>12.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>titleFontSizeFav</string>
 			<key>max</key>
 			<real>18.0</real>
 			<key>min</key>

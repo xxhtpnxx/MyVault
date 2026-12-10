@@ -37,6 +37,8 @@
 + (CGFloat)fontSize;
 // Settings: "Cỡ chữ tên mục" (7–18pt)
 + (void)setTitleFontSize:(CGFloat)size;
++ (void)setFontSize:(CGFloat)size favorites:(BOOL)fav;
++ (void)setTitleFontSize:(CGFloat)size favorites:(BOOL)fav;
 // Settings: "Chiều cao ô tên" (14–40pt) and "Độ đậm nền ô tên" (10–100%)
 + (void)setTitleHeight:(CGFloat)height;
 + (void)setTitleOpacity:(CGFloat)percent;

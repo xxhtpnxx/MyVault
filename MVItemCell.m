@@ -20,8 +20,10 @@ static const UIEdgeInsets kPillPad = {3, 8, 3, 8};
 @end
 
 static CGFloat gThumbHeight = 64;
-static CGFloat gFontSize = 13;
-static CGFloat gTitleFontSize = 12;   // "Cỡ chữ tên mục"
+static CGFloat gFontSizeA[2] = { 13, 13 };        // [0] Lịch sử, [1] Yêu thích
+static CGFloat gTitleFontSizeA[2] = { 12, 12 };   // "Cỡ chữ tên mục"
+#define gFontSize (gFontSizeA[self.favoritesLayout ? 1 : 0])
+#define gTitleFontSize (gTitleFontSizeA[self.favoritesLayout ? 1 : 0])
 static CGFloat gTitleHeight = 22;     // "Chiều cao ô tên" (pt)
 static CGFloat gTitleOpacity = 0.72;  // "Độ đậm nền ô tên" (0.1–1)
 static BOOL gShowNumbers = YES;
@@ -780,11 +782,13 @@ static NSString *MVDisplayText(NSString *t) {
 + (void)setContentLines:(NSInteger)n { gContentLines = MIN(MAX(n, 1), 12); }
 + (void)setShowNumbers:(BOOL)show { gShowNumbers = show; }
 
-+ (void)setFontSize:(CGFloat)size { gFontSize = MIN(MAX(size, 7), 15); }
-+ (void)setTitleFontSize:(CGFloat)size { gTitleFontSize = MIN(MAX(size, 7), 18); }
++ (void)setFontSize:(CGFloat)size { gFontSizeA[0] = MIN(MAX(size, 7), 15); }
++ (void)setTitleFontSize:(CGFloat)size { gTitleFontSizeA[0] = MIN(MAX(size, 7), 18); }
++ (void)setFontSize:(CGFloat)size favorites:(BOOL)fav { gFontSizeA[fav ? 1 : 0] = MIN(MAX(size, 7), 15); }
++ (void)setTitleFontSize:(CGFloat)size favorites:(BOOL)fav { gTitleFontSizeA[fav ? 1 : 0] = MIN(MAX(size, 7), 18); }
 + (void)setTitleHeight:(CGFloat)h { gTitleHeight = MIN(MAX(h, 14), 40); }
 + (void)setTitleOpacity:(CGFloat)percent { gTitleOpacity = MIN(MAX(percent, 10), 100) / 100.0; }
-+ (CGFloat)fontSize { return gFontSize; }
++ (CGFloat)fontSize { return gFontSizeA[0]; }
 
 // Lưới bên phải theo cỡ ô trong Cài đặt ("Cỡ ô khung bên phải")
 - (void)_buildGridConstraints {

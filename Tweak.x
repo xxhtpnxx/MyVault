@@ -717,6 +717,24 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     return YES;
 }
 
+%hook NSNotificationCenter
+- (void)postNotificationName:(NSNotificationName)name object:(id)obj userInfo:(NSDictionary *)info {
+    if (info && [MVKeyBar isActive] && ([name isEqualToString:UIKeyboardWillShowNotification] || [name isEqualToString:UIKeyboardDidShowNotification]
+        || [name isEqualToString:UIKeyboardWillChangeFrameNotification] || [name isEqualToString:UIKeyboardDidChangeFrameNotification])) {
+        info = [MVKeyBar adjustKeyboardInfo:info];
+    }
+    %orig(name, obj, info);
+}
+- (void)postNotification:(NSNotification *)n {
+    if (n.userInfo && [MVKeyBar isActive] && ([n.name isEqualToString:UIKeyboardWillShowNotification] || [n.name isEqualToString:UIKeyboardDidShowNotification]
+        || [n.name isEqualToString:UIKeyboardWillChangeFrameNotification] || [n.name isEqualToString:UIKeyboardDidChangeFrameNotification])) {
+        NSDictionary *adj = [MVKeyBar adjustKeyboardInfo:n.userInfo];
+        if (adj != n.userInfo) { %orig([NSNotification notificationWithName:n.name object:n.object userInfo:adj]); return; }
+    }
+    %orig;
+}
+%end
+
 %hook UIPasteboard
 - (void)setString:(NSString *)string { if (self == [UIPasteboard generalPasteboard] && MVHandleOpenCommand(string)) return; %orig; }
 - (void)setValue:(id)value forPasteboardType:(NSString *)type {

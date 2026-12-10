@@ -2,7 +2,7 @@
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
 
-static BOOL gOn = NO;
+static BOOL gOn = NO, gStarted = NO;
 static UIWindow *gWin;
 static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
@@ -59,7 +59,30 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; });
 }
 
++ (BOOL)isActive { return gOn && gStarted; }
++ (CGFloat)barHeight { return kBarH; }
+
++ (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info {
+    if (!gOn || !gStarted || ![info isKindOfClass:NSDictionary.class]) return info;
+    NSValue *ev = info[UIKeyboardFrameEndUserInfoKey];
+    if (![ev isKindOfClass:NSValue.class] || [info[@"MVKeyBarAdjusted"] boolValue]) return info;
+    CGRect scr = UIScreen.mainScreen.bounds;
+    NSMutableDictionary *m = [info mutableCopy];
+    for (NSString *k in @[UIKeyboardFrameEndUserInfoKey, UIKeyboardFrameBeginUserInfoKey]) {
+        NSValue *v = info[k];
+        if (![v isKindOfClass:NSValue.class]) continue;
+        CGRect r = v.CGRectValue;
+        BOOL docked = r.size.height > 120 && r.origin.y < scr.size.height - 40 && CGRectGetMaxY(r) >= scr.size.height - 1;
+        if (!docked) continue;
+        r.origin.y -= kBarH; r.size.height += kBarH;
+        m[k] = [NSValue valueWithCGRect:r];
+    }
+    m[@"MVKeyBarAdjusted"] = @YES;
+    return m;
+}
+
 + (void)start {
+    gStarted = YES;
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [nc addObserver:self selector:@selector(_kbHide:) name:UIKeyboardWillHideNotification object:nil];
@@ -127,7 +150,9 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     if (!shown) { [self _kbHide:n]; return; }
     [self _build:[self _scene]];
     double dur = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-    CGRect fr = CGRectMake(0, end.origin.y - kBarH, scr.size.width, kBarH);
+    // khung đã được nới cao thêm kBarH (adjustKeyboardInfo): thanh nằm ở phần nới đó
+    BOOL adjusted = [n.userInfo[@"MVKeyBarAdjusted"] boolValue];
+    CGRect fr = CGRectMake(0, adjusted ? end.origin.y : end.origin.y - kBarH, scr.size.width, kBarH);
     if (gWin.hidden || CGRectIsEmpty(gWin.frame)) {
         gWin.frame = CGRectOffset(fr, 0, end.size.height);
         gWin.hidden = NO;

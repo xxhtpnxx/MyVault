@@ -60,7 +60,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
             b.titleLabel.font = f;
             [b setImage:[UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] forState:UIControlStateNormal];
         }
-        [self _place];
+        if (gWin && !gWin.hidden) { CGRect fr = gWin.frame; fr.origin.y = CGRectGetMaxY(fr) - kBarH; fr.size.height = kBarH; gWin.frame = fr; }
         [self _layout];
     });
 }
@@ -97,7 +97,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 
 + (void)setEnabled:(BOOL)on {
     gOn = on;
-    if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; [gBar removeFromSuperview]; });
+    if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; });
 }
 
 + (BOOL)isActive { return gOn && gStarted; }
@@ -229,13 +229,9 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
     BOOL shown = end.size.height > 120 && end.origin.y < scr.size.height - 40 && CGRectGetMaxY(end) >= scr.size.height - 1;
     if (!shown) { [self _kbHide:n]; return; }
     [self _build];
-    if ([self _place]) {
-        // khung bàn phím có khi được tạo ngay sau thông báo: đặt lại 1 nhịp sau
-        dispatch_async(dispatch_get_main_queue(), ^{ [self _place]; });
-        return;
-    }
-    // Dự phòng: cửa sổ riêng (không dùng trong SpringBoard: dễ đè lên màn hình đa nhiệm)
-    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
+    // SpringBoard nhận cả thông báo bàn phím của app: chỉ hiện khi ô gõ nằm trong SpringBoard (ô Tìm kiếm)
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"] && ![self _responder]) { [self _kbHide:n]; return; }
+    // Cửa sổ riêng nằm DƯỚI cửa sổ bàn phím: thanh trượt ra từ sau mép trên bàn phím, cùng nhịp với bàn phím
     if (!gWin) {
         UIWindowScene *scene = [self _scene];
         gWin = scene ? [[MVKeyBarWindow alloc] initWithWindowScene:scene] : [[MVKeyBarWindow alloc] initWithFrame:CGRectZero];
@@ -253,7 +249,7 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
     BOOL adjusted = [n.userInfo[@"MVKeyBarAdjusted"] boolValue];
     CGRect fr = CGRectMake(0, adjusted ? end.origin.y : end.origin.y - kBarH, scr.size.width, kBarH);
     if (gWin.hidden || CGRectIsEmpty(gWin.frame)) {
-        gWin.frame = CGRectOffset(fr, 0, end.size.height);
+        gWin.frame = CGRectMake(0, scr.size.height, scr.size.width, kBarH);   // bắt đầu ở mép dưới, sau bàn phím
         gWin.hidden = NO;
     }
     UIViewAnimationOptions curve = (UIViewAnimationOptions)([n.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue] << 16);
@@ -262,10 +258,15 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
 }
 
 + (void)_kbHide:(NSNotification *)n {
-    gWin.hidden = YES;                       // thanh gắn trên khung bàn phím thì tự trượt xuống cùng bàn phím
-    if ([n.name isEqualToString:UIKeyboardDidHideNotification] || [n.name isEqualToString:UIApplicationWillResignActiveNotification]) {
-        if (gBar.superview && gBar.superview.window && ![gBar.superview isKindOfClass:UIWindow.class]) gBar.hidden = YES;
-    }
+    if (!gWin || gWin.hidden) return;
+    if (![n.name isEqualToString:UIKeyboardWillHideNotification] && ![n.name isEqualToString:UIKeyboardWillChangeFrameNotification]) { gWin.hidden = YES; return; }
+    double dur = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationOptions curve = (UIViewAnimationOptions)([n.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue] << 16);
+    CGRect scr = UIScreen.mainScreen.bounds;
+    // trượt xuống sau bàn phím cùng nhịp rồi ẩn
+    [UIView animateWithDuration:MAX(dur, 0.15) delay:0 options:curve | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{ gWin.frame = CGRectMake(0, scr.size.height, scr.size.width, kBarH); }
+                     completion:^(BOOL f) { if (f) gWin.hidden = YES; }];
 }
 
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng

@@ -258,6 +258,22 @@ static MVKBHolder *gHolder;
     if (!gOn || !gStarted) return orig;
     if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) return orig;
     if ([r respondsToSelector:@selector(isSecureTextEntry)] && [(id)r isSecureTextEntry]) return orig;
+    // ô nhập mật mã / số (màn hình khoá, bàn phím số) không có thanh
+    if ([r conformsToProtocol:@protocol(UITextInputTraits)] && [r respondsToSelector:@selector(keyboardType)]) {
+        UIKeyboardType kt = [(id<UITextInputTraits>)r keyboardType];
+        if (kt == UIKeyboardTypeNumberPad || kt == UIKeyboardTypePhonePad || kt == UIKeyboardTypeDecimalPad || kt == UIKeyboardTypeASCIICapableNumberPad) return orig;
+    }
+    // SpringBoard: chỉ ô Tìm kiếm của màn hình chính (không gắn vào ô mật mã khi mở khoá…)
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+        BOOL search = NO;
+        for (Class c = object_getClass(r); c && !search; c = class_getSuperclass(c)) {
+            NSString *n = NSStringFromClass(c);
+            if ([n rangeOfString:@"Search" options:NSCaseInsensitiveSearch].location != NSNotFound
+                || [n rangeOfString:@"Spotlight" options:NSCaseInsensitiveSearch].location != NSNotFound
+                || [n hasPrefix:@"SPUI"]) search = YES;
+        }
+        if (!search) return orig;
+    }
     [self _build];
     [self _applyColors];
     CGFloat W = UIScreen.mainScreen.bounds.size.width;

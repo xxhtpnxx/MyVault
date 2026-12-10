@@ -16,9 +16,9 @@ static void (^gOpenTab)(NSInteger);
 static CGFloat gBtnH = 32;
 static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 nút (Cài đặt → Bề ngang nút)          // cao mỗi nút (Cài đặt → Cỡ nút)
 static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt → Sắp xếp nút)
-// Tự co giãn: ≤6 nút 1 hàng, ≤12 nút 2 hàng, còn lại 3 hàng; số cột chia đều
+// Tự co giãn: luôn 2 hàng, số cột = nửa số nút (làm tròn lên)
 static NSInteger MVKBCount(void) { return gOrder.count ? (NSInteger)gOrder.count : 10; }
-static NSInteger MVKBRows(void) { NSInteger n = MVKBCount(); return n <= 6 ? 1 : n <= 12 ? 2 : 3; }
+static NSInteger MVKBRows(void) { return MVKBCount() <= 1 ? 1 : 2; }   // luôn 2 hàng, nút tự co giãn theo số lượng
 static NSInteger MVKBCols(void) { NSInteger n = MVKBCount(), r = MVKBRows(); return MAX(1, (n + r - 1) / r); }
 #define kBarH (MVKBRows() * (gBtnH + 5) + 5)
 

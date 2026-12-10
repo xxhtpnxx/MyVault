@@ -614,7 +614,7 @@ static NSString *gSnippetsSB;
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }
     else if ([act isEqualToString:@"paste"]) [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
     else if ([act isEqualToString:@"all"]) [app sendAction:@selector(selectAll:) to:nil from:nil forEvent:nil];
-    else if ([act isEqualToString:@"copy"]) { [app sendAction:@selector(copy:) to:nil from:nil forEvent:nil]; [self _flash:@"Đã chép"]; }
+    else if ([act isEqualToString:@"copy"]) { [app sendAction:@selector(copy:) to:nil from:nil forEvent:nil]; }
     else if ([act isEqualToString:@"cc"]) [self _runScript:YES];
     else if ([act isEqualToString:@"nc"]) [self _runScript:NO];
     else if ([act isEqualToString:@"hide"]) [app sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];

@@ -16,7 +16,10 @@ static void (^gOpenTab)(NSInteger);
 static CGFloat gBtnH = 32;
 static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 nút (Cài đặt → Bề ngang nút)          // cao mỗi nút (Cài đặt → Cỡ nút)
 static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt → Sắp xếp nút)
-static NSInteger MVKBRows(void) { NSUInteger n = gOrder ? gOrder.count : 10; return MAX(1, (NSInteger)((n + 4) / 5)); }
+// Tự co giãn: ≤6 nút 1 hàng, ≤12 nút 2 hàng, còn lại 3 hàng; số cột chia đều
+static NSInteger MVKBCount(void) { return gOrder.count ? (NSInteger)gOrder.count : 10; }
+static NSInteger MVKBRows(void) { NSInteger n = MVKBCount(); return n <= 6 ? 1 : n <= 12 ? 2 : 3; }
+static NSInteger MVKBCols(void) { NSInteger n = MVKBCount(), r = MVKBRows(); return MAX(1, (n + r - 1) / r); }
 #define kBarH (MVKBRows() * (gBtnH + 5) + 5)
 
 @interface UIResponder (MVKeyBar)
@@ -98,8 +101,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
             b.titleLabel.font = f;
             [b setImage:[UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] forState:UIControlStateNormal];
         }
-        [gBar.superview invalidateIntrinsicContentSize];
-        [gBar.superview setNeedsLayout];
+        [self _relayoutAccessory];
         [self _layout];
     });
 }
@@ -186,11 +188,24 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         if (!gBar) return;
         for (UIButton *b in gBtns) [b removeFromSuperview];
         [self _makeButtons];
-        [gBar.superview invalidateIntrinsicContentSize];
-        [gBar.superview setNeedsLayout];
+        [self _relayoutAccessory];
         [self _layout];
         [self _applyColors];
     });
+}
+
+// Số hàng đổi -> chiều cao thanh đổi: báo bàn phím đo lại thanh phụ
++ (void)_relayoutAccessory {
+    UIView *h = gBar.superview;
+    if (!h) return;
+    CGRect fr = h.frame;
+    CGFloat extra = [h isKindOfClass:MVKBWrap.class] ? MAX(0, fr.size.height - gBar.frame.size.height) : 0;
+    fr.size.height = kBarH + extra;
+    h.frame = fr;
+    [h invalidateIntrinsicContentSize];
+    [h setNeedsLayout];
+    UIResponder *r = [self _responder];
+    if ([r respondsToSelector:@selector(reloadInputViews)]) [r reloadInputViews];
 }
 
 + (void)_build {
@@ -216,7 +231,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
         btn.titleLabel.font = f;
         btn.titleLabel.adjustsFontSizeToFitWidth = YES;
-        btn.titleLabel.minimumScaleFactor = 0.75;
+        btn.titleLabel.minimumScaleFactor = 0.6;
         btn.tintColor = MVKBHex(0x7CFC7C, 1);
         btn.backgroundColor = MVKBHex(0x2c2c2e, 1);
         btn.layer.cornerRadius = 8;
@@ -427,7 +442,7 @@ static MVKBHolder *gHolder;
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
     CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
     CGFloat pad = 5, gap = 5, h = gBtnH;
-    NSUInteger cols = MIN((NSUInteger)5, MAX((NSUInteger)1, gBtns.count));
+    NSUInteger cols = (NSUInteger)MVKBCols();
     CGFloat w = floor(((W - 2 * pad) * gWidthPct - (cols - 1) * gap) / cols);
     CGFloat x0 = floor((W - (cols * w + (cols - 1) * gap)) / 2);
     for (NSUInteger i = 0; i < gBtns.count; i++) {

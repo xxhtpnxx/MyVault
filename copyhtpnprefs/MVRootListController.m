@@ -600,8 +600,7 @@ static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 1) return nil;
-    NSUInteger rows = (_on.count + 4) / 5;
-    return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự. 5 nút mỗi hàng → %lu hàng. Tối đa 15 nút, ít nhất 1.", (unsigned long)rows];
+    return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Nút tự co giãn: %lu nút → %lu hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)(_on.count <= 6 ? 1 : _on.count <= 12 ? 2 : 3)];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"k"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"k"];

@@ -130,7 +130,7 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
     return s == 0 ? [NSString stringWithFormat:@"Đang hiện · %lu nút", (unsigned long)_on.count] : @"Nút khác — chạm ＋ để thêm";
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return s == 0 ? [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. 5 nút mỗi hàng → %lu hàng. Tối đa 15 nút.", (unsigned long)((_on.count + 4) / 5)] : nil;
+    return s == 0 ? [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Nút tự co giãn: %lu nút → %lu hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)(_on.count <= 6 ? 1 : _on.count <= 12 ? 2 : 3)] : nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];

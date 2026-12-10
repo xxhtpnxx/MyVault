@@ -100,6 +100,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CALayer *_shadow;
     CAGradientLayer *_base, *_ring, *_face, *_gloss;
     CAShapeLayer *_inner;
+    CALayer *_decoL;
 }
 #define kDepth MVKB3DNum(@"kb3dDepth", 3)
 #define kRing MVKB3DNum(@"kb3dRing", 2)
@@ -116,13 +117,14 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     _inner = [CAShapeLayer layer]; _inner.masksToBounds = YES; _inner.fillRule = kCAFillRuleEvenOdd;
     _inner.fillColor = UIColor.blackColor.CGColor; _inner.shadowColor = UIColor.blackColor.CGColor;
     _gloss = [CAGradientLayer layer];
-    NSArray *ls = @[ _shadow, _base, _ring, _face, _inner, _gloss ];
-    for (NSUInteger k = 0; k < ls.count; k++) [self.layer insertSublayer:ls[k] atIndex:(unsigned)k];
+    _decoL = [CALayer layer];   // mọi lớp vẽ phím gom vào 1 lớp, luôn nằm dưới icon + chữ
+    for (CALayer *l in @[ _shadow, _base, _ring, _face, _inner, _gloss ]) [_decoL addSublayer:l];
+    [self.layer insertSublayer:_decoL atIndex:0];
 }
 - (void)setDeco:(BOOL)d {
     _deco = d;
     if (d) [self _ensure];
-    for (CALayer *l in @[ _shadow ?: [CALayer layer], _base ?: [CALayer layer], _ring ?: [CALayer layer], _face ?: [CALayer layer], _inner ?: [CALayer layer], _gloss ?: [CALayer layer] ]) l.hidden = !d;
+    _decoL.hidden = !d;
     [self setNeedsLayout];
 }
 - (void)setHighlighted:(BOOL)h { [super setHighlighted:h]; if (_deco) [self setNeedsLayout]; }
@@ -135,6 +137,10 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     [super layoutSubviews];
     if (!_deco) return;
     [CATransaction begin]; [CATransaction setDisableActions:YES];
+    if (self.layer.sublayers.firstObject != _decoL) [self.layer insertSublayer:_decoL atIndex:0];
+    _decoL.frame = self.bounds;
+    if (self.imageView) [self bringSubviewToFront:self.imageView];
+    if (self.titleLabel) [self bringSubviewToFront:self.titleLabel];
     BOOL p = self.highlighted;
     CGRect b = self.bounds;
     CGRect shape = CGRectMake(0, 0, b.size.width, b.size.height - kDepth);

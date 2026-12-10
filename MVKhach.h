@@ -7,7 +7,8 @@
 + (void)setBook:(id)raw;                       // từ cài đặt (SpringBoard) hoặc settings.plist (trong app)
 + (NSArray<NSMutableDictionary *> *)book;
 + (void)saveBook:(NSArray<NSDictionary *> *)book;
-+ (NSDictionary *)parseNeed:(NSString *)chat;  // đọc nhu cầu từ đoạn chat (khu, giá, m², tầng, loại, SĐT)
++ (NSDictionary *)parseNeed:(NSString *)chat;
++ (NSDictionary *)summary;                    // {active, paused, done, views (sắp tới), listings}  // đọc nhu cầu từ đoạn chat (khu, giá, m², tầng, loại, SĐT)
 @end
 
 // Màn hình chính (đẩy vào navigation của bảng CopyHTPN)

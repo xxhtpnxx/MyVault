@@ -279,6 +279,47 @@ static NSDictionary *MVPanelSettings(void) {
     };
 }
 
+// 📊 Thống kê: dung lượng thư mục dữ liệu CopyHTPN (chạy nền)
+static void MVStorageStats(MVActionDone done) {
+    NSMutableDictionary<NSString *, NSArray *> *itemImgs = [NSMutableDictionary dictionary];   // folderID ("" = Lịch sử) -> tên ảnh
+    for (MVItem *i in [MVStore shared].items) {
+        NSArray *names = i.imageNames ?: (i.imageName ? @[ i.imageName ] : @[]);
+        if (!names.count) continue;
+        NSString *k = i.folderID ?: @"";
+        itemImgs[k] = [(itemImgs[k] ?: @[]) arrayByAddingObjectsFromArray:names];
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *root = @"/var/mobile/Library/CopyHTPN";
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSMutableDictionary *dirs = [NSMutableDictionary dictionary];
+        NSMutableDictionary *imgSize = [NSMutableDictionary dictionary];
+        unsigned long long total = 0;
+        NSDirectoryEnumerator *en = [fm enumeratorAtURL:[NSURL fileURLWithPath:root] includingPropertiesForKeys:@[ NSURLFileSizeKey, NSURLIsRegularFileKey ] options:0 errorHandler:nil];
+        for (NSURL *u in en) @autoreleasepool {
+            NSNumber *isFile = nil, *sz = nil;
+            [u getResourceValue:&isFile forKey:NSURLIsRegularFileKey error:nil];
+            if (!isFile.boolValue) continue;
+            [u getResourceValue:&sz forKey:NSURLFileSizeKey error:nil];
+            NSRange r = [u.path rangeOfString:@"/Library/CopyHTPN/"];
+            NSString *rel = r.location == NSNotFound ? u.lastPathComponent : [u.path substringFromIndex:NSMaxRange(r)];
+            NSArray *comps = rel.pathComponents;
+            NSString *top = comps.count > 1 ? comps[0] : @"data";
+            dirs[top] = @([dirs[top] unsignedLongLongValue] + sz.unsignedLongLongValue);
+            if ([top isEqualToString:@"images"]) imgSize[u.lastPathComponent] = sz;
+            total += sz.unsignedLongLongValue;
+        }
+        NSMutableDictionary *folders = [NSMutableDictionary dictionary];
+        for (NSString *k in itemImgs) {
+            unsigned long long b = 0;
+            for (NSString *n in itemImgs[k]) b += [imgSize[n] unsignedLongLongValue];
+            folders[k] = @(b);
+        }
+        NSDictionary *fs = [fm attributesOfFileSystemForPath:@"/var" error:nil];
+        if (done) done(@{ @"total": @(total), @"dirs": dirs, @"folders": folders,
+                          @"free": fs[NSFileSystemFreeSize] ?: @0, @"disk": fs[NSFileSystemSize] ?: @0 });
+    });
+}
+
 // Plain system notice (no text field)
 static void MVShowLockedNotice(void) {
     typedef SInt32 (*NoticeFn)(CFTimeInterval, CFOptionFlags, CFURLRef, CFURLRef, CFURLRef, CFStringRef, CFStringRef, CFStringRef);
@@ -1374,6 +1415,12 @@ static BOOL MVFBScan(UIView *v, int depth) {
         }];
         [MVStore shared].actionHandler = ^(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done) {
             if ([name isEqualToString:@"openZalo"]) { [MVKho openZaloInSpringBoard:args[@"phone"]]; return; }
+            if ([name isEqualToString:@"storageStats"]) { MVStorageStats(done); return; }
+            if ([name isEqualToString:@"clearPasteCache"]) {
+                [[NSFileManager defaultManager] removeItemAtPath:@"/var/mobile/Library/CopyHTPN/pastejpg" error:nil];
+                if (done) done(@{ @"ok": @YES });
+                return;
+            }
             MVPanelAction(name, args, appRoot, done);
         };
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyEditAck),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

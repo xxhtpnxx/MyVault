@@ -1871,7 +1871,7 @@ void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *er
     NSString *sys = @"Bạn đọc tin nhắn của khách thuê nhà ở Hà Nội và trích nhu cầu. Chỉ trả về MỘT object JSON, không giải thích, dạng:\n"
         @"{\"name\":\"tên/cách xưng hô nếu có\",\"phone\":\"SĐT nếu có\",\"areas\":[\"khu/phường/dự án, viết có dấu\"],"
         @"\"pmin\":số triệu/tháng hoặc 0,\"pmax\":số triệu/tháng hoặc 0,\"m2\":diện tích tối thiểu hoặc 0,\"floors\":số tầng tối thiểu hoặc 0,"
-        @"\"type\":\"Nguyên căn\" | \"Chung cư\" | \"MBKD\" | \"Phòng trọ\" | \"\",\"note\":\"yêu cầu khác ngắn gọn (ô tô, số người, thú cưng, thời gian vào ở)\"}\n"
+        @"\"type\":\"Nguyên căn\" | \"Chung cư\" | \"MBKD\" | \"Phòng trọ\" | \"\",\"purpose\":\"Gia đình\" | \"Ở nhóm\" | \"Kinh doanh\" | \"\",\"pnote\":\"kinh doanh gì hoặc mấy người\",\"note\":\"yêu cầu khác ngắn gọn (ô tô, thú cưng, thời gian vào ở)\"}\n"
         @"Nếu khách nói \"tầm 15tr\" thì pmin 13, pmax 17. \"dưới 20tr\" thì pmax 20.";
     MVAIRequestWith(chat, sys, @"", ^(NSString *out, NSString *err) {
         if (!out) { done(nil, err); return; }

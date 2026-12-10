@@ -70,8 +70,36 @@ static NSDictionary *MVKB3D(void) {
     }
     return gKB3DFile;
 }
-static CGFloat MVKB3DNum(NSString *k, CGFloat def) { id v = MVKB3D()[k]; return [v isKindOfClass:NSNumber.class] ? [v doubleValue] : def; }
-static BOOL MVKB3DBool(NSString *k, BOOL def) { id v = MVKB3D()[k]; return [v isKindOfClass:NSNumber.class] ? [v boolValue] : def; }
+static BOOL MVKB3DFollow(void) { id v = MVKB3D()[@"kb3dFollow"]; return [v isKindOfClass:NSNumber.class] ? [v boolValue] : YES; }
+static NSDictionary *MVKBBroadPrefs(void);
+// Số / bật-tắt: cài đặt riêng của CopyHTPN (nếu đã chỉnh) > cài đặt bàn phím BroadHTPN (nếu "theo bàn phím") > mặc định
+static id MVKBFromBroad(NSString *k) {
+    if (!MVKB3DFollow()) return nil;
+    NSDictionary *b = MVKBBroadPrefs();
+    id (^num)(NSString *) = ^id(NSString *x) { id v = b[x]; return [v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class] ? @([v doubleValue]) : nil; };
+    if ([k isEqualToString:@"kb3dDepth"]) return num(@"depth");
+    if ([k isEqualToString:@"kb3dRing"]) return num(@"ring");
+    if ([k isEqualToString:@"kb3dPress"]) return num(@"press");
+    if ([k isEqualToString:@"kb3dShadow"]) { NSNumber *v = num(@"shadow"); return v ? @(v.doubleValue * 100) : nil; }
+    if ([k isEqualToString:@"kb3dConcave"]) {
+        id on = b[@"concave"];
+        if ([on isKindOfClass:NSNumber.class] && ![on boolValue]) return @0;
+        return num(@"concaveAmt");
+    }
+    if ([k isEqualToString:@"kb3dFont"]) return @4;   // phông theo bàn phím
+    if ([k isEqualToString:@"kb3dGloss"]) { id v = b[@"gloss"]; return [v isKindOfClass:NSNumber.class] ? v : nil; }
+    return nil;
+}
+static CGFloat MVKB3DNum(NSString *k, CGFloat def) {
+    id v = MVKB3D()[k];
+    if (![v isKindOfClass:NSNumber.class]) v = MVKBFromBroad(k);
+    return [v isKindOfClass:NSNumber.class] ? [v doubleValue] : def;
+}
+static BOOL MVKB3DBool(NSString *k, BOOL def) {
+    id v = MVKB3D()[k];
+    if (![v isKindOfClass:NSNumber.class]) v = MVKBFromBroad(k);
+    return [v isKindOfClass:NSNumber.class] ? [v boolValue] : def;
+}
 static UIColor *MVKBHexStr(id v) {
     if (![v isKindOfClass:NSString.class]) return nil;
     NSString *h = [[v stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -84,7 +112,7 @@ static UIColor *MVKBBH(NSString *key, unsigned def) {
     NSDictionary *own = @{ @"bgColor": @"kb3dBg", @"faceTop": @"kb3dFaceTop", @"faceBot": @"kb3dFaceBot", @"ringTop": @"kb3dRingTop", @"ringBot": @"kb3dRingBot", @"baseColor": @"kb3dBase" };
     UIColor *c = MVKBHexStr(MVKB3D()[own[key] ?: @""]);
     if (c) return c;
-    if (MVKB3DBool(@"kb3dFollow", YES) && (c = MVKBHexStr(MVKBBroadPrefs()[key]))) return c;
+    if (MVKB3DFollow() && (c = MVKBHexStr(MVKBBroadPrefs()[key]))) return c;
     return MVKBHex(def, 1);
 }
 static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
@@ -291,7 +319,9 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         for (UIButton *b in gBtns) {
             b.backgroundColor = UIColor.clearColor;
             b.layer.borderWidth = 0;
-            b.tintColor = [self _textColor];
+            UIColor *bhText = (!gXText && gCText == 0 && MVKB3DFollow()) ? MVKBHexStr(MVKBBroadPrefs()[@"textColor"]) : nil;
+            b.tintColor = bhText ?: [self _textColor];
+            [b setTitleColor:b.tintColor forState:UIControlStateNormal];
             b.titleLabel.font = font;
             if (b.tag < (NSInteger)defs.count)
                 [b setImage:icons ? [UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] : nil forState:UIControlStateNormal];
@@ -302,6 +332,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     gBar.backgroundColor = [self _barColor];
     for (UIButton *b in gBtns) {
         if ([b isKindOfClass:MVKB3DButton.class]) { ((MVKB3DButton *)b).deco = NO; b.contentEdgeInsets = UIEdgeInsetsZero; }
+        [b setTitleColor:nil forState:UIControlStateNormal];
         b.backgroundColor = gXBtn ? MVKBHex(gXBtn & 0xFFFFFF, 1) : (gCBtn == 3 ? UIColor.clearColor : MVKBHex(kBtnColors[gCBtn], 1));
         b.layer.borderWidth = (!gXBorder && gCBorder == 1) ? 0 : 1;
         b.layer.borderColor = (gXBorder ? MVKBHex(gXBorder & 0xFFFFFF, 1) : MVKBHex(kBorderColors[gCBorder], 1)).CGColor;

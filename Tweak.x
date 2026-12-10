@@ -2,6 +2,7 @@
 #import <notify.h>
 #import <CoreText/CoreText.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "MVShared.h"
 #import "MVSettingsController.h"
 #import "MVStore.h"
@@ -880,51 +881,138 @@ static BOOL MVFBMatch(NSString *t) {
         || [t rangeOfString:@"submitted your post" options:o].location != NSNotFound;
 }
 
-// Facebook tự vẽ chữ nên không biết view nào chứa câu đó: khi thấy câu được dựng chữ,
-// tìm khung đen bo góc rộng gần hết màn hình ở nửa dưới, không nằm trong danh sách cuộn → giấu
-static BOOL MVFBInScroll(UIView *v) {
-    for (UIView *p = v.superview; p; p = p.superview) if ([p isKindOfClass:UIScrollView.class]) return YES;
-    return NO;
+// Facebook tự vẽ chữ nên không biết view nào chứa câu đó. Mỗi 0,7 giây quét các khung nổi (không nằm
+// trong danh sách cuộn) ở nửa dưới màn hình, rộng gần hết màn hình; khung nào có câu "chờ duyệt"
+// (hoặc vừa dựng câu đó) thì bấm nút X của nó, không được thì giấu đi.
+static CFAbsoluteTime gFBTextAt;
+static int gFBDumps;
+
+static void MVFBText(UIView *v, NSMutableString *out, int depth) {
+    if (depth > 12 || out.length > 2000) return;
+    NSString *t = nil;
+    @try { t = v.accessibilityLabel; } @catch (__unused id e) {}
+    if (!t && [v isKindOfClass:UILabel.class]) t = ((UILabel *)v).text;
+    if (!t && [v isKindOfClass:UITextView.class]) t = ((UITextView *)v).text;
+    if (t.length) { [out appendString:t]; [out appendString:@" "]; }
+    for (UIView *c in v.subviews) MVFBText(c, out, depth + 1);
 }
-static BOOL MVFBDark(UIView *v) {
-    UIColor *c = v.backgroundColor;
-    if (!c && v.layer.backgroundColor) c = [UIColor colorWithCGColor:v.layer.backgroundColor];
-    if (!c) return NO;
-    CGFloat w = 1, al = 0;
-    if (![c getWhite:&w alpha:&al]) {
-        CGFloat r, g, bb;
-        if (![c getRed:&r green:&g blue:&bb alpha:&al]) return NO;
-        w = (r + g + bb) / 3;
-    }
-    return al > 0.6 && w < 0.35;
-}
+
 static void MVFBCollect(UIView *v, UIWindow *win, NSMutableArray *out, int depth) {
-    if (depth > 40 || v.hidden || v.alpha < 0.05) return;
+    if (depth > 45 || v.hidden || v.alpha < 0.05) return;
     if ([v isKindOfClass:UIScrollView.class]) return;
     CGRect r = [v convertRect:v.bounds toView:nil];
     CGFloat W = win.bounds.size.width, H = win.bounds.size.height;
-    if (r.size.height >= 40 && r.size.height <= 150 && r.size.width >= W * 0.8 && r.size.width <= W + 1
-        && r.origin.y >= H * 0.45 && v.layer.cornerRadius >= 6 && MVFBDark(v))
+    if (r.size.height >= 36 && r.size.height <= 170 && r.size.width >= W * 0.75 && r.size.width <= W - 4 && r.origin.y >= H * 0.4)
         [out addObject:v];
     for (UIView *c in v.subviews) MVFBCollect(c, win, out, depth + 1);
 }
+
+static BOOL MVFBIsCloseLabel(NSString *t) {
+    if (!t.length || t.length > 20) return NO;
+    NSStringCompareOptions o = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    for (NSString *k in @[@"dong", @"đóng", @"close", @"dismiss", @"bo qua", @"an thong bao"])
+        if ([t rangeOfString:k options:o].location != NSNotFound) return YES;
+    return NO;
+}
+
+static UIView *MVFBFindClose(UIView *box) {
+    CGRect br = [box convertRect:box.bounds toView:nil];
+    UIView *best = nil; int bestScore = 0;
+    NSMutableArray *stack = [NSMutableArray arrayWithObject:box];
+    while (stack.count) {
+        UIView *v = stack.lastObject; [stack removeLastObject];
+        for (UIView *c in v.subviews) [stack addObject:c];
+        if (v == box || v.hidden) continue;
+        CGRect r = [v convertRect:v.bounds toView:nil];
+        if (r.size.width > 64 || r.size.height > 64 || r.size.width < 8) continue;
+        if (CGRectGetMidX(r) < CGRectGetMaxX(br) - 80) continue;           // nút X nằm sát mép phải
+        int sc = 1;
+        NSString *t = nil; @try { t = v.accessibilityLabel; } @catch (__unused id e) {}
+        if (MVFBIsCloseLabel(t)) sc += 10;
+        if ([v isKindOfClass:UIControl.class]) sc += 5;
+        if (v.gestureRecognizers.count) sc += 4;
+        if (sc > bestScore) { bestScore = sc; best = v; }
+    }
+    return best;
+}
+
+static void MVFBActivate(UIView *v) {
+    if (!v) return;
+    @try {
+        if ([v isKindOfClass:UIControl.class]) { [(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside]; return; }
+        for (UIView *p = v; p; p = p.superview) {
+            for (UIGestureRecognizer *g in p.gestureRecognizers) {
+                if (![g isKindOfClass:UITapGestureRecognizer.class]) continue;
+                NSArray *targets = [g valueForKey:@"_targets"];
+                for (id tg in targets) {
+                    id target = [tg valueForKey:@"_target"];
+                    Ivar iv = class_getInstanceVariable([tg class], "_action");
+                    if (!iv || !target) continue;
+                    SEL sel = *(SEL *)((__bridge void *)tg + ivar_getOffset(iv));
+                    if (sel && [target respondsToSelector:sel]) {
+                        ((void (*)(id, SEL, id))objc_msgSend)(target, sel, g);
+                        return;
+                    }
+                }
+            }
+            if (p == v.superview.superview) break;
+        }
+        [v accessibilityActivate];
+    } @catch (__unused id e) {}
+}
+
+static NSString *MVFBDescribe(UIView *v, int depth, int maxDepth) {
+    NSMutableString *s = [NSMutableString string];
+    CGRect r = [v convertRect:v.bounds toView:nil];
+    NSString *t = nil; @try { t = v.accessibilityLabel; } @catch (__unused id e) {}
+    [s appendFormat:@"%@%@ (%.0f,%.0f %.0fx%.0f) r%.0f%@%@%@\n", [@"" stringByPaddingToLength:depth * 2 withString:@" " startingAtIndex:0],
+        NSStringFromClass(v.class), r.origin.x, r.origin.y, r.size.width, r.size.height, v.layer.cornerRadius,
+        v.gestureRecognizers.count ? @" G" : @"", [v isKindOfClass:UIControl.class] ? @" C" : @"",
+        t.length ? [@" «" stringByAppendingFormat:@"%@»", t.length > 60 ? [t substringToIndex:60] : t] : @""];
+    if (depth < maxDepth) for (UIView *c in v.subviews) [s appendString:MVFBDescribe(c, depth + 1, maxDepth)];
+    return s;
+}
+
 static void MVFBSweep(void) {
+    if (!MVFBHideOn() || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    BOOL recent = CFAbsoluteTimeGetCurrent() - gFBTextAt < 3;
+    NSMutableString *dump = recent && gFBDumps < 2 ? [NSMutableString stringWithString:@"[FBDEBUG] chu cho duyet vua dung\n"] : nil;
     for (UIWindow *w in UIApplication.sharedApplication.windows) {
         if (w.hidden) continue;
         NSMutableArray *found = [NSMutableArray array];
         MVFBCollect(w, w, found, 0);
-        UIView *v = found.lastObject;                       // khung trên cùng
-        if (v && !MVFBInScroll(v)) { v.alpha = 0; v.hidden = YES; v.userInteractionEnabled = NO; }
+        for (UIView *v in found.reverseObjectEnumerator) {
+            NSMutableString *txt = [NSMutableString string];
+            MVFBText(v, txt, 0);
+            // Khung thông báo của Facebook: cách 2 mép ~12pt, cao 44–90pt, có nút X ở mép phải
+            CGRect r = [v convertRect:v.bounds toView:nil];
+            CGFloat W = w.bounds.size.width;
+            BOOL shape = r.size.height >= 44 && r.size.height <= 90 && r.origin.x >= 6 && r.origin.x <= 20
+                      && fabs(CGRectGetMaxX(r) - (W - r.origin.x)) < 3 && r.size.width >= W - 40;
+            UIView *xb = shape ? MVFBFindClose(v) : nil;
+            BOOL hit = MVFBMatch(txt) || (shape && xb && (recent || MVFBIsCloseLabel(xb.accessibilityLabel) || txt.length == 0 || [txt rangeOfString:@"duy" options:NSCaseInsensitiveSearch].location != NSNotFound));
+            if (dump && dump.length < 6000) [dump appendString:MVFBDescribe(v, 0, 3)];
+            if (!hit) continue;
+            UIView *x = xb ?: MVFBFindClose(v);
+            MVFBActivate(x);
+            __weak UIView *wv = v;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                UIView *b = wv;
+                if (b.window && !b.hidden) { b.alpha = 0; b.hidden = YES; b.userInteractionEnabled = NO; }
+            });
+            dump = nil;
+            break;
+        }
     }
+    if (dump) { gFBDumps++; gFBTextAt = 0; [UIPasteboard generalPasteboard].string = dump; }
 }
-static void MVFBTextSeen(void) {
-    static CFAbsoluteTime last;
-    if (CFAbsoluteTimeGetCurrent() - last < 0.5) return;
-    last = CFAbsoluteTimeGetCurrent();
+
+static void MVFBTextSeen(void) { gFBTextAt = CFAbsoluteTimeGetCurrent(); }
+
+static void MVFBStartTimer(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!MVFBHideOn()) return;
-        for (NSNumber *d in @[@0.05, @0.25, @0.6, @1.0, @1.6, @2.5])
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVFBSweep(); });
+        NSTimer *t = [NSTimer timerWithTimeInterval:0.7 repeats:YES block:^(__unused NSTimer *tm) { MVFBSweep(); }];
+        [[NSRunLoop mainRunLoop] addTimer:t forMode:NSRunLoopCommonModes];
     });
 }
 
@@ -1033,7 +1121,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
     if (!isSB && main.bundleIdentifier) {
-        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
+        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) { %init(FBSnack); MVFBStartTimer(); }
         // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];

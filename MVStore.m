@@ -278,6 +278,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 // the app's container can be read-only for the app (that silently lost changes before).
 - (void)_send:(NSDictionary *)cmd {
     if (!gClient) return;
+    if (!cmd[@"t"]) { NSMutableDictionary *m = [cmd mutableCopy]; m[@"t"] = @(NSDate.date.timeIntervalSince1970); cmd = m; }
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *name = [NSString stringWithFormat:@"%015.0f-%05lu.plist",
                       [NSDate date].timeIntervalSince1970 * 1000, (unsigned long)(++_cmdCounter % 100000)];
@@ -358,6 +359,15 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
 // SpringBoard: apply a change made in the in-app panel
 - (void)applyCommand:(NSDictionary *)c {
+    // lệnh cũ (gửi lúc máy khoá / SpringBoard bận, giờ mới đọc): làm nhưng không hiện thông báo đảo
+    NSNumber *t = c[@"t"];
+    BOOL stale = ![t isKindOfClass:NSNumber.class] || NSDate.date.timeIntervalSince1970 - t.doubleValue > 4;
+    [MVToast setMuted:stale];
+    [self _applyCommandBody:c];
+    [MVToast setMuted:NO];
+}
+
+- (void)_applyCommandBody:(NSDictionary *)c {
     NSString *op = c[@"op"];
     if (![op isEqualToString:@"syncState"])
         [MVStore log:@"apply %@ %@ (folders before: %lu)", op, c[@"name"] ?: c[@"uid"] ?: @"", (unsigned long)_folders.count];

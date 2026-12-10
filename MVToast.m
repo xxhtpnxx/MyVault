@@ -8,6 +8,7 @@ static UILabel *gLabel;
 static NSLayoutConstraint *gWidthC, *gHeightC;
 static UIView *gRow;
 static NSInteger gGen;
+static BOOL gMuted;
 static NSLayoutConstraint *gIconW, *gIconH;
 static CGFloat gW = 82, gH = 24, gGlow = 0.9;
 static BOOL gBorder = YES;
@@ -26,6 +27,10 @@ static CFAbsoluteTime gLastPaste;
 }
 
 // Vừa dán xong: lần ghi bộ nhớ tạm ngay sau đó là của chính mình, không báo "đã chép"
++ (void)setMuted:(BOOL)m { gMuted = m; }
+static CFAbsoluteTime gMuteUntil;
++ (void)muteFor:(double)seconds { gMuteUntil = CFAbsoluteTimeGetCurrent() + seconds; }
+
 + (void)suppressCopy { gLastPaste = CFAbsoluteTimeGetCurrent(); }
 
 + (void)_applyStyle:(UIColor *)color {
@@ -114,7 +119,7 @@ static CFAbsoluteTime gLastPaste;
 }
 
 + (void)_show:(NSString *)text symbol:(NSString *)sym color:(UIColor *)color {
-    if (!gOn) return;
+    if (!gOn || gMuted || CFAbsoluteTimeGetCurrent() < gMuteUntil) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         [self _ensure];
         NSInteger gen = ++gGen;

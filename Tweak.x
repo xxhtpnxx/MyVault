@@ -1326,6 +1326,10 @@ static BOOL MVFBScan(UIView *v, int depth) {
 
     if (isSB) {
         %init(SB);
+        {   // khoá / mở khoá máy: bộ nhớ tạm và lệnh tồn đọng được xử lý lúc này -> không hiện thông báo đảo
+            int lt;
+            notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) { [MVToast muteFor:4]; });
+        }
         [MVKeyBar start];
         MVKeyBar.openTab = ^(NSInteger tab) {
             [MVPanelController requestOpenTab:tab folderName:nil];

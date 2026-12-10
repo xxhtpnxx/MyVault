@@ -247,6 +247,63 @@ static MVFolder *MVASMatchFolder(MVFolder *group, NSArray<NSString *> *names, NS
 
 + (void)setAutoEnabled:(BOOL)on threshold:(NSInteger)threshold { gAutoOn = on; gAutoMin = MAX(50, MIN(threshold, 100)); }
 
+static NSDictionary *gFolderKW;
+
++ (void)setFolderKeywords:(NSDictionary *)map { gFolderKW = [map isKindOfClass:NSDictionary.class] ? map : @{}; }
+
++ (NSArray<NSString *> *)keywordsForFolder:(MVFolder *)f {
+    NSArray *a = f.uid ? gFolderKW[f.uid] : nil;
+    return [a isKindOfClass:NSArray.class] ? a : @[];
+}
+
++ (void)saveKeywords:(NSArray<NSString *> *)words forFolder:(MVFolder *)f {
+    if (!f.uid) return;
+    NSMutableDictionary *m = [gFolderKW ?: @{} mutableCopy];
+    if (words.count) m[f.uid] = words; else [m removeObjectForKey:f.uid];
+    gFolderKW = m;
+    [[MVStore shared] setSharedPref:@"folderKeywords" value:m];
+}
+
++ (NSArray<NSDictionary *> *)suggestionsFor:(MVItem *)item limit:(NSUInteger)limit {
+    if (item.type == MVItemTypeImage || !item.text.length) return @[];
+    NSString *t = MVASFold(item.text);
+    NSMutableArray *out = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    MVStore *st = [MVStore shared];
+    // 1) từ khoá riêng của thư mục (ưu tiên cao nhất)
+    for (NSString *uid in gFolderKW) {
+        MVFolder *f = [st folderWithID:uid];
+        if (!f) continue;
+        NSString *hit = nil; NSUInteger hits = 0;
+        for (NSString *w in gFolderKW[uid]) {
+            if (![w isKindOfClass:NSString.class]) continue;
+            NSString *fw = MVASFold(w);
+            if (fw.length < 3) continue;
+            if ([t rangeOfString:fw].location != NSNotFound) { hits++; if (!hit) hit = w; }
+        }
+        if (!hits) continue;
+        [out addObject:@{ @"folder": f, @"score": @(MIN(99, 90 + (NSInteger)hits * 3)),
+                          @"why": [NSString stringWithFormat:@"từ khoá riêng \"%@\"%@", hit, hits > 1 ? [NSString stringWithFormat:@" +%lu", (unsigned long)hits - 1] : @""] }];
+        [seen addObject:uid];
+    }
+    // 2) nhận diện chung cư / nguyên căn theo bộ từ khoá có sẵn (chỉ khi khớp được thư mục con)
+    NSDictionary *s = [self suggestionFor:item];
+    MVFolder *f = s[@"folder"];
+    if (f && ![seen containsObject:f.uid]) { [out addObject:@{ @"folder": f, @"score": s[@"score"], @"why": s[@"why"] ?: @"" }]; [seen addObject:f.uid]; }
+    // 3) tên thư mục con xuất hiện ngay trong tin
+    for (MVFolder *top in [st childrenOfFolder:nil]) for (MVFolder *c in [st childrenOfFolder:top]) {
+        if ([seen containsObject:c.uid]) continue;
+        NSString *core = MVASCore(c.name);                   // đã có dấu cách 2 đầu
+        if ([core stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length < 4) continue;
+        if ([t rangeOfString:core].location == NSNotFound) continue;
+        [out addObject:@{ @"folder": c, @"score": @70, @"why": [NSString stringWithFormat:@"tin có chữ \"%@\"", c.name] }];
+        [seen addObject:c.uid];
+    }
+    [out sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [b[@"score"] compare:a[@"score"]]; }];
+    if (out.count > limit) [out removeObjectsInRange:NSMakeRange(limit, out.count - limit)];
+    return out;
+}
+
 + (NSDictionary *)suggestionFor:(MVItem *)item {
     if (item.type == MVItemTypeImage || item.text.length < 8) return nil;
     NSString *raw = item.text;

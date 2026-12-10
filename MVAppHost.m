@@ -145,6 +145,7 @@ static void MVToast(NSString *text) {
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
     if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];
+    if (s[@"folderKeywords"]) [MVAutoSort setFolderKeywords:s[@"folderKeywords"]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];

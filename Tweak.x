@@ -121,6 +121,7 @@ static void MVLoadPrefs(void) {
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
+    [MVAutoSort setFolderKeywords:MVPref(@"folderKeywords", @{})];
     [MVAutoSort setAutoEnabled:[MVPref(@"autoSort", @NO) boolValue] threshold:[MVPref(@"autoSortMin", @85) integerValue]];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
@@ -250,6 +251,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
         @"autoPair": MVPref(@"autoPair", @YES),
         @"khoOwners": MVPref(@"khoOwners", @[]),
+        @"folderKeywords": MVPref(@"folderKeywords", @{}),
         @"pairAllFolders": MVPref(@"pairAllFolders", @YES),
         @"pairFolders": MVPref(@"pairFolders", @[]),
         @"autoPaste":    @(gAutoPaste),

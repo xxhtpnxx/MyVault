@@ -6,6 +6,12 @@
 @interface MVAutoSort : NSObject
 // { folder: MVFolder (có thể thiếu), group: MVFolder, type: @"CC"/@"NC", key: tên toà/khu, score: 0–100, why: lý do }
 + (NSDictionary *)suggestionFor:(MVItem *)item;
+// Gợi ý cho nút Gom: tối đa 3 thư mục { folder, score, why } (không gồm nhóm chung CHUNG CƯ / NGUYÊN CĂN)
++ (NSArray<NSDictionary *> *)suggestionsFor:(MVItem *)item limit:(NSUInteger)limit;
+// Từ khoá riêng của thư mục (uid → [từ]); lưu trong cài đặt "folderKeywords"
++ (void)setFolderKeywords:(NSDictionary *)map;
++ (NSArray<NSString *> *)keywordsForFolder:(MVFolder *)f;
++ (void)saveKeywords:(NSArray<NSString *> *)words forFolder:(MVFolder *)f;
 + (void)setAutoEnabled:(BOOL)on threshold:(NSInteger)threshold;
 + (void)itemCaptured:(MVItem *)item;   // SpringBoard: tin mới chép (tự xếp nếu bật)
 + (NSArray<MVItem *> *)moveItem:(MVItem *)item toFolder:(MVFolder *)folder;   // kèm tin ảnh ngay sau

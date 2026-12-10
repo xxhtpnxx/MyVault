@@ -2500,8 +2500,20 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *label) {
         [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(id _) { go(f); }]];
     };
-    MVFolder *sug = [store suggestedFolderForItem:text];
-    if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
+    MVItem *probe = text.type == MVItemTypeImage ? nil : text;
+    if (!probe) for (MVItem *i in items) if (i.type != MVItemTypeImage) { probe = i; break; }
+    NSArray *sugs = probe ? [MVAutoSort suggestionsFor:probe limit:3] : @[];
+    if (sugs.count) {
+        NSMutableString *msg = [NSMutableString stringWithString:@"Tin chữ trước, ảnh ngay sau\n"];
+        for (NSDictionary *g in sugs) [msg appendFormat:@"\n✨ %@ — %@", [g[@"folder"] name], g[@"why"]];
+        sheet.message = msg;
+    }
+    for (NSDictionary *g in sugs)
+        add(g[@"folder"], [NSString stringWithFormat:@"✨ %@  ·  %@%%", [g[@"folder"] name], g[@"score"]]);
+    if (!sugs.count) {
+        MVFolder *sug = [store suggestedFolderForItem:text];
+        if (sug) add(sug, [@"✨ Gợi ý: " stringByAppendingString:sug.name]);
+    }
     for (MVFolder *top in [store childrenOfFolder:nil]) {
         add(top, top.name);
         for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:c.name]);
@@ -3530,6 +3542,29 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     return [UISwipeActionsConfiguration configurationWithActions:@[save, gather]];
 }
 
+// Từ khoá riêng của thư mục: tin có các từ này được gợi ý vào thư mục khi bấm Gom / Tự xếp
+- (void)_editKeywords:(MVFolder *)f {
+    NSArray *cur = [MVAutoSort keywordsForFolder:f];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Từ khoá · %@", f.name]
+        message:@"Mỗi từ cách nhau dấu phẩy.\nVd: Nhuệ Giang, Bưu điện Hà Đông, chợ Hà Đông\nTin có các từ này sẽ được gợi ý vào thư mục này (không cần gõ dấu)."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) {
+        t.text = [cur componentsJoinedByString:@", "];
+        t.placeholder = @"từ 1, từ 2, …";
+        t.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSMutableArray *w = [NSMutableArray array];
+        for (NSString *p in [a.textFields.firstObject.text componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@",;\n"]]) {
+            NSString *x = [p stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (x.length >= 2 && ![w containsObject:x]) [w addObject:x];
+        }
+        [MVAutoSort saveKeywords:w forFolder:f];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 #pragma mark - Long-press menus
 
 - (UIContextMenuConfiguration *)tableView:(UITableView *)tv contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)ip point:(CGPoint)pt {
@@ -3547,6 +3582,9 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                 NSMutableArray *menu = [NSMutableArray array];
                 [menu addObject:[UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"]
                     identifier:nil handler:^(id _) { [ws _promptFolderName:f completion:nil]; }]];
+                NSUInteger kwn = [MVAutoSort keywordsForFolder:f].count;
+                [menu addObject:[UIAction actionWithTitle:(kwn ? [NSString stringWithFormat:@"Từ khoá… (%lu)", (unsigned long)kwn] : @"Từ khoá…")
+                    image:[UIImage systemImageNamed:@"tag"] identifier:nil handler:^(id _) { [ws _editKeywords:f]; }]];
                 BOOL isChild = f.parentID && [store folderWithID:f.parentID];
                 BOOL isGroup = [store childrenOfFolder:f].count > 0;
                 if (!isChild) {

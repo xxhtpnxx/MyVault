@@ -3,6 +3,7 @@
 // -> thư mục (CC - Mỗ Lao) -> căn (tin chữ + tin ảnh ngay sau) -> dán chữ rồi ảnh
 // -> báo FBMagic ("com.htpn.fbmagic/picked") để nó mở "Thêm nhóm" và tích nhóm.
 
+#import "MVAITemplates.h"
 #import "MVShared.h"
 #import "MVStore.h"
 #import <notify.h>
@@ -1549,23 +1550,21 @@ static NSString *MVKBStripCommission(NSString *t) {
     return [ph stringByReplacingMatchesInString:o options:0 range:NSMakeRange(0, o.length) withTemplate:@""];
 }
 
-void MVKBAIRewrite(NSString *orig, void (^done)(NSString *out, NSString *err)) {
+void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err)) {
     if (!MVAIOn()) { done(nil, @"Chưa bật Claude AI: Cài đặt → Facebook · FBMagic → Claude AI (cần API key), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();
     NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
+    NSString *body = templateBody.length ? templateBody : MVAIDefaultTemplates().firstObject[@"body"];
+    body = [body stringByReplacingOccurrencesOfString:@"{SĐT}" withString:phone];
+    body = [body stringByReplacingOccurrencesOfString:@"{SDT}" withString:phone];
     NSString *sys = [NSString stringWithFormat:
-        @"Bạn là môi giới cho thuê nhà ở Hà Nội, viết lại tin đăng Facebook bằng tiếng Việt theo ĐÚNG khung sau (giữ nguyên các emoji đầu mục):\n\n"
-        @"✨ Cho Thuê <loại nhà> <tên dự án/phố/khu> [<diện tích> - <số phòng ngủ hoặc số tầng>] | <điểm nổi bật ngắn> 📌\n\n"
-        @"🏠 Tổng quan căn <hộ/nhà>:\n• <ý 1>\n• <ý 2>\n• <…>\n\n"
-        @"📍 Khu vực & Vị trí:\n• <vị trí, đường, tiện ích quanh>\n\n"
-        @"💰 Giá thuê: <giá>\n\n"
-        @"📞 Hẹn xem thực tế: %@\n\n"
-        @"<3-5 hashtag viết thường, không dấu, ngắn, vd #chothue #nguyencan #yennghia #hadong>\n\n"
+        @"Bạn là môi giới cho thuê nhà ở Hà Nội, viết lại tin đăng Facebook bằng tiếng Việt theo ĐÚNG khung sau (giữ nguyên emoji, cách xuống dòng và bố cục; chỗ <…> là phần bạn điền từ bản gốc, bỏ dòng nào bản gốc không có thông tin):\n\n"
+        @"%@\n\n"
         @"QUY TẮC:\n"
         @"1. Giữ CHÍNH XÁC giá, diện tích, số tầng, số phòng, tên dự án/đường/khu, nội thất, công năng.\n"
         @"2. BỎ HẲN mọi thông tin hoa hồng/phí môi giới (HH, phí %%, hoa hồng) và số điện thoại/tên nguồn trong bản gốc; số liên hệ luôn là %@.\n"
         @"3. Không bịa thêm thông tin. Mỗi lần đổi cách diễn đạt các ý cho khác nhau nhưng tự nhiên.\n"
-        @"4. Tiêu đề viết hoa chữ cái đầu mỗi từ. Không dùng markdown (**, #tiêu đề).\n"
-        @"Chỉ trả về bài đăng.", phone, phone];
+        @"4. Hashtag (nếu khung có) viết thường, không dấu. Không dùng markdown (**, # tiêu đề).\n"
+        @"Chỉ trả về bài đăng.", body, phone];
     MVAIRequestWith(orig, sys, MVKBStripCommission(orig), done);
 }

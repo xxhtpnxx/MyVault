@@ -5,7 +5,8 @@
 #import "MVAppHost.h"
 #import "MVAutoSort.h"
 #import "MVStore.h"
-extern void MVKBAIRewrite(NSString *orig, void (^done)(NSString *out, NSString *err));
+#import "MVAITemplates.h"
+extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
 static UIWindow *gWin;          // dự phòng khi không tìm thấy khung bàn phím
@@ -246,6 +247,21 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
                     done(acts);
                 }]]];
                 btn.showsMenuAsPrimaryAction = YES;
+            }
+        } else if ([b[2] isEqualToString:@"ai"] && ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+            // AI: bấm là hiện danh sách mẫu bài, chọn mẫu nào AI viết theo khung đó
+            if (@available(iOS 15.0, *)) {
+                btn.menu = [UIMenu menuWithTitle:@"✨ Viết lại theo mẫu" children:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+                    NSMutableArray *acts = [NSMutableArray array];
+                    for (NSDictionary *t in [MVKeyBar _aiTemplates]) {
+                        NSString *body = t[@"body"];
+                        [acts addObject:[UIAction actionWithTitle:t[@"name"] image:[UIImage systemImageNamed:@"sparkles"] identifier:nil handler:^(id _) { [MVKeyBar _aiWith:body]; }]];
+                    }
+                    done(acts);
+                }]]];
+                btn.showsMenuAsPrimaryAction = YES;
+            } else {
+                [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
             }
         } else if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
             UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_clearHold:)];
@@ -552,7 +568,14 @@ static NSString *gSnippetsSB;
     [ti replaceRange:[ti textRangeFromPosition:end toPosition:end] withText:[([txt hasSuffix:@"\n"] ? @"\n" : @"\n\n") stringByAppendingString:tags]];
 }
 
-+ (void)_ai {
++ (void)_ai { [self _aiWith:nil]; }
+
++ (NSArray<NSDictionary *> *)_aiTemplates {
+    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    return MVAITemplatesFrom([NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"aiTemplates"]);
+}
+
++ (void)_aiWith:(NSString *)body {
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Nút AI dùng trong app (Facebook, Zalo…)"]; return; }
     UITextRange *all = nil; id<UITextInput> ti = nil;
     NSString *txt = [self _fieldText:&all input:&ti];
@@ -560,7 +583,7 @@ static NSString *gSnippetsSB;
     if (!fromField) txt = [UIPasteboard generalPasteboard].string ?: @"";
     if (txt.length < 20) { [self _flash:@"Cần bài viết (ô gõ hoặc bộ nhớ tạm) để AI viết lại"]; return; }
     [self _flash:@"✨ Claude đang viết lại…"];
-    MVKBAIRewrite(txt, ^(NSString *out, NSString *err) {
+    MVKBAIRewrite(txt, body, ^(NSString *out, NSString *err) {
         if (!out.length) { [self _flash:err ?: @"AI lỗi"]; return; }
         UITextRange *now = nil; id<UITextInput> t2 = nil;
         [self _fieldText:&now input:&t2];

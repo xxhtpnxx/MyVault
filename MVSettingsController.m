@@ -1,3 +1,4 @@
+#import "MVAITemplates.h"
 #import "MVSettingsController.h"
 #import "MVStore.h"
 #import "MVShared.h"
@@ -306,7 +307,7 @@ static NSString *MVClientSettingsPath(void) {
                    || [cell isEqualToString:@"PSSegmentCell"] || [cell isEqualToString:@"PSLinkListCell"]
                    || [cell isEqualToString:@"PSEditTextCell"] || [cell isEqualToString:@"PSSecureEditTextCell"]
                    || [cell isEqualToString:@"PSStaticTextCell"]
-                   || ([cell isEqualToString:@"PSLinkCell"] && ([it[@"pageLink"] length] || [it[@"customController"] isEqual:@"MVKeyOrderController"] || [it[@"customController"] isEqual:@"MVSnippetsController"]));
+                   || ([cell isEqualToString:@"PSLinkCell"] && ([it[@"pageLink"] length] || [it[@"customController"] isEqual:@"MVKeyOrderController"] || [it[@"customController"] isEqual:@"MVSnippetsController"] || [it[@"customController"] isEqual:@"MVAITemplatesController"]));
         if (!usable) continue;
         if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![cell isEqualToString:@"PSLinkCell"] && ![it[@"key"] length]) continue;
         if ([MVPrivateKeys() containsObject:it[@"key"]]) continue;
@@ -521,6 +522,15 @@ static NSString *MVSliderText(double v) {
     NSDictionary *it = _sections[ip.section].rows[ip.row];
     NSString *kind = it[@"cell"];
     __weak typeof(self) ws = self;
+    if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVAITemplatesController"]) {
+        MVAITemplateEditor *k = [MVAITemplateEditor new];
+        k.templates = _values[@"aiTemplates"];
+        k.cellColor = MVColorItemCard;
+        k.onSave = ^(NSArray *arr) { [ws _set:arr for:@{ @"key": @"aiTemplates" }]; };
+        if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
+        else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
+        return;
+    }
     if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVSnippetsController"]) {
         MVSnippetPanel *k = [MVSnippetPanel new];
         id raw = _values[@"keyBarSnippets"];

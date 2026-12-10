@@ -3,6 +3,7 @@
 #import <Preferences/PSViewController.h>
 #import <notify.h>
 #import "MVShared.h"
+#import "MVAITemplates.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface MVRootListController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
@@ -707,4 +708,30 @@ static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
     if (st == UITableViewCellEditingStyleDelete) { [_list removeObjectAtIndex:ip.row]; [self _save]; }
 }
 
+@end
+
+// Mẫu bài cho nút AI (dùng chung bảng sửa với cài đặt trong bảng CopyHTPN)
+@interface MVAITemplatesController : PSViewController
+@end
+@implementation MVAITemplatesController {
+    MVAITemplateEditor *_ed;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Mẫu bài AI";
+    _ed = [MVAITemplateEditor new];
+    _ed.templates = MVPrefValue(@"aiTemplates");
+    _ed.onSave = ^(NSArray *arr) {
+        CFPreferencesSetAppValue(CFSTR("aiTemplates"), (__bridge CFArrayRef)arr, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyPrefs);
+    };
+    [self addChildViewController:_ed];
+    _ed.view.frame = self.view.bounds;
+    _ed.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:_ed.view];
+    [_ed didMoveToParentViewController:self];
+    self.navigationItem.rightBarButtonItems = _ed.navigationItem.rightBarButtonItems;
+}
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; self.navigationItem.rightBarButtonItems = _ed.navigationItem.rightBarButtonItems; }
 @end

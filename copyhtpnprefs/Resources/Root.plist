@@ -1319,6 +1319,20 @@
 			<string>text.bubble.fill</string>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVAITemplatesController</string>
+			<key>iconColor</key>
+			<string>BF5AF2</string>
+			<key>label</key>
+			<string>Mẫu bài cho nút AI</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>sparkles</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>

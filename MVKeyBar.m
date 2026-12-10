@@ -294,6 +294,35 @@ static MVKBHolder *gHolder;
     return w;
 }
 
++ (BOOL)coverClassOf:(UIResponder *)r base:(Class)base {
+    if (!gOn || !gStarted || !r) return NO;
+    SEL sel = @selector(inputAccessoryView);
+    static NSMutableSet *done;
+    if (!done) done = [NSMutableSet set];
+    BOOL added = NO;
+    // mọi lớp giữa lớp thật và lớp gốc có viết lại inputAccessoryView
+    for (Class c = object_getClass(r); c && c != base; c = class_getSuperclass(c)) {
+        NSString *name = NSStringFromClass(c);
+        if ([done containsObject:name]) continue;
+        Method m = class_getInstanceMethod(c, sel);
+        Method sm = class_getInstanceMethod(class_getSuperclass(c), sel);
+        if (!m || (sm && method_getImplementation(m) == method_getImplementation(sm))) continue;
+        Method own = NULL; unsigned n = 0;
+        Method *list = class_copyMethodList(c, &n);
+        for (unsigned i = 0; i < n; i++) if (method_getName(list[i]) == sel) { own = list[i]; break; }
+        free(list);
+        if (!own) continue;
+        [done addObject:name];
+        IMP orig = method_getImplementation(own);
+        method_setImplementation(own, imp_implementationWithBlock(^UIView *(id me) {
+            UIView *o = ((UIView *(*)(id, SEL))orig)(me, sel);
+            return [MVKeyBar accessoryFor:me original:o];
+        }));
+        added = YES;
+    }
+    return added;
+}
+
 + (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v {
     return gBar && !gBar.hidden && gBar.superview == v && CGRectContainsPoint(gBar.frame, p);
 }

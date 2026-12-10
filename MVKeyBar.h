@@ -8,6 +8,9 @@
 + (BOOL)isActive;                                     // đang chạy trong app này + đang bật
 + (CGFloat)barHeight;
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig;   // gắn thanh làm inputAccessoryView của ô gõ
+// Lớp con tự viết lại inputAccessoryView (vd ô Tìm kiếm của màn hình chính): gắn thêm thanh vào lớp đó.
+// Trả về YES nếu vừa gắn (cần reloadInputViews).
++ (BOOL)coverClassOf:(UIResponder *)r base:(Class)base;
 + (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v;   // chạm vào thanh (nằm ngoài khung bàn phím)
 // báo cho app bàn phím cao thêm đúng bằng thanh nút -> ô nhập chữ của app tự đẩy lên, không bị che
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info;

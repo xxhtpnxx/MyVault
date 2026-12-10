@@ -72,6 +72,8 @@ static NSArray<NSString *> *MVASProjectAreaList(NSString *project) {
         if (x.length && ![x isEqualToString:@"Hà Đông"]) [out addObject:x];
     }
     NSString *np = MVASFold(project);
+    // Toà thuộc KĐT Văn Khê dù script ghi khu "Tố Hữu" (thư mục của bạn là "Văn Khê")
+    if ([np rangeOfString:@" pride "].location != NSNotFound || [np rangeOfString:@" landmark "].location != NSNotFound) [out insertObject:@"Văn Khê" atIndex:0];
     for (NSString *a in @[@"Xa La", @"Dương Nội", @"Văn Quán", @"Văn Khê", @"Mỗ Lao", @"Vạn Phúc", @"Văn Phú", @"Phú Lãm", @"Yên Nghĩa",
                           @"Kiến Hưng", @"Thanh Hà", @"An Hưng", @"Tố Hữu", @"Quang Trung", @"Trung Văn"])
         if ([np rangeOfString:MVASFold(a)].location != NSNotFound && ![out containsObject:a]) [out addObject:a];
@@ -223,11 +225,13 @@ static MVFolder *MVASMatchFolder(MVFolder *group, NSArray<NSString *> *names, NS
     MVFolder *best = nil; NSInteger bestLv = 0, bestRank = 99; NSUInteger bestLen = 0;
     for (NSUInteger r = 0; r < names.count; r++) {
         NSString *c = MVASFold(names[r]);
+        NSInteger contained = 0;                 // "La Khê" nằm trong cả "Nam La Khê", "Giếng Sen La Khê"… -> không đoán
+        for (MVFolder *k in kids) if ([MVASCore(k.name) rangeOfString:c].location != NSNotFound && ![MVASCore(k.name) isEqualToString:c]) contained++;
         for (MVFolder *k in kids) {
             NSString *core = MVASCore(k.name);
             if (core.length < 3) continue;
             NSInteger lv = [c isEqualToString:core] ? 3 : [c rangeOfString:core].location != NSNotFound ? 2 : [core rangeOfString:c].location != NSNotFound ? 1 : 0;
-            if (!lv) continue;
+            if (!lv || (lv == 1 && contained > 1)) continue;
             if (lv > bestLv || (lv == bestLv && (NSInteger)r < bestRank) || (lv == bestLv && (NSInteger)r == bestRank && core.length > bestLen)) {
                 best = k; bestLv = lv; bestRank = r; bestLen = core.length;
             }

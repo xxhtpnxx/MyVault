@@ -198,7 +198,7 @@ static void MVLoadPrefs(void) {
         // tuỳ chỉnh phím 3D: ghi ra file cho app (sandbox) đọc
         NSMutableDictionary *k3 = [NSMutableDictionary dictionary];
         for (NSString *k in @[ @"kb3dFollow", @"kb3dBg", @"kb3dFaceTop", @"kb3dFaceBot", @"kb3dRingTop", @"kb3dRingBot", @"kb3dBase",
-                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons" ]) {
+                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons", @"kb3dGlossWidth", @"kb3dGlossHeight", @"kb3dGlossAlpha" ]) {
             id v = MVPref(k, nil);
             if (v) k3[k] = v;
         }

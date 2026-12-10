@@ -118,7 +118,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     _inner.fillColor = UIColor.blackColor.CGColor; _inner.shadowColor = UIColor.blackColor.CGColor;
     _gloss = [CAGradientLayer layer];
     _decoL = [CALayer layer];   // mọi lớp vẽ phím gom vào 1 lớp, luôn nằm dưới icon + chữ
-    for (CALayer *l in @[ _shadow, _base, _ring, _face, _inner, _gloss ]) [_decoL addSublayer:l];
+    for (CALayer *l in @[ _shadow, _base, _ring, _face, _inner ]) [_decoL addSublayer:l];
+    [_face addSublayer:_gloss];   // nằm trong mặt phím: phủ đầy vẫn bo theo mặt phím
     [self.layer insertSublayer:_decoL atIndex:0];
 }
 - (void)setDeco:(BOOL)d {
@@ -172,9 +173,13 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CGFloat k = p ? 0.6 : 1;
     _inner.hidden = conc <= 0.01;
     _inner.shadowOffset = CGSizeMake(0, (1 + 3.5 * conc) * k); _inner.shadowRadius = (1.5 + 3.5 * conc) * k; _inner.shadowOpacity = 0.3 + 0.65 * conc;
-    _gloss.frame = CGRectMake(faceR.origin.x + faceR.size.width * 0.15, CGRectGetMaxY(faceR) - faceR.size.height * 0.38, faceR.size.width * 0.7, faceR.size.height * 0.34);
-    _gloss.colors = @[ (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.14].CGColor ];
-    _gloss.cornerRadius = MIN(_gloss.bounds.size.width, _gloss.bounds.size.height) / 2;
+    // vệt sáng: bề ngang theo cài đặt (100% = phủ đầy mặt phím), cắt gọn theo viền mặt phím
+    CGFloat gw = MAX(0, MIN(MVKB3DNum(@"kb3dGlossWidth", 70), 100)) / 100.0;
+    CGFloat gh = MAX(0, MIN(MVKB3DNum(@"kb3dGlossHeight", 34), 100)) / 100.0;
+    CGFloat ga = MAX(0, MIN(MVKB3DNum(@"kb3dGlossAlpha", 14), 60)) / 100.0;
+    _gloss.frame = CGRectMake(faceR.size.width * (1 - gw) / 2, faceR.size.height * (1 - gh), faceR.size.width * gw, faceR.size.height * gh);
+    _gloss.colors = @[ (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:ga].CGColor ];
+    _gloss.cornerRadius = gw >= 0.99 ? 0 : MIN(_gloss.bounds.size.width, _gloss.bounds.size.height) / 2;
     _gloss.hidden = !MVKB3DBool(@"kb3dGloss", YES);
     [CATransaction commit];
 }

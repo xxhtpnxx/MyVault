@@ -222,7 +222,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         btn.layer.cornerRadius = 8;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = MVKBHex(0x3a3a3c, 1).CGColor;
-        if ([b[2] isEqualToString:@"snip"]) {       // Mẫu: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
+        if ([b[2] isEqualToString:@"snip"] && @available(iOS 15.0, *)) {       // Mẫu: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
             btn.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
                 NSMutableArray *acts = [NSMutableArray array];
                 for (NSString *sn in [MVKeyBar _snippets])

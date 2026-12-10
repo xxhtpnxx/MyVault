@@ -5,6 +5,7 @@
 #import "MVKho.h"
 #import "MVItemCell.h"
 #import "MVAutoSort.h"
+#import "MVKhach.h"
 #import "MVCardContainer.h"
 #import <notify.h>
 #import <dlfcn.h>
@@ -146,6 +147,7 @@ static void MVToast(NSString *text) {
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
     if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];
     if (s[@"folderKeywords"]) [MVAutoSort setFolderKeywords:s[@"folderKeywords"]];
+    if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"khachBook"]) [MVKhach setBook:s[@"allPrefs"][@"khachBook"]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];

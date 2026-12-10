@@ -1,0 +1,15 @@
+#import <UIKit/UIKit.h>
+@class MVItem;
+
+// 👥 Sổ khách ghép căn: lưu khách + nhu cầu, tự ghép với các căn trong Yêu thích (có % hợp và lý do),
+// tin mẫu, gửi nhiều căn qua Zalo, nhắc chăm khách, hẹn đi xem. Dữ liệu lưu ở cài đặt "khachBook".
+@interface MVKhach : NSObject
++ (void)setBook:(id)raw;                       // từ cài đặt (SpringBoard) hoặc settings.plist (trong app)
++ (NSArray<NSMutableDictionary *> *)book;
++ (void)saveBook:(NSArray<NSDictionary *> *)book;
++ (NSDictionary *)parseNeed:(NSString *)chat;  // đọc nhu cầu từ đoạn chat (khu, giá, m², tầng, loại, SĐT)
+@end
+
+// Màn hình chính (đẩy vào navigation của bảng CopyHTPN)
+@interface MVKhachController : UITableViewController
+@end

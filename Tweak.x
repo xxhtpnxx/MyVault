@@ -11,6 +11,7 @@
 #import "MVPanelController.h"
 #import "MVKho.h"
 #import "MVAutoSort.h"
+#import "MVKhach.h"
 #import "MVKeyBar.h"
 #import "MVToast.h"
 #import "MVEditSession.h"
@@ -122,6 +123,7 @@ static void MVLoadPrefs(void) {
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
     [MVAutoSort setFolderKeywords:MVPref(@"folderKeywords", @{})];
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) [MVKhach setBook:MVPref(@"khachBook", @[])];
     [MVAutoSort setAutoEnabled:[MVPref(@"autoSort", @NO) boolValue] threshold:[MVPref(@"autoSortMin", @85) integerValue]];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];

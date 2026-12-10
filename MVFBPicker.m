@@ -88,6 +88,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (void)_guard:(NSDictionary *)L then:(void (^)(void))ok;
 + (void)_pasteListing:(NSDictionary *)L folder:(MVFolder *)folder;
 + (void)_showRentedIn:(MVFolder *)folder mark:(BOOL)mark;
++ (NSArray<NSDictionary *> *)_allListingsIn:(MVFolder *)folder;
 @end
 
 // ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
@@ -410,7 +411,7 @@ static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAga
             for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
-        if (out && !MVAIValid(checkAgainst ?: orig, out)) { out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
+        if (out && !(checkAgainst && !checkAgainst.length) && !MVAIValid(checkAgainst ?: orig, out)) {   // "" = không kiểm số liệu out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];
 }
@@ -1859,4 +1860,50 @@ void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString
         @"4. Hashtag (nếu khung có) viết thường, không dấu. Không dùng markdown (**, # tiêu đề).\n"
         @"Chỉ trả về bài đăng.", body, phone];
     MVAIRequestWith(orig, sys, MVKBStripCommission(orig), done);
+}
+
+// ---- Sổ khách (MVKhach.m) ----
+BOOL MVKHAIAvailable(void) { return MVAIOn(); }
+
+// Claude đọc đoạn chat của khách -> nhu cầu (JSON)
+void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *err)) {
+    if (!MVAIOn()) { done(nil, @"chưa bật Claude AI"); return; }
+    NSString *sys = @"Bạn đọc tin nhắn của khách thuê nhà ở Hà Nội và trích nhu cầu. Chỉ trả về MỘT object JSON, không giải thích, dạng:\n"
+        @"{\"name\":\"tên/cách xưng hô nếu có\",\"phone\":\"SĐT nếu có\",\"areas\":[\"khu/phường/dự án, viết có dấu\"],"
+        @"\"pmin\":số triệu/tháng hoặc 0,\"pmax\":số triệu/tháng hoặc 0,\"m2\":diện tích tối thiểu hoặc 0,\"floors\":số tầng tối thiểu hoặc 0,"
+        @"\"type\":\"Nguyên căn\" | \"Chung cư\" | \"MBKD\" | \"Phòng trọ\" | \"\",\"note\":\"yêu cầu khác ngắn gọn (ô tô, số người, thú cưng, thời gian vào ở)\"}\n"
+        @"Nếu khách nói \"tầm 15tr\" thì pmin 13, pmax 17. \"dưới 20tr\" thì pmax 20.";
+    MVAIRequestWith(chat, sys, @"", ^(NSString *out, NSString *err) {
+        if (!out) { done(nil, err); return; }
+        NSRange a = [out rangeOfString:@"{"], b = [out rangeOfString:@"}" options:NSBackwardsSearch];
+        NSDictionary *j = nil;
+        if (a.location != NSNotFound && b.location != NSNotFound && b.location > a.location)
+            j = [NSJSONSerialization JSONObjectWithData:[[out substringWithRange:NSMakeRange(a.location, b.location - a.location + 1)] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![j isKindOfClass:NSDictionary.class]) { done(nil, @"Claude trả về sai dạng"); return; }
+        done(j, nil);
+    });
+}
+
+// Gửi nhiều căn từ Sổ khách: trong Zalo / Messenger dán lời chào rồi lần lượt từng căn (chữ + ảnh)
+BOOL MVFBSendItemsHere(NSArray<MVItem *> *texts, NSString *greeting) {
+    NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+    if (![bid isEqualToString:kZaloApp] && ![bid isEqualToString:@"com.facebook.Messenger"]) return NO;
+    MVStore *st = [MVStore shared];
+    NSMutableArray *Ls = [NSMutableArray array];
+    if (greeting.length) {
+        MVItem *g = [MVItem new];
+        g.uid = NSUUID.UUID.UUIDString; g.type = MVItemTypeText; g.text = greeting; g.date = NSDate.date;
+        [Ls addObject:@{ @"text": g }];
+    }
+    for (MVItem *t in texts) {
+        MVFolder *f = t.folderID ? [st folderWithID:t.folderID] : nil;
+        NSDictionary *found = nil;
+        if (f) for (NSDictionary *L in [MVFBPicker _allListingsIn:f]) if ([((MVItem *)L[@"text"]).uid isEqualToString:t.uid]) { found = L; break; }
+        [Ls addObject:found ?: @{ @"text": t }];
+    }
+    gSendMode = YES;
+    gFBResponder = nil;
+    [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
+    [MVFBPicker _sendListings:Ls];
+    return YES;
 }

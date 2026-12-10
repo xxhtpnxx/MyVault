@@ -15,6 +15,7 @@
 #import "MVAppHost.h"
 #import "MVKho.h"
 #import "MVAutoSort.h"
+#import "MVKhach.h"
 #import "MVImageTrim.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -1305,7 +1306,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
                 options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
-                    [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }]]],
+                    [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],
+                    [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }]]],
                 [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
                 [self _purgeMenu], [self _trashAction]]];
 }
@@ -1339,7 +1341,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
                                          identifier:nil handler:^(id _) { [ws _confirmDeleteHistoryPhotos]; }];
     delPhotos.attributes = UIMenuElementAttributesDestructive;
     UIAction *autoSort = [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }];
-    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[autoSort, sortItems, pickItems, delPhotos]];
+    UIAction *khach = [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }];
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[khach, autoSort, sortItems, pickItems, delPhotos]];
     return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 
@@ -1758,6 +1761,10 @@ static NSString *MVOTFold(NSString *s) {
             [self _moveListItemFrom:from to:at];
         }
     }
+}
+
+- (void)_showKhach {
+    [self.navigationController pushViewController:[MVKhachController new] animated:YES];
 }
 
 - (void)_showAutoSort {

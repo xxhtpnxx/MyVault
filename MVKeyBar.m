@@ -10,6 +10,9 @@ extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(N
 
 static BOOL gOn = NO, gStarted = NO;
 static BOOL gInsideNow = NO;   // thanh đang nằm TRONG bàn phím hệ thống (như SquidExtender)
+static BOOL gInsideFailed = NO; // bàn phím không cao thêm được -> quay về thanh phụ
+static CFAbsoluteTime gInsideSince;
+extern CGFloat MVKBBaseHeight(void);
 static UIWindow *gWin;          // dự phòng khi không tìm thấy khung bàn phím
 static UIView *gBar;            // thanh nút: gắn thẳng lên khung bàn phím để đi liền cùng bàn phím
 static NSMutableArray<UIButton *> *gBtns;
@@ -570,6 +573,17 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     }
     CGFloat bh = kBarH, W = impl.bounds.size.width;
     if (impl.bounds.size.height < bh + 100) return;   // chưa đủ cao (chưa nhận chiều cao mới)
+    CGFloat base = MVKBBaseHeight();
+    if (base > 0 && impl.bounds.size.height < base + bh - 2) {
+        // bàn phím chưa cao thêm: không dời phím (tránh che hàng dưới), quay về thanh phụ
+        if (CFAbsoluteTimeGetCurrent() - gInsideSince > 1.5 && !gInsideFailed) {
+            gInsideFailed = YES; gInsideNow = NO;
+            if (gBar.superview == impl) [gBar removeFromSuperview];
+            UIResponder *r = [self _responder];
+            if ([r respondsToSelector:@selector(reloadInputViews)]) [r reloadInputViews];
+        }
+        return;
+    }
     for (UIView *v in impl.subviews) {
         if (v == gBar || ![NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) continue;
         CGRect f = v.frame;
@@ -608,10 +622,10 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
         if (!search) { gInsideNow = NO; return orig; }
     }
     // Gắn trong bàn phím (mặc định) khi là bàn phím hệ thống: app không thấy thanh phụ nào
-    BOOL wantInside = MVKB3DNum(@"keyBarMount", 0) == 0 && MVKBSystemKeyboard(r);
+    BOOL wantInside = !gInsideFailed && MVKB3DNum(@"keyBarMount", 0) == 0 && MVKBSystemKeyboard(r);
     if (wantInside) {
         if (!gInsideNow) {
-            gInsideNow = YES;
+            gInsideNow = YES; gInsideSince = CFAbsoluteTimeGetCurrent();
             __weak UIResponder *wr = r;
             dispatch_async(dispatch_get_main_queue(), ^{   // bàn phím tính lại chiều cao (cao thêm bằng thanh)
                 UIResponder *rr = wr;

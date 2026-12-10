@@ -340,12 +340,21 @@ static void MVStorageStats(MVActionDone done) {
 
 // ---- Thanh nút gắn TRONG bàn phím hệ thống (như SquidExtender): bàn phím cao thêm đúng bằng thanh,
 //      phím dời xuống, thanh nằm ở phần trên cùng của chính bàn phím -> đi liền một khối, app không thấy thanh phụ
-static CGSize (*orig_kbDefSize)(id, SEL, long long);
-static CGSize mv_kbDefSize(id self, SEL _cmd, long long o) {
-    CGSize s = orig_kbDefSize(self, _cmd, o);
-    if ([MVKeyBar insideActive]) s.height += [MVKeyBar barHeight];
-    return s;
-}
+// Chiều cao bàn phím: hook mọi hàm tính cỡ, chỉ lời gọi ngoài cùng cộng thêm chiều cao thanh (không cộng 2 lần)
+static int gKBSizeDepth;
+static CGFloat gKBBaseH;   // chiều cao gốc gần nhất (để biết bàn phím đã thật sự cao thêm chưa)
+#define MV_SIZE_HOOK(name) \
+static CGSize (*orig_##name)(id, SEL, long long); \
+static CGSize mv_##name(id self, SEL _cmd, long long o) { \
+    gKBSizeDepth++; CGSize s = orig_##name(self, _cmd, o); gKBSizeDepth--; \
+    if (gKBSizeDepth == 0 && s.height > 100) { gKBBaseH = s.height; if ([MVKeyBar insideActive]) s.height += [MVKeyBar barHeight]; } \
+    return s; }
+MV_SIZE_HOOK(kbSize1)
+MV_SIZE_HOOK(kbSize2)
+MV_SIZE_HOOK(kbSize3)
+MV_SIZE_HOOK(kbSize4)
+MV_SIZE_HOOK(kbSize5)
+CGFloat MVKBBaseHeight(void) { return gKBBaseH; }
 static void (*orig_kbImplLayout)(id, SEL);
 static void mv_kbImplLayout(id self, SEL _cmd) {
     orig_kbImplLayout(self, _cmd);
@@ -354,9 +363,13 @@ static void mv_kbImplLayout(id self, SEL _cmd) {
 static void MVKBInstallInsideHooks(void) {
     Class impl = NSClassFromString(@"UIKeyboardImpl");
     if (!impl) return;
-    Class meta = object_getClass(impl);
-    SEL ds = @selector(defaultSizeForInterfaceOrientation:);
-    if (class_getInstanceMethod(meta, ds)) MSHookMessageEx(meta, ds, (IMP)mv_kbDefSize, (IMP *)&orig_kbDefSize);
+    Class meta = object_getClass(impl), kmeta = object_getClass(NSClassFromString(@"UIKeyboard"));
+    SEL sz = @selector(sizeForInterfaceOrientation:), ds = @selector(defaultSizeForInterfaceOrientation:), ks = @selector(keyboardSizeForInterfaceOrientation:);
+    if (class_getInstanceMethod(meta, sz)) MSHookMessageEx(meta, sz, (IMP)mv_kbSize1, (IMP *)&orig_kbSize1);
+    if (class_getInstanceMethod(meta, ds)) MSHookMessageEx(meta, ds, (IMP)mv_kbSize2, (IMP *)&orig_kbSize2);
+    if (class_getInstanceMethod(meta, ks)) MSHookMessageEx(meta, ks, (IMP)mv_kbSize3, (IMP *)&orig_kbSize3);
+    if (kmeta && class_getInstanceMethod(kmeta, sz)) MSHookMessageEx(kmeta, sz, (IMP)mv_kbSize4, (IMP *)&orig_kbSize4);
+    if (kmeta && class_getInstanceMethod(kmeta, ds)) MSHookMessageEx(kmeta, ds, (IMP)mv_kbSize5, (IMP *)&orig_kbSize5);
     SEL ls = @selector(layoutSubviews);
     if (class_getInstanceMethod(impl, ls)) MSHookMessageEx(impl, ls, (IMP)mv_kbImplLayout, (IMP *)&orig_kbImplLayout);
 }
@@ -1452,6 +1465,12 @@ static BOOL MVFBScan(UIView *v, int depth) {
             [MVPanelController requestOpenTab:tab folderName:nil];
             gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;
             MVOpenPanelFromKeyboard();
+            void (^again)(void) = ^{   // bảng SpringBoard dùng lại: chuyển đúng tab
+                [MVPanelController requestOpenTab:tab folderName:nil];
+                [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+            };
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), again);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), again);
         };
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVOpenCommandSB" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             NSString *cmd = n.object;

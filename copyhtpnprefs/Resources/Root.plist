@@ -259,6 +259,31 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Tự xếp vào thư mục</string>
+			<key>footerText</key><string>Nhận diện chung cư (tên toà) / nguyên căn (tên phố, khu) rồi đưa vào thư mục con khớp tên trong nhóm CHUNG CƯ / NGUYÊN CĂN. Tin ảnh chép ngay sau đi cùng. Bảng gợi ý: nút ☰ → Tự xếp vào thư mục.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Tự xếp khi sao chép</string>
+			<key>key</key><string>autoSort</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>autoSortMin</string>
+			<key>default</key><real>85</real>
+			<key>min</key><real>60</real>
+			<key>max</key><real>95</real>
+			<key>showValue</key><true/>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>7</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Facebook</string>
 			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>
 		</dict>

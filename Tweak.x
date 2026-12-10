@@ -10,6 +10,7 @@
 #import "MVItemCell.h"
 #import "MVPanelController.h"
 #import "MVKho.h"
+#import "MVAutoSort.h"
 #import "MVToast.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
@@ -118,6 +119,7 @@ static void MVLoadPrefs(void) {
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
+    [MVAutoSort setAutoEnabled:[MVPref(@"autoSort", @NO) boolValue] threshold:[MVPref(@"autoSortMin", @85) integerValue]];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
     [MVToast setWidth:[MVPref(@"toastW", @82) doubleValue] height:[MVPref(@"toastH", @24) doubleValue]
@@ -202,6 +204,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"titleStyleFav": MVPref(@"titleStyleFav", @3),
         @"gridSide":     MVPref(@"gridSide", @0),
         @"gridSideFav":  MVPref(@"gridSideFav", MVPref(@"gridSide", @0)),
+        @"autoSortMin":  MVPref(@"autoSortMin", @85),
         @"fbHideApproval": MVPref(@"fbHideApproval", @YES),
         @"histPhotoCount": MVPref(@"histPhotoCount", @4),
         @"histPhotoH":   MVPref(@"histPhotoH", @64),

@@ -4,6 +4,7 @@
 #import "MVPanelController.h"
 #import "MVKho.h"
 #import "MVItemCell.h"
+#import "MVAutoSort.h"
 #import "MVCardContainer.h"
 #import <notify.h>
 #import <dlfcn.h>
@@ -118,6 +119,7 @@ static void MVToast(NSString *text) {
     if (s[@"gridCellSize"]) [MVItemCell setGridCellSize:[s[@"gridCellSize"] doubleValue]];
     if (s[@"titleStyleHist"]) [MVItemCell setTitleStyle:[s[@"titleStyleHist"] integerValue] favorites:NO];
     if (s[@"titleStyleFav"]) [MVItemCell setTitleStyle:[s[@"titleStyleFav"] integerValue] favorites:YES];
+    if (s[@"autoSortMin"]) [MVAutoSort setAutoEnabled:NO threshold:[s[@"autoSortMin"] integerValue]];
     if (s[@"gridSide"]) [MVItemCell setGridPosition:[s[@"gridSide"] integerValue] favorites:NO];
     if (s[@"gridSideFav"] ?: s[@"gridSide"]) [MVItemCell setGridPosition:[(s[@"gridSideFav"] ?: s[@"gridSide"]) integerValue] favorites:YES];
     for (int fav = 0; fav < 2; fav++) {

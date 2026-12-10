@@ -14,6 +14,7 @@
 #import "MVSettingsController.h"
 #import "MVAppHost.h"
 #import "MVKho.h"
+#import "MVAutoSort.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -1300,7 +1301,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs]],
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
+                    [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }]]],
                 [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
                 [self _purgeMenu], [self _trashAction]]];
 }
@@ -1333,7 +1335,8 @@ static NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *delPhotos = [UIAction actionWithTitle:@"Xoá ảnh trong Lịch sử" image:[UIImage systemImageNamed:@"photo.badge.minus"]
                                          identifier:nil handler:^(id _) { [ws _confirmDeleteHistoryPhotos]; }];
     delPhotos.attributes = UIMenuElementAttributesDestructive;
-    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[sortItems, pickItems, delPhotos]];
+    UIAction *autoSort = [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }];
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[autoSort, sortItems, pickItems, delPhotos]];
     return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 
@@ -1718,6 +1721,10 @@ static BOOL gStartSearch = NO;
             [self _moveListItemFrom:from to:at];
         }
     }
+}
+
+- (void)_showAutoSort {
+    [self.navigationController pushViewController:[MVAutoSortController new] animated:YES];
 }
 
 - (void)_showPairReport {

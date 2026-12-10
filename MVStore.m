@@ -1,5 +1,6 @@
 #import "MVStore.h"
 #import "MVToast.h"
+#import "MVAutoSort.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
@@ -782,6 +783,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _trim];
     [self _saveItems];
     if (!gClient) [MVToast showCopyText:item.text images:item.imageCount];
+    if (!gClient) [MVAutoSort itemCaptured:item];
     if (_autoPhoneNotes && item.type != MVItemTypeImage) [self addPhonesToNote:item];
 }
 

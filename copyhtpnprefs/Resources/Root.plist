@@ -284,6 +284,19 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Thanh nút trên bàn phím</string>
+			<key>footerText</key><string>Hàng nút ngay trên bàn phím trong mọi app: L.Sử, Thích, Kho, Dán, All, S.Chép, CC, NC, Ẩn. CC / NC chạy script có tên CC / NC (đã nhập trong Script khi dán) lên chữ trong ô gõ — ô trống thì lấy chữ trong bộ nhớ tạm.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Hiện thanh nút</string>
+			<key>key</key><string>keyBar</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Facebook</string>
 			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>
 		</dict>

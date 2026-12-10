@@ -6,7 +6,8 @@
 @interface MVAppHost : NSObject
 + (void)show;
 + (BOOL)isShowing;
-+ (BOOL)canShowInstantly;      // a snapshot from SpringBoard is already here
++ (BOOL)canShowInstantly;
++ (void)prepareScripts;        // thanh nút bàn phím: đọc script của app này (không mở bảng)      // a snapshot from SpringBoard is already here
 + (void)snapshotRefreshed;     // SpringBoard wrote a newer one
 + (void)saveOutgoingPhotos;
 + (void)reapplySettings;       // settings.plist changed (⚙︎ Cài đặt in the panel)    // "Dán tin gộp" for Facebook: photos SpringBoard left in out/ go into Photos

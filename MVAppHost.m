@@ -157,6 +157,12 @@ static void MVToast(NSString *text) {
     return s[@"autoPaste"] ? [s[@"autoPaste"] boolValue] : YES;
 }
 
++ (void)prepareScripts {
+    if ([MVStore shared].isClient) return;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:[[self _root] stringByAppendingPathComponent:@"snapshot.plist"]]) return;
+    [MVStore enterClientModeWithRoot:[self _root]];
+}
+
 + (BOOL)canShowInstantly {
     return [[NSFileManager defaultManager] fileExistsAtPath:[[self _root] stringByAppendingPathComponent:@"snapshot.plist"]];
 }

@@ -15,6 +15,7 @@
 #import "MVAppHost.h"
 #import "MVKho.h"
 #import "MVAutoSort.h"
+#import "MVImageTrim.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Two tabs:
@@ -3712,6 +3713,12 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                     identifier:nil handler:^(id _) { [ws _shareItem:item fromView:cellView2]; }] atIndex:1];
                 [children insertObject:[UIAction actionWithTitle:@"Xem ảnh lớn" image:[UIImage systemImageNamed:@"photo.on.rectangle.angled"]
                     identifier:nil handler:^(id _) { [MVImageViewer presentForItem:item from:ws]; }] atIndex:1];
+                if (item.imageCount > 1) {
+                    UIAction *trim = [UIAction actionWithTitle:@"Xoá bớt ảnh…" image:[UIImage systemImageNamed:@"photo.badge.minus"]
+                        identifier:nil handler:^(id _) { [MVImageTrimController presentForItem:item from:ws]; }];
+                    trim.attributes = UIMenuElementAttributesDestructive;
+                    [children insertObject:trim atIndex:MIN((NSUInteger)3, children.count)];
+                }
             }
             if ([ws _canReorderList]) {
                 [children addObject:[UIAction actionWithTitle:@"Đưa lên đầu" image:[UIImage systemImageNamed:@"arrow.up.to.line"]

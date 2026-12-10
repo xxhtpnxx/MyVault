@@ -415,6 +415,11 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
+    else if ([op isEqualToString:@"removeImages"]) {
+        NSMutableIndexSet *ix = [NSMutableIndexSet indexSet];
+        for (NSNumber *n in c[@"idx"]) if ([n isKindOfClass:NSNumber.class]) [ix addIndex:n.unsignedIntegerValue];
+        if (item) [self removeImagesAtIndexes:ix fromItem:item];
+    }
     else if ([op isEqualToString:@"deleteMany"])  {
         NSMutableArray *list = [NSMutableArray array];
         for (NSString *u in c[@"uids"]) { MVItem *i = [self itemWithUID:u]; if (i) [list addObject:i]; }
@@ -1990,6 +1995,39 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
 }
 
 #pragma mark Persistence
+
+- (void)removeImagesAtIndexes:(NSIndexSet *)indexes fromItem:(MVItem *)item {
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    NSUInteger n = names.count;
+    NSMutableIndexSet *ix = [NSMutableIndexSet indexSet];
+    [indexes enumerateIndexesUsingBlock:^(NSUInteger k, BOOL *stop) { if (k < n) [ix addIndex:k]; }];
+    if (!ix.count || ix.count >= n) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    // ảnh nhỏ đặt theo vị trí (uid-k.jpg): xoá hết để tạo lại theo thứ tự mới
+    for (NSUInteger k = 0; k < n; k++)
+        [fm removeItemAtPath:(k ? [MVThumbDir() stringByAppendingFormat:@"/%@-%lu.jpg", item.uid, (unsigned long)k]
+                                : [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", item.uid]) error:nil];
+    NSMutableArray *keep = [NSMutableArray array];
+    for (NSUInteger k = 0; k < n; k++) {
+        NSString *name = names[k];
+        if (![ix containsIndex:k]) { [keep addObject:name]; continue; }
+        if (gClient) continue;
+        [MVPendingImages() removeObjectForKey:name];
+        NSString *path = [MVImageDir() stringByAppendingPathComponent:name];
+        NSString *pj = [MVPasteJPEGDir() stringByAppendingPathComponent:[[name stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"]];
+        dispatch_async(_ioQueue, ^{ [fm removeItemAtPath:pj error:nil]; [fm removeItemAtPath:path error:nil]; });
+    }
+    item.imageNames = keep;
+    item.imageName = keep.firstObject;
+    item.imageHash = nil;
+    item.pixelSize = CGSizeZero;
+    if (gClient) {
+        NSMutableArray *list = [NSMutableArray array];
+        [ix enumerateIndexesUsingBlock:^(NSUInteger k, BOOL *stop) { [list addObject:@(k)]; }];
+        [self _send:@{ @"op": @"removeImages", @"uid": item.uid, @"idx": list }];
+    }
+    [self _saveItems];
+}
 
 - (void)_removeFiles:(MVItem *)i {
     if (gClient) return;

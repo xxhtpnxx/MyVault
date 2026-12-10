@@ -55,6 +55,7 @@ typedef NS_ENUM(NSInteger, MVKeyboardMode) {
 #define MVKBLongPress   (1ULL << 2)
 #define MVKBSwipe       (1ULL << 3)
 #define MVKBInstant     (1ULL << 4)   // activated + in-app panel on: apps may open the panel themselves
+#define MVKBBar         (1ULL << 44)  // thanh nút trên bàn phím (Cài đặt → Thanh nút trên bàn phím)
 #define MVKBModeShift   8
 #define MVKBSensShift   10
 

@@ -11,6 +11,7 @@
 #import "MVPanelController.h"
 #import "MVKho.h"
 #import "MVAutoSort.h"
+#import "MVKeyBar.h"
 #import "MVToast.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
@@ -172,7 +173,8 @@ static void MVLoadPrefs(void) {
                                                   enabled && usable && gInAppPanel)
                                   | MVEncodeKBLayout([MVPref(@"kbOffsetX", @0) intValue], [MVPref(@"kbOffsetY", @0) intValue],
                                                      [MVPref(@"kbIconSize", @26) intValue])
-                                  | MVEncodeKBStyle([MVPref(@"kbIconStyle", @0) intValue]));
+                                  | MVEncodeKBStyle([MVPref(@"kbIconStyle", @0) intValue])
+                                  | ([MVPref(@"keyBar", @YES) boolValue] && enabled && usable ? MVKBBar : 0));
     notify_post(kMVNotifyKBState);
 }
 
@@ -513,6 +515,7 @@ static const void    *kMVSwipeKey  = &kMVSwipeKey;
 static void MVReadKBState(void) {
     if (!gKBToken) notify_register_check(kMVNotifyKBState, &gKBToken);
     notify_get_state(gKBToken, &gKBState);
+    [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
 }
 
 static MVKeyboardMode MVCurrentKBMode(void) {
@@ -1218,6 +1221,13 @@ static BOOL MVFBScan(UIView *v, int depth) {
 
     if (!isSB && main.bundleIdentifier) {
         if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
+        [MVKeyBar start];
+        [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
+        MVKeyBar.openTab = ^(NSInteger tab) {
+            [MVPanelController requestOpenTab:tab folderName:nil];
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+            [[MVKeyboardTarget shared] _openPanel];
+        };
         // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];

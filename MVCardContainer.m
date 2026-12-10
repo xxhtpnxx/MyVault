@@ -176,6 +176,7 @@ static BOOL MVHasFirstResponder(UIView *v) {
     [super viewWillAppear:animated];
     if (_shown) return;
     [self.view layoutIfNeeded];
+    if (self.instant) { _shown = YES; _card.transform = CGAffineTransformIdentity; _dim.alpha = 1; return; }
     _card.transform = CGAffineTransformMakeTranslation(0, self.view.bounds.size.height);
 }
 
@@ -204,6 +205,12 @@ static BOOL MVHasFirstResponder(UIView *v) {
 
 - (void)dismissCardWithCompletion:(void (^)(void))completion {
     [self.view endEditing:YES];
+    if (self.instant) {   // tắt ngay cùng lúc bàn phím hiện lại: không nháy
+        if (self.onWillHide) self.onWillHide();
+        self.view.hidden = YES;
+        [self.presentingViewController dismissViewControllerAnimated:NO completion:completion];
+        return;
+    }
     [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
         self->_card.transform = CGAffineTransformMakeTranslation(0, self.view.bounds.size.height);
         self->_dim.alpha = 0;

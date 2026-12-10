@@ -242,7 +242,6 @@ static void MVHideKeyboardWindows(BOOL hide) {
     root.view.backgroundColor = UIColor.clearColor;
     gHostWindow.rootViewController = root;
     gHostWindow.hidden = NO;
-    MVHideKeyboardWindows(YES);
 
     MVPanelController *panel = [MVPanelController new];
     NSDictionary *st = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];
@@ -254,7 +253,15 @@ static void MVHideKeyboardWindows(BOOL hide) {
     MVCardContainer *card = [[MVCardContainer alloc] initWithContent:nav];
     __weak MVPanelController *wp = panel;
     card.onRequestClose = ^{ [wp closePanel]; };
-    [root presentViewController:card animated:NO completion:nil];
+    card.instant = YES;
+    card.onWillHide = ^{ MVHideKeyboardWindows(NO); };
+    // bàn phím ẩn đúng lúc bảng đã vẽ xong (cùng một khung hình): không thấy khoảng trắng nháy
+    [root presentViewController:card animated:NO completion:^{
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        MVHideKeyboardWindows(YES);
+        [CATransaction commit];
+    }];
 
     notify_post(kMVNotifyShowAck);
 }

@@ -206,6 +206,13 @@ static void MVLoadPrefs(void) {
             if (v) k3[k] = v;
         }
         [MVKeyBar set3DSettings:k3];
+        {   // đăng cho mọi app (sandbox không đọc file được)
+            static int a3, b3, c3, d3;
+            if (!a3) { notify_register_check(kMVNotifyKB3DA, &a3); notify_register_check(kMVNotifyKB3DB, &b3); notify_register_check(kMVNotifyKB3DC, &c3); notify_register_check(kMVNotifyKB3DD, &d3); }
+            NSArray *st = [MVKeyBar encode3D:k3];
+            notify_set_state(a3, [st[0] unsignedLongLongValue]); notify_set_state(b3, [st[1] unsignedLongLongValue]);
+            notify_set_state(c3, [st[2] unsignedLongLongValue]); notify_set_state(d3, [st[3] unsignedLongLongValue]);
+        }
         [[NSFileManager defaultManager] createDirectoryAtPath:@"/var/jb/Library/CopyHTPN" withIntermediateDirectories:YES attributes:nil error:nil];
         [k3 writeToFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist" atomically:YES];
         [MVKeyBar setCustomColors:(uint32_t)c[0] button:(uint32_t)c[1] border:(uint32_t)c[2] text:(uint32_t)c[3]];

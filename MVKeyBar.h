@@ -25,5 +25,6 @@
 @property (class, nonatomic, copy) void (^openTab)(NSInteger tab);   // 0 Lịch sử · 1 Yêu thích · 2 Kho
 + (void)setStyle:(NSInteger)style;
 + (void)set3DSettings:(NSDictionary *)d;   // SpringBoard
-+ (void)reload3D;   // 0 giống bàn phím (3D), 1 phẳng
++ (void)reload3D;
++ (NSArray<NSNumber *> *)encode3D:(NSDictionary *)d;   // SpringBoard: 4 trạng thái notify   // 0 giống bàn phím (3D), 1 phẳng
 @end

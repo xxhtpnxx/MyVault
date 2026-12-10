@@ -1,3 +1,4 @@
+#import <notify.h>
 #import <objc/runtime.h>
 #import "MVShared.h"
 #import "MVKeyBar.h"
@@ -66,10 +67,70 @@ static NSDictionary *MVKBBroadPrefs(void) {
 // Tuỳ chỉnh phím 3D của CopyHTPN (SpringBoard ghi ra file để app đọc được)
 static NSDictionary *gKB3DSB;   // SpringBoard: đặt thẳng từ cài đặt
 static NSDictionary *gKB3DFile; static CFAbsoluteTime gKB3DAt;
+// Gói tuỳ chỉnh vào 4 trạng thái notify (64 bit) để mọi app đọc được. Trường "chưa đặt" = toàn bit 1.
+typedef struct { const char *key; int bits; double scale; } MVKB3DField;
+static const MVKB3DField kKB3DA[] = {
+    { "kbTextSize", 7, 0.5 }, { "kbIconSize", 7, 0.5 }, { "kb3dDepth", 4, 1 }, { "kb3dRing", 4, 2 }, { "kb3dPress", 4, 2 },
+    { "kb3dRound", 7, 1 }, { "kb3dConcave", 7, 1 }, { "kb3dShadow", 7, 1 }, { "kb3dGloss", 2, 1 }, { "kb3dFollow", 2, 1 },
+    { "kb3dFont", 3, 1 }, { "kb3dIcons", 2, 1 } };   // 56 bit
+static const MVKB3DField kKB3DGW[] = { { "kb3dGlossWidth", 7, 1 } };   // nằm ở bit 25–31 của trạng thái B
+static const MVKB3DField kKB3DMT[] = { { "keyBarMount", 2, 1 } };      // bit 25–26 của trạng thái C
+static uint64_t MVKB3DPack(NSDictionary *d, const MVKB3DField *f, int n) {
+    uint64_t v = 0; int sh = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t mx = (1ULL << f[i].bits) - 1, x = mx;
+        id o = d[@(f[i].key)];
+        if ([o isKindOfClass:NSNumber.class]) x = MIN((uint64_t)MAX(0, llround([o doubleValue] * f[i].scale)), mx - 1);
+        v |= x << sh; sh += f[i].bits;
+    }
+    return v;
+}
+static void MVKB3DUnpack(uint64_t v, const MVKB3DField *f, int n, NSMutableDictionary *out) {
+    int sh = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t mx = (1ULL << f[i].bits) - 1, x = (v >> sh) & mx;
+        if (x != mx) out[@(f[i].key)] = @(x / f[i].scale);
+        sh += f[i].bits;
+    }
+}
+static NSString *MVKBHexOf(uint32_t c) { return (c & 0x01000000) ? [NSString stringWithFormat:@"%06X", c & 0xFFFFFF] : nil; }
+static uint32_t MVKBColorOf(id v) {
+    if (![v isKindOfClass:NSString.class]) return 0;
+    NSString *h = [[v stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    unsigned x = 0;
+    return h.length == 6 && [[NSScanner scannerWithString:h] scanHexInt:&x] ? (0x01000000 | x) : 0;
+}
++ (NSArray<NSNumber *> *)encode3D:(NSDictionary *)d {   // SpringBoard
+    uint64_t a = MVKB3DPack(d, kKB3DA, sizeof(kKB3DA) / sizeof(kKB3DA[0]));
+    uint64_t b = (MVKBColorOf(d[@"kb3dBg"]) & 0x01FFFFFF) | (MVKB3DPack(d, kKB3DGW, 1) << 25) | ((uint64_t)MVKBColorOf(d[@"kb3dFaceTop"]) << 32);
+    uint64_t c = (MVKBColorOf(d[@"kb3dFaceBot"]) & 0x01FFFFFF) | (MVKB3DPack(d, kKB3DMT, 1) << 25) | ((uint64_t)MVKBColorOf(d[@"kb3dRingTop"]) << 32);
+    static const MVKB3DField g[] = { { "kb3dGlossHeight", 7, 1 }, { "kb3dGlossAlpha", 7, 1 } };
+    uint64_t dd = (MVKBColorOf(d[@"kb3dRingBot"]) & 0x01FFFFFF) | ((uint64_t)(MVKBColorOf(d[@"kb3dBase"]) & 0x01FFFFFF) << 25) | (MVKB3DPack(d, g, 2) << 50);
+    return @[ @(a), @(b), @(c), @(dd) ];
+}
+static NSDictionary *MVKB3DFromStates(void) {
+    static int ta, tb, tc, td;
+    if (!ta) { notify_register_check(kMVNotifyKB3DA, &ta); notify_register_check(kMVNotifyKB3DB, &tb); notify_register_check(kMVNotifyKB3DC, &tc); notify_register_check(kMVNotifyKB3DD, &td); }
+    uint64_t a = 0, b = 0, c = 0, d = 0;
+    notify_get_state(ta, &a); notify_get_state(tb, &b); notify_get_state(tc, &c); notify_get_state(td, &d);
+    if (!a && !b && !c && !d) return nil;   // SpringBoard chưa đăng
+    NSMutableDictionary *o = [NSMutableDictionary dictionary];
+    MVKB3DUnpack(a, kKB3DA, sizeof(kKB3DA) / sizeof(kKB3DA[0]), o);
+    NSString *(^put)(NSString *, uint32_t) = ^NSString *(NSString *k, uint32_t col) { NSString *h = MVKBHexOf(col); if (h) o[k] = h; return h; };
+    put(@"kb3dBg", (uint32_t)(b & 0x01FFFFFF)); put(@"kb3dFaceTop", (uint32_t)(b >> 32));
+    put(@"kb3dFaceBot", (uint32_t)(c & 0x01FFFFFF)); put(@"kb3dRingTop", (uint32_t)(c >> 32));
+    MVKB3DUnpack(b >> 25, kKB3DGW, 1, o);
+    MVKB3DUnpack(c >> 25, kKB3DMT, 1, o);
+    put(@"kb3dRingBot", (uint32_t)(d & 0x01FFFFFF)); put(@"kb3dBase", (uint32_t)((d >> 25) & 0x01FFFFFF));
+    static const MVKB3DField g[] = { { "kb3dGlossHeight", 7, 1 }, { "kb3dGlossAlpha", 7, 1 } };
+    MVKB3DUnpack(d >> 50, g, 2, o);
+    return o;
+}
 static NSDictionary *MVKB3D(void) {
     if (gKB3DSB) return gKB3DSB;
     if (!gKB3DFile || CFAbsoluteTimeGetCurrent() - gKB3DAt > 5) {
-        gKB3DFile = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist"] ?: @{};
+        gKB3DFile = MVKB3DFromStates()
+                 ?: [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist"] ?: @{};
         gKB3DAt = CFAbsoluteTimeGetCurrent();
     }
     return gKB3DFile;

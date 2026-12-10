@@ -59,13 +59,32 @@ static NSDictionary *MVKBBroadPrefs(void) {
     }
     return d;
 }
-static UIColor *MVKBBH(NSString *key, unsigned def) {
-    id v = MVKBBroadPrefs()[key];
-    if ([v isKindOfClass:NSString.class]) {
-        NSString *h = [[v stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        unsigned x = 0;
-        if (h.length == 6 && [[NSScanner scannerWithString:h] scanHexInt:&x]) return MVKBHex(x, 1);
+// Tuỳ chỉnh phím 3D của CopyHTPN (SpringBoard ghi ra file để app đọc được)
+static NSDictionary *gKB3DSB;   // SpringBoard: đặt thẳng từ cài đặt
+static NSDictionary *gKB3DFile; static CFAbsoluteTime gKB3DAt;
+static NSDictionary *MVKB3D(void) {
+    if (gKB3DSB) return gKB3DSB;
+    if (!gKB3DFile || CFAbsoluteTimeGetCurrent() - gKB3DAt > 5) {
+        gKB3DFile = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist"] ?: @{};
+        gKB3DAt = CFAbsoluteTimeGetCurrent();
     }
+    return gKB3DFile;
+}
+static CGFloat MVKB3DNum(NSString *k, CGFloat def) { id v = MVKB3D()[k]; return [v isKindOfClass:NSNumber.class] ? [v doubleValue] : def; }
+static BOOL MVKB3DBool(NSString *k, BOOL def) { id v = MVKB3D()[k]; return [v isKindOfClass:NSNumber.class] ? [v boolValue] : def; }
+static UIColor *MVKBHexStr(id v) {
+    if (![v isKindOfClass:NSString.class]) return nil;
+    NSString *h = [[v stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    unsigned x = 0;
+    if (h.length == 6 && [[NSScanner scannerWithString:h] scanHexInt:&x]) return MVKBHex(x, 1);
+    return nil;
+}
+// màu: màu riêng của CopyHTPN (nếu đặt) > màu bàn phím BroadHTPN (nếu bật "theo bàn phím") > mặc định
+static UIColor *MVKBBH(NSString *key, unsigned def) {
+    NSDictionary *own = @{ @"bgColor": @"kb3dBg", @"faceTop": @"kb3dFaceTop", @"faceBot": @"kb3dFaceBot", @"ringTop": @"kb3dRingTop", @"ringBot": @"kb3dRingBot", @"baseColor": @"kb3dBase" };
+    UIColor *c = MVKBHexStr(MVKB3D()[own[key] ?: @""]);
+    if (c) return c;
+    if (MVKB3DBool(@"kb3dFollow", YES) && (c = MVKBHexStr(MVKBBroadPrefs()[key]))) return c;
     return MVKBHex(def, 1);
 }
 static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
@@ -82,7 +101,9 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CAGradientLayer *_base, *_ring, *_face, *_gloss;
     CAShapeLayer *_inner;
 }
-static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
+#define kDepth MVKB3DNum(@"kb3dDepth", 3)
+#define kRing MVKB3DNum(@"kb3dRing", 2)
+#define kPress MIN(MVKB3DNum(@"kb3dPress", 2.5), kDepth)
 - (void)_ensure {
     if (_face) return;
     _shadow = [CALayer layer]; _shadow.shadowColor = UIColor.blackColor.CGColor;
@@ -117,15 +138,16 @@ static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
     BOOL p = self.highlighted;
     CGRect b = self.bounds;
     CGRect shape = CGRectMake(0, 0, b.size.width, b.size.height - kDepth);
-    CGFloat r = MIN(shape.size.height / 2, 14);
+    CGFloat r = shape.size.height / 2 * MVKB3DNum(@"kb3dRound", 100) / 100.0;
+    CGFloat conc = MVKB3DNum(@"kb3dConcave", 70) / 100.0, shad = MVKB3DNum(@"kb3dShadow", 90) / 100.0;
     CGRect baseR = CGRectOffset(shape, 0, kDepth);
     _shadow.frame = baseR;
     _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_shadow.bounds cornerRadius:r].CGPath;
     _shadow.shadowOffset = CGSizeMake(0, p ? 1.5 : 4);
     _shadow.shadowRadius = p ? 2 : 4;
-    _shadow.shadowOpacity = p ? 0.7 : 0.9;
+    _shadow.shadowOpacity = shad * (p ? 0.75 : 1);
     UIColor *base = MVKBBH(@"baseColor", 0x2A2A2E);
-    _base.frame = baseR; _base.cornerRadius = r;
+    _base.frame = baseR; _base.cornerRadius = r; _base.hidden = kDepth <= 0;
     _base.colors = @[ (id)base.CGColor, (id)MVKBDarker(base, 0.12).CGColor ];
     CGRect moved = CGRectOffset(shape, 0, p ? kPress : 0);
     _ring.frame = moved; _ring.cornerRadius = r;
@@ -134,16 +156,20 @@ static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
     CGFloat fr = MAX(0, r - kRing);
     UIColor *top = MVKBBH(@"faceTop", 0x3A3A3F), *bot = MVKBBH(@"faceBot", 0x1E1E21);
     _face.frame = faceR; _face.cornerRadius = fr;
-    _face.colors = @[ (id)MVKBDarker(bot, 0.65).CGColor, (id)bot.CGColor, (id)top.CGColor ];
+    _face.colors = conc > 0.01 ? @[ (id)MVKBDarker(bot, 1 - 0.5 * conc).CGColor, (id)bot.CGColor, (id)top.CGColor ]
+                               : @[ (id)top.CGColor, (id)bot.CGColor, (id)bot.CGColor ];
     _face.opacity = p ? 0.9 : 1;
     _inner.frame = faceR; _inner.cornerRadius = fr;
     UIBezierPath *ip = [UIBezierPath bezierPathWithRect:CGRectInset(_inner.bounds, -20, -20)];
     [ip appendPath:[UIBezierPath bezierPathWithRoundedRect:_inner.bounds cornerRadius:fr]];
     _inner.path = ip.CGPath; _inner.shadowPath = ip.CGPath;
-    _inner.shadowOffset = CGSizeMake(0, p ? 2 : 3.4); _inner.shadowRadius = p ? 2.5 : 4; _inner.shadowOpacity = 0.75;
+    CGFloat k = p ? 0.6 : 1;
+    _inner.hidden = conc <= 0.01;
+    _inner.shadowOffset = CGSizeMake(0, (1 + 3.5 * conc) * k); _inner.shadowRadius = (1.5 + 3.5 * conc) * k; _inner.shadowOpacity = 0.3 + 0.65 * conc;
     _gloss.frame = CGRectMake(faceR.origin.x + faceR.size.width * 0.15, CGRectGetMaxY(faceR) - faceR.size.height * 0.38, faceR.size.width * 0.7, faceR.size.height * 0.34);
     _gloss.colors = @[ (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.14].CGColor ];
     _gloss.cornerRadius = MIN(_gloss.bounds.size.width, _gloss.bounds.size.height) / 2;
+    _gloss.hidden = !MVKB3DBool(@"kb3dGloss", YES);
     [CATransaction commit];
 }
 @end
@@ -223,6 +249,16 @@ static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
     return gCBar == 2 ? UIColor.clearColor : MVKBHex(kBarColors[gCBar], 0.97);
 }
 
++ (void)set3DSettings:(NSDictionary *)d {   // SpringBoard
+    gKB3DSB = [d copy];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _applyColors]; });
+}
+
++ (void)reload3D {   // trong app: đọc lại file tuỳ chỉnh
+    gKB3DAt = 0;
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _applyColors]; });
+}
+
 + (void)setStyle:(NSInteger)st {
     if (st == gStyle) return;
     gStyle = st;
@@ -233,11 +269,22 @@ static const CGFloat kDepth = 3, kRing = 2, kPress = 2.5;
     if (!gBar) return;
     if (gStyle == 0) {   // giống bàn phím BroadHTPN
         gBar.backgroundColor = gXBar ? MVKBHex(gXBar & 0xFFFFFF, 0.97) : MVKBBH(@"bgColor", 0x141416);
+        NSInteger fi = (NSInteger)MVKB3DNum(@"kb3dFont", 0);
+        NSString *fname = fi == 1 ? @"Georgia-Bold" : fi == 2 ? @"AvenirNext-Bold" : fi == 3 ? @"Menlo-Bold" : nil;
+        if (fi == 4) { id bf = MVKBBroadPrefs()[@"font"]; fname = [bf isKindOfClass:NSString.class] && [bf length] ? bf : @"Georgia"; }
+        CGFloat fs = MAX(10, round(gBtnH * 0.38));
+        UIFont *font = fname ? ([UIFont fontWithName:fname size:fs] ?: [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold]) : [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold];
+        BOOL icons = MVKB3DBool(@"kb3dIcons", YES);
+        NSArray *defs = [self _buttons];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:fs weight:UIImageSymbolWeightSemibold];
         for (UIButton *b in gBtns) {
             b.backgroundColor = UIColor.clearColor;
             b.layer.borderWidth = 0;
             b.tintColor = [self _textColor];
-            if ([b isKindOfClass:MVKB3DButton.class]) ((MVKB3DButton *)b).deco = YES;
+            b.titleLabel.font = font;
+            if (b.tag < (NSInteger)defs.count)
+                [b setImage:icons ? [UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] : nil forState:UIControlStateNormal];
+            if ([b isKindOfClass:MVKB3DButton.class]) { ((MVKB3DButton *)b).deco = YES; [b setNeedsLayout]; }
         }
         return;
     }

@@ -581,11 +581,14 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [share addTarget:self action:@selector(_shareGatherTapped) forControlEvents:UIControlEventTouchUpInside];
     UIButton *paste = MVTileButton(@"doc.on.clipboard", @"Dán", kTintGold);
     [paste addTarget:self action:@selector(_pasteGatherTapped) forControlEvents:UIControlEventTouchUpInside];
-    for (UIButton *b in @[_gatherButton, share, paste]) {
-        b.layer.cornerRadius = 5;
+    for (UIButton *b in @[_gatherButton, share, paste]) {   // nút gọn, nhỏ
+        b.layer.cornerRadius = 9;
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+        [b setImage:[[b imageForState:UIControlStateNormal] imageWithConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        b.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
         b.titleLabel.adjustsFontSizeToFitWidth = YES;
         b.titleLabel.minimumScaleFactor = 0.7;
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 10);
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 10);
     }
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, share, paste]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
@@ -593,25 +596,29 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     row.spacing = 8;
     UIButton *x = MVTileButton(@"xmark", nil, kTintRed);
     x.translatesAutoresizingMaskIntoConstraints = NO;
-    x.layer.cornerRadius = 16;
+    x.layer.cornerRadius = 13;
     [x addTarget:self action:@selector(_clearGather) forControlEvents:UIControlEventTouchUpInside];
     [_gatherBar addSubview:row];
     [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    NSLayoutConstraint *gw = [_gatherBar.widthAnchor constraintEqualToConstant:300];   // gọn giữa bảng
+    gw.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [_gatherBar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12],   // cả bảng, căn giữa
-        [_gatherBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12],
+        gw,
+        [_gatherBar.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],
+        [_gatherBar.leadingAnchor constraintGreaterThanOrEqualToAnchor:g.leadingAnchor constant:12],
+        [_gatherBar.trailingAnchor constraintLessThanOrEqualToAnchor:g.trailingAnchor constant:-12],
         [_gatherBar.bottomAnchor constraintEqualToAnchor:_list.bottomAnchor constant:-10],
         [x.topAnchor constraintEqualToAnchor:_gatherBar.topAnchor],
         [x.centerXAnchor constraintEqualToAnchor:_gatherBar.centerXAnchor],
-        [x.widthAnchor constraintEqualToConstant:32],
-        [x.heightAnchor constraintEqualToConstant:32],
-        [row.topAnchor constraintEqualToAnchor:x.bottomAnchor constant:8],                // ✕ tách hẳn lên trên
+        [x.widthAnchor constraintEqualToConstant:26],
+        [x.heightAnchor constraintEqualToConstant:26],
+        [row.topAnchor constraintEqualToAnchor:x.bottomAnchor constant:6],                // ✕ tách hẳn lên trên
         [row.leadingAnchor constraintEqualToAnchor:_gatherBar.leadingAnchor],
         [row.trailingAnchor constraintEqualToAnchor:_gatherBar.trailingAnchor],
         [row.bottomAnchor constraintEqualToAnchor:_gatherBar.bottomAnchor],
-        [row.heightAnchor constraintEqualToConstant:44],
+        [row.heightAnchor constraintEqualToConstant:34],
     ]];
 }
 

@@ -21,5 +21,7 @@
 + (void)setCustomColors:(uint32_t)bar button:(uint32_t)btn border:(uint32_t)border text:(uint32_t)text;   // 0x01RRGGBB, 0 = theo bảng màu
 + (void)setColorsBar:(int)bar button:(int)btn border:(int)border text:(int)text;   // chỉ số bảng màu 0–7
 @property (class, nonatomic, copy) void (^openTab)(NSInteger tab);   // 0 Lịch sử · 1 Yêu thích · 2 Kho
-+ (void)setStyle:(NSInteger)style;   // 0 giống bàn phím (3D), 1 phẳng
++ (void)setStyle:(NSInteger)style;
++ (void)set3DSettings:(NSDictionary *)d;   // SpringBoard
++ (void)reload3D;   // 0 giống bàn phím (3D), 1 phẳng
 @end

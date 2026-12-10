@@ -57,7 +57,7 @@ static UIImage *WMUpright(UIImage *img, CGFloat maxSide) {   // xoay đúng chi�
     CGFloat k = MIN(1, maxSide / MAX(px.width, px.height));
     CGSize sz = CGSizeMake(floor(px.width * k), floor(px.height * k));
     UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
-    f.scale = 1; f.opaque = YES;
+    f.scale = 1; f.opaque = YES; f.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:f] imageWithActions:^(__unused UIGraphicsImageRendererContext *c) {
         [img drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
     }];
@@ -87,7 +87,7 @@ static UIImage *WMUpright(UIImage *img, CGFloat maxSide) {   // xoay đúng chi�
     CGFloat lh = logo ? fs * 1.6 : 0, lw = logo ? lh * logo.size.width / MAX(logo.size.height, 1) : 0, gap = logo ? fs * 0.4 : 0;
     CGSize box = CGSizeMake(lw + gap + ts.width, MAX(ts.height, lh));
     UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
-    f.scale = img.scale; f.opaque = YES;
+    f.scale = img.scale; f.opaque = YES; f.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:S format:f] imageWithActions:^(UIGraphicsImageRendererContext *rc) {
         [img drawAtPoint:CGPointZero];
         CGContextRef cx = rc.CGContext;
@@ -168,7 +168,7 @@ static void WMPixelate(CGContextRef cx, CGImageRef src, CGRect r, CGSize S) {
     for (VNFaceObservation *o in fr.results) [rects addObject:[NSValue valueWithCGRect:toRect(o.boundingBox)]];
     if (!rects.count) return img;
     UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
-    f.scale = 1; f.opaque = YES;
+    f.scale = 1; f.opaque = YES; f.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:S format:f] imageWithActions:^(UIGraphicsImageRendererContext *rc) {
         [img drawInRect:CGRectMake(0, 0, S.width, S.height)];
         for (NSValue *v in rects) WMPixelate(rc.CGContext, cg, v.CGRectValue, S);
@@ -421,7 +421,7 @@ static void WMPixelate(CGContextRef cx, CGImageRef src, CGRect r, CGSize S) {
         if (![im isKindOfClass:UIImage.class]) return;
         CGFloat k = MIN(1, 300 / MAX(im.size.width, im.size.height));
         CGSize sz = CGSizeMake(round(im.size.width * k), round(im.size.height * k));
-        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1; f.opaque = NO;
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1; f.opaque = NO; f.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
         UIImage *small = [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:f] imageWithActions:^(__unused UIGraphicsImageRendererContext *c) {
             [im drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
         }];

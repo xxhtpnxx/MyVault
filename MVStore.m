@@ -988,19 +988,8 @@ static NSData *MVFreshJPEG(NSData *src) {
     CGFloat l = arc4random_uniform(3), t = arc4random_uniform(3), r = 1 + arc4random_uniform(2), b = 1 + arc4random_uniform(2);
     CGImageRef cut = CGImageCreateWithImageInRect(cg, CGRectMake(l, t, w - l - r, h - t - b));
     if (!cut) return nil;
-    UIImage *cropped = [UIImage imageWithCGImage:cut scale:1 orientation:img.imageOrientation];
+    UIImage *out = [UIImage imageWithCGImage:cut scale:img.scale orientation:img.imageOrientation];
     CGImageRelease(cut);
-    // sáng / tối đi 1–2% để ảnh không trùng từng điểm ảnh với lần đăng trước
-    UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
-    fmt.scale = 1; fmt.opaque = YES;
-    CGSize sz = cropped.size;
-    BOOL lighter = arc4random_uniform(2);
-    CGFloat amt = (1 + arc4random_uniform(2)) / 100.0;
-    UIImage *out = [[[UIGraphicsImageRenderer alloc] initWithSize:sz format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *c) {
-        [cropped drawInRect:CGRectMake(0, 0, sz.width, sz.height)];
-        [[(lighter ? UIColor.whiteColor : UIColor.blackColor) colorWithAlphaComponent:amt] setFill];
-        [c fillRect:CGRectMake(0, 0, sz.width, sz.height)];
-    }];
     CGFloat q = 0.86 + arc4random_uniform(9) / 100.0;   // 0.86–0.94
     return UIImageJPEGRepresentation(out, q);
 }

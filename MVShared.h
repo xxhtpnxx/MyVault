@@ -60,6 +60,7 @@ typedef NS_ENUM(NSInteger, MVKeyboardMode) {
 static inline uint64_t MVEncodeKeyBarColors(int bar, int btn, int border, int text) {
     return ((uint64_t)(bar & 7) << 45) | ((uint64_t)(btn & 7) << 48) | ((uint64_t)(border & 7) << 51) | ((uint64_t)(text & 7) << 54);
 }
+static inline uint64_t MVEncodeKeyBarSize(int idx) { return (uint64_t)(idx & 7) << 57; }
 #define MVKBModeShift   8
 #define MVKBSensShift   10
 

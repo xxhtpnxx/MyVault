@@ -176,7 +176,13 @@ static void MVLoadPrefs(void) {
                                   | MVEncodeKBStyle([MVPref(@"kbIconStyle", @0) intValue])
                                   | ([MVPref(@"keyBar", @YES) boolValue] && enabled && usable ? MVKBBar : 0)
                                   | MVEncodeKeyBarColors([MVPref(@"keyBarBg", @0) intValue], [MVPref(@"keyBarBtn", @0) intValue],
-                                                         [MVPref(@"keyBarBorder", @0) intValue], [MVPref(@"keyBarText", @0) intValue]));
+                                                         [MVPref(@"keyBarBorder", @0) intValue], [MVPref(@"keyBarText", @0) intValue])
+                                  | MVEncodeKeyBarSize([MVPref(@"keyBarSize", @0) intValue]));
+    // màn hình chính (ô Tìm kiếm) cũng có thanh nút
+    [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
+    [MVKeyBar setButtonSize:[MVPref(@"keyBarSize", @0) intValue]];
+    [MVKeyBar setColorsBar:[MVPref(@"keyBarBg", @0) intValue] button:[MVPref(@"keyBarBtn", @0) intValue]
+                    border:[MVPref(@"keyBarBorder", @0) intValue] text:[MVPref(@"keyBarText", @0) intValue]];
     notify_post(kMVNotifyKBState);
 }
 
@@ -518,6 +524,7 @@ static void MVReadKBState(void) {
     if (!gKBToken) notify_register_check(kMVNotifyKBState, &gKBToken);
     notify_get_state(gKBToken, &gKBState);
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
+    [MVKeyBar setButtonSize:(int)((gKBState >> 57) & 7)];
     [MVKeyBar setColorsBar:(int)((gKBState >> 45) & 7) button:(int)((gKBState >> 48) & 7) border:(int)((gKBState >> 51) & 7) text:(int)((gKBState >> 54) & 7)];
 }
 
@@ -1265,6 +1272,12 @@ static BOOL MVFBScan(UIView *v, int depth) {
 
     if (isSB) {
         %init(SB);
+        [MVKeyBar start];
+        MVKeyBar.openTab = ^(NSInteger tab) {
+            [MVPanelController requestOpenTab:tab folderName:nil];
+            gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;
+            MVOpenPanelFromKeyboard();
+        };
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVOpenCommandSB" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             NSString *cmd = n.object;
             NSString *c = [cmd hasPrefix:@"§HTPN:"] ? [cmd substringFromIndex:6] : [[cmd substringFromIndex:11] stringByRemovingPercentEncoding];

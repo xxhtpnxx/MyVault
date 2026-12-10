@@ -298,6 +298,19 @@
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Cỡ nút</string>
+			<key>key</key><string>keyBarSize</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>1</integer><integer>2</integer><integer>3</integer><integer>0</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<key>validTitles</key>
+			<array><string>Rất nhỏ (26)</string><string>Nhỏ (28)</string><string>Hơi nhỏ (30)</string><string>Vừa (32)</string><string>Hơi to (34)</string><string>To (36)</string><string>Rất to (40)</string><string>Cực to (44)</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
 			<key>label</key><string>Nền thanh</string>
 			<key>key</key><string>keyBarBg</string>
 			<key>default</key><integer>0</integer>

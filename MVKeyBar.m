@@ -7,7 +7,8 @@ static UIWindow *gWin;
 static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
-static const CGFloat kBarH = 80;   // 2 hàng × (32 + 5) + lề
+static CGFloat gBtnH = 32;          // cao mỗi nút (Cài đặt → Cỡ nút)
+#define kBarH (2 * gBtnH + 15)       // 2 hàng + lề
 
 @interface UIResponder (MVKeyBar)
 - (void)mvkb_capture:(id)sender;
@@ -34,6 +35,24 @@ static const unsigned kBorderColors[8] = { 0x3a3a3c, 0x000000, 0x7cfc7c, 0x0a84f
 static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60a, 0xff6fae, 0xff9f0a, 0x000000, 0x8e8e93 };
 
 @implementation MVKeyBar
+
++ (void)setButtonSize:(int)idx {
+    static const CGFloat hs[8] = { 32, 26, 28, 30, 34, 36, 40, 44 };
+    CGFloat h = hs[idx & 7];
+    if (h == gBtnH) return;
+    gBtnH = h;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold];
+        NSArray *defs = [self _buttons];
+        for (UIButton *b in gBtns) {
+            b.titleLabel.font = f;
+            [b setImage:[UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] forState:UIControlStateNormal];
+        }
+        if (gWin && !gWin.hidden) { CGRect fr = gWin.frame; fr.origin.y = CGRectGetMaxY(fr) - kBarH; fr.size.height = kBarH; gWin.frame = fr; }
+        [self _layout];
+    });
+}
 
 + (void)setColorsBar:(int)bar button:(int)btn border:(int)border text:(int)text {
     gCBar = bar & 7; gCBtn = btn & 7; gCBorder = border & 7; gCText = text & 7;
@@ -100,19 +119,20 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 + (void)_build:(UIWindowScene *)scene {
     if (gWin) return;
     gWin = scene ? [[MVKeyBarWindow alloc] initWithWindowScene:scene] : [[MVKeyBarWindow alloc] initWithFrame:CGRectZero];
-    gWin.windowLevel = UIWindowLevelStatusBar - 1;
+    BOOL sb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+    gWin.windowLevel = sb ? UIWindowLevelAlert + 10 : UIWindowLevelStatusBar - 1;   // màn hình chính (Tìm kiếm): nằm trên lớp Spotlight
     gWin.backgroundColor = UIColor.clearColor;
     gWin.rootViewController = [UIViewController new];
     UIView *root = gWin.rootViewController.view;
     root.backgroundColor = MVKBHex(0x1c1c1e, 0.97);
     gBtns = [NSMutableArray array];
     NSInteger tag = 0;
-    UIFont *f = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
     for (NSArray *b in [self _buttons]) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
         btn.tag = tag++;
         [btn setTitle:[@" " stringByAppendingString:b[0]] forState:UIControlStateNormal];
-        [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
         btn.titleLabel.font = f;
         btn.titleLabel.adjustsFontSizeToFitWidth = YES;
         btn.titleLabel.minimumScaleFactor = 0.75;
@@ -165,7 +185,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
     CGFloat W = gWin.bounds.size.width > 0 ? gWin.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
-    CGFloat pad = 5, gap = 5, h = 32;
+    CGFloat pad = 5, gap = 5, h = gBtnH;
     CGFloat w = floor((W - 2 * pad - 4 * gap) / 5);
     CGFloat x0 = floor((W - (5 * w + 4 * gap)) / 2);
     for (NSUInteger i = 0; i < gBtns.count; i++) {

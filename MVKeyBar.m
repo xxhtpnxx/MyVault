@@ -223,6 +223,10 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 @property (nonatomic, weak) UIView *orig;
 @end
 @implementation MVKBWrap
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window && gBar && gBar.superview != self) { [gBar removeFromSuperview]; [self addSubview:gBar]; gBar.hidden = NO; [self setNeedsLayout]; }
+}
 - (CGSize)intrinsicContentSize {
     CGFloat oh = 0;
     if (self.orig) { CGSize is = self.orig.intrinsicContentSize; oh = is.height > 0 ? is.height : self.orig.bounds.size.height; }
@@ -242,6 +246,12 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 @interface MVKBHolder : UIView
 @end
 @implementation MVKBHolder
+// Thanh nút chỉ có 1: khung nào đang hiện trên màn hình thì kéo thanh về khung đó
+// (sau khi đăng bài, ô bình luận khác hỏi thanh nhưng thanh còn kẹt ở khung cũ -> chỉ thấy khoảng trống)
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window && gBar && gBar.superview != self) { [gBar removeFromSuperview]; [self addSubview:gBar]; gBar.hidden = NO; [self setNeedsLayout]; }
+}
 - (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, kBarH); }
 - (void)layoutSubviews { [super layoutSubviews]; gBar.frame = self.bounds; [MVKeyBar _layout]; }
 @end
@@ -539,7 +549,10 @@ static MVKBHolder *gHolder;
 
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig {
     if (!gOn || !gStarted) return orig;
-    if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) return orig;
+    if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) {
+        if (gBar && gBar.superview != orig) { [gBar removeFromSuperview]; [orig addSubview:gBar]; gBar.hidden = NO; [orig setNeedsLayout]; }
+        return orig;
+    }
     if ([r respondsToSelector:@selector(isSecureTextEntry)] && [(id)r isSecureTextEntry]) return orig;
     // ô nhập mật mã / số (màn hình khoá, bàn phím số) không có thanh
     if ([r conformsToProtocol:@protocol(UITextInputTraits)] && [r respondsToSelector:@selector(keyboardType)]) {

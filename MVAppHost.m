@@ -286,6 +286,13 @@ static void MVHideKeyboardWindows(BOOL hide) {
 + (void)load {
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
     dispatch_async(dispatch_get_main_queue(), ^{
+        // phòng hờ: bảng đã đóng mà cửa sổ bàn phím / thanh phía trên còn bị ẩn -> hiện lại
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) {
+            if (gHostWindow) return;
+            MVHideKeyboardWindows(NO);
+            for (UIWindow *w in MVAllWindows()) if (MVIsKeyboardWindow(w) && w.alpha < 0.01) w.alpha = 1;
+        }];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVAppHost warmUp]; });

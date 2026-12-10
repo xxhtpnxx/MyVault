@@ -411,7 +411,7 @@ static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAga
             for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
-        if (out && !(checkAgainst && !checkAgainst.length) && !MVAIValid(checkAgainst ?: orig, out)) {   // "" = không kiểm số liệu out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
+        if (out && !(checkAgainst && !checkAgainst.length) && !MVAIValid(checkAgainst ?: orig, out)) {   /* "" = không kiểm số liệu */ out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];
 }

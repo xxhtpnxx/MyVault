@@ -748,6 +748,13 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     return YES;
 }
 
+%hook UITextField
+- (UIView *)inputAccessoryView { return [MVKeyBar accessoryFor:self original:%orig]; }
+%end
+%hook UITextView
+- (UIView *)inputAccessoryView { return [MVKeyBar accessoryFor:self original:%orig]; }
+%end
+
 %hook UIInputSetHostView
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
     if ([MVKeyBar containsPoint:p inView:self]) return YES;

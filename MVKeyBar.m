@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "MVKeyBar.h"
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
@@ -37,6 +38,37 @@ static const unsigned kBtnColors[8]    = { 0x2c2c2e, 0x000000, 0x3a3a3c, 0x00000
 static const unsigned kBorderColors[8] = { 0x3a3a3c, 0x000000, 0x7cfc7c, 0x0a84ff, 0xffffff, 0x8e8e93, 0xff6fae, 0xffd60a };   // 1 = không viền
 static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60a, 0xff6fae, 0xff9f0a, 0x000000, 0x8e8e93 };
 
+@interface MVKeyBar (Private)
++ (void)_layout;
+@end
+
+@interface MVKBWrap : UIView        // thanh của mình + thanh phụ sẵn có của app (nếu có) xếp chồng
+@property (nonatomic, weak) UIView *orig;
+@end
+@implementation MVKBWrap
+- (CGSize)intrinsicContentSize {
+    CGFloat oh = 0;
+    if (self.orig) { CGSize is = self.orig.intrinsicContentSize; oh = is.height > 0 ? is.height : self.orig.bounds.size.height; }
+    return CGSizeMake(UIViewNoIntrinsicMetric, kBarH + oh);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat W = self.bounds.size.width;
+    for (UIView *v in self.subviews) {
+        if (v == gBar) v.frame = CGRectMake(0, 0, W, kBarH);
+        else v.frame = CGRectMake(0, kBarH, W, MAX(0, self.bounds.size.height - kBarH));
+    }
+    [MVKeyBar _layout];
+}
+@end
+
+@interface MVKBHolder : UIView
+@end
+@implementation MVKBHolder
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, kBarH); }
+- (void)layoutSubviews { [super layoutSubviews]; gBar.frame = self.bounds; [MVKeyBar _layout]; }
+@end
+
 @implementation MVKeyBar
 
 + (void)setButtonWidth:(int)idx {
@@ -60,7 +92,8 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
             b.titleLabel.font = f;
             [b setImage:[UIImage systemImageNamed:defs[b.tag][1] withConfiguration:cfg] forState:UIControlStateNormal];
         }
-        if (gWin && !gWin.hidden) { CGRect fr = gWin.frame; fr.origin.y = CGRectGetMaxY(fr) - kBarH; fr.size.height = kBarH; gWin.frame = fr; }
+        [gBar.superview invalidateIntrinsicContentSize];
+        [gBar.superview setNeedsLayout];
         [self _layout];
     });
 }
@@ -100,7 +133,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; });
 }
 
-+ (BOOL)isActive { return gOn && gStarted; }
++ (BOOL)isActive { return NO; }   // gắn vào bàn phím bằng inputAccessoryView: không cần sửa thông báo bàn phím
 + (CGFloat)barHeight { return kBarH; }
 
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info {
@@ -124,6 +157,7 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 
 + (void)start {
     gStarted = YES;
+    if ((YES)) return;     // thanh là inputAccessoryView của ô gõ: hệ thống tự gắn liền với bàn phím
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [nc addObserver:self selector:@selector(_kbHide:) name:UIKeyboardWillHideNotification object:nil];
@@ -216,6 +250,48 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
     [host bringSubviewToFront:gBar];
     [self _layout];
     return YES;
+}
+
+static MVKBHolder *gHolder;
+
++ (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig {
+    if (!gOn || !gStarted) return orig;
+    if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) return orig;
+    if ([r respondsToSelector:@selector(isSecureTextEntry)] && [(id)r isSecureTextEntry]) return orig;
+    [self _build];
+    [self _applyColors];
+    CGFloat W = UIScreen.mainScreen.bounds.size.width;
+    if (!orig) {
+        if (!gHolder) {
+            gHolder = [[MVKBHolder alloc] initWithFrame:CGRectMake(0, 0, W, kBarH)];
+            gHolder.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+            gHolder.backgroundColor = UIColor.clearColor;
+        }
+        gHolder.frame = CGRectMake(0, 0, W, kBarH);
+        if (gBar.superview != gHolder) { [gBar removeFromSuperview]; [gHolder addSubview:gBar]; }
+        gBar.hidden = NO;
+        gBar.frame = gHolder.bounds;
+        [gHolder invalidateIntrinsicContentSize];
+        [self _layout];
+        return gHolder;
+    }
+    static const void *kWrapKey = &kWrapKey;
+    MVKBWrap *w = objc_getAssociatedObject(orig, kWrapKey);
+    if (!w) {
+        w = [[MVKBWrap alloc] initWithFrame:CGRectMake(0, 0, W, kBarH + orig.bounds.size.height)];
+        w.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        w.orig = orig;
+        objc_setAssociatedObject(orig, kWrapKey, w, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (orig.superview != w) { [orig removeFromSuperview]; [w addSubview:orig]; }
+    if (gBar.superview != w) { [gBar removeFromSuperview]; [w addSubview:gBar]; }
+    gBar.hidden = NO;
+    CGFloat oh = orig.intrinsicContentSize.height > 0 ? orig.intrinsicContentSize.height : orig.bounds.size.height;
+    w.frame = CGRectMake(0, 0, W, kBarH + oh);
+    [w invalidateIntrinsicContentSize];
+    [w setNeedsLayout];
+    [self _layout];
+    return w;
 }
 
 + (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v {

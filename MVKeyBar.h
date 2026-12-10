@@ -7,6 +7,7 @@
 + (void)setEnabled:(BOOL)on;
 + (BOOL)isActive;                                     // đang chạy trong app này + đang bật
 + (CGFloat)barHeight;
++ (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig;   // gắn thanh làm inputAccessoryView của ô gõ
 + (BOOL)containsPoint:(CGPoint)p inView:(UIView *)v;   // chạm vào thanh (nằm ngoài khung bàn phím)
 // báo cho app bàn phím cao thêm đúng bằng thanh nút -> ô nhập chữ của app tự đẩy lên, không bị che
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info;

@@ -61,6 +61,7 @@ static inline uint64_t MVEncodeKeyBarColors(int bar, int btn, int border, int te
     return ((uint64_t)(bar & 7) << 45) | ((uint64_t)(btn & 7) << 48) | ((uint64_t)(border & 7) << 51) | ((uint64_t)(text & 7) << 54);
 }
 static inline uint64_t MVEncodeKeyBarSize(int idx) { return (uint64_t)(idx & 7) << 57; }
+static inline uint64_t MVEncodeKeyBarWidth(int idx) { return (uint64_t)(idx & 7) << 60; }   // bề ngang nút
 #define MVKBModeShift   8
 #define MVKBSensShift   10
 
@@ -139,6 +140,17 @@ static inline uint32_t MVParseHexColor(id v) {
 }
 
 // Màu riêng của thanh nút bàn phím (nền thanh, nền nút, viền, chữ)
+// Bảng màu nhanh cho "Màu riêng" (tên, mã)
+static inline NSArray<NSArray<NSString *> *> *MVQuickColors(void) {
+    return @[@[@"Đen", @"000000"], @[@"Than chì", @"1C1C1E"], @[@"Xám tối", @"2C2C2E"], @[@"Xám", @"3A3A3C"], @[@"Xám nhạt", @"8E8E93"],
+             @[@"Trắng", @"FFFFFF"], @[@"Xanh lá", @"7CFC7C"], @[@"Xanh ngọc", @"30D5C8"], @[@"Xanh dương", @"0A84FF"], @[@"Tím", @"BF5AF2"],
+             @[@"Hồng", @"FF6FAE"], @[@"Đỏ", @"FF453A"], @[@"Cam", @"FF9F0A"], @[@"Vàng", @"FFD60A"], @[@"Nâu", @"8B5A2B"]];
+}
+static inline UIImage *MVSwatch(NSString *hex) {
+    uint32_t v = 0; [[NSScanner scannerWithString:hex] scanHexInt:&v];
+    UIColor *c = [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1];
+    return [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
+}
 static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorBg", @"kbColorBtn", @"kbColorBorder", @"kbColorText"]; }
 #define kMVNotifyKBColors1 "com.htpn.copyhtpn/kbcolors1"   // state: nền thanh | nền nút << 32 (mỗi màu 0x01RRGGBB, 0 = theo bảng màu)
 #define kMVNotifyKBColors2 "com.htpn.copyhtpn/kbcolors2"   // state: viền | chữ << 32

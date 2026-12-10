@@ -512,6 +512,32 @@ static NSString *MVSliderText(double v) {
     } else if ([a isEqualToString:@"pickColor:"]) {
         _colorKey = it[@"colorKey"];
         if (!_colorKey) return;
+        NSString *ck = _colorKey;
+        UIAlertController *sh = [UIAlertController alertControllerWithTitle:it[@"label"] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+        for (NSArray *q in MVQuickColors()) {
+            UIAlertAction *qa = [UIAlertAction actionWithTitle:q[0] style:UIAlertActionStyleDefault handler:^(id _) {
+                [ws _set:q[1] for:@{ @"key": ck }]; [ws.tableView reloadData];
+            }];
+            [qa setValue:MVSwatch(q[1]) forKey:@"image"];
+            [sh addAction:qa];
+        }
+        [sh addAction:[UIAlertAction actionWithTitle:@"Nhập mã màu (#RRGGBB)…" style:UIAlertActionStyleDefault handler:^(id _) {
+            UIAlertController *t = [UIAlertController alertControllerWithTitle:@"Mã màu" message:@"Ví dụ: 1C1C1E hoặc #7CFC7C" preferredStyle:UIAlertControllerStyleAlert];
+            [t addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"#RRGGBB"; }];
+            [t addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+            [t addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+                NSString *h = [[t.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                if (h.length == 6) { [ws _set:h.uppercaseString for:@{ @"key": ck }]; [ws.tableView reloadData]; }
+            }]];
+            [ws presentViewController:t animated:YES completion:nil];
+        }]];
+        [sh addAction:[UIAlertAction actionWithTitle:@"Bỏ màu này" style:UIAlertActionStyleDestructive handler:^(id _) {
+            [ws _set:@"" for:@{ @"key": ck }]; [ws.tableView reloadData];
+        }]];
+        [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        sh.popoverPresentationController.sourceView = self.view;
+        [self presentViewController:sh animated:YES completion:nil];
+        return;
         UIColorPickerViewController *p = [UIColorPickerViewController new];
         p.supportsAlpha = NO;
         p.title = it[@"label"];

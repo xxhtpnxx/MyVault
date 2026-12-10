@@ -298,7 +298,7 @@
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Cỡ nút</string>
+			<key>label</key><string>Chiều cao nút</string>
 			<key>key</key><string>keyBarSize</string>
 			<key>default</key><integer>0</integer>
 			<key>defaults</key><string>com.htpn.copyhtpn</string>
@@ -307,6 +307,19 @@
 			<array><integer>1</integer><integer>2</integer><integer>3</integer><integer>0</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
 			<key>validTitles</key>
 			<array><string>Rất nhỏ (26)</string><string>Nhỏ (28)</string><string>Hơi nhỏ (30)</string><string>Vừa (32)</string><string>Hơi to (34)</string><string>To (36)</string><string>Rất to (40)</string><string>Cực to (44)</string></array>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSLinkListCell</string>
+			<key>detail</key><string>PSListItemsController</string>
+			<key>label</key><string>Bề ngang nút</string>
+			<key>key</key><string>keyBarWidth</string>
+			<key>default</key><integer>0</integer>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>validValues</key>
+			<array><integer>7</integer><integer>6</integer><integer>5</integer><integer>4</integer><integer>3</integer><integer>2</integer><integer>1</integer><integer>0</integer></array>
+			<key>validTitles</key>
+			<array><string>Hẹp nhất (60%)</string><string>Hẹp (70%)</string><string>Hơi hẹp (75%)</string><string>80%</string><string>85%</string><string>90%</string><string>95%</string><string>Rộng hết (100%)</string></array>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSLinkListCell</string>

@@ -8,7 +8,8 @@ static UIView *gBar;            // thanh nút: gắn thẳng lên khung bàn ph�
 static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
-static CGFloat gBtnH = 32;          // cao mỗi nút (Cài đặt → Cỡ nút)
+static CGFloat gBtnH = 32;
+static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 nút (Cài đặt → Bề ngang nút)          // cao mỗi nút (Cài đặt → Cỡ nút)
 #define kBarH (2 * gBtnH + 15)       // 2 hàng + lề
 
 @interface UIResponder (MVKeyBar)
@@ -37,6 +38,14 @@ static const unsigned kBorderColors[8] = { 0x3a3a3c, 0x000000, 0x7cfc7c, 0x0a84f
 static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60a, 0xff6fae, 0xff9f0a, 0x000000, 0x8e8e93 };
 
 @implementation MVKeyBar
+
++ (void)setButtonWidth:(int)idx {
+    static const CGFloat ps[8] = { 1.0, 0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.60 };
+    CGFloat p = ps[idx & 7];
+    if (p == gWidthPct) return;
+    gWidthPct = p;
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _layout]; });
+}
 
 + (void)setButtonSize:(int)idx {
     static const CGFloat hs[8] = { 32, 26, 28, 30, 34, 36, 40, 44 };
@@ -118,6 +127,8 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [nc addObserver:self selector:@selector(_kbHide:) name:UIKeyboardWillHideNotification object:nil];
+    [nc addObserver:self selector:@selector(_kbHide:) name:UIApplicationWillResignActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(_kbHide:) name:UIKeyboardDidHideNotification object:nil];
 }
 
 + (NSArray *)_buttons {
@@ -223,7 +234,8 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self _place]; });
         return;
     }
-    // Dự phòng: cửa sổ riêng
+    // Dự phòng: cửa sổ riêng (không dùng trong SpringBoard: dễ đè lên màn hình đa nhiệm)
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
     if (!gWin) {
         UIWindowScene *scene = [self _scene];
         gWin = scene ? [[MVKeyBarWindow alloc] initWithWindowScene:scene] : [[MVKeyBarWindow alloc] initWithFrame:CGRectZero];
@@ -251,12 +263,15 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
 
 + (void)_kbHide:(NSNotification *)n {
     gWin.hidden = YES;                       // thanh gắn trên khung bàn phím thì tự trượt xuống cùng bàn phím
+    if ([n.name isEqualToString:UIKeyboardDidHideNotification] || [n.name isEqualToString:UIApplicationWillResignActiveNotification]) {
+        if (gBar.superview && gBar.superview.window && ![gBar.superview isKindOfClass:UIWindow.class]) gBar.hidden = YES;
+    }
 }
 
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
     CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
     CGFloat pad = 5, gap = 5, h = gBtnH;
-    CGFloat w = floor((W - 2 * pad - 4 * gap) / 5);
+    CGFloat w = floor(((W - 2 * pad) * gWidthPct - 4 * gap) / 5);
     CGFloat x0 = floor((W - (5 * w + 4 * gap)) / 2);
     for (NSUInteger i = 0; i < gBtns.count; i++) {
         NSUInteger col = i % 5, row = i / 5;

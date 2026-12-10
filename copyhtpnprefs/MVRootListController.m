@@ -109,8 +109,50 @@ static UIColor *MVPrefColor(NSString *key) {
     }
 }
 
+- (void)_saveHex:(NSString *)hex {
+    if (!_colorKey) return;
+    CFPreferencesSetAppValue((__bridge CFStringRef)_colorKey, (__bridge CFStringRef)hex, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [self _updateColorSwatches];
+    [self reloadSpecifiers];
+}
+
+// Chọn màu: bảng màu nhanh + nhập mã + bảng chọn màu của iOS
 - (void)pickColor:(PSSpecifier *)spec {
     _colorKey = [spec propertyForKey:@"colorKey"];
+    if (!_colorKey) return;
+    UIAlertController *sh = [UIAlertController alertControllerWithTitle:spec.name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    for (NSArray *q in MVQuickColors()) {
+        UIAlertAction *a = [UIAlertAction actionWithTitle:q[0] style:UIAlertActionStyleDefault handler:^(id _) { [ws _saveHex:q[1]]; }];
+        [a setValue:MVSwatch(q[1]) forKey:@"image"];
+        [sh addAction:a];
+    }
+    [sh addAction:[UIAlertAction actionWithTitle:@"Nhập mã màu (#RRGGBB)…" style:UIAlertActionStyleDefault handler:^(id _) {
+        UIAlertController *t = [UIAlertController alertControllerWithTitle:@"Mã màu" message:@"Ví dụ: 1C1C1E hoặc #7CFC7C" preferredStyle:UIAlertControllerStyleAlert];
+        [t addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"#RRGGBB"; f.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters; }];
+        [t addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        [t addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+            NSString *h = [[t.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (h.length == 6) [ws _saveHex:h.uppercaseString];
+        }]];
+        [ws presentViewController:t animated:YES completion:nil];
+    }]];
+    [sh addAction:[UIAlertAction actionWithTitle:@"Bảng chọn màu iOS…" style:UIAlertActionStyleDefault handler:^(id _) { [ws _openColorPicker:spec]; }]];
+    [sh addAction:[UIAlertAction actionWithTitle:@"Bỏ màu này" style:UIAlertActionStyleDestructive handler:^(id _) {
+        __strong typeof(ws) s = ws; if (!s) return;
+        CFPreferencesSetAppValue((__bridge CFStringRef)s->_colorKey, NULL, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyPrefs);
+        [s _updateColorSwatches]; [s reloadSpecifiers];
+    }]];
+    [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sh.popoverPresentationController.sourceView = self.view;
+    [self presentViewController:sh animated:YES completion:nil];
+}
+
+- (void)_openColorPicker:(PSSpecifier *)spec {
     UIColorPickerViewController *p = [UIColorPickerViewController new];
     p.supportsAlpha = NO;
     p.title = spec.name;

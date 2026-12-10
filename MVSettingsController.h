@@ -11,4 +11,6 @@
 @property (nonatomic, copy) void (^onChange)(NSString *key, id value);
 // The data behind the panel was replaced (khôi phục, CopyVault) in an app: close so it reopens fresh
 @property (nonatomic, copy) void (^onNeedsReopen)(void);
+// Trang đang hiện: "root" (mặc định) hoặc trang con (Bảng, Bàn phím…)
+@property (nonatomic, copy) NSString *pageID;
 @end

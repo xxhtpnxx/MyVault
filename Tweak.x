@@ -125,6 +125,7 @@ static void MVLoadPrefs(void) {
     [MVAutoSort setAutoEnabled:[MVPref(@"autoSort", @NO) boolValue] threshold:[MVPref(@"autoSortMin", @85) integerValue]];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
+    [MVToast setBorderHex:MVParseHexColor(MVPref(@"toastBorderHex", @""))];
     [MVToast setWidth:[MVPref(@"toastW", @82) doubleValue] height:[MVPref(@"toastH", @24) doubleValue]
                border:[MVPref(@"toastBorder", @YES) boolValue] borderColor:[MVPref(@"toastBorderColor", @0) integerValue]
                  glow:[MVPref(@"toastGlow", @90) doubleValue] / 100.0];
@@ -190,6 +191,14 @@ static void MVLoadPrefs(void) {
         notify_set_state(t1, c[0] | (c[1] << 32));
         notify_set_state(t2, c[2] | (c[3] << 32));
         [MVKeyBar setCustomColors:(uint32_t)c[0] button:(uint32_t)c[1] border:(uint32_t)c[2] text:(uint32_t)c[3]];
+    }
+    {   // thứ tự + số nút trên thanh
+        static int to;
+        if (!to) notify_register_check(kMVNotifyKBOrder, &to);
+        NSArray *ord = MVPref(@"keyBarOrder", MVKeyBarDefaultOrder());
+        if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = MVKeyBarDefaultOrder();
+        notify_set_state(to, MVEncodeKeyBarOrder(ord));
+        [MVKeyBar setOrder:ord];
     }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
@@ -540,6 +549,12 @@ static void MVReadKBState(void) {
     notify_get_state(gKBToken, &gKBState);
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
     [MVKeyBar setButtonSize:(int)((gKBState >> 57) & 7)];
+    {
+        static int to; uint64_t ov = 0;
+        if (!to) notify_register_check(kMVNotifyKBOrder, &to);
+        notify_get_state(to, &ov);
+        if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov)];
+    }
     [MVKeyBar setButtonWidth:(int)((gKBState >> 60) & 7)];
     {
         static int t1, t2; uint64_t a = 0, b = 0;

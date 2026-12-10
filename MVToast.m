@@ -28,6 +28,8 @@ static CFAbsoluteTime gLastPaste;
 
 // Vừa dán xong: lần ghi bộ nhớ tạm ngay sau đó là của chính mình, không báo "đã chép"
 + (void)setMuted:(BOOL)m { gMuted = m; }
+static uint32_t gBorderHex;
++ (void)setBorderHex:(uint32_t)c { gBorderHex = c; }
 static CFAbsoluteTime gMuteUntil;
 + (void)muteFor:(double)seconds { gMuteUntil = CFAbsoluteTimeGetCurrent() + seconds; }
 
@@ -44,6 +46,7 @@ static CFAbsoluteTime gMuteUntil;
                     [UIColor colorWithRed:0.2 green:0.6 blue:1 alpha:1], [UIColor colorWithRed:1 green:0.4 blue:0.65 alpha:1],
                     [UIColor colorWithRed:1 green:0.8 blue:0.2 alpha:1]];
     UIColor *border = (gBorderMode >= 1 && gBorderMode <= 5) ? bc[gBorderMode - 1] : color;
+    if (gBorderHex) border = [UIColor colorWithRed:((gBorderHex >> 16) & 0xFF) / 255.0 green:((gBorderHex >> 8) & 0xFF) / 255.0 blue:(gBorderHex & 0xFF) / 255.0 alpha:1];
     gPill.layer.borderWidth = gBorder ? 1 : 0;
     gPill.layer.borderColor = border.CGColor;
     gIcon.layer.shadowColor = color.CGColor;

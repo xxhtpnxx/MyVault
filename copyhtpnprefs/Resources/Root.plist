@@ -2,1270 +2,2856 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>title</key>
-	<string>CopyHTPN</string>
 	<key>items</key>
 	<array>
-
-		<!-- ===== Kích hoạt ===== -->
 		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Kích hoạt</string>
-			<key>footerText</key><string>Mỗi máy có một mã riêng. Sao chép mã máy, gửi cho người bán để nhận key, dán key vào ô dưới rồi bấm Kích hoạt. Máy chưa kích hoạt được dùng thử 3 ngày.</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string></string>
+			<key>page</key>
+			<string>root</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSTitleValueCell</string>
-			<key>label</key><string>Trạng thái</string>
-			<key>get</key><string>licenseStatus:</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Bật / Tắt toàn bộ CopyHTPN</string>
+			<key>page</key>
+			<string>root</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSTitleValueCell</string>
-			<key>label</key><string>Mã máy</string>
-			<key>get</key><string>deviceCode:</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Tính năng</string>
+			<key>page</key>
+			<string>root</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Sao chép mã máy</string>
-			<key>action</key><string>copyDeviceCode:</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>0A84FF</string>
+			<key>label</key>
+			<string>Bảng CopyHTPN</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>panel</string>
+			<key>sfIcon</key>
+			<string>rectangle.stack.fill</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSEditTextCell</string>
-			<key>label</key><string>Key</string>
-			<key>placeholder</key><string>Dán key vào đây</string>
-			<key>key</key><string>licenseKey</string>
-			<key>default</key><string></string>
-			<key>noAutoCorrect</key><true/>
-			<key>autoCaps</key><string>none</string>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>FFB800</string>
+			<key>label</key>
+			<string>Thư mục &amp; tự xếp</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>folders</string>
+			<key>sfIcon</key>
+			<string>folder.fill</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Kích hoạt</string>
-			<key>action</key><string>activate:</string>
-		</dict>
-
-		<!-- ===== Chung ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chung</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Bật CopyHTPN</string>
-			<key>key</key><string>enabled</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Thanh nút trên bàn phím</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>rectangle.grid.3x2.fill</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Hiện bong bóng nổi</string>
-			<key>key</key><string>showBubble</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>BF5AF2</string>
+			<key>label</key>
+			<string>Bàn phím &amp; vuốt mở</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>keyboard</string>
+			<key>sfIcon</key>
+			<string>keyboard.fill</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Giới hạn lịch sử</string>
-			<key>key</key><string>maxItems</string>
-			<key>default</key><integer>200</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-			<key>validValues</key>
-			<array><integer>50</integer><integer>100</integer><integer>200</integer><integer>500</integer><integer>1000</integer><integer>2000</integer><integer>5000</integer><integer>9999</integer><integer>20000</integer><integer>50000</integer><integer>99999</integer></array>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>FF453A</string>
+			<key>label</key>
+			<string>Thông báo đảo động</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>toast</string>
+			<key>sfIcon</key>
+			<string>bell.badge.fill</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>FF9F0A</string>
+			<key>label</key>
+			<string>Tiện ích &amp; Script</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>tools</string>
+			<key>sfIcon</key>
+			<string>wand.and.stars</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>1877F2</string>
+			<key>label</key>
+			<string>Facebook · FBMagic</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>facebook</string>
+			<key>sfIcon</key>
+			<string>paperplane.fill</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>MVPageListController</string>
+			<key>iconColor</key>
+			<string>30B0C7</string>
+			<key>label</key>
+			<string>Sao lưu &amp; dữ liệu</string>
+			<key>page</key>
+			<string>root</string>
+			<key>pageLink</key>
+			<string>backup</string>
+			<key>sfIcon</key>
+			<string>externaldrive.fill</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mỗi máy có một mã riêng. Sao chép mã máy, gửi cho người bán để nhận key, dán key vào ô dưới rồi bấm Kích hoạt. Máy chưa kích hoạt được dùng thử 3 ngày.</string>
+			<key>label</key>
+			<string>Kích hoạt</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>get</key>
+			<string>licenseStatus:</string>
+			<key>label</key>
+			<string>Trạng thái</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>get</key>
+			<string>deviceCode:</string>
+			<key>label</key>
+			<string>Mã máy</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>copyDeviceCode:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Sao chép mã máy</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>autoCaps</key>
+			<string>none</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>licenseKey</string>
+			<key>label</key>
+			<string>Key</string>
+			<key>noAutoCorrect</key>
+			<true/>
+			<key>page</key>
+			<string>root</string>
+			<key>placeholder</key>
+			<string>Dán key vào đây</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>activate:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Kích hoạt</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Gửi file nhật ký cho người hỗ trợ khi có lỗi (VD: thư mục tạo xong bị mất).</string>
+			<key>label</key>
+			<string>Hỗ trợ</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>shareDebugLog:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Gửi nhật ký lỗi</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>CopyHTPN 1.0.0-beta55</string>
+			<key>label</key>
+			<string>Tác giả</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>get</key>
+			<string>authorName:</string>
+			<key>label</key>
+			<string>Tác giả</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>contactAuthor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Liên hệ: 0977003393</string>
+			<key>page</key>
+			<string>root</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chung</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>showBubble</string>
+			<key>label</key>
+			<string>Hiện bong bóng nổi</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>200</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>maxItems</string>
+			<key>label</key>
+			<string>Giới hạn lịch sử</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>50 mục</string><string>100 mục</string><string>200 mục</string><string>500 mục</string><string>1000 mục</string><string>2000 mục</string><string>5000 mục</string><string>9999 mục</string><string>20000 mục</string><string>50000 mục</string><string>99999 mục</string></array>
-		</dict>
-
-		<!-- ===== Giao diện ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chiều cao bảng CopyHTPN (% màn hình)</string>
-			<key>footerText</key><string>Khi bàn phím hiện, bảng tự thu lại để nằm phía trên bàn phím.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>panelHeight</string>
-			<key>default</key><real>85</real>
-			<key>min</key><real>50</real>
-			<key>max</key><real>95</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>9</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Danh sách</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Ẩn mục đã lưu Yêu thích khỏi Lịch sử</string>
-			<key>key</key><string>hideFavoritesInHistory</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>searchKeyboard</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>50 mục</string>
+				<string>100 mục</string>
+				<string>200 mục</string>
+				<string>500 mục</string>
+				<string>1000 mục</string>
+				<string>2000 mục</string>
+				<string>5000 mục</string>
+				<string>9999 mục</string>
+				<string>20000 mục</string>
+				<string>50000 mục</string>
+				<string>99999 mục</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer></array>
+			<array>
+				<integer>50</integer>
+				<integer>100</integer>
+				<integer>200</integer>
+				<integer>500</integer>
+				<integer>1000</integer>
+				<integer>2000</integer>
+				<integer>5000</integer>
+				<integer>9999</integer>
+				<integer>20000</integer>
+				<integer>50000</integer>
+				<integer>99999</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Khi bàn phím hiện, bảng tự thu lại để nằm phía trên bàn phím.</string>
+			<key>label</key>
+			<string>Chiều cao bảng CopyHTPN (% màn hình)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>85.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>panelHeight</string>
+			<key>max</key>
+			<real>95.0</real>
+			<key>min</key>
+			<real>50.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>9</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Danh sách</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>hideFavoritesInHistory</string>
+			<key>label</key>
+			<string>Ẩn mục đã lưu Yêu thích khỏi Lịch sử</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>searchKeyboard</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>Tìm: bàn phím máy</string><string>Bàn phím CopyHTPN</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>🔗 Ghép cặp tin chữ + ảnh tự động</string>
-			<key>key</key><string>autoPair</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Hiện số thứ tự</string>
-			<key>key</key><string>showNumbers</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cỡ chữ trong CopyHTPN</string>
-			<key>footerText</key><string>Áp dụng cho nội dung, ngày giờ và danh sách thư mục. Mặc định 13.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fontSize</string>
-			<key>default</key><real>13</real>
-			<key>min</key><real>7</real>
-			<key>max</key><real>15</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>8</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cỡ chữ tên mục</string>
-			<key>footerText</key><string>Cỡ chữ của ô tên (khi đặt tên cho mục). Mặc định 12.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>titleFontSize</string>
-			<key>default</key><real>12</real>
-			<key>min</key><real>7</real>
-			<key>max</key><real>18</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>11</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chiều cao ô tên mục (pt)</string>
-			<key>footerText</key><string>Mặc định 22.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>titleHeight</string>
-			<key>default</key><real>22</real>
-			<key>min</key><real>14</real>
-			<key>max</key><real>40</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>13</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Độ đậm nền ô tên mục (%)</string>
-			<key>footerText</key><string>Thấp = nhạt, nhìn xuyên thấy nội dung. Mặc định 72.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>titleOpacity</string>
-			<key>default</key><real>72</real>
-			<key>min</key><real>10</real>
-			<key>max</key><real>100</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>9</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Khung ô tick · ngày giờ · ▲▼</string>
-			<key>footerText</key><string>Vị trí cụm khung (phải / trái tin, hoặc thanh ngang trên / dưới tin) và cỡ các ô vuông: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ, ▲▼. Cỡ mặc định 26.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSStaticTextCell</string>
-			<key>label</key><string>Lịch sử</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>gridSide</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Tìm: bàn phím máy</string>
+				<string>Bàn phím CopyHTPN</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>autoPair</string>
+			<key>label</key>
+			<string>🔗 Ghép cặp tin chữ + ảnh tự động</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>showNumbers</string>
+			<key>label</key>
+			<string>Hiện số thứ tự</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Áp dụng cho nội dung, ngày giờ và danh sách thư mục. Mặc định 13.</string>
+			<key>label</key>
+			<string>Cỡ chữ trong CopyHTPN</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>13.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fontSize</string>
+			<key>max</key>
+			<real>15.0</real>
+			<key>min</key>
+			<real>7.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>8</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Cỡ chữ của ô tên (khi đặt tên cho mục). Mặc định 12.</string>
+			<key>label</key>
+			<string>Cỡ chữ tên mục</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>12.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>titleFontSize</string>
+			<key>max</key>
+			<real>18.0</real>
+			<key>min</key>
+			<real>7.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>11</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mặc định 22.</string>
+			<key>label</key>
+			<string>Chiều cao ô tên mục (pt)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>22.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>titleHeight</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>14.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>13</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Thấp = nhạt, nhìn xuyên thấy nội dung. Mặc định 72.</string>
+			<key>label</key>
+			<string>Độ đậm nền ô tên mục (%)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>72.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>titleOpacity</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>10.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>9</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Vị trí cụm khung (phải / trái tin, hoặc thanh ngang trên / dưới tin) và cỡ các ô vuông: ngày giờ, ô tick, icon app, số thứ tự, chia sẻ, ▲▼. Cỡ mặc định 26.</string>
+			<key>label</key>
+			<string>Khung ô tick · ngày giờ · ▲▼</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Lịch sử</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>gridSide</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>Phải</string><string>Trái</string><string>Trên</string><string>Dưới</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSStaticTextCell</string>
-			<key>label</key><string>Yêu thích</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>gridSideFav</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Phải</string>
+				<string>Trái</string>
+				<string>Trên</string>
+				<string>Dưới</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Yêu thích</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>gridSideFav</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>Phải</string><string>Trái</string><string>Trên</string><string>Dưới</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>gridCellSize</string>
-			<key>default</key><real>26</real>
-			<key>min</key><real>20</real>
-			<key>max</key><real>34</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>7</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Tự xếp vào thư mục</string>
-			<key>footerText</key><string>Nhận diện chung cư (tên toà) / nguyên căn (tên phố, khu) rồi đưa vào thư mục con khớp tên trong nhóm CHUNG CƯ / NGUYÊN CĂN. Tin ảnh chép ngay sau đi cùng. Bảng gợi ý: nút ☰ → Tự xếp vào thư mục.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Tự xếp khi sao chép</string>
-			<key>key</key><string>autoSort</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>autoSortMin</string>
-			<key>default</key><real>85</real>
-			<key>min</key><real>60</real>
-			<key>max</key><real>95</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>7</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thanh nút trên bàn phím</string>
-			<key>footerText</key><string>Hàng nút ngay trên bàn phím trong mọi app: L.Sử, Thích, Kho, CC, NC · Dán, All, Chép, Xoá (giữ lâu), Ẩn. CC / NC chạy script có tên CC / NC (đã nhập trong Script khi dán) lên chữ trong ô gõ — ô trống thì lấy chữ trong bộ nhớ tạm.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Hiện thanh nút</string>
-			<key>key</key><string>keyBar</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Chiều cao nút</string>
-			<key>key</key><string>keyBarSize</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Phải</string>
+				<string>Trái</string>
+				<string>Trên</string>
+				<string>Dưới</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>1</integer><integer>2</integer><integer>3</integer><integer>0</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
-			<key>validTitles</key>
-			<array><string>Rất nhỏ (26)</string><string>Nhỏ (28)</string><string>Hơi nhỏ (30)</string><string>Vừa (32)</string><string>Hơi to (34)</string><string>To (36)</string><string>Rất to (40)</string><string>Cực to (44)</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Bề ngang nút</string>
-			<key>key</key><string>keyBarWidth</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>26.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>gridCellSize</string>
+			<key>max</key>
+			<real>34.0</real>
+			<key>min</key>
+			<real>20.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>7</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Dòng đầu của tin chữ: đậm, giá 💰 · diện tích 📐 · số tầng 🏢 · khu vực 📍 tô màu kèm icon. Khu vực lấy theo tên thư mục và tên phố đã thêm ở bộ lọc.</string>
+			<key>label</key>
+			<string>Kiểu tiêu đề tin chữ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>titleStyleHist</string>
+			<key>label</key>
+			<string>Lịch sử</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Thường (như cũ)</string>
+				<string>Đậm dòng đầu</string>
+				<string>Icon + chữ màu</string>
+				<string>Ô màu có viền (E2)</string>
+				<string>Ô màu + tiêu đề xanh ngọc</string>
+				<string>Ô màu đặc</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>7</integer><integer>6</integer><integer>5</integer><integer>4</integer><integer>3</integer><integer>2</integer><integer>1</integer><integer>0</integer></array>
-			<key>validTitles</key>
-			<array><string>Hẹp nhất (60%)</string><string>Hẹp (70%)</string><string>Hơi hẹp (75%)</string><string>80%</string><string>85%</string><string>90%</string><string>95%</string><string>Rộng hết (100%)</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Nền thanh</string>
-			<key>key</key><string>keyBarBg</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>titleStyleFav</string>
+			<key>label</key>
+			<string>Yêu thích</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Thường (như cũ)</string>
+				<string>Đậm dòng đầu</string>
+				<string>Icon + chữ màu</string>
+				<string>Ô màu có viền (E2)</string>
+				<string>Ô màu + tiêu đề xanh ngọc</string>
+				<string>Ô màu đặc</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
-			<key>validTitles</key>
-			<array><string>Than chì</string><string>Đen</string><string>Trong suốt</string><string>Xám</string><string>Xanh đêm</string><string>Nâu</string><string>Trắng</string><string>Xám sáng</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Nền nút</string>
-			<key>key</key><string>keyBarBtn</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
+			<key>label</key>
+			<string>Khung ảnh · Lịch sử — số ảnh trên 1 dòng</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>4.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>histPhotoCount</string>
+			<key>max</key>
+			<real>5.0</real>
+			<key>min</key>
+			<real>1.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>4</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Khung ảnh · Lịch sử — chiều cao khung (pt)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>64.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>histPhotoH</string>
+			<key>max</key>
+			<real>140.0</real>
+			<key>min</key>
+			<real>40.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>10</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
+			<key>label</key>
+			<string>Khung ảnh · Yêu thích — số ảnh trên 1 dòng</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>3.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>favPhotoCount</string>
+			<key>max</key>
+			<real>5.0</real>
+			<key>min</key>
+			<real>1.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>4</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Khung ảnh · Yêu thích — chiều cao khung (pt)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>64.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>favPhotoH</string>
+			<key>max</key>
+			<real>140.0</real>
+			<key>min</key>
+			<real>40.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>10</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Cỡ ảnh trong danh sách</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>thumbSize</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Nhỏ</string>
+				<string>Vừa</string>
+				<string>Lớn</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
-			<key>validTitles</key>
-			<array><string>Xám tối</string><string>Đen</string><string>Xám</string><string>Trong suốt</string><string>Xanh lá tối</string><string>Xanh dương tối</string><string>Trắng</string><string>Xám sáng</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Viền nút</string>
-			<key>key</key><string>keyBarBorder</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Cũng có thể kéo trực tiếp vạch nhỏ ở mép phải khung thư mục trong bảng CopyHTPN.</string>
+			<key>label</key>
+			<string>Chiều rộng khung thư mục (Yêu thích)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>140.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>sidebarWidth</string>
+			<key>max</key>
+			<real>260.0</real>
+			<key>min</key>
+			<real>90.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>17</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Độ cao mỗi dòng trong khung thư mục ở tab Yêu thích. Mặc định 40.</string>
+			<key>label</key>
+			<string>Chiều cao dòng thư mục (pt)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>40.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>sidebarRowHeight</string>
+			<key>max</key>
+			<real>80.0</real>
+			<key>min</key>
+			<real>26.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>27</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>4</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>contentLines</string>
+			<key>label</key>
+			<string>Số dòng nội dung</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>2 dòng</string>
+				<string>3 dòng</string>
+				<string>4 dòng</string>
+				<string>5 dòng</string>
+				<string>6 dòng</string>
+				<string>8 dòng</string>
+				<string>10 dòng</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
-			<key>validTitles</key>
-			<array><string>Xám</string><string>Không viền</string><string>Xanh lá</string><string>Xanh dương</string><string>Trắng</string><string>Xám nhạt</string><string>Hồng</string><string>Vàng</string></array>
+			<array>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>8</integer>
+				<integer>10</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Màu chữ / icon</string>
-			<key>key</key><string>keyBarText</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>2</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>metaStyle</string>
+			<key>label</key>
+			<string>Vị trí ngày giờ</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Cột bên phải (nút chia sẻ bên dưới)</string>
+				<string>Cột bên trái</string>
+				<string>Góc dưới phải (gọn)</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array>
+			<array>
+				<integer>2</integer>
+				<integer>1</integer>
+				<integer>0</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>theme</string>
+			<key>label</key>
+			<string>Màu nền</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>Xanh lá</string><string>Trắng</string><string>Xanh dương</string><string>Vàng</string><string>Hồng</string><string>Cam</string><string>Đen</string><string>Xám</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Màu riêng · nền thanh</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>kbColorBg</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Màu riêng · nền nút</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>kbColorBtn</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Màu riêng · viền nút</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>kbColorBorder</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Màu riêng · chữ / icon</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>kbColorText</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Bỏ màu riêng thanh nút (về bảng màu)</string>
-			<key>action</key><string>resetKeyBarColors:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Facebook</string>
-			<key>footerText</key><string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Ẩn thông báo chờ duyệt</string>
-			<key>key</key><string>fbHideApproval</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thông báo đảo động</string>
-			<key>footerText</key><string>Hiện thông báo nhỏ nở ra từ Dynamic Island khi sao chép hoặc dán (khoảng 1,5 giây, không chặn thao tác).</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Bật thông báo</string>
-			<key>key</key><string>toastOn</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Khi sao chép</string>
-			<key>key</key><string>toastCopy</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Khi dán</string>
-			<key>key</key><string>toastPaste</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Rung nhẹ</string>
-			<key>key</key><string>toastHaptic</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thông báo · chiều rộng</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>toastW</string>
-			<key>default</key><real>82</real>
-			<key>min</key><real>60</real>
-			<key>max</key><real>160</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>20</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thông báo · chiều cao</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>toastH</string>
-			<key>default</key><real>24</real>
-			<key>min</key><real>18</real>
-			<key>max</key><real>40</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>11</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thông báo · viền và phát sáng</string>
-			<key>footerText</key><string>Phát sáng: 0 là tắt, 100 là đậm nhất (quầng màu quanh icon).</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Viền</string>
-			<key>key</key><string>toastBorder</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Màu viền</string>
-			<key>key</key><string>toastBorderColor</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Than chì</string>
+				<string>Đen OLED</string>
+				<string>Xanh đêm</string>
+				<string>Nâu cà phê</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Chạm để chọn màu theo ý. Phần nào chưa chọn thì dùng theo "Màu nền". Mở lại bảng để thấy màu mới.</string>
+			<key>label</key>
+			<string>Màu riêng</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorCard</string>
+			<key>label</key>
+			<string>Nền bảng</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSidebar</string>
+			<key>label</key>
+			<string>Cột thư mục</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorItem</string>
+			<key>label</key>
+			<string>Thẻ tin</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorField</string>
+			<key>label</key>
+			<string>Ô tìm kiếm</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>resetColors:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Bỏ màu riêng (về mặc định)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>sidebarAlign</string>
+			<key>label</key>
+			<string>Căn chữ thư mục</string>
+			<key>page</key>
+			<string>panel</string>
 			<key>validTitles</key>
-			<array><string>Theo loại (chép/ảnh/dán)</string><string>Trắng</string><string>Xám</string><string>Xanh dương</string><string>Hồng</string><string>Vàng</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Thông báo · độ phát sáng</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>toastGlow</string>
-			<key>default</key><real>90</real>
-			<key>min</key><real>0</real>
-			<key>max</key><real>100</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>10</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Kiểu tiêu đề tin chữ</string>
-			<key>footerText</key><string>Dòng đầu của tin chữ: đậm, giá 💰 · diện tích 📐 · số tầng 🏢 · khu vực 📍 tô màu kèm icon. Khu vực lấy theo tên thư mục và tên phố đã thêm ở bộ lọc.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Lịch sử</string>
-			<key>key</key><string>titleStyleHist</string>
-			<key>default</key><integer>3</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Bên trái</string>
+				<string>Ở giữa</string>
+				<string>Bên phải</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
-			<key>validTitles</key>
-			<array><string>Thường (như cũ)</string><string>Đậm dòng đầu</string><string>Icon + chữ màu</string><string>Ô màu có viền (E2)</string><string>Ô màu + tiêu đề xanh ngọc</string><string>Ô màu đặc</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Yêu thích</string>
-			<key>key</key><string>titleStyleFav</string>
-			<key>default</key><integer>3</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Nhận diện chung cư (tên toà) / nguyên căn (tên phố, khu) rồi đưa vào thư mục con khớp tên trong nhóm CHUNG CƯ / NGUYÊN CĂN. Tin ảnh chép ngay sau đi cùng. Bảng gợi ý: nút ☰ → Tự xếp vào thư mục.</string>
+			<key>label</key>
+			<string>Tự xếp vào thư mục</string>
+			<key>page</key>
+			<string>folders</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>autoSort</string>
+			<key>label</key>
+			<string>Tự xếp khi sao chép</string>
+			<key>page</key>
+			<string>folders</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>85.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>autoSortMin</string>
+			<key>max</key>
+			<real>95.0</real>
+			<key>min</key>
+			<real>60.0</real>
+			<key>page</key>
+			<string>folders</string>
+			<key>segmentCount</key>
+			<integer>7</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Hàng nút ngay trên bàn phím trong mọi app: L.Sử, Thích, Kho, CC, NC · Dán, All, Chép, Xoá (giữ lâu), Ẩn. CC / NC chạy script có tên CC / NC (đã nhập trong Script khi dán) lên chữ trong ô gõ — ô trống thì lấy chữ trong bộ nhớ tạm.</string>
+			<key>label</key>
+			<string>Thanh nút trên bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVKeyOrderController</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Sắp xếp nút · số lượng (1–15)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>settingsOnly</key>
+			<true/>
+			<key>sfIcon</key>
+			<string>arrow.up.arrow.down</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>keyBar</string>
+			<key>label</key>
+			<string>Hiện thanh nút</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarSize</string>
+			<key>label</key>
+			<string>Chiều cao nút</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Rất nhỏ (26)</string>
+				<string>Nhỏ (28)</string>
+				<string>Hơi nhỏ (30)</string>
+				<string>Vừa (32)</string>
+				<string>Hơi to (34)</string>
+				<string>To (36)</string>
+				<string>Rất to (40)</string>
+				<string>Cực to (44)</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer></array>
+			<array>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>0</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarWidth</string>
+			<key>label</key>
+			<string>Bề ngang nút</string>
+			<key>page</key>
+			<string>keybar</string>
 			<key>validTitles</key>
-			<array><string>Thường (như cũ)</string><string>Đậm dòng đầu</string><string>Icon + chữ màu</string><string>Ô màu có viền (E2)</string><string>Ô màu + tiêu đề xanh ngọc</string><string>Ô màu đặc</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Khung ảnh · Lịch sử — số ảnh trên 1 dòng</string>
-			<key>footerText</key><string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>histPhotoCount</string>
-			<key>default</key><real>4</real>
-			<key>min</key><real>1</real>
-			<key>max</key><real>5</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>4</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Khung ảnh · Lịch sử — chiều cao khung (pt)</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>histPhotoH</string>
-			<key>default</key><real>64</real>
-			<key>min</key><real>40</real>
-			<key>max</key><real>140</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>10</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Khung ảnh · Yêu thích — số ảnh trên 1 dòng</string>
-			<key>footerText</key><string>Các ảnh tự chia đều bề ngang khung (khung theo bề rộng danh sách, tự đổi khi kéo cột thư mục). Nhãn ×n vẫn cho biết tổng số ảnh.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>favPhotoCount</string>
-			<key>default</key><real>3</real>
-			<key>min</key><real>1</real>
-			<key>max</key><real>5</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>4</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Khung ảnh · Yêu thích — chiều cao khung (pt)</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>favPhotoH</string>
-			<key>default</key><real>64</real>
-			<key>min</key><real>40</real>
-			<key>max</key><real>140</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>10</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cỡ ảnh trong danh sách</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>thumbSize</string>
-			<key>default</key><integer>1</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Hẹp nhất (60%)</string>
+				<string>Hẹp (70%)</string>
+				<string>Hơi hẹp (75%)</string>
+				<string>80%</string>
+				<string>85%</string>
+				<string>90%</string>
+				<string>95%</string>
+				<string>Rộng hết (100%)</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<array>
+				<integer>7</integer>
+				<integer>6</integer>
+				<integer>5</integer>
+				<integer>4</integer>
+				<integer>3</integer>
+				<integer>2</integer>
+				<integer>1</integer>
+				<integer>0</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarBg</string>
+			<key>label</key>
+			<string>Nền thanh</string>
+			<key>page</key>
+			<string>keybar</string>
 			<key>validTitles</key>
-			<array><string>Nhỏ</string><string>Vừa</string><string>Lớn</string></array>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chiều rộng khung thư mục (Yêu thích)</string>
-			<key>footerText</key><string>Cũng có thể kéo trực tiếp vạch nhỏ ở mép phải khung thư mục trong bảng CopyHTPN.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>sidebarWidth</string>
-			<key>default</key><real>140</real>
-			<key>min</key><real>90</real>
-			<key>max</key><real>260</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>17</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chiều cao dòng thư mục (pt)</string>
-			<key>footerText</key><string>Độ cao mỗi dòng trong khung thư mục ở tab Yêu thích. Mặc định 40.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>sidebarRowHeight</string>
-			<key>default</key><real>40</real>
-			<key>min</key><real>26</real>
-			<key>max</key><real>80</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>27</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Số dòng nội dung</string>
-			<key>key</key><string>contentLines</string>
-			<key>default</key><integer>4</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Than chì</string>
+				<string>Đen</string>
+				<string>Trong suốt</string>
+				<string>Xám</string>
+				<string>Xanh đêm</string>
+				<string>Nâu</string>
+				<string>Trắng</string>
+				<string>Xám sáng</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>2</integer><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>8</integer><integer>10</integer></array>
-			<key>validTitles</key>
-			<array><string>2 dòng</string><string>3 dòng</string><string>4 dòng</string><string>5 dòng</string><string>6 dòng</string><string>8 dòng</string><string>10 dòng</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Vị trí ngày giờ</string>
-			<key>key</key><string>metaStyle</string>
-			<key>default</key><integer>2</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarBtn</string>
+			<key>label</key>
+			<string>Nền nút</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Xám tối</string>
+				<string>Đen</string>
+				<string>Xám</string>
+				<string>Trong suốt</string>
+				<string>Xanh lá tối</string>
+				<string>Xanh dương tối</string>
+				<string>Trắng</string>
+				<string>Xám sáng</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>2</integer><integer>1</integer><integer>0</integer></array>
-			<key>validTitles</key>
-			<array><string>Cột bên phải (nút chia sẻ bên dưới)</string><string>Cột bên trái</string><string>Góc dưới phải (gọn)</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Màu nền</string>
-			<key>key</key><string>theme</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarBorder</string>
+			<key>label</key>
+			<string>Viền nút</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Xám</string>
+				<string>Không viền</string>
+				<string>Xanh lá</string>
+				<string>Xanh dương</string>
+				<string>Trắng</string>
+				<string>Xám nhạt</string>
+				<string>Hồng</string>
+				<string>Vàng</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyBarText</string>
+			<key>label</key>
+			<string>Màu chữ / icon</string>
+			<key>page</key>
+			<string>keybar</string>
 			<key>validTitles</key>
-			<array><string>Than chì</string><string>Đen OLED</string><string>Xanh đêm</string><string>Nâu cà phê</string></array>
-		</dict>
-
-		<!-- ===== Màu riêng ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Màu riêng</string>
-			<key>footerText</key><string>Chạm để chọn màu theo ý. Phần nào chưa chọn thì dùng theo "Màu nền". Mở lại bảng để thấy màu mới.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Nền bảng</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>colorCard</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Cột thư mục</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>colorSidebar</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Thẻ tin</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>colorItem</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Ô tìm kiếm</string>
-			<key>action</key><string>pickColor:</string>
-			<key>colorKey</key><string>colorField</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Bỏ màu riêng (về mặc định)</string>
-			<key>action</key><string>resetColors:</string>
-		</dict>
-
-		<!-- ===== tiếp ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Căn chữ thư mục</string>
-			<key>key</key><string>sidebarAlign</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Xanh lá</string>
+				<string>Trắng</string>
+				<string>Xanh dương</string>
+				<string>Vàng</string>
+				<string>Hồng</string>
+				<string>Cam</string>
+				<string>Đen</string>
+				<string>Xám</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>kbColorBg</string>
+			<key>label</key>
+			<string>Màu riêng · nền thanh</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>kbColorBtn</string>
+			<key>label</key>
+			<string>Màu riêng · nền nút</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>kbColorBorder</string>
+			<key>label</key>
+			<string>Màu riêng · viền nút</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>kbColorText</string>
+			<key>label</key>
+			<string>Màu riêng · chữ / icon</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>resetKeyBarColors:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Bỏ màu riêng thanh nút (về bảng màu)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
+			<key>label</key>
+			<string>Bàn phím</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>inAppPanel</string>
+			<key>label</key>
+			<string>Mở bảng trong app (bàn phím thật)</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>keyboardMode</string>
+			<key>label</key>
+			<string>Nút trên bàn phím</string>
+			<key>page</key>
+			<string>keyboard</string>
 			<key>validTitles</key>
-			<array><string>Bên trái</string><string>Ở giữa</string><string>Bên phải</string></array>
-		</dict>
-
-		<!-- ===== Bàn phím ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Bàn phím</string>
-			<key>footerText</key><string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Mở bảng trong app (bàn phím thật)</string>
-			<key>key</key><string>inAppPanel</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Nút trên bàn phím</string>
-			<key>key</key><string>keyboardMode</string>
-			<key>default</key><integer>1</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Tắt</string>
+				<string>Thay nút đọc chính tả 🎤</string>
+				<string>Đặt cạnh nút 🎤</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>longPressDictation</string>
+			<key>label</key>
+			<string>Giữ nút để đọc chính tả</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>autoPaste</string>
+			<key>label</key>
+			<string>Tự dán khi chọn</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Chỉnh để nút CopyHTPN thẳng hàng với các phím khác. Trái/phải: số âm sang trái, dương sang phải. Lên/xuống: âm lên trên, dương xuống dưới. Mặc định 0 / 0 / 26. Ẩn bàn phím rồi mở lại để thấy thay đổi.</string>
+			<key>label</key>
+			<string>Vị trí nút trên bàn phím</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>kbIconStyle</string>
+			<key>label</key>
+			<string>Màu nút</string>
+			<key>page</key>
+			<string>keyboard</string>
 			<key>validTitles</key>
-			<array><string>Tắt</string><string>Thay nút đọc chính tả 🎤</string><string>Đặt cạnh nút 🎤</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Giữ nút để đọc chính tả</string>
-			<key>key</key><string>longPressDictation</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Tự dán khi chọn</string>
-			<key>key</key><string>autoPaste</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<!-- ===== Nút bàn phím ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Vị trí nút trên bàn phím</string>
-			<key>footerText</key><string>Chỉnh để nút CopyHTPN thẳng hàng với các phím khác. Trái/phải: số âm sang trái, dương sang phải. Lên/xuống: âm lên trên, dương xuống dưới. Mặc định 0 / 0 / 26. Ẩn bàn phím rồi mở lại để thấy thay đổi.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Màu nút</string>
-			<key>key</key><string>kbIconStyle</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Theo bàn phím</string>
+				<string>Xanh dương</string>
+				<string>Chỉ icon (không nền)</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Trái ↔ Phải</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>kbOffsetX</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>-40.0</real>
+			<key>page</key>
+			<string>keyboard</string>
+			<key>segmentCount</key>
+			<integer>80</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Lên ↕ Xuống</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>kbOffsetY</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>-40.0</real>
+			<key>page</key>
+			<string>keyboard</string>
+			<key>segmentCount</key>
+			<integer>80</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Cỡ icon</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>26.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>kbIconSize</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>16.0</real>
+			<key>page</key>
+			<string>keyboard</string>
+			<key>segmentCount</key>
+			<integer>24</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Vuốt để mở</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>swipeToOpen</string>
+			<key>label</key>
+			<string>Vuốt lên ở thanh dưới bàn phím</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Nhạy hơn = vuốt ngắn hơn là mở. Bảng mở ngay khi đủ khoảng cách, không cần nhấc tay; vuốt nhanh (hất) cũng mở dù quãng ngắn.</string>
+			<key>label</key>
+			<string>Độ nhạy khi vuốt bàn phím</string>
+			<key>page</key>
+			<string>keyboard</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>swipeSensitivity</string>
+			<key>page</key>
+			<string>keyboard</string>
 			<key>validTitles</key>
-			<array><string>Theo bàn phím</string><string>Xanh dương</string><string>Chỉ icon (không nền)</string></array>
-		</dict>
-		<dict><key>cell</key><string>PSStaticTextCell</string><key>label</key><string>Trái ↔ Phải</string></dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>kbOffsetX</string>
-			<key>min</key><real>-40</real>
-			<key>max</key><real>40</real>
-			<key>default</key><real>0</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>80</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict><key>cell</key><string>PSStaticTextCell</string><key>label</key><string>Lên ↕ Xuống</string></dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>kbOffsetY</string>
-			<key>min</key><real>-40</real>
-			<key>max</key><real>40</real>
-			<key>default</key><real>0</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>80</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict><key>cell</key><string>PSStaticTextCell</string><key>label</key><string>Cỡ icon</string></dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>kbIconSize</string>
-			<key>min</key><real>16</real>
-			<key>max</key><real>40</real>
-			<key>default</key><real>26</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>24</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<!-- ===== Vuốt ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Vuốt để mở</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Vuốt lên ở thanh dưới bàn phím</string>
-			<key>key</key><string>swipeToOpen</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Độ nhạy khi vuốt bàn phím</string>
-			<key>footerText</key><string>Nhạy hơn = vuốt ngắn hơn là mở. Bảng mở ngay khi đủ khoảng cách, không cần nhấc tay; vuốt nhanh (hất) cũng mở dù quãng ngắn.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>swipeSensitivity</string>
-			<key>default</key><integer>3</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Chậm</string>
+				<string>Vừa</string>
+				<string>Nhanh</string>
+				<string>Rất nhanh</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Hiện thông báo nhỏ nở ra từ Dynamic Island khi sao chép hoặc dán (khoảng 1,5 giây, không chặn thao tác).</string>
+			<key>label</key>
+			<string>Thông báo đảo động</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>toastOn</string>
+			<key>label</key>
+			<string>Bật thông báo</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>toastCopy</string>
+			<key>label</key>
+			<string>Khi sao chép</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>toastPaste</string>
+			<key>label</key>
+			<string>Khi dán</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>toastHaptic</string>
+			<key>label</key>
+			<string>Rung nhẹ</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thông báo · chiều rộng</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>82.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>toastW</string>
+			<key>max</key>
+			<real>160.0</real>
+			<key>min</key>
+			<real>60.0</real>
+			<key>page</key>
+			<string>toast</string>
+			<key>segmentCount</key>
+			<integer>20</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thông báo · chiều cao</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>24.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>toastH</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>18.0</real>
+			<key>page</key>
+			<string>toast</string>
+			<key>segmentCount</key>
+			<integer>11</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Phát sáng: 0 là tắt, 100 là đậm nhất (quầng màu quanh icon).</string>
+			<key>label</key>
+			<string>Thông báo · viền và phát sáng</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>toastBorder</string>
+			<key>label</key>
+			<string>Viền</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>toastBorderColor</string>
+			<key>label</key>
+			<string>Màu viền</string>
+			<key>page</key>
+			<string>toast</string>
 			<key>validTitles</key>
-			<array><string>Chậm</string><string>Vừa</string><string>Nhanh</string><string>Rất nhanh</string></array>
-		</dict>
-
-		<!-- ===== Tiện ích ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Tiện ích</string>
-			<key>footerText</key><string>Dán tin gộp: ảnh luôn được dán dạng JPEG để Facebook nhận. Tự tách SĐT: tin mới copy có số điện thoại thì số đó được ghi vào Ghi chú riêng (bỏ qua SĐT của bạn), tìm theo số là ra. Tự dọn Lịch sử không đụng Yêu thích và mục đã ghim. Tự xoá tin Yêu thích tính từ lần cuối bạn lưu hoặc dán tin đó: tin vẫn đang dùng sẽ không bị xoá. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Dán tin gộp (chữ + ảnh)</string>
-			<key>key</key><string>bundlePasteMode</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Theo loại (chép/ảnh/dán)</string>
+				<string>Trắng</string>
+				<string>Xám</string>
+				<string>Xanh dương</string>
+				<string>Hồng</string>
+				<string>Vàng</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>3</integer><integer>1</integer></array>
-			<key>validTitles</key>
-			<array><string>Chữ + ảnh cùng lúc</string><string>Dán chữ rồi tự dán ảnh</string><string>Chữ trước, ảnh dán tay lần sau</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Tự dọn Lịch sử</string>
-			<key>key</key><string>autoCleanDays</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>toastBorderHex</string>
+			<key>label</key>
+			<string>Màu riêng · viền thông báo</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thông báo · độ phát sáng</string>
+			<key>page</key>
+			<string>toast</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>90.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>toastGlow</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>toast</string>
+			<key>segmentCount</key>
+			<integer>10</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Dán tin gộp: ảnh luôn được dán dạng JPEG để Facebook nhận. Tự tách SĐT: tin mới copy có số điện thoại thì số đó được ghi vào Ghi chú riêng (bỏ qua SĐT của bạn), tìm theo số là ra. Tự dọn Lịch sử không đụng Yêu thích và mục đã ghim. Tự xoá tin Yêu thích tính từ lần cuối bạn lưu hoặc dán tin đó: tin vẫn đang dùng sẽ không bị xoá. Mã khoá dùng để mở thư mục đã khoá (nhấn giữ thư mục → Khoá bằng mã); để trống = tắt khoá.</string>
+			<key>label</key>
+			<string>Tiện ích</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>bundlePasteMode</string>
+			<key>label</key>
+			<string>Dán tin gộp (chữ + ảnh)</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>validTitles</key>
+			<array>
+				<string>Chữ + ảnh cùng lúc</string>
+				<string>Dán chữ rồi tự dán ảnh</string>
+				<string>Chữ trước, ảnh dán tay lần sau</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>3</integer><integer>7</integer><integer>30</integer></array>
-			<key>validTitles</key>
-			<array><string>Tắt</string><string>Sau 1 ngày</string><string>Sau 3 ngày</string><string>Sau 7 ngày</string><string>Sau 30 ngày</string></array>
+			<array>
+				<integer>0</integer>
+				<integer>3</integer>
+				<integer>1</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSLinkListCell</string>
-			<key>detail</key><string>PSListItemsController</string>
-			<key>label</key><string>Tự xoá tin Yêu thích</string>
-			<key>key</key><string>favCleanDays</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>autoCleanDays</string>
+			<key>label</key>
+			<string>Tự dọn Lịch sử</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tắt</string>
+				<string>Sau 1 ngày</string>
+				<string>Sau 3 ngày</string>
+				<string>Sau 7 ngày</string>
+				<string>Sau 30 ngày</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>30</integer><integer>45</integer><integer>60</integer><integer>90</integer><integer>120</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>3</integer>
+				<integer>7</integer>
+				<integer>30</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>favCleanDays</string>
+			<key>label</key>
+			<string>Tự xoá tin Yêu thích</string>
+			<key>page</key>
+			<string>tools</string>
 			<key>validTitles</key>
-			<array><string>Tắt</string><string>Sau 30 ngày</string><string>Sau 45 ngày</string><string>Sau 60 ngày</string><string>Sau 90 ngày</string><string>Sau 120 ngày</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Tự tách SĐT vào ghi chú</string>
-			<key>key</key><string>autoPhoneNotes</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSEditTextCell</string>
-			<key>label</key><string>SĐT của tôi (bỏ qua)</string>
-			<key>key</key><string>myPhone</string>
-			<key>default</key><string>0977003393</string>
-			<key>placeholder</key><string>0977003393</string>
-			<key>keyboard</key><string>phone</string>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSecureEditTextCell</string>
-			<key>label</key><string>Mã khoá thư mục</string>
-			<key>key</key><string>lockPIN</string>
-			<key>placeholder</key><string>VD: 1234</string>
-			<key>keyboard</key><string>numbers</string>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<!-- ===== Script khi dán ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Script khi dán (chống trùng tin)</string>
-			<key>footerText</key><string>Thêm file .js kiểu SquidExtender (có hàm main(text)). Sau đó nhấn giữ thư mục trong bảng → Script khi dán → chọn script. Mỗi lần bấm dán 1 tin trong thư mục đó, tweak chạy script trên tin gốc và dán bản mới, không trùng 10 lần dán gần nhất. Làm mới ảnh: cắt 1–2px mép và lưu lại ảnh của tin gộp để mỗi lần đăng ảnh không giống hệt nhau.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Thêm script (.js)…</string>
-			<key>action</key><string>importScript:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Làm mới ảnh khi dán</string>
-			<key>key</key><string>refreshImages</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<!-- ===== Sao lưu ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Sao lưu &amp; khôi phục</string>
-			<key>footerText</key><string>Sao lưu gói lịch sử, thư mục, ảnh, tên mục và cài đặt thành 1 file .copyhtpn để gửi sang máy khác (AirDrop, Zalo, Tệp…). Key kích hoạt không nằm trong file vì key gắn với từng máy. Bản sao lưu cũng được giữ 3 bản gần nhất trong /var/mobile/Library/CopyHTPN/Backups.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Sao lưu ngay</string>
-			<key>action</key><string>backupNow:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Khôi phục từ file…</string>
-			<key>action</key><string>restoreFromFile:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Nhập từ CopyVault (kèm ảnh gốc)</string>
-			<key>action</key><string>importCopyVault:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Nhập từ CopyVault theo thư mục…</string>
-			<key>action</key><string>importCopyVaultFolders:</string>
-		</dict>
-
-		<!-- ===== iCloud ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>iCloud Drive</string>
-			<key>footerText</key><string>Mỗi ngày tự lưu 1 bản vào iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn (ghi đè bản cũ). Trên máy khác: Khôi phục từ file… → iCloud Drive → chọn file đó. Cần bật iCloud Drive.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Tự sao lưu lên iCloud mỗi ngày</string>
-			<key>key</key><string>icloudAuto</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSTitleValueCell</string>
-			<key>label</key><string>Lần gần nhất</string>
-			<key>get</key><string>icloudStatus:</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Sao lưu lên iCloud ngay</string>
-			<key>action</key><string>icloudNow:</string>
-		</dict>
-
-		<!-- ===== Nhật ký ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Hỗ trợ</string>
-			<key>footerText</key><string>Gửi file nhật ký cho người hỗ trợ khi có lỗi (VD: thư mục tạo xong bị mất).</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Gửi nhật ký lỗi</string>
-			<key>action</key><string>shareDebugLog:</string>
-		</dict>
-
-		<!-- ===== FBMagic ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>FBMagic · Đăng tin Facebook</string>
-			<key>footerText</key><string>Nút đũa hiện phía trên bàn phím trong Facebook. Cài đặt có hiệu lực từ lần mở Facebook tiếp theo.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Hiện nút đũa FBMagic</string>
-			<key>key</key><string>fbmEnabled</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Tự bấm Lưu sau khi tích nhóm</string>
-			<key>key</key><string>fbmAutoSave</string>
-			<key>default</key><true/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Hiện thanh trạng thái (dò lỗi)</string>
-			<key>key</key><string>fbmShowStatus</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Số nhóm tự tích</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fbmGroupCount</string>
-			<key>default</key><real>8</real>
-			<key>min</key><real>1</real>
-			<key>max</key><real>10</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>9</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Chờ sau khi dán (giây)</string>
-			<key>footerText</key><string>Thời gian chờ Facebook gắn xong ảnh trước khi mở "Thêm nhóm". Tăng lên nếu mạng chậm.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fbmPasteDelay</string>
-			<key>default</key><real>3.5</real>
-			<key>min</key><real>2</real>
-			<key>max</key><real>8</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>12</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Bảo vệ tài khoản · tối đa lượt / giờ</string>
-			<key>footerText</key><string>Quá số này FBMagic sẽ nhắc nghỉ. 0 = tắt.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fbmMaxPerHour</string>
-			<key>default</key><real>6</real>
-			<key>min</key><real>0</real>
-			<key>max</key><real>20</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>20</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Tối đa lượt / ngày</string>
-			<key>footerText</key><string>0 = tắt.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fbmMaxPerDay</string>
-			<key>default</key><real>30</real>
-			<key>min</key><real>0</real>
-			<key>max</key><real>100</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>20</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Cảnh báo đăng lại căn trong (ngày)</string>
-			<key>footerText</key><string>Chọn căn đã đăng trong số ngày này sẽ hỏi lại. 0 = tắt.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSliderCell</string>
-			<key>key</key><string>fbmRepostDays</string>
-			<key>default</key><real>3</real>
-			<key>min</key><real>0</real>
-			<key>max</key><real>14</real>
-			<key>showValue</key><true/>
-			<key>isSegmented</key><true/>
-			<key>segmentCount</key><integer>14</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>FBMagic · Claude AI viết lại tin</string>
-			<key>footerText</key><string>Mỗi lần dán bằng nút đũa, Claude viết lại tin thành một bản mới nhưng giữ nguyên giá, diện tích, địa chỉ, số điện thoại. Bản nào thiếu số liệu sẽ bị bỏ. AI lỗi hoặc mất mạng thì tự dùng Script khi dán / bản gốc. Lấy API key ở console.anthropic.com (trả phí theo lượng dùng).</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Dùng Claude viết lại</string>
-			<key>key</key><string>fbmAIEnabled</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSecureEditTextCell</string>
-			<key>label</key><string>API key</string>
-			<key>placeholder</key><string>sk-ant-…</string>
-			<key>key</key><string>fbmAIKey</string>
-			<key>default</key><string></string>
-			<key>noAutoCorrect</key><true/>
-			<key>autoCaps</key><string>none</string>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Model</string>
-			<key>footerText</key><string>Sonnet viết hay hơn, Haiku nhanh và rẻ hơn.</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>fbmAIModel</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Tắt</string>
+				<string>Sau 30 ngày</string>
+				<string>Sau 45 ngày</string>
+				<string>Sau 60 ngày</string>
+				<string>Sau 90 ngày</string>
+				<string>Sau 120 ngày</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>30</integer>
+				<integer>45</integer>
+				<integer>60</integer>
+				<integer>90</integer>
+				<integer>120</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>autoPhoneNotes</string>
+			<key>label</key>
+			<string>Tự tách SĐT vào ghi chú</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>0977003393</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>myPhone</string>
+			<key>keyboard</key>
+			<string>phone</string>
+			<key>label</key>
+			<string>SĐT của tôi (bỏ qua)</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>placeholder</key>
+			<string>0977003393</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSecureEditTextCell</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>lockPIN</string>
+			<key>keyboard</key>
+			<string>numbers</string>
+			<key>label</key>
+			<string>Mã khoá thư mục</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>placeholder</key>
+			<string>VD: 1234</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Thêm file .js kiểu SquidExtender (có hàm main(text)). Sau đó nhấn giữ thư mục trong bảng → Script khi dán → chọn script. Mỗi lần bấm dán 1 tin trong thư mục đó, tweak chạy script trên tin gốc và dán bản mới, không trùng 10 lần dán gần nhất. Làm mới ảnh: cắt 1–2px mép và lưu lại ảnh của tin gộp để mỗi lần đăng ảnh không giống hệt nhau.</string>
+			<key>label</key>
+			<string>Script khi dán (chống trùng tin)</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>importScript:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Thêm script (.js)…</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>refreshImages</string>
+			<key>label</key>
+			<string>Làm mới ảnh khi dán</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Tự ẩn thông báo "Bạn đã gửi bài viết… chỉ có thể đăng khi quản trị viên phê duyệt" sau khi đăng bài vào nhóm. Mở bảng CopyHTPN trong Facebook một lần để áp dụng khi đổi.</string>
+			<key>label</key>
+			<string>Facebook</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbHideApproval</string>
+			<key>label</key>
+			<string>Ẩn thông báo chờ duyệt</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Nút đũa hiện phía trên bàn phím trong Facebook. Cài đặt có hiệu lực từ lần mở Facebook tiếp theo.</string>
+			<key>label</key>
+			<string>FBMagic · Đăng tin Facebook</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmEnabled</string>
+			<key>label</key>
+			<string>Hiện nút đũa FBMagic</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAutoSave</string>
+			<key>label</key>
+			<string>Tự bấm Lưu sau khi tích nhóm</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmShowStatus</string>
+			<key>label</key>
+			<string>Hiện thanh trạng thái (dò lỗi)</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Số nhóm tự tích</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>8.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fbmGroupCount</string>
+			<key>max</key>
+			<real>10.0</real>
+			<key>min</key>
+			<real>1.0</real>
+			<key>page</key>
+			<string>facebook</string>
+			<key>segmentCount</key>
+			<integer>9</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Thời gian chờ Facebook gắn xong ảnh trước khi mở "Thêm nhóm". Tăng lên nếu mạng chậm.</string>
+			<key>label</key>
+			<string>Chờ sau khi dán (giây)</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>3.5</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fbmPasteDelay</string>
+			<key>max</key>
+			<real>8.0</real>
+			<key>min</key>
+			<real>2.0</real>
+			<key>page</key>
+			<string>facebook</string>
+			<key>segmentCount</key>
+			<integer>12</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Quá số này FBMagic sẽ nhắc nghỉ. 0 = tắt.</string>
+			<key>label</key>
+			<string>Bảo vệ tài khoản · tối đa lượt / giờ</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>6.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fbmMaxPerHour</string>
+			<key>max</key>
+			<real>20.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>facebook</string>
+			<key>segmentCount</key>
+			<integer>20</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>0 = tắt.</string>
+			<key>label</key>
+			<string>Tối đa lượt / ngày</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>30.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fbmMaxPerDay</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>facebook</string>
+			<key>segmentCount</key>
+			<integer>20</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Chọn căn đã đăng trong số ngày này sẽ hỏi lại. 0 = tắt.</string>
+			<key>label</key>
+			<string>Cảnh báo đăng lại căn trong (ngày)</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>3.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>fbmRepostDays</string>
+			<key>max</key>
+			<real>14.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>facebook</string>
+			<key>segmentCount</key>
+			<integer>14</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mỗi lần dán bằng nút đũa, Claude viết lại tin thành một bản mới nhưng giữ nguyên giá, diện tích, địa chỉ, số điện thoại. Bản nào thiếu số liệu sẽ bị bỏ. AI lỗi hoặc mất mạng thì tự dùng Script khi dán / bản gốc. Lấy API key ở console.anthropic.com (trả phí theo lượng dùng).</string>
+			<key>label</key>
+			<string>FBMagic · Claude AI viết lại tin</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIEnabled</string>
+			<key>label</key>
+			<string>Dùng Claude viết lại</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>autoCaps</key>
+			<string>none</string>
+			<key>cell</key>
+			<string>PSSecureEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIKey</string>
+			<key>label</key>
+			<string>API key</string>
+			<key>noAutoCorrect</key>
+			<true/>
+			<key>page</key>
+			<string>facebook</string>
+			<key>placeholder</key>
+			<string>sk-ant-…</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Sonnet viết hay hơn, Haiku nhanh và rẻ hơn.</string>
+			<key>label</key>
+			<string>Model</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIModel</string>
+			<key>page</key>
+			<string>facebook</string>
 			<key>validTitles</key>
-			<array><string>Sonnet</string><string>Haiku</string></array>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Giọng văn</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSegmentCell</string>
-			<key>key</key><string>fbmAIStyle</string>
-			<key>default</key><integer>0</integer>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<array>
+				<string>Sonnet</string>
+				<string>Haiku</string>
+			</array>
 			<key>validValues</key>
-			<array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Giọng văn</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIStyle</string>
+			<key>page</key>
+			<string>facebook</string>
 			<key>validTitles</key>
-			<array><string>Tự nhiên</string><string>Ngắn gọn</string><string>Emoji</string><string>Chính chủ</string></array>
+			<array>
+				<string>Tự nhiên</string>
+				<string>Ngắn gọn</string>
+				<string>Emoji</string>
+				<string>Chính chủ</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>label</key><string>Thêm hashtag khu vực</string>
-			<key>key</key><string>fbmAIHashtags</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.htpn.copyhtpn</string>
-			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
-		</dict>
-
-		<!-- ===== Dữ liệu ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Dữ liệu</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Xoá lịch sử (giữ thư mục và mục ghim)</string>
-			<key>action</key><string>clearHistory:</string>
-		</dict>
-
-		<!-- ===== Tác giả ===== -->
-		<dict>
-			<key>cell</key><string>PSGroupCell</string>
-			<key>label</key><string>Tác giả</string>
-			<key>footerText</key><string>CopyHTPN 1.0.0-beta55</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIHashtags</string>
+			<key>label</key>
+			<string>Thêm hashtag khu vực</string>
+			<key>page</key>
+			<string>facebook</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSTitleValueCell</string>
-			<key>label</key><string>Tác giả</string>
-			<key>get</key><string>authorName:</string>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Sao lưu gói lịch sử, thư mục, ảnh, tên mục và cài đặt thành 1 file .copyhtpn để gửi sang máy khác (AirDrop, Zalo, Tệp…). Key kích hoạt không nằm trong file vì key gắn với từng máy. Bản sao lưu cũng được giữ 3 bản gần nhất trong /var/mobile/Library/CopyHTPN/Backups.</string>
+			<key>label</key>
+			<string>Sao lưu &amp; khôi phục</string>
+			<key>page</key>
+			<string>backup</string>
 		</dict>
 		<dict>
-			<key>cell</key><string>PSButtonCell</string>
-			<key>label</key><string>Liên hệ: 0977003393</string>
-			<key>action</key><string>contactAuthor:</string>
+			<key>action</key>
+			<string>backupNow:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Sao lưu ngay</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>restoreFromFile:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Khôi phục từ file…</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>importCopyVault:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Nhập từ CopyVault (kèm ảnh gốc)</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>importCopyVaultFolders:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Nhập từ CopyVault theo thư mục…</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mỗi ngày tự lưu 1 bản vào iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn (ghi đè bản cũ). Trên máy khác: Khôi phục từ file… → iCloud Drive → chọn file đó. Cần bật iCloud Drive.</string>
+			<key>label</key>
+			<string>iCloud Drive</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>icloudAuto</string>
+			<key>label</key>
+			<string>Tự sao lưu lên iCloud mỗi ngày</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>get</key>
+			<string>icloudStatus:</string>
+			<key>label</key>
+			<string>Lần gần nhất</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>icloudNow:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Sao lưu lên iCloud ngay</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Dữ liệu</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>clearHistory:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Xoá lịch sử (giữ thư mục và mục ghim)</string>
+			<key>page</key>
+			<string>backup</string>
 		</dict>
 	</array>
+	<key>title</key>
+	<string>CopyHTPN</string>
 </dict>
 </plist>

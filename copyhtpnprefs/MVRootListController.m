@@ -1,5 +1,6 @@
 #import "MVRootListController.h"
 #import <Preferences/PSSpecifier.h>
+#import <Preferences/PSViewController.h>
 #import <notify.h>
 #import "MVShared.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -82,13 +83,77 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
     NSString *_colorKey;   // which "Màu riêng" is being picked
 }
 
+- (NSString *)pageID { return @"root"; }
+
+static UIImage *MVIconTile(NSString *sym, NSString *hex) {
+    uint32_t v = MVParseHexColor(hex);
+    UIColor *bg = v ? [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1] : UIColor.systemBlueColor;
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(29, 29)];
+    return [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [bg setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 29, 29) cornerRadius:7] fill];
+        UIImage *g = [[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]
+                      imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        if (g) [g drawInRect:CGRectMake((29 - g.size.width) / 2, (29 - g.size.height) / 2, g.size.width, g.size.height)];
+    }];
+}
+
 - (NSArray *)specifiers {
     if (!_specifiers) {
-        _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+        NSArray *all = [self loadSpecifiersFromPlistName:@"Root" target:self];
+        NSString *pid = [self pageID];
+        NSMutableArray *mine = [NSMutableArray array];
+        for (PSSpecifier *sp in all) {
+            NSString *pg = [sp propertyForKey:@"page"] ?: @"root";
+            if (![pg isEqualToString:pid]) continue;
+            NSString *sym = [sp propertyForKey:@"sfIcon"];
+            if (sym) [sp setProperty:MVIconTile(sym, [sp propertyForKey:@"iconColor"]) forKey:@"iconImage"];
+            if ([sp propertyForKey:@"pageLink"] || [sp propertyForKey:@"customController"]) {
+                NSString *cls = [sp propertyForKey:@"customController"] ?: @"MVPageListController";
+                sp.detailControllerClass = NSClassFromString(cls);
+                sp.cellType = PSLinkCell;
+            }
+            [mine addObject:sp];
+        }
+        _specifiers = mine;
         [self _updateColorSwatches];
     }
     return _specifiers;
 }
+
+// Thẻ đầu trang (kiểu GhostBoard)
+- (UIView *)_headerCard {
+    CGFloat W = UIScreen.mainScreen.bounds.size.width;
+    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 150)];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(16, 10, W - 32, 130)];
+    card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    card.layer.cornerRadius = 18;
+    card.clipsToBounds = YES;
+    CAGradientLayer *g = [CAGradientLayer layer];
+    g.frame = CGRectMake(0, 0, 1000, 130);
+    g.colors = @[(id)[UIColor colorWithRed:0.12 green:0.20 blue:0.55 alpha:1].CGColor, (id)[UIColor colorWithRed:0.30 green:0.36 blue:0.95 alpha:1].CGColor];
+    g.startPoint = CGPointMake(0, 0); g.endPoint = CGPointMake(1, 1);
+    [card.layer addSublayer:g];
+    [wrap addSubview:card];
+    UIImageView *ic = [[UIImageView alloc] initWithFrame:CGRectMake(16, 18, 64, 64)];
+    ic.image = MVIconTile(@"doc.on.clipboard.fill", @"0A84FF");
+    ic.layer.cornerRadius = 15; ic.clipsToBounds = YES;
+    [card addSubview:ic];
+    UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(92, 16, W - 140, 34)];
+    t.text = @"CopyHTPN"; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:28 weight:UIFontWeightHeavy];
+    [card addSubview:t];
+    UILabel *st = [[UILabel alloc] initWithFrame:CGRectMake(92, 50, W - 140, 20)];
+    st.text = @"Lịch sử chép · Yêu thích · Kho hàng · FBMagic";
+    st.textColor = [UIColor colorWithWhite:1 alpha:0.85]; st.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    st.adjustsFontSizeToFitWidth = YES;
+    [card addSubview:st];
+    UILabel *dv = [[UILabel alloc] initWithFrame:CGRectMake(16, 96, W - 64, 20)];
+    dv.text = [NSString stringWithFormat:@"%@ · iOS %@", UIDevice.currentDevice.model, UIDevice.currentDevice.systemVersion];
+    dv.textColor = [UIColor colorWithWhite:1 alpha:0.75]; dv.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    [card addSubview:dv];
+    return wrap;
+}
+
 
 static id MVPrefValue(NSString *key);
 static UIColor *MVPrefColor(NSString *key) {
@@ -198,7 +263,8 @@ static UIColor *MVPrefColor(NSString *key) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"CopyHTPN";
+    self.title = [[self pageID] isEqualToString:@"root"] ? @"CopyHTPN" : (self.specifier.name ?: @"CopyHTPN");
+    if ([[self pageID] isEqualToString:@"root"]) self.table.tableHeaderView = [self _headerCard];
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(dc, (__bridge const void *)self, MVBackupFinished, CFSTR(kMVNotifyBackupDone), NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
@@ -485,3 +551,87 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
     NSString *n = [(__bridge NSString *)name copy];
     dispatch_async(dispatch_get_main_queue(), ^{ [ctl _backupFinished:n]; });
 }
+
+@implementation MVPageListController
+- (NSString *)pageID { return [self.specifier propertyForKey:@"pageLink"] ?: @"root"; }
+@end
+
+// Sắp xếp nút trên bàn phím: kéo để đổi thứ tự, bật/tắt từng nút (1–15 nút; 5 nút mỗi hàng)
+@interface MVKeyOrderController : PSViewController <UITableViewDataSource, UITableViewDelegate>
+@end
+@implementation MVKeyOrderController {
+    UITableView *_tv;
+    NSMutableArray<NSString *> *_on, *_off;
+}
+- (void)loadView {
+    _tv = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _tv.dataSource = self; _tv.delegate = self;
+    _tv.editing = YES;
+    _tv.allowsSelectionDuringEditing = YES;
+    self.view = _tv;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Sắp xếp nút";
+    NSArray *ord = MVPrefValue(@"keyBarOrder");
+    if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = MVKeyBarDefaultOrder();
+    _on = [ord mutableCopy];
+    _off = [NSMutableArray array];
+    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Mặc định" style:UIBarButtonItemStylePlain target:self action:@selector(_reset)];
+}
+- (void)_reset {
+    _on = [MVKeyBarDefaultOrder() mutableCopy];
+    _off = [NSMutableArray array];
+    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    [self _save];
+}
+- (void)_save {
+    CFPreferencesSetAppValue(CFSTR("keyBarOrder"), (__bridge CFArrayRef)_on, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [_tv reloadData];
+}
+static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) if ([d[2] isEqualToString:x]) return d; return nil; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _on.count : _off.count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    return s == 0 ? [NSString stringWithFormat:@"Đang hiện · %lu nút", (unsigned long)_on.count] : @"Nút khác (chạm + để thêm)";
+}
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s == 1) return nil;
+    NSUInteger rows = (_on.count + 4) / 5;
+    return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự. 5 nút mỗi hàng → %lu hàng. Tối đa 15 nút, ít nhất 1.", (unsigned long)rows];
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"k"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"k"];
+    NSString *x = (ip.section == 0 ? _on : _off)[ip.row];
+    NSArray *d = MVKBDef(x);
+    c.textLabel.text = ip.section == 0 ? [NSString stringWithFormat:@"%ld.  %@", (long)ip.row + 1, d[0]] : d[0];
+    c.imageView.image = [UIImage systemImageNamed:d[1]];
+    c.imageView.tintColor = ip.section == 0 ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
+    return c;
+}
+- (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
+    return ip.section == 0 ? (_on.count > 1 ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
+                           : (_on.count < 15 ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
+}
+- (NSString *)tableView:(UITableView *)tv titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return @"Ẩn"; }
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
+    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > 1) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
+    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < 15) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
+    [self _save];
+}
+- (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0; }
+- (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to {
+    if (to.section != 0) return [NSIndexPath indexPathForRow:_on.count - 1 inSection:0];
+    return to;
+}
+- (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *x = _on[from.row];
+    [_on removeObjectAtIndex:from.row];
+    [_on insertObject:x atIndex:to.row];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _save]; });
+}
+- (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip { return YES; }
+@end

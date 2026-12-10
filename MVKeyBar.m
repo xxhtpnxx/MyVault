@@ -1,4 +1,5 @@
 #import <objc/runtime.h>
+#import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
@@ -11,7 +12,9 @@ static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
 static CGFloat gBtnH = 32;
 static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 nút (Cài đặt → Bề ngang nút)          // cao mỗi nút (Cài đặt → Cỡ nút)
-#define kBarH (2 * gBtnH + 15)       // 2 hàng + lề
+static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt → Sắp xếp nút)
+static NSInteger MVKBRows(void) { NSUInteger n = gOrder ? gOrder.count : 10; return MAX(1, (NSInteger)((n + 4) / 5)); }
+#define kBarH (MVKBRows() * (gBtnH + 5) + 5)
 
 @interface UIResponder (MVKeyBar)
 - (void)mvkb_capture:(id)sender;
@@ -166,12 +169,25 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
 }
 
 + (NSArray *)_buttons {
-    // tiêu đề, icon, thao tác
-    // 5 cột × 2 hàng, nút trên thẳng cột với nút dưới
-    return @[@[@"L.Sử", @"clock.arrow.circlepath", @"ls"], @[@"Thích", @"star.fill", @"yt"], @[@"Kho", @"shippingbox.fill", @"kho"],
-             @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"],
-             @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
-             @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"]];
+    NSArray *ids = gOrder.count ? gOrder : MVKeyBarDefaultOrder();
+    NSMutableArray *o = [NSMutableArray array];
+    for (NSString *x in ids) for (NSArray *d in MVKeyBarAllButtons()) if ([d[2] isEqualToString:x]) { [o addObject:d]; break; }
+    return o;
+}
+
++ (void)setOrder:(NSArray<NSString *> *)ids {
+    NSArray *n = ids.count ? ids : nil;
+    if ((n == nil && gOrder == nil) || [n isEqualToArray:gOrder]) return;
+    gOrder = [n copy];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!gBar) return;
+        for (UIButton *b in gBtns) [b removeFromSuperview];
+        [self _makeButtons];
+        [gBar.superview invalidateIntrinsicContentSize];
+        [gBar.superview setNeedsLayout];
+        [self _layout];
+        [self _applyColors];
+    });
 }
 
 + (void)_build {
@@ -180,6 +196,13 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
     gBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UIView *root = gBar;
     root.backgroundColor = MVKBHex(0x1c1c1e, 0.97);
+    [self _makeButtons];
+    [self _layout];
+    [self _applyColors];
+}
+
++ (void)_makeButtons {
+    UIView *root = gBar;
     gBtns = [NSMutableArray array];
     NSInteger tag = 0;
     UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
@@ -207,8 +230,6 @@ static const unsigned kTextColors[8]   = { 0x7cfc7c, 0xffffff, 0x64d2ff, 0xffd60
         [root addSubview:btn];
         [gBtns addObject:btn];
     }
-    [self _layout];
-    [self _applyColors];
 }
 
 + (UIWindowScene *)_scene {
@@ -393,10 +414,11 @@ static MVKBHolder *gHolder;
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
     CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
     CGFloat pad = 5, gap = 5, h = gBtnH;
-    CGFloat w = floor(((W - 2 * pad) * gWidthPct - 4 * gap) / 5);
-    CGFloat x0 = floor((W - (5 * w + 4 * gap)) / 2);
+    NSUInteger cols = MIN((NSUInteger)5, MAX((NSUInteger)1, gBtns.count));
+    CGFloat w = floor(((W - 2 * pad) * gWidthPct - (cols - 1) * gap) / cols);
+    CGFloat x0 = floor((W - (cols * w + (cols - 1) * gap)) / 2);
     for (NSUInteger i = 0; i < gBtns.count; i++) {
-        NSUInteger col = i % 5, row = i / 5;
+        NSUInteger col = i % cols, row = i / cols;
         gBtns[i].frame = CGRectMake(x0 + col * (w + gap), pad + row * (h + gap), w, h);
     }
 }
@@ -473,6 +495,19 @@ static MVKBHolder *gHolder;
     else if ([act isEqualToString:@"cc"]) [self _runScript:YES];
     else if ([act isEqualToString:@"nc"]) [self _runScript:NO];
     else if ([act isEqualToString:@"hide"]) [app sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];
+    else {
+        UIResponder *r = [self _responder];
+        if ([act isEqualToString:@"undo"]) { [r.undoManager undo]; return; }
+        if ([act isEqualToString:@"redo"]) { [r.undoManager redo]; return; }
+        if (![r conformsToProtocol:@protocol(UITextInput)]) return;
+        id<UITextInput> ti = (id<UITextInput>)r;
+        UITextRange *sel = ti.selectedTextRange;
+        UITextPosition *p = nil;
+        if ([act isEqualToString:@"left"])  p = [ti positionFromPosition:(sel ? sel.start : ti.beginningOfDocument) offset:-1];
+        if ([act isEqualToString:@"right"]) p = [ti positionFromPosition:(sel ? sel.end : ti.endOfDocument) offset:1];
+        if ([act isEqualToString:@"top"])   p = ti.beginningOfDocument;
+        if (p) ti.selectedTextRange = [ti textRangeFromPosition:p toPosition:p];
+    }
 }
 
 @end

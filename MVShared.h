@@ -151,6 +151,34 @@ static inline UIImage *MVSwatch(NSString *hex) {
     UIColor *c = [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1];
     return [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
+// Thanh nút trên bàn phím: mọi nút có thể chọn (tên, biểu tượng, mã). Thứ tự & số nút: cài đặt "keyBarOrder"
+static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
+    return @[@[@"L.Sử", @"clock.arrow.circlepath", @"ls"], @[@"Thích", @"star.fill", @"yt"], @[@"Kho", @"shippingbox.fill", @"kho"],
+             @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"],
+             @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
+             @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"],
+             @[@"Hoàn tác", @"arrow.uturn.backward", @"undo"], @[@"Làm lại", @"arrow.uturn.forward", @"redo"],
+             @[@"◀", @"chevron.left", @"left"], @[@"▶", @"chevron.right", @"right"], @[@"Đầu", @"arrow.up.to.line", @"top"]];
+}
+#define kMVNotifyKBOrder "com.htpn.copyhtpn/kborder"   // state: mỗi 4 bit = (chỉ số nút + 1), 0 = hết; tối đa 15 nút
+static inline uint64_t MVEncodeKeyBarOrder(NSArray *ids) {
+    NSArray *all = MVKeyBarAllButtons(); uint64_t v = 0; int slot = 0;
+    for (NSString *x in ids) {
+        if (slot >= 15) break;
+        NSUInteger k = NSNotFound;
+        for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
+        if (k == NSNotFound) continue;
+        v |= (uint64_t)(k + 1) << (4 * slot++);
+    }
+    return v;
+}
+static inline NSArray<NSString *> *MVDecodeKeyBarOrder(uint64_t v) {
+    NSArray *all = MVKeyBarAllButtons(); NSMutableArray *o = [NSMutableArray array];
+    for (int s = 0; s < 15; s++) { NSUInteger k = (v >> (4 * s)) & 0xF; if (!k) break; if (k <= all.count) [o addObject:all[k - 1][2]]; }
+    return o;
+}
+static inline NSArray<NSString *> *MVKeyBarDefaultOrder(void) { return @[@"ls", @"yt", @"kho", @"cc", @"nc", @"paste", @"all", @"copy", @"clear", @"hide"]; }
+
 static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorBg", @"kbColorBtn", @"kbColorBorder", @"kbColorText"]; }
 #define kMVNotifyKBColors1 "com.htpn.copyhtpn/kbcolors1"   // state: nền thanh | nền nút << 32 (mỗi màu 0x01RRGGBB, 0 = theo bảng màu)
 #define kMVNotifyKBColors2 "com.htpn.copyhtpn/kbcolors2"   // state: viền | chữ << 32

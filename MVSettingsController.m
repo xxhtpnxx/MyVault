@@ -151,8 +151,10 @@ static NSString *MVClientSettingsPath(void) {
 
     NSMutableArray *sections = [NSMutableArray array];
     MVSettingsSection *cur = nil;
+    NSString *myPage = self.pageID ?: @"root";
     for (NSDictionary *it in spec) {
         if (![it isKindOfClass:NSDictionary.class]) continue;
+        if (![(it[@"page"] ?: @"root") isEqual:myPage]) continue;
         NSString *cell = it[@"cell"];
         if ([cell isEqualToString:@"PSGroupCell"]) {
             cur = [MVSettingsSection new];
@@ -167,9 +169,10 @@ static NSString *MVClientSettingsPath(void) {
         BOOL usable = button || info || [cell isEqualToString:@"PSSwitchCell"] || [cell isEqualToString:@"PSSliderCell"]
                    || [cell isEqualToString:@"PSSegmentCell"] || [cell isEqualToString:@"PSLinkListCell"]
                    || [cell isEqualToString:@"PSEditTextCell"] || [cell isEqualToString:@"PSSecureEditTextCell"]
-                   || [cell isEqualToString:@"PSStaticTextCell"];
+                   || [cell isEqualToString:@"PSStaticTextCell"]
+                   || ([cell isEqualToString:@"PSLinkCell"] && [it[@"pageLink"] length]);
         if (!usable) continue;
-        if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![it[@"key"] length]) continue;
+        if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![cell isEqualToString:@"PSLinkCell"] && ![it[@"key"] length]) continue;
         if ([MVPrivateKeys() containsObject:it[@"key"]]) continue;
         if (!cur) {
             cur = [MVSettingsSection new];
@@ -179,7 +182,7 @@ static NSString *MVClientSettingsPath(void) {
         [cur.rows addObject:it];
     }
     [sections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(MVSettingsSection *s, id b) { 
-        for (NSDictionary *r in s.rows) if ([r[@"key"] length] || [r[@"action"] length] || [r[@"get"] length]) return YES;
+        for (NSDictionary *r in s.rows) if ([r[@"key"] length] || [r[@"action"] length] || [r[@"get"] length] || [r[@"pageLink"] length]) return YES;
         return NO;
     }]];
     _sections = sections;
@@ -218,7 +221,7 @@ static NSString *MVClientSettingsPath(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Cài đặt";
+    if (!self.title.length) self.title = @"Cài đặt";
     self.tableView.backgroundColor = MVColorCard;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     UILabel *note = [UILabel new];
@@ -267,6 +270,22 @@ static NSString *MVSliderText(double v) {
     c.textLabel.font = [UIFont systemFontOfSize:15];
     __weak typeof(self) ws = self;
 
+    if ([kind isEqualToString:@"PSLinkCell"]) {
+        c.selectionStyle = UITableViewCellSelectionStyleDefault;
+        c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        uint32_t v = MVParseHexColor(it[@"iconColor"]);
+        UIColor *bg = v ? [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1] : UIColor.systemBlueColor;
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(29, 29)];
+        NSString *sym = it[@"sfIcon"];
+        c.imageView.image = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [bg setFill];
+            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 29, 29) cornerRadius:7] fill];
+            UIImage *g = sym ? [[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]
+                                imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal] : nil;
+            if (g) [g drawInRect:CGRectMake((29 - g.size.width) / 2, (29 - g.size.height) / 2, g.size.width, g.size.height)];
+        }];
+        return c;
+    }
     if ([kind isEqualToString:@"PSSwitchCell"]) {
         UISwitch *sw = [UISwitch new];
         sw.on = [value boolValue];
@@ -366,6 +385,19 @@ static NSString *MVSliderText(double v) {
     NSDictionary *it = _sections[ip.section].rows[ip.row];
     NSString *kind = it[@"cell"];
     __weak typeof(self) ws = self;
+    if ([kind isEqualToString:@"PSLinkCell"] && [it[@"pageLink"] length]) {
+        MVSettingsController *sub = [MVSettingsController new];
+        sub.pageID = it[@"pageLink"];
+        sub.title = it[@"label"];
+        sub.onChange = self.onChange;
+        sub.onNeedsReopen = self.onNeedsReopen;
+        if (self.navigationController) [self.navigationController pushViewController:sub animated:YES];
+        else {
+            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:sub];
+            [self presentViewController:nav animated:YES completion:nil];
+        }
+        return;
+    }
     if ([kind isEqualToString:@"PSButtonCell"]) {
         UIView *cell = [tv cellForRowAtIndexPath:ip];
         [self _runButton:it from:(cell ?: (UIView *)tv)];

@@ -77,9 +77,11 @@ static id MVKBFromBroad(NSString *k) {
     if (!MVKB3DFollow()) return nil;
     NSDictionary *b = MVKBBroadPrefs();
     id (^num)(NSString *) = ^id(NSString *x) { id v = b[x]; return [v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class] ? @([v doubleValue]) : nil; };
-    if ([k isEqualToString:@"kb3dDepth"]) return num(@"depth");
-    if ([k isEqualToString:@"kb3dRing"]) return num(@"ring");
-    if ([k isEqualToString:@"kb3dPress"]) return num(@"press");
+    // phím bàn phím cao ~46pt, nút thanh chỉ ~32pt: thu nhỏ độ dày theo tỉ lệ cho cân
+    CGFloat sc = gBtnH / 46.0;
+    if ([k isEqualToString:@"kb3dDepth"]) { NSNumber *v = num(@"depth"); return v ? @(v.doubleValue * sc) : nil; }
+    if ([k isEqualToString:@"kb3dRing"]) { NSNumber *v = num(@"ring"); return v ? @(v.doubleValue * sc) : nil; }
+    if ([k isEqualToString:@"kb3dPress"]) { NSNumber *v = num(@"press"); return v ? @(v.doubleValue * sc) : nil; }
     if ([k isEqualToString:@"kb3dShadow"]) { NSNumber *v = num(@"shadow"); return v ? @(v.doubleValue * 100) : nil; }
     if ([k isEqualToString:@"kb3dConcave"]) {
         id on = b[@"concave"];
@@ -130,7 +132,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CAShapeLayer *_inner;
     CALayer *_decoL;
 }
-#define kDepth MVKB3DNum(@"kb3dDepth", 3)
+#define kDepth MIN(MVKB3DNum(@"kb3dDepth", 3), round(gBtnH * 0.16))   // thân phím không quá 16% chiều cao nút
 #define kRing MVKB3DNum(@"kb3dRing", 2)
 #define kPress MIN(MVKB3DNum(@"kb3dPress", 2.5), kDepth)
 - (void)_ensure {

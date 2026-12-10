@@ -527,6 +527,8 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [self _buildGatherBar];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
                                                  name:MVStoreDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_openTabNow)
+                                                 name:@"MVOpenTabNow" object:nil];
     [self _applyMode];
 }
 
@@ -1575,6 +1577,40 @@ static NSInteger gSearchKeyboard = 0;          // 0 = bàn phím máy, 1 = bàn 
 static BOOL (^gSearchHandoff)(NSInteger tab, NSString *folderID);
 static BOOL gStartSearch = NO;
 + (void)setSearchHandoff:(BOOL (^)(NSInteger, NSString *))h { gSearchHandoff = [h copy]; }
+static NSString *MVOTFold(NSString *s) {
+    NSMutableString *m = [[s ?: @"" lowercaseString] mutableCopy];
+    [m replaceOccurrencesOfString:@"đ" withString:@"d" options:0 range:NSMakeRange(0, m.length)];
+    return [[m stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+}
++ (void)requestOpenTab:(NSInteger)tab folderName:(NSString *)name {
+    MVStore *st = [MVStore shared];
+    MVFolder *kho = nil;
+    for (MVFolder *f in st.folders) if (!f.parentID && [MVOTFold(f.name) containsString:@"kho hang"]) { kho = f; break; }
+    if (tab == 2) {
+        if (!kho) kho = [st addFolderNamed:@"KHO HÀNG"];
+        gLastTab = kTabFavorites; gLastFolderID = kho.uid;
+        return;
+    }
+    gLastTab = tab == 1 ? kTabFavorites : kTabHistory;
+    if (tab != 1) return;
+    MVFolder *pick = nil;
+    if (name.length) {
+        NSString *want = MVOTFold(name);
+        for (MVFolder *f in st.folders) if ([MVOTFold(f.name) isEqualToString:want]) { pick = f; break; }
+        if (!pick) for (MVFolder *f in st.folders) if ([MVOTFold(f.name) containsString:want]) { pick = f; break; }
+    }
+    if (pick) gLastFolderID = pick.uid;
+    else if (kho && [gLastFolderID isEqualToString:kho.uid]) gLastFolderID = nil;   // Yêu thích: thoát chế độ Kho
+}
+
+- (void)_openTabNow {
+    if (!self.view.window) return;
+    _segment.selectedSegmentIndex = gLastTab;
+    [_khoExpanded removeAllObjects];
+    [self _applyMode];
+    [self _updateTabButtons];
+}
+
 + (void)requestStartSearchTab:(NSInteger)tab folder:(NSString *)fid {
     gStartSearch = YES;
     gLastTab = tab;

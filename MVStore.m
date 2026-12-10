@@ -726,6 +726,15 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     _lastChangeCount = cc;
     if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
     if (_beforeCapture) _beforeCapture();
+    if (pb.hasStrings && ([pb.string hasPrefix:@"§HTPN:"] || [pb.string.lowercaseString hasPrefix:@"copyhtpn://"])) {
+        // mã mở bảng (nút script) lọt tới đây: không lưu, trả lại tin chép gần nhất, mở bảng
+        NSString *cmd = pb.string;
+        MVItem *last = nil;
+        for (MVItem *i in _items) if (!last || [i.date compare:last.date] == NSOrderedDescending) last = i;
+        if (last) [self copyItemToPasteboard:last];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenCommandSB" object:cmd];
+        return;
+    }
     if (_expectText) {
         NSString *t = _expectText;
         _expectText = nil;

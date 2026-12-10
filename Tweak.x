@@ -537,6 +537,7 @@ static BOOL MVLongPressDictation(void) {
 
 @interface MVKeyboardTarget : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)shared;
+- (void)_openPanel;
 @end
 
 @implementation MVKeyboardTarget {
@@ -680,6 +681,55 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 }
 
 %group Keyboard
+
+// Nút script của SquidExtender (hoặc app bất kỳ) mở thẳng 1 tab:
+//   $pb.writeString("§HTPN:LS")  -> Lịch sử      $pb.writeString("§HTPN:YT")  -> Yêu thích
+//   $pb.writeString("§HTPN:KHO") -> Kho          $pb.writeString("§HTPN:YT/CC Mỗ Lao") -> mở thư mục đó
+//   hoặc $url.open("copyhtpn://ls") / copyhtpn://yt / copyhtpn://kho / copyhtpn://yt/CC%20Mỗ%20Lao
+// Mã không được ghi vào bộ nhớ tạm (giữ nguyên nội dung đang chép).
+static BOOL MVHandleOpenCommand(NSString *s) {
+    if (![s isKindOfClass:NSString.class]) return NO;
+    NSString *cmd = nil;
+    if ([s hasPrefix:@"§HTPN:"]) cmd = [s substringFromIndex:6];
+    else if ([s.lowercaseString hasPrefix:@"copyhtpn://"]) cmd = [[s substringFromIndex:11] stringByRemovingPercentEncoding] ?: [s substringFromIndex:11];
+    if (!cmd) return NO;
+    cmd = [cmd stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *head = cmd, *folder = nil;
+    NSRange sl = [cmd rangeOfString:@"/"];
+    if (sl.location != NSNotFound) { head = [cmd substringToIndex:sl.location]; folder = [cmd substringFromIndex:sl.location + 1]; }
+    head = head.lowercaseString;
+    NSInteger tab = [head isEqualToString:@"kho"] ? 2 : ([head isEqualToString:@"yt"] || [head hasPrefix:@"fav"] || [head hasPrefix:@"yeu"]) ? 1 : 0;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [MVPanelController requestOpenTab:tab folderName:folder.length ? folder : nil];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];   // bảng đang mở: chuyển tab
+        [[MVKeyboardTarget shared] _openPanel];
+    });
+    return YES;
+}
+
+%hook UIPasteboard
+- (void)setString:(NSString *)string { if (self == [UIPasteboard generalPasteboard] && MVHandleOpenCommand(string)) return; %orig; }
+- (void)setValue:(id)value forPasteboardType:(NSString *)type {
+    if (self == [UIPasteboard generalPasteboard] && [value isKindOfClass:NSString.class] && MVHandleOpenCommand(value)) return;
+    %orig;
+}
+- (void)setItems:(NSArray *)items {
+    if (self == [UIPasteboard generalPasteboard] && items.count == 1)
+        for (id v in [items.firstObject allValues]) if ([v isKindOfClass:NSString.class] && MVHandleOpenCommand(v)) return;
+    %orig;
+}
+%end
+
+%hook UIApplication
+- (void)openURL:(NSURL *)url options:(NSDictionary *)options completionHandler:(void (^)(BOOL))completion {
+    if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) { if (completion) completion(YES); return; }
+    %orig;
+}
+- (BOOL)openURL:(NSURL *)url {
+    if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) return YES;
+    return %orig;
+}
+%end
 
 // Bottom bar under the keyboard on Face ID iPhones (🌐/😀 on the left, 🎤 on the right)
 // Keyboard button: the Settings icon in round form (blue circle, white clipboard),
@@ -1180,6 +1230,16 @@ static BOOL MVFBScan(UIView *v, int depth) {
 
     if (isSB) {
         %init(SB);
+        [[NSNotificationCenter defaultCenter] addObserverForName:@"MVOpenCommandSB" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            NSString *cmd = n.object;
+            NSString *c = [cmd hasPrefix:@"§HTPN:"] ? [cmd substringFromIndex:6] : [[cmd substringFromIndex:11] stringByRemovingPercentEncoding];
+            NSString *head = c.lowercaseString, *folder = nil;
+            NSRange sl = [c rangeOfString:@"/"];
+            if (sl.location != NSNotFound) { head = [c substringToIndex:sl.location].lowercaseString; folder = [c substringFromIndex:sl.location + 1]; }
+            NSInteger tab = [head hasPrefix:@"kho"] ? 2 : [head hasPrefix:@"yt"] ? 1 : 0;
+            [MVPanelController requestOpenTab:tab folderName:folder];
+            MVOpenPanelFromKeyboard();
+        }];
         [MVStore shared].actionHandler = ^(NSString *name, NSDictionary *args, NSString *appRoot, MVActionDone done) {
             if ([name isEqualToString:@"openZalo"]) { [MVKho openZaloInSpringBoard:args[@"phone"]]; return; }
             MVPanelAction(name, args, appRoot, done);

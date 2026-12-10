@@ -767,10 +767,14 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
     // 100% duplicate (same text, or byte-identical image set): don't store it again,
     // the existing item just becomes the latest copy
+    // Trùng với tin đã lưu trong thư mục (Yêu thích / Kho) thì vẫn ghi 1 bản vào Lịch sử,
+    // vì Lịch sử ẩn tin yêu thích: không thì chép xong không thấy đâu.
     NSString *key = MVDuplicateKey(item);
+    BOOL favDup = NO;
     if (key) {
         for (MVItem *old in _items) {
             if (![MVDuplicateKey(old) isEqualToString:key]) continue;
+            if (old.isFavorite) { favDup = YES; continue; }
             if (item.type == MVItemTypeImage) [self _removeFiles:item]; // drop the copy just written
             old.date = item.date;
             [self _saveItems];
@@ -783,7 +787,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _trim];
     [self _saveItems];
     if (!gClient) [MVToast showCopyText:item.text images:item.imageCount];
-    if (!gClient) [MVAutoSort itemCaptured:item];
+    if (!gClient && !favDup) [MVAutoSort itemCaptured:item];
     if (_autoPhoneNotes && item.type != MVItemTypeImage) [self addPhonesToNote:item];
 }
 

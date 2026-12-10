@@ -1007,7 +1007,7 @@ static void MVFBSweep(void) {
             break;
         }
     }
-    if (dump) { gFBDumps++; gFBTextAt = 0; [UIPasteboard generalPasteboard].string = dump; }
+    (void)dump; (void)gFBDumps;   // bản gỡ lỗi đã xong: không ghi [FBDEBUG] vào bộ nhớ tạm nữa
 }
 
 // Chỉ dò trong 15 giây sau khi có dấu hiệu vừa đăng bài, ngoài ra không chạy gì

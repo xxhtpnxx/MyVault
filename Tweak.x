@@ -1007,13 +1007,28 @@ static void MVFBSweep(void) {
     if (dump) { gFBDumps++; gFBTextAt = 0; [UIPasteboard generalPasteboard].string = dump; }
 }
 
-static void MVFBTextSeen(void) { gFBTextAt = CFAbsoluteTimeGetCurrent(); }
-
-static void MVFBStartTimer(void) {
+// Chỉ dò trong 15 giây sau khi có dấu hiệu vừa đăng bài, ngoài ra không chạy gì
+static CFAbsoluteTime gFBUntil;
+static NSTimer *gFBTimer;
+static void MVFBArm(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSTimer *t = [NSTimer timerWithTimeInterval:0.7 repeats:YES block:^(__unused NSTimer *tm) { MVFBSweep(); }];
-        [[NSRunLoop mainRunLoop] addTimer:t forMode:NSRunLoopCommonModes];
+        gFBUntil = CFAbsoluteTimeGetCurrent() + 15;
+        if (gFBTimer) return;
+        gFBTimer = [NSTimer timerWithTimeInterval:0.7 repeats:YES block:^(NSTimer *tm) {
+            if (CFAbsoluteTimeGetCurrent() > gFBUntil) { [tm invalidate]; gFBTimer = nil; return; }
+            MVFBSweep();
+        }];
+        [[NSRunLoop mainRunLoop] addTimer:gFBTimer forMode:NSRunLoopCommonModes];
     });
+}
+
+static void MVFBTextSeen(void) { gFBTextAt = CFAbsoluteTimeGetCurrent(); MVFBArm(); }
+
+static BOOL MVFBIsPostLabel(NSString *t) {
+    if (!t.length || t.length > 12) return NO;
+    NSString *l = t.lowercaseString;
+    return [l isEqualToString:@"đăng"] || [l isEqualToString:@"post"] || [l isEqualToString:@"chia sẻ"] || [l isEqualToString:@"share"]
+        || [l isEqualToString:@"gửi"] || [l isEqualToString:@"tiếp"] || [l isEqualToString:@"next"];
 }
 
 // Leo lên khung thông báo (cao tối đa ~170pt) rồi giấu nó
@@ -1049,6 +1064,30 @@ static BOOL MVFBScan(UIView *v, int depth) {
 }
 
 %group FBSnack
+// Dấu hiệu vừa đăng bài: chạm nút góc trên phải (nút ĐĂNG), chạm nút có chữ Đăng/Post, hoặc trang soạn bài đóng lại
+%hook UIApplication
+- (void)sendEvent:(UIEvent *)event {
+    %orig;
+    if (event.type != UIEventTypeTouches) return;
+    UITouch *t = event.allTouches.anyObject;
+    if (t.phase != UITouchPhaseEnded || !t.window) return;
+    CGPoint p = [t locationInView:nil];
+    CGFloat W = t.window.bounds.size.width;
+    if (p.y < 130 && p.x > W - 130) { MVFBArm(); return; }
+    int n = 0;
+    for (UIView *v = t.view; v && n < 5; v = v.superview, n++) {
+        NSString *s = nil; @try { s = v.accessibilityLabel; } @catch (__unused id e) {}
+        if (!s && [v isKindOfClass:UILabel.class]) s = ((UILabel *)v).text;
+        if (MVFBIsPostLabel(s)) { MVFBArm(); return; }
+    }
+}
+%end
+%hook UIViewController
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    if (self.isBeingDismissed || self.navigationController.isBeingDismissed) MVFBArm();
+}
+%end
 %hookf(CTFramesetterRef, CTFramesetterCreateWithAttributedString, CFAttributedStringRef str) {
     if (str && MVFBMatch((__bridge NSString *)CFAttributedStringGetString(str))) MVFBTextSeen();
     return %orig;
@@ -1121,7 +1160,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
     CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
     if (!isSB && main.bundleIdentifier) {
-        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) { %init(FBSnack); MVFBStartTimer(); }
+        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
         // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
         [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];

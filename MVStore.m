@@ -736,6 +736,23 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _captureFrom:pb];
 }
 
+static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
+    for (NSDictionary *it in pb.items) {
+        for (NSString *type in it) {
+            UTType *ut = [UTType typeWithIdentifier:type];
+            BOOL texty = (ut && [ut conformsToType:UTTypeText]) || [type.lowercaseString containsString:@"text"] || [type.lowercaseString containsString:@"string"];
+            if (!texty || [type containsString:@"html"] || [type containsString:@"rtf"]) continue;
+            id v = it[type];
+            NSString *s = [v isKindOfClass:NSString.class] ? v
+                        : [v isKindOfClass:NSData.class] ? [[NSString alloc] initWithData:v encoding:NSUTF8StringEncoding]
+                        : [v isKindOfClass:NSAttributedString.class] ? [(NSAttributedString *)v string] : nil;
+            s = [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length ? s : nil;
+            if (s) return s;
+        }
+    }
+    return nil;
+}
+
 - (void)_captureFrom:(UIPasteboard *)pb {
     MVItem *item = [MVItem new];
     item.uid = [NSUUID UUID].UUIDString;
@@ -762,7 +779,12 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         item.type = MVItemTypeText;
         item.text = s;
     } else {
-        return;
+        // Có app (vd SquidExtender) ghi chữ bằng kiểu dữ liệu riêng (public.text / NSData...) nên hasStrings = NO:
+        // tìm trong mọi kiểu có dạng văn bản
+        NSString *s = MVAnyTextFromPasteboard(pb);
+        if (!s.length) { [MVStore log:@"capture skip types=%@", pb.pasteboardTypes]; return; }
+        item.type = MVItemTypeText;
+        item.text = s;
     }
 
     // 100% duplicate (same text, or byte-identical image set): don't store it again,

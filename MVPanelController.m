@@ -30,6 +30,9 @@ static const NSInteger kTabFavorites = 1;
 // Remember where the user was between openings
 static NSInteger    gLastTab = kTabHistory;
 static NSString    *gLastFolderID = nil;
+static NSInteger    gForceTab = -1;      // nút L.Sử / Thích / Kho vừa bấm: tab bắt buộc khi bảng hiện
+static NSString    *gForceFolder;
+static CFAbsoluteTime gForceAt;
 static MVFilterKind gHistoryKind = MVFilterAll;
 static BOOL         gSidebarHidden = NO;
 static CGFloat      gSidebarWidth = 140;
@@ -1630,6 +1633,11 @@ static NSString *MVOTFold(NSString *s) {
     return [[m stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 }
 + (void)requestOpenTab:(NSInteger)tab folderName:(NSString *)name {
+    gForceTab = tab; gForceFolder = name; gForceAt = CFAbsoluteTimeGetCurrent();
+    [self _applyRequestedTab:tab folderName:name];
+}
+
++ (void)_applyRequestedTab:(NSInteger)tab folderName:(NSString *)name {
     MVStore *st = [MVStore shared];
     MVFolder *kho = nil;
     for (MVFolder *f in st.folders) if (!f.parentID && [MVOTFold(f.name) containsString:@"kho hang"]) { kho = f; break; }
@@ -1666,6 +1674,11 @@ static NSString *MVOTFold(NSString *s) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (gForceTab >= 0 && CFAbsoluteTimeGetCurrent() - gForceAt < 4) {   // mở bằng nút L.Sử / Thích / Kho: chắc chắn đúng tab
+        NSInteger t = gForceTab; gForceTab = -1;
+        [MVPanelController _applyRequestedTab:t folderName:gForceFolder];
+        [self _openTabNow];
+    }
     if (gStartSearch) {
         gStartSearch = NO;
         [self _setSearchMode:YES];

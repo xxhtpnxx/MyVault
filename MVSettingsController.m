@@ -97,6 +97,72 @@ static NSSet<NSString *> *MVPrivateKeys(void) {
 @interface MVSettingsController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
 @end
 
+// Sắp xếp nút trên bàn phím (trong bảng CopyHTPN): kéo đổi thứ tự, ẩn / thêm nút, 1–15 nút
+@interface MVKeyOrderPanel : UITableViewController
+@property (nonatomic, copy) NSArray<NSString *> *order;
+@property (nonatomic, copy) void (^onSave)(NSArray<NSString *> *order);
+@end
+@implementation MVKeyOrderPanel {
+    NSMutableArray<NSString *> *_on, *_off;
+}
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Sắp xếp nút";
+    self.tableView.backgroundColor = MVColorCard;
+    _on = [self.order mutableCopy];
+    _off = [NSMutableArray array];
+    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    self.tableView.editing = YES;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Mặc định" style:UIBarButtonItemStylePlain target:self action:@selector(_reset)];
+}
+- (void)_reset {
+    _on = [MVKeyBarDefaultOrder() mutableCopy];
+    _off = [NSMutableArray array];
+    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    [self _save];
+}
+- (void)_save { if (self.onSave) self.onSave([_on copy]); [self.tableView reloadData]; }
+static NSArray *MVKODef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) if ([d[2] isEqualToString:x]) return d; return @[x, @"questionmark", x]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _on.count : _off.count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    return s == 0 ? [NSString stringWithFormat:@"Đang hiện · %lu nút", (unsigned long)_on.count] : @"Nút khác — chạm ＋ để thêm";
+}
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return s == 0 ? [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. 5 nút mỗi hàng → %lu hàng. Tối đa 15 nút.", (unsigned long)((_on.count + 4) / 5)] : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    c.backgroundColor = MVColorItemCard;
+    NSArray *d = MVKODef((ip.section == 0 ? _on : _off)[ip.row]);
+    c.textLabel.text = ip.section == 0 ? [NSString stringWithFormat:@"%ld.  %@", (long)ip.row + 1, d[0]] : d[0];
+    c.imageView.image = [UIImage systemImageNamed:d[1]];
+    c.imageView.tintColor = ip.section == 0 ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
+    return c;
+}
+- (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
+    return ip.section == 0 ? (_on.count > 1 ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
+                           : (_on.count < 15 ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
+}
+- (NSString *)tableView:(UITableView *)tv titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return @"Ẩn"; }
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
+    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > 1) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
+    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < 15) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
+    [self _save];
+}
+- (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0; }
+- (NSIndexPath *)tableView:(UITableView *)tv targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to {
+    return to.section != 0 ? [NSIndexPath indexPathForRow:_on.count - 1 inSection:0] : to;
+}
+- (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *x = _on[from.row];
+    [_on removeObjectAtIndex:from.row];
+    [_on insertObject:x atIndex:to.row];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _save]; });
+}
+@end
+
 @implementation MVSettingsController {
     NSArray<MVSettingsSection *> *_sections;
     NSMutableDictionary *_values;
@@ -170,7 +236,7 @@ static NSString *MVClientSettingsPath(void) {
                    || [cell isEqualToString:@"PSSegmentCell"] || [cell isEqualToString:@"PSLinkListCell"]
                    || [cell isEqualToString:@"PSEditTextCell"] || [cell isEqualToString:@"PSSecureEditTextCell"]
                    || [cell isEqualToString:@"PSStaticTextCell"]
-                   || ([cell isEqualToString:@"PSLinkCell"] && [it[@"pageLink"] length]);
+                   || ([cell isEqualToString:@"PSLinkCell"] && ([it[@"pageLink"] length] || [it[@"customController"] isEqual:@"MVKeyOrderController"]));
         if (!usable) continue;
         if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![cell isEqualToString:@"PSLinkCell"] && ![it[@"key"] length]) continue;
         if ([MVPrivateKeys() containsObject:it[@"key"]]) continue;
@@ -182,7 +248,7 @@ static NSString *MVClientSettingsPath(void) {
         [cur.rows addObject:it];
     }
     [sections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(MVSettingsSection *s, id b) { 
-        for (NSDictionary *r in s.rows) if ([r[@"key"] length] || [r[@"action"] length] || [r[@"get"] length] || [r[@"pageLink"] length]) return YES;
+        for (NSDictionary *r in s.rows) if ([r[@"key"] length] || [r[@"action"] length] || [r[@"get"] length] || [r[@"pageLink"] length] || [r[@"customController"] length]) return YES;
         return NO;
     }]];
     _sections = sections;
@@ -385,6 +451,15 @@ static NSString *MVSliderText(double v) {
     NSDictionary *it = _sections[ip.section].rows[ip.row];
     NSString *kind = it[@"cell"];
     __weak typeof(self) ws = self;
+    if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVKeyOrderController"]) {
+        MVKeyOrderPanel *k = [MVKeyOrderPanel new];
+        NSArray *ord = _values[@"keyBarOrder"];
+        k.order = [ord isKindOfClass:NSArray.class] && ord.count ? ord : MVKeyBarDefaultOrder();
+        k.onSave = ^(NSArray *o) { [ws _set:o for:@{ @"key": @"keyBarOrder" }]; };
+        if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
+        else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
+        return;
+    }
     if ([kind isEqualToString:@"PSLinkCell"] && [it[@"pageLink"] length]) {
         MVSettingsController *sub = [MVSettingsController new];
         sub.pageID = it[@"pageLink"];

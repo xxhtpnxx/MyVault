@@ -9,6 +9,7 @@
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
+static BOOL gInsideNow = NO;   // thanh đang nằm TRONG bàn phím hệ thống (như SquidExtender)
 static UIWindow *gWin;          // dự phòng khi không tìm thấy khung bàn phím
 static UIView *gBar;            // thanh nút: gắn thẳng lên khung bàn phím để đi liền cùng bàn phím
 static NSMutableArray<UIButton *> *gBtns;
@@ -547,17 +548,53 @@ static UIView *MVKBFindHost(UIView *v, Class cls, int depth) {
 
 static MVKBHolder *gHolder;
 
+// Bàn phím hệ thống (không phải bàn phím bên thứ ba như Laban, Gboard)
+static BOOL MVKBSystemKeyboard(UIResponder *r) {
+    id mode = nil;
+    @try { mode = r.textInputMode; } @catch (__unused id e) {}
+    if (!mode) {
+        Class c = NSClassFromString(@"UIKeyboardInputModeController");
+        @try { mode = [[c valueForKey:@"sharedInputModeController"] valueForKey:@"currentInputMode"]; } @catch (__unused id e) {}
+    }
+    @try { if ([[mode valueForKey:@"isExtensionInputMode"] boolValue]) return NO; } @catch (__unused id e) {}
+    return YES;
+}
+
++ (BOOL)insideActive { return gOn && gStarted && gInsideNow; }
+
+// Gọi sau khi bàn phím hệ thống tự xếp phím: dời phím xuống, đặt thanh nút vào phần trên cùng
++ (void)placeInsideKeyboard:(UIView *)impl {
+    if (![self insideActive]) {
+        if (gBar.superview == impl) [gBar removeFromSuperview];
+        return;
+    }
+    CGFloat bh = kBarH, W = impl.bounds.size.width;
+    if (impl.bounds.size.height < bh + 100) return;   // chưa đủ cao (chưa nhận chiều cao mới)
+    for (UIView *v in impl.subviews) {
+        if (v == gBar || ![NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) continue;
+        CGRect f = v.frame;
+        if (f.origin.y < bh - 0.5) { f.origin.y = bh; f.size.height = impl.bounds.size.height - bh; v.frame = f; }
+    }
+    [self _build];
+    if (gBar.superview != impl) { [gBar removeFromSuperview]; [impl addSubview:gBar]; }
+    gBar.hidden = NO; gBar.alpha = 1;
+    gBar.frame = CGRectMake(0, 0, W, bh);
+    [impl bringSubviewToFront:gBar];
+    [self _layout];
+    [self _applyColors];
+}
+
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig {
-    if (!gOn || !gStarted) return orig;
+    if (!gOn || !gStarted) { gInsideNow = NO; return orig; }
     if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) {
         if (gBar && gBar.superview != orig) { [gBar removeFromSuperview]; [orig addSubview:gBar]; gBar.hidden = NO; [orig setNeedsLayout]; }
         return orig;
     }
-    if ([r respondsToSelector:@selector(isSecureTextEntry)] && [(id)r isSecureTextEntry]) return orig;
+    if ([r respondsToSelector:@selector(isSecureTextEntry)] && [(id)r isSecureTextEntry]) { gInsideNow = NO; return orig; }
     // ô nhập mật mã / số (màn hình khoá, bàn phím số) không có thanh
     if ([r conformsToProtocol:@protocol(UITextInputTraits)] && [r respondsToSelector:@selector(keyboardType)]) {
         UIKeyboardType kt = [(id<UITextInputTraits>)r keyboardType];
-        if (kt == UIKeyboardTypeNumberPad || kt == UIKeyboardTypePhonePad || kt == UIKeyboardTypeDecimalPad || kt == UIKeyboardTypeASCIICapableNumberPad) return orig;
+        if (kt == UIKeyboardTypeNumberPad || kt == UIKeyboardTypePhonePad || kt == UIKeyboardTypeDecimalPad || kt == UIKeyboardTypeASCIICapableNumberPad) { gInsideNow = NO; return orig; }
     }
     // SpringBoard: chỉ ô Tìm kiếm của màn hình chính (không gắn vào ô mật mã khi mở khoá…)
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
@@ -568,8 +605,27 @@ static MVKBHolder *gHolder;
                 || [n rangeOfString:@"Spotlight" options:NSCaseInsensitiveSearch].location != NSNotFound
                 || [n hasPrefix:@"SPUI"]) search = YES;
         }
-        if (!search) return orig;
+        if (!search) { gInsideNow = NO; return orig; }
     }
+    // Gắn trong bàn phím (mặc định) khi là bàn phím hệ thống: app không thấy thanh phụ nào
+    BOOL wantInside = MVKB3DNum(@"keyBarMount", 0) == 0 && MVKBSystemKeyboard(r);
+    if (wantInside) {
+        if (!gInsideNow) {
+            gInsideNow = YES;
+            __weak UIResponder *wr = r;
+            dispatch_async(dispatch_get_main_queue(), ^{   // bàn phím tính lại chiều cao (cao thêm bằng thanh)
+                UIResponder *rr = wr;
+                if (rr.isFirstResponder) [rr reloadInputViews];
+                Class ki = NSClassFromString(@"UIKeyboardImpl");
+                UIView *impl = [ki respondsToSelector:@selector(activeInstance)] ? [ki performSelector:@selector(activeInstance)] : nil;
+                [impl setNeedsLayout];
+            });
+        }
+        if ([orig isKindOfClass:MVKBHolder.class]) return nil;
+        if ([orig isKindOfClass:MVKBWrap.class]) return ((MVKBWrap *)orig).orig;
+        return orig;
+    }
+    gInsideNow = NO;
     [self _build];
     [self _applyColors];
     CGFloat W = UIScreen.mainScreen.bounds.size.width;

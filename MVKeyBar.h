@@ -7,6 +7,8 @@
 + (void)setEnabled:(BOOL)on;
 + (BOOL)isActive;                                     // đang chạy trong app này + đang bật
 + (CGFloat)barHeight;
++ (BOOL)insideActive;                         // đang gắn trong bàn phím hệ thống
++ (void)placeInsideKeyboard:(UIView *)impl;  // gọi sau khi bàn phím xếp phím
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig;   // gắn thanh làm inputAccessoryView của ô gõ
 // Lớp con tự viết lại inputAccessoryView (vd ô Tìm kiếm của màn hình chính): gắn thêm thanh vào lớp đó.
 // Trả về YES nếu vừa gắn (cần reloadInputViews).

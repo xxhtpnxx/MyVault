@@ -200,7 +200,7 @@ static void MVLoadPrefs(void) {
         // tuỳ chỉnh phím 3D: ghi ra file cho app (sandbox) đọc
         NSMutableDictionary *k3 = [NSMutableDictionary dictionary];
         for (NSString *k in @[ @"kb3dFollow", @"kb3dBg", @"kb3dFaceTop", @"kb3dFaceBot", @"kb3dRingTop", @"kb3dRingBot", @"kb3dBase",
-                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons", @"kb3dGlossWidth", @"kb3dGlossHeight", @"kb3dGlossAlpha", @"kbTextSize", @"kbIconSize" ]) {
+                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons", @"kb3dGlossWidth", @"kb3dGlossHeight", @"kb3dGlossAlpha", @"kbTextSize", @"kbIconSize", @"keyBarMount" ]) {
             id v = MVPref(k, nil);
             if (v) k3[k] = v;
         }
@@ -334,6 +334,30 @@ static void MVStorageStats(MVActionDone done) {
         if (done) done(@{ @"total": @(total), @"dirs": dirs, @"folders": folders,
                           @"free": fs[NSFileSystemFreeSize] ?: @0, @"disk": fs[NSFileSystemSize] ?: @0 });
     });
+}
+
+
+// ---- Thanh nút gắn TRONG bàn phím hệ thống (như SquidExtender): bàn phím cao thêm đúng bằng thanh,
+//      phím dời xuống, thanh nằm ở phần trên cùng của chính bàn phím -> đi liền một khối, app không thấy thanh phụ
+static CGSize (*orig_kbDefSize)(id, SEL, long long);
+static CGSize mv_kbDefSize(id self, SEL _cmd, long long o) {
+    CGSize s = orig_kbDefSize(self, _cmd, o);
+    if ([MVKeyBar insideActive]) s.height += [MVKeyBar barHeight];
+    return s;
+}
+static void (*orig_kbImplLayout)(id, SEL);
+static void mv_kbImplLayout(id self, SEL _cmd) {
+    orig_kbImplLayout(self, _cmd);
+    [MVKeyBar placeInsideKeyboard:(UIView *)self];
+}
+static void MVKBInstallInsideHooks(void) {
+    Class impl = NSClassFromString(@"UIKeyboardImpl");
+    if (!impl) return;
+    Class meta = object_getClass(impl);
+    SEL ds = @selector(defaultSizeForInterfaceOrientation:);
+    if (class_getInstanceMethod(meta, ds)) MSHookMessageEx(meta, ds, (IMP)mv_kbDefSize, (IMP *)&orig_kbDefSize);
+    SEL ls = @selector(layoutSubviews);
+    if (class_getInstanceMethod(impl, ls)) MSHookMessageEx(impl, ls, (IMP)mv_kbImplLayout, (IMP *)&orig_kbImplLayout);
 }
 
 // Plain system notice (no text field)
@@ -1205,6 +1229,8 @@ static void MVFBSweep(void) {
     NSMutableString *dump = recent && gFBDumps < 2 ? [NSMutableString stringWithString:@"[FBDEBUG] chu cho duyet vua dung\n"] : nil;
     for (UIWindow *w in UIApplication.sharedApplication.windows) {
         if (w.hidden) continue;
+        NSString *wn = NSStringFromClass(w.class);
+        if ([wn containsString:@"Keyboard"] || [wn containsString:@"TextEffects"]) continue;   // không đụng bàn phím / thanh nút
         NSMutableArray *found = [NSMutableArray array];
         MVFBCollect(w, w, found, 0);
         for (UIView *v in found.reverseObjectEnumerator) {
@@ -1268,6 +1294,8 @@ static void MVFBHideFrom(UIView *v, int tries) {
         }
         return;
     }
+    NSString *wn = NSStringFromClass(w.class);
+    if ([wn containsString:@"Keyboard"] || [wn containsString:@"TextEffects"]) return;
     UIView *best = nil;
     for (UIView *p = v; p && p != w && p != w.rootViewController.view; p = p.superview) {
         CGRect r = [p convertRect:p.bounds toView:nil];
@@ -1388,6 +1416,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
     if (!isSB && main.bundleIdentifier) {
         if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
         [MVKeyBar start];
+        MVKBInstallInsideHooks();
         [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
         MVKeyBar.openTab = ^(NSInteger tab) {
             [MVPanelController requestOpenTab:tab folderName:nil];
@@ -1417,6 +1446,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
             notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) { [MVToast muteFor:4]; });
         }
         [MVKeyBar start];
+        MVKBInstallInsideHooks();
         MVKeyBar.openTab = ^(NSInteger tab) {
             [MVPanelController requestOpenTab:tab folderName:nil];
             gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;

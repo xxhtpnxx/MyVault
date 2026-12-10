@@ -1444,6 +1444,34 @@
 			<key>detail</key>
 			<string>PSListItemsController</string>
 			<key>key</key>
+			<string>keyBarMount</string>
+			<key>label</key>
+			<string>Cách gắn thanh</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Trong bàn phím (liền khối, như SquidExtender)</string>
+				<string>Thanh phụ trên bàn phím (kiểu cũ)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
 			<string>keyBarStyle</string>
 			<key>label</key>
 			<string>Kiểu nút</string>

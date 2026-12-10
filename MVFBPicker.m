@@ -246,7 +246,7 @@ static NSString *MVAIUsageLine(void) {
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
-static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
+static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
     NSString *model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
     NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.anthropic.com/v1/messages"]];
@@ -256,7 +256,7 @@ static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *er
     [r setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"];
     [r setValue:@"application/json" forHTTPHeaderField:@"content-type"];
     r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
-        @"model": model, @"max_tokens": @2000, @"system": MVAISystemPrompt(),
+        @"model": model, @"max_tokens": @2000, @"system": system,
         @"messages": @[ @{ @"role": @"user", @"content": [@"Bản gốc:\n\n" stringByAppendingString:orig] } ]
     } options:0 error:nil];
     [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
@@ -269,9 +269,13 @@ static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *er
             for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
-        if (out && !MVAIValid(orig, out)) { out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
+        if (out && !MVAIValid(checkAgainst ?: orig, out)) { out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];
+}
+
+static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
+    MVAIRequestWith(orig, MVAISystemPrompt(), nil, done);
 }
 
 // Lấy 1 bản viết sẵn (nếu bản gốc chưa đổi)
@@ -1531,8 +1535,37 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
 
 @end
 
-// Thanh nút bàn phím → nút "AI": viết lại chữ trong ô gõ bằng Claude (dùng key/model/giọng văn của FBMagic)
+// Thanh nút bàn phím → nút "AI": viết lại theo khung bài quen thuộc (✨ tiêu đề / 🏠 / 📍 / 💰 / 📞),
+// bỏ dòng hoa hồng (HH, phí môi giới), số liên hệ là số của mình, thêm hashtag thường không dấu.
+static NSString *MVKBStripCommission(NSString *t) {
+    NSMutableArray *keep = [NSMutableArray array];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"(^|[^a-zà-ỹ])(hh|hoa hồng|hoa hong|phí môi giới|phi moi gioi|phí:|phí\\s*\\d|commission)"
+                                                                         options:NSRegularExpressionCaseInsensitive error:nil];
+    for (NSString *line in [t componentsSeparatedByString:@"\n"])
+        if (![re firstMatchInString:line options:0 range:NSMakeRange(0, line.length)]) [keep addObject:line];
+    NSString *o = [keep componentsJoinedByString:@"\n"];
+    // bỏ số điện thoại khỏi phần kiểm tra số liệu (AI dùng số của mình)
+    NSRegularExpression *ph = [NSRegularExpression regularExpressionWithPattern:@"(\\+?84|0)[\\d .]{8,13}\\d" options:0 error:nil];
+    return [ph stringByReplacingMatchesInString:o options:0 range:NSMakeRange(0, o.length) withTemplate:@""];
+}
+
 void MVKBAIRewrite(NSString *orig, void (^done)(NSString *out, NSString *err)) {
     if (!MVAIOn()) { done(nil, @"Chưa bật Claude AI: Cài đặt → Facebook · FBMagic → Claude AI (cần API key), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
-    MVAIRequest(orig, done);
+    NSDictionary *st = MVFBSettings();
+    NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
+    NSString *sys = [NSString stringWithFormat:
+        @"Bạn là môi giới cho thuê nhà ở Hà Nội, viết lại tin đăng Facebook bằng tiếng Việt theo ĐÚNG khung sau (giữ nguyên các emoji đầu mục):\n\n"
+        @"✨ Cho Thuê <loại nhà> <tên dự án/phố/khu> [<diện tích> - <số phòng ngủ hoặc số tầng>] | <điểm nổi bật ngắn> 📌\n\n"
+        @"🏠 Tổng quan căn <hộ/nhà>:\n• <ý 1>\n• <ý 2>\n• <…>\n\n"
+        @"📍 Khu vực & Vị trí:\n• <vị trí, đường, tiện ích quanh>\n\n"
+        @"💰 Giá thuê: <giá>\n\n"
+        @"📞 Hẹn xem thực tế: %@\n\n"
+        @"<3-5 hashtag viết thường, không dấu, ngắn, vd #chothue #nguyencan #yennghia #hadong>\n\n"
+        @"QUY TẮC:\n"
+        @"1. Giữ CHÍNH XÁC giá, diện tích, số tầng, số phòng, tên dự án/đường/khu, nội thất, công năng.\n"
+        @"2. BỎ HẲN mọi thông tin hoa hồng/phí môi giới (HH, phí %%, hoa hồng) và số điện thoại/tên nguồn trong bản gốc; số liên hệ luôn là %@.\n"
+        @"3. Không bịa thêm thông tin. Mỗi lần đổi cách diễn đạt các ý cho khác nhau nhưng tự nhiên.\n"
+        @"4. Tiêu đề viết hoa chữ cái đầu mỗi từ. Không dùng markdown (**, #tiêu đề).\n"
+        @"Chỉ trả về bài đăng.", phone, phone];
+    MVAIRequestWith(orig, sys, MVKBStripCommission(orig), done);
 }

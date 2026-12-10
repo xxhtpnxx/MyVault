@@ -634,3 +634,77 @@ static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
 }
 - (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip { return YES; }
 @end
+
+@interface MVSnippetsController : PSViewController <UITableViewDataSource, UITableViewDelegate>
+@end
+@implementation MVSnippetsController {
+    UITableView *_tv;
+    NSMutableArray<NSString *> *_list;
+}
+- (UITableView *)tableView { return _tv; }
+- (void)loadView {
+    _tv = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _tv.dataSource = self; _tv.delegate = self;
+    self.view = _tv;
+    _list = [NSMutableArray array];
+    id raw = MVPrefValue(@"keyBarSnippets");
+    if (![raw isKindOfClass:NSString.class] || ![raw length]) raw = MVKeyBarDefaultSnippets();
+        for (NSString *x in [raw componentsSeparatedByString:@"|"]) {
+            NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (t.length) [_list addObject:t];
+        }
+}
+- (void)setEditing:(BOOL)e animated:(BOOL)a { [super setEditing:e animated:a]; [_tv setEditing:e animated:a]; }
+- (void)_styleCell:(UITableViewCell *)c {}
+- (void)_save {
+    CFPreferencesSetAppValue(CFSTR("keyBarSnippets"), (__bridge CFStringRef)[_list componentsJoinedByString:@" | "], (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+    [_tv reloadData];
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Câu mẫu";
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(_add)],
+        self.editButtonItem];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return _list.count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return [NSString stringWithFormat:@"%lu câu · nút Mẫu trên bàn phím", (unsigned long)_list.count]; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return @"Chạm để sửa, ＋ để thêm, Sửa để kéo đổi thứ tự hoặc xoá."; }
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    c.textLabel.text = [NSString stringWithFormat:@"%ld.  %@", (long)ip.row + 1, _list[ip.row]];
+    c.textLabel.numberOfLines = 0;
+    c.imageView.image = [UIImage systemImageNamed:@"text.bubble"];
+    c.imageView.tintColor = UIColor.systemGreenColor;
+    [self _styleCell:c];
+    return c;
+}
+- (void)_ask:(NSString *)title value:(NSString *)v then:(void (^)(NSString *))done {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) { t.text = v; t.placeholder = @"Vd: Còn trống ạ"; t.clearButtonMode = UITextFieldViewModeWhileEditing; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSString *x = [[a.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"|" withString:@"/"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (x.length) done(x);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)_add { [self _ask:@"Thêm câu mẫu" value:@"" then:^(NSString *x) { [self->_list addObject:x]; [self _save]; }]; }
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSInteger r = ip.row;
+    [self _ask:@"Sửa câu mẫu" value:_list[r] then:^(NSString *x) { self->_list[r] = x; [self _save]; }];
+}
+- (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return YES; }
+- (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *x = _list[from.row]; [_list removeObjectAtIndex:from.row]; [_list insertObject:x atIndex:to.row];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _save]; });
+}
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
+    if (st == UITableViewCellEditingStyleDelete) { [_list removeObjectAtIndex:ip.row]; [self _save]; }
+}
+
+@end

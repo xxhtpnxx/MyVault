@@ -1305,18 +1305,32 @@
 			<string>arrow.up.arrow.down</string>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVSnippetsController</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Câu mẫu (nút Mẫu)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>text.bubble.fill</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
 			<string>PSEditTextCell</string>
 			<key>default</key>
-			<string>Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393</string>
+			<string>+84 977.003.393</string>
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
-			<string>keyBarSnippets</string>
+			<string>keyBarPhone</string>
 			<key>label</key>
-			<string>Câu mẫu (nút Mẫu)</string>
+			<string>SĐT trong bài AI</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>

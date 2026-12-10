@@ -97,6 +97,76 @@ static NSSet<NSString *> *MVPrivateKeys(void) {
 @interface MVSettingsController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
 @end
 
+
+// Câu mẫu (nút Mẫu) dạng bảng: thêm / sửa / xoá / kéo đổi thứ tự
+@interface MVSnippetPanel : UITableViewController
+@property (nonatomic, copy) NSString *raw;
+@property (nonatomic, copy) void (^onSave)(NSString *raw);
+@end
+@implementation MVSnippetPanel {
+    NSMutableArray<NSString *> *_list;
+}
+- (instancetype)init {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) _list = [NSMutableArray array];
+    return self;
+}
+- (void)setRaw:(NSString *)raw {
+    _raw = [raw copy];
+    [_list removeAllObjects];
+        for (NSString *x in [raw ?: @"" componentsSeparatedByString:@"|"]) {
+            NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (t.length) [_list addObject:t];
+        }
+}
+- (void)_styleCell:(UITableViewCell *)c { c.backgroundColor = MVColorItemCard; }
+- (void)_save { if (self.onSave) self.onSave([_list componentsJoinedByString:@" | "]); [self.tableView reloadData]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Câu mẫu";
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(_add)],
+        self.editButtonItem];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return _list.count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return [NSString stringWithFormat:@"%lu câu · nút Mẫu trên bàn phím", (unsigned long)_list.count]; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return @"Chạm để sửa, ＋ để thêm, Sửa để kéo đổi thứ tự hoặc xoá."; }
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    c.textLabel.text = [NSString stringWithFormat:@"%ld.  %@", (long)ip.row + 1, _list[ip.row]];
+    c.textLabel.numberOfLines = 0;
+    c.imageView.image = [UIImage systemImageNamed:@"text.bubble"];
+    c.imageView.tintColor = UIColor.systemGreenColor;
+    [self _styleCell:c];
+    return c;
+}
+- (void)_ask:(NSString *)title value:(NSString *)v then:(void (^)(NSString *))done {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) { t.text = v; t.placeholder = @"Vd: Còn trống ạ"; t.clearButtonMode = UITextFieldViewModeWhileEditing; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSString *x = [[a.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"|" withString:@"/"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (x.length) done(x);
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)_add { [self _ask:@"Thêm câu mẫu" value:@"" then:^(NSString *x) { [self->_list addObject:x]; [self _save]; }]; }
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSInteger r = ip.row;
+    [self _ask:@"Sửa câu mẫu" value:_list[r] then:^(NSString *x) { self->_list[r] = x; [self _save]; }];
+}
+- (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return YES; }
+- (void)tableView:(UITableView *)tv moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *x = _list[from.row]; [_list removeObjectAtIndex:from.row]; [_list insertObject:x atIndex:to.row];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _save]; });
+}
+- (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
+    if (st == UITableViewCellEditingStyleDelete) { [_list removeObjectAtIndex:ip.row]; [self _save]; }
+}
+
+@end
+
 // Sắp xếp nút trên bàn phím (trong bảng CopyHTPN): kéo đổi thứ tự, ẩn / thêm nút, 1–15 nút
 @interface MVKeyOrderPanel : UITableViewController
 @property (nonatomic, copy) NSArray<NSString *> *order;
@@ -236,7 +306,7 @@ static NSString *MVClientSettingsPath(void) {
                    || [cell isEqualToString:@"PSSegmentCell"] || [cell isEqualToString:@"PSLinkListCell"]
                    || [cell isEqualToString:@"PSEditTextCell"] || [cell isEqualToString:@"PSSecureEditTextCell"]
                    || [cell isEqualToString:@"PSStaticTextCell"]
-                   || ([cell isEqualToString:@"PSLinkCell"] && ([it[@"pageLink"] length] || [it[@"customController"] isEqual:@"MVKeyOrderController"]));
+                   || ([cell isEqualToString:@"PSLinkCell"] && ([it[@"pageLink"] length] || [it[@"customController"] isEqual:@"MVKeyOrderController"] || [it[@"customController"] isEqual:@"MVSnippetsController"]));
         if (!usable) continue;
         if (!button && !info && ![cell isEqualToString:@"PSStaticTextCell"] && ![cell isEqualToString:@"PSLinkCell"] && ![it[@"key"] length]) continue;
         if ([MVPrivateKeys() containsObject:it[@"key"]]) continue;
@@ -451,6 +521,15 @@ static NSString *MVSliderText(double v) {
     NSDictionary *it = _sections[ip.section].rows[ip.row];
     NSString *kind = it[@"cell"];
     __weak typeof(self) ws = self;
+    if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVSnippetsController"]) {
+        MVSnippetPanel *k = [MVSnippetPanel new];
+        id raw = _values[@"keyBarSnippets"];
+        k.raw = [raw isKindOfClass:NSString.class] && [raw length] ? raw : MVKeyBarDefaultSnippets();
+        k.onSave = ^(NSString *r) { [ws _set:r for:@{ @"key": @"keyBarSnippets" }]; };
+        if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
+        else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
+        return;
+    }
     if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVKeyOrderController"]) {
         MVKeyOrderPanel *k = [MVKeyOrderPanel new];
         NSArray *ord = _values[@"keyBarOrder"];

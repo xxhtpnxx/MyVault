@@ -3,6 +3,16 @@
 Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, link, ảnh) và hiện một bong bóng nổi để mở lịch sử.
 
 ## Tính năng có sẵn
+
+### Giao diện gọn (v1.0.0 beta 200)
+- Thư mục đang xem nằm trên thanh tiêu đề (vd "NC › Hà Cầu 6 ▾"): chạm để mở cây thư mục đè lên danh sách, chọn thư mục con xong tự đóng. Không còn cột thư mục chiếm chỗ
+- Tab Lịch sử / Thích / Kho thu nhỏ, nằm cùng hàng ô tìm kiếm
+- Hàng dưới: 3 thư mục ⭐ hay dùng (chưa gắn ⭐ thì lấy 3 nhóm đầu) + các thư mục con của nhóm đang mở
+- Thẻ tin gọn: ảnh · tiêu đề · thông số · [🖼 n ▾] giá · #số · giờ · ✓ chia sẻ ··· (··· = menu như nhấn giữ)
+- Chạm ảnh đại diện = chọn cả ảnh → Dán n ảnh · Chia sẻ · Đóng dấu · Chọn ảnh…
+- Chạm "🖼 n ▾" = lưới ảnh: tick từng ảnh (đánh số theo thứ tự dán), ⤢ xem ảnh lớn, Chọn tất cả → Dán k ảnh · Chia sẻ k · Đóng dấu · Xoá k
+- Chạm chỗ trống trong bảng (dưới tin cuối, lề bảng) để đóng bảng; cây thư mục đang mở thì đóng cây trước
+- Cài đặt → CopyHTPN → Giao diện gọn: bật/tắt, chỉnh màu từng phần (màu chọn, chữ, viền các nút, 3 thư mục hay dùng, nút gom / chia sẻ / đóng dấu / xoá, viền thẻ). Mặc định tông bàn phím: xanh ngọc, chữ đỏ, viền neon
 - Ghi lịch sử clipboard: văn bản, URL, hình ảnh (ảnh lưu thành file PNG)
 - Ghi nhận app nguồn (bundle id) và thời gian
 - Tìm kiếm (không phân biệt hoa thường / dấu tiếng Việt)

@@ -108,6 +108,9 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text completion:(void (^)(void))done; // may re-make photos first
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
+// Chỉ một vài ảnh của tin (thứ tự = thứ tự trong idx): dán / chép. Trong app: gửi lệnh cho SpringBoard
+- (void)pasteItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx;
+- (void)copyItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx completion:(void (^)(void))done;
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
 - (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long (0 = all)
 - (NSUInteger)countHistoryOlderThanDays:(NSInteger)days;     // 0 = all not pinned

@@ -363,6 +363,7 @@ static NSString *MVFmt(double v) {
         self->_cancelSearch.hidden = !on;
         self->_filterGrid.hidden = !on;
         self->_titleRow.hidden = !([self _isFavorites] || on);
+        if (gMVCompactUI) [self _compactSearchMode:on];
     }];
     [self _updateFilterChips];
     [self _layoutSidebarAnimated:YES];

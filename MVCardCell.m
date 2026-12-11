@@ -99,6 +99,10 @@ static NSArray<NSString *> *MVCardSpecs(NSString *text) {
 + (void)setStyle:(NSInteger)style favorites:(BOOL)fav { gCardStyle[fav ? 1 : 0] = MIN(MAX(style, 0), 3); }
 + (NSInteger)styleForFavorites:(BOOL)fav { return gCardStyle[fav ? 1 : 0]; }
 + (void)setLines:(NSInteger)lines { gCardLines = MIN(MAX(lines, 1), 8); }
++ (NSString *)cardTitleForItem:(MVItem *)item { return item ? MVCardTitle(item, NULL) : nil; }
++ (NSArray<NSString *> *)cardSpecsForText:(NSString *)text { return MVCardSpecs(text); }
++ (UIImage *)cachedThumbForKey:(NSString *)key { return key ? [MVCardThumbs() objectForKey:key] : nil; }
++ (void)cacheThumb:(UIImage *)img forKey:(NSString *)key { if (img && key) [MVCardThumbs() setObject:img forKey:key]; }
 
 static UIButton *MVCardBtn(unsigned int border, unsigned int fg, unsigned int bg, NSString *sym) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];

@@ -40,7 +40,8 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
     MVItem *pending = _pasteItem;
     NSString *pendingText = _pasteText;
     NSArray<MVItem *> *multi = _pasteMulti;
-    _pasteItem = nil; _pasteText = nil; _pasteMulti = nil;
+    NSArray<NSNumber *> *pendingIdx = _pasteIdx;
+    _pasteItem = nil; _pasteText = nil; _pasteMulti = nil; _pasteIdx = nil;
     [MVUnlocked() removeAllObjects];      // locked folders lock again when the panel closes
     BOOL client = [MVStore shared].isClient;
     void (^finish)(void) = ^{
@@ -49,6 +50,7 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
         if (multi.count) { MVPasteMany(multi, client); return; }
         if (client) {
             if (!pending) return;
+            if (pendingIdx.count) { [[MVStore shared] pasteItem:pending imageIndexes:pendingIdx]; return; }   // vài ảnh đã tick
             // Text: the app pastes it itself right away. Photos need SpringBoard (full-size files).
             if (pending.type != MVItemTypeImage && !pending.isBundle) [[MVStore shared] pasteLocally:pending text:pendingText];
             else [[MVStore shared] pasteItem:pending text:pendingText];

@@ -17,4 +17,9 @@
 @property (nonatomic, copy) void (^onMore)(void);       // "Xem thêm" / "Thu gọn": cần tải lại dòng
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order;
 - (void)setMoveUp:(BOOL)up down:(BOOL)down;
+// dùng chung với thẻ gọn (MVCompactCard)
++ (NSString *)cardTitleForItem:(MVItem *)item;               // tên đặt / dòng đầu bỏ emoji
++ (NSArray<NSString *> *)cardSpecsForText:(NSString *)text;  // "4 tầng", "1PN", "45m²", "MT 5m", "22tr"
++ (UIImage *)cachedThumbForKey:(NSString *)key;
++ (void)cacheThumb:(UIImage *)img forKey:(NSString *)key;
 @end

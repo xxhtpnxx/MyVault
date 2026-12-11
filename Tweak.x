@@ -156,7 +156,8 @@ static void MVLoadPrefs(void) {
     [MVPanelController setSidebarRowHeight:[MVPref(@"sidebarRowHeight", @40) doubleValue]];
     [MVPanelController setSidebarTextAlignment:[MVPref(@"sidebarAlign", @0) integerValue]];
     gMVTheme = [MVPref(@"theme", @0) intValue];
-    for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
+    for (int k = 0; k < MV_COLOR_ROLES; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
+    gMVCompactUI = [MVPref(@"compactUI", @YES) boolValue];
     [MVItemCell setMetaStyle:[MVPref(@"metaStyle", @2) integerValue]];
     [MVItemCell setContentLines:[MVPref(@"contentLines", @4) integerValue]];
     [MVCardCell setStyle:[MVPref(@"cardStyleHist", @1) integerValue] favorites:NO];

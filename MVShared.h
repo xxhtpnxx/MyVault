@@ -102,10 +102,24 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 // Bộ màu nền ("Màu nền" in Settings): 0 Than chì, 1 Đen OLED, 2 Xanh đêm, 3 Nâu cà phê
 extern int gMVTheme;
 // Own colours ("Màu riêng" in Settings), per role: 0 = use the theme, else 0x01RRGGBB
-extern uint32_t gMVCustomColor[6];
+// 0–5: nền (theo "Màu nền"); 6–21: giao diện gọn (mặc định tông bàn phím: xanh ngọc, chữ đỏ, viền neon)
+#define MV_COLOR_ROLES 22
+extern uint32_t gMVCustomColor[MV_COLOR_ROLES];
 static inline UIColor *MVThemeColor(int role) {
+    if (role < 0 || role >= MV_COLOR_ROLES) role = 0;
     uint32_t c = gMVCustomColor[role];
     if (c & 0x01000000) return [UIColor colorWithRed:((c >> 16) & 0xFF) / 255.0 green:((c >> 8) & 0xFF) / 255.0 blue:(c & 0xFF) / 255.0 alpha:1];
+    if (role >= 6) {
+        static const unsigned int ui[MV_COLOR_ROLES - 6] = {
+            0x5CC9D1, 0xE0262E, 0xF4F4F7, 0x9C9CA8,             // màu chọn, chữ trên màu chọn, chữ chính, chữ phụ
+            0x3D7BFF, 0x2EC4CC, 0xFF8A2A, 0x2FD34B,             // viền ☰, viền ô thư mục, viền ⚙︎, nút Xong / Dán
+            0xF5C02E, 0x4D8DFF, 0xFF4D6D,                       // 3 thư mục hay dùng
+            0x3BE05A, 0x3D7BFF, 0xFF4D8D, 0xFF5A3C,             // nút gom, chia sẻ, đóng dấu, xoá
+            0x2A2A31,                                           // viền thẻ tin
+        };
+        unsigned int h = ui[role - 6];
+        return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
+    }
     static const unsigned char t[4][6][3] = {
         {{44,44,46}, {58,58,60}, {64,64,68}, {72,72,74}, {78,78,82}, {54,54,57}},   // than chì
         {{0,0,0},    {24,24,26}, {34,34,36}, {44,44,46}, {52,52,56}, {20,20,22}},   // đen OLED
@@ -121,6 +135,28 @@ static inline UIColor *MVThemeColor(int role) {
 #define MVColorSeparator  MVThemeColor(3)
 #define MVColorBadge      MVThemeColor(4)
 #define MVColorItemCard   MVThemeColor(5)   // each item's card
+#define MVColorAccent     MVThemeColor(6)   // giao diện gọn: tab / thư mục đang chọn, vòng tick ảnh
+#define MVColorAccentText MVThemeColor(7)   // chữ trên màu chọn
+#define MVColorText       MVThemeColor(8)
+#define MVColorSubText    MVThemeColor(9)
+#define MVColorBtnMenu    MVThemeColor(10)
+#define MVColorBtnFolder  MVThemeColor(11)
+#define MVColorBtnGear    MVThemeColor(12)
+#define MVColorBtnDone    MVThemeColor(13)
+#define MVColorPin(k)     MVThemeColor(14 + ((k) % 3))
+#define MVColorIconCheck  MVThemeColor(17)
+#define MVColorIconShare  MVThemeColor(18)
+#define MVColorIconStamp  MVThemeColor(19)
+#define MVColorIconDelete MVThemeColor(20)
+#define MVColorCardBorder MVThemeColor(21)
+// nền tối pha màu cho nút viền neon
+static inline UIColor *MVDeep(UIColor *c) {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if (![c getRed:&r green:&g blue:&b alpha:&a]) return [UIColor colorWithWhite:0.06 alpha:1];
+    return [UIColor colorWithRed:r * 0.13 green:g * 0.13 blue:b * 0.13 alpha:1];
+}
+// Giao diện gọn (thư mục trên thanh tiêu đề, thẻ tin gọn). Cài đặt "compactUI", mặc định bật
+extern BOOL gMVCompactUI;
 
 // Group colours ("Đổi màu" on a group); sub-folders use their group's colour
 static inline UIColor *MVGroupColor(NSInteger idx) {
@@ -130,7 +166,11 @@ static inline UIColor *MVGroupColor(NSInteger idx) {
 }
 // pref keys of the own colours, in role order (card, sidebar, field, separator, badge, item card)
 static inline NSArray<NSString *> *MVCustomColorKeys(void) {
-    return @[@"colorCard", @"colorSidebar", @"colorField", @"colorSeparator", @"colorBadge", @"colorItem"];
+    return @[@"colorCard", @"colorSidebar", @"colorField", @"colorSeparator", @"colorBadge", @"colorItem",
+             @"colorAccent", @"colorAccentText", @"colorText", @"colorSubText",
+             @"colorBtnMenu", @"colorBtnFolder", @"colorBtnGear", @"colorBtnDone",
+             @"colorPin1", @"colorPin2", @"colorPin3",
+             @"colorIconCheck", @"colorIconShare", @"colorIconStamp", @"colorIconDelete", @"colorCardBorder"];
 }
 static inline uint32_t MVParseHexColor(id v) {
     if (![v isKindOfClass:NSString.class] || [(NSString *)v length] < 6) return 0;

@@ -10,7 +10,8 @@
 #import "MVBackup.h"
 
 int gMVTheme = 0;
-uint32_t gMVCustomColor[6] = {0};
+uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
+BOOL gMVCompactUI = YES;
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;
@@ -319,6 +320,45 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _copyItem:item text:text pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
+// Tin ảnh tạm chỉ gồm các ảnh đã chọn (cùng file ảnh, không lưu vào danh sách)
+- (MVItem *)_subsetOf:(MVItem *)item indexes:(NSArray<NSNumber *> *)idx {
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    NSMutableArray *pick = [NSMutableArray array];
+    for (NSNumber *n in idx) {
+        if (![n isKindOfClass:NSNumber.class]) continue;
+        NSInteger k = n.integerValue;
+        if (k >= 0 && k < (NSInteger)names.count) [pick addObject:names[k]];
+    }
+    if (!pick.count) return nil;
+    MVItem *sub = [MVItem new];
+    sub.uid = [NSUUID UUID].UUIDString;
+    sub.type = MVItemTypeImage;
+    sub.imageNames = pick;
+    sub.imageName = pick.firstObject;
+    sub.folderID = item.folderID;
+    sub.sourceApp = item.sourceApp;
+    sub.date = item.date;
+    return sub;
+}
+
+- (void)pasteItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx {
+    if (!item) return;
+    if (gClient) { [self _send:@{ @"op": @"pasteIdx", @"uid": item.uid, @"idx": idx ?: @[] }]; return; }
+    MVItem *sub = [self _subsetOf:item indexes:idx];
+    if (!sub) return;
+    [MVToast suppressCopy];
+    [MVToast showPaste:nil images:sub.imageCount];
+    [self _copyItem:sub text:nil pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
+}
+
+- (void)copyItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx completion:(void (^)(void))done {
+    if (!item) { if (done) done(); return; }
+    if (gClient) { [self _send:@{ @"op": @"copyIdx", @"uid": item.uid, @"idx": idx ?: @[] }]; if (done) done(); return; }
+    MVItem *sub = [self _subsetOf:item indexes:idx];
+    if (!sub) { if (done) done(); return; }
+    [self _copyItem:sub text:nil pasting:NO completion:done];
+}
+
 - (void)runAction:(NSString *)name args:(NSDictionary *)args completion:(MVActionDone)done {
     MVActionDone finish = ^(NSDictionary *r) {
         if (!done) return;
@@ -376,6 +416,8 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
+    else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
     else if ([op isEqualToString:@"folderBackup"]) {
         NSString *root = _commandRoot, *fid = c[@"folder"];
         if (root && fid) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{

@@ -1367,6 +1367,224 @@
 			<string>panel</string>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Giao diện gọn: thư mục nằm trên thanh tiêu đề (chạm để mở cây thư mục), 3 thư mục ⭐ hay dùng ra ngoài, thẻ tin gọn chọn riêng ảnh. Màu bên dưới chỉnh từng ô, chữ, viền; chưa chọn thì dùng tông bàn phím (xanh ngọc, chữ đỏ, viền neon). Mở lại bảng để thấy màu mới.</string>
+			<key>label</key>
+			<string>Giao diện gọn</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>compactUI</string>
+			<key>label</key>
+			<string>Dùng giao diện gọn</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorAccent</string>
+			<key>label</key>
+			<string>Màu chọn (tab, thư mục, tick ảnh)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorAccentText</string>
+			<key>label</key>
+			<string>Chữ trên màu chọn</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorText</string>
+			<key>label</key>
+			<string>Chữ chính</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSubText</string>
+			<key>label</key>
+			<string>Chữ phụ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBtnMenu</string>
+			<key>label</key>
+			<string>Viền nút ☰</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBtnFolder</string>
+			<key>label</key>
+			<string>Viền ô thư mục</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBtnGear</string>
+			<key>label</key>
+			<string>Viền nút ⚙︎</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBtnDone</string>
+			<key>label</key>
+			<string>Nút Xong / Dán</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorPin1</string>
+			<key>label</key>
+			<string>Thư mục hay dùng 1</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorPin2</string>
+			<key>label</key>
+			<string>Thư mục hay dùng 2</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorPin3</string>
+			<key>label</key>
+			<string>Thư mục hay dùng 3</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorIconCheck</string>
+			<key>label</key>
+			<string>Nút ✓ gom</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorIconShare</string>
+			<key>label</key>
+			<string>Nút chia sẻ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorIconStamp</string>
+			<key>label</key>
+			<string>Nút đóng dấu</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorIconDelete</string>
+			<key>label</key>
+			<string>Nút xoá</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorCardBorder</string>
+			<key>label</key>
+			<string>Viền thẻ tin</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
 			<key>action</key>
 			<string>resetColors:</string>
 			<key>cell</key>

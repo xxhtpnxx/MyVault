@@ -31,6 +31,8 @@ Repo: github.com/xxhtpnxx/MyVault · Package `com.htpn.copyhtpn` · bản hiện
 | MVPanelController+Actions.m (720) | Dán / đóng, lưu vào thư mục, chia sẻ, thư mục khoá, mẫu / ghi chú, chuyển tin |
 | MVPanelController+Table.m (660) | cellForRow / didSelect, ô thư mục (MVSidebarCell), script thư mục, sửa sidebar, kéo đổi thứ tự, vuốt |
 | MVPanelController+Menus.m (440) | Menu nhấn giữ, preview tối, kéo thả tin vào thư mục |
+| MVPanelController+Compact.m | Giao diện gọn: nút thư mục trên tiêu đề, cây thư mục thả xuống, 3 thư mục hay dùng + thư mục con, thẻ gọn, chọn ảnh, chạm chỗ trống để đóng |
+| MVCompactCard | Ô thẻ tin gọn (mode 0/1 cả ảnh/2 tick từng ảnh) |
 | MVItemCell (1200) / MVCardCell (480) | Ô tin kiểu cũ / thẻ kiểu mới |
 | MVKeyBar (1000) | Thanh nút trên bàn phím (trong app) |
 | MVFBPicker (2100) | Chọn/lấy nội dung từ Facebook |
@@ -46,6 +48,10 @@ Repo: github.com/xxhtpnxx/MyVault · Package `com.htpn.copyhtpn` · bản hiện
 | MVScriptRunner | Script JS khi dán (main(text) → string) |
 | MVTextPrompt / MVSearchKeyboard | Ô nhập kiểu CFUserNotification / bàn phím mini để tìm |
 | Còn lại | MVToast, MVStats, MVImageTrim, MVExtras (xem ảnh), MVAITemplates |
+
+## Màu & giao diện gọn
+- `gMVCompactUI` (cài đặt `compactUI`, mặc định bật). Màu: `MVThemeColor(role)` trong MVShared.h, 22 vai (0–5 nền theo "Màu nền", 6–21 giao diện gọn), khoá cài đặt `MVCustomColorKeys()`, hàng chọn màu trong Root.plist (`pickColor:` + `colorKey`).
+- Dán / chép vài ảnh: `-[MVStore pasteItem:imageIndexes:]`, `copyItem:imageIndexes:completion:` (lệnh app `pasteIdx` / `copyIdx`).
 
 ## Quy ước khi trả lời
 - Chat bằng tiếng Việt; chữ trong giao diện cũng là tiếng Việt.

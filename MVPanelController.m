@@ -182,7 +182,7 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [_segment addTarget:self action:@selector(_applyMode) forControlEvents:UIControlEventValueChanged];
     // 3 nút riêng: Lịch sử · Yêu thích · Kho hàng (_segment chỉ giữ trạng thái tab)
     NSMutableArray *tabs = [NSMutableArray array];
-    NSArray *tabTitles = @[@"↺ Lịch sử", @"★ Yêu thích", @"📦 Kho"];
+    NSArray *tabTitles = gMVCompactUI ? @[@"Lịch sử", @"★ Thích", @"Kho"] : @[@"↺ Lịch sử", @"★ Yêu thích", @"📦 Kho"];
     for (NSInteger t = 0; t < 3; t++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         [b setTitle:tabTitles[t] forState:UIControlStateNormal];
@@ -197,13 +197,25 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     UIStackView *tabBar = [[UIStackView alloc] initWithArrangedSubviews:tabs];
     tabBar.distribution = UIStackViewDistributionFillEqually;
     tabBar.spacing = 6;
+    if (gMVCompactUI) {                // gọn: 3 tab nhỏ nằm cùng hàng với ô tìm kiếm
+        tabBar.distribution = UIStackViewDistributionFill;
+        tabBar.spacing = 2;
+        tabBar.layoutMargins = UIEdgeInsetsMake(3, 3, 3, 3);
+        tabBar.layoutMarginsRelativeArrangement = YES;
+        tabBar.layer.cornerRadius = 10;
+        tabBar.layer.cornerCurve = kCACornerCurveContinuous;
+        for (UIButton *b in tabs) b.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
+        [tabBar setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [tabBar setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    }
     tabBar.translatesAutoresizingMaskIntoConstraints = NO;
     _tabBar = tabBar;
     UILabel *navTitle = [UILabel new];
     navTitle.text = @"CopyHTPN";
     navTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     navTitle.textColor = [UIColor colorWithWhite:0.85 alpha:1];
-    self.navigationItem.titleView = navTitle;
+    self.navigationItem.titleView = gMVCompactUI ? [self _compactFolderButton] : navTitle;
+    if (gMVCompactUI) gSidebarHidden = YES;   // cây thư mục mở khi chạm tên thư mục
     [self _updateTabButtons];
 
     UIButton *menuTile = MVTileButton(@"list.bullet", nil, kTintBlue);
@@ -222,6 +234,12 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithCustomView:doneTile];
     UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithCustomView:gearTile];
     self.navigationItem.rightBarButtonItems = @[done, gear];   // first = rightmost
+    if (gMVCompactUI) {
+        [self _compactStyleTile:menuTile color:MVColorBtnMenu filled:NO];
+        [self _compactStyleTile:gearTile color:MVColorBtnGear filled:NO];
+        [self _compactStyleTile:doneTile color:MVColorBtnDone filled:YES];
+        doneTile.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightHeavy];
+    }
 
     // Header: [folder title] [search bar]
     _folderTitle = [UILabel new];
@@ -251,8 +269,10 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _cancelSearch.hidden = YES;
     __weak typeof(self) wsSearch = self;
     [_cancelSearch addAction:[UIAction actionWithHandler:^(UIAction *a) { [wsSearch _setSearchMode:NO]; }] forControlEvents:UIControlEventTouchUpInside];
-    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:@[_searchBar, _cancelSearch]];
-    searchRow.spacing = 0;
+    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[_tabBar, _searchBar, _cancelSearch] : @[_searchBar, _cancelSearch])];
+    searchRow.spacing = gMVCompactUI ? 4 : 0;
+    searchRow.alignment = gMVCompactUI ? UIStackViewAlignmentCenter : UIStackViewAlignmentFill;
+    if (gMVCompactUI) [_tabBar.heightAnchor constraintEqualToConstant:34].active = YES;
     _filterGrid = [self _buildFilterGrid];
     _filterGrid.hidden = YES;
     _clearAllBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -271,7 +291,8 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _titleRow.spacing = 6;
     _titleRow.layoutMarginsRelativeArrangement = YES;
     _titleRow.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 0, 2, 8);
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[searchRow, _filterGrid, _titleRow]];
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[searchRow, _filterGrid, [self _compactPinsRow], _titleRow]
+                                                                                       : @[searchRow, _filterGrid, _titleRow])];
     header.axis = UILayoutConstraintAxisVertical;
     header.alignment = UIStackViewAlignmentFill;
     header.spacing = 0;
@@ -306,6 +327,7 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_list registerClass:MVItemCell.class forCellReuseIdentifier:@"item"];
     [_list registerClass:MVCardCell.class forCellReuseIdentifier:@"card"];
+    [_list registerClass:MVCompactCard.class forCellReuseIdentifier:@"compact"];
     [_list registerClass:UITableViewCell.class forCellReuseIdentifier:@"blank"];
     [_list registerClass:MVKhoCell.class forCellReuseIdentifier:@"kho"];
     UILongPressGestureRecognizer *khoLP = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_khoLongPress:)];
@@ -328,13 +350,15 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
         [_sideBG.bottomAnchor constraintEqualToAnchor:_sidebar.bottomAnchor],
     ]];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
-    [self.view addSubview:_tabBar];
-    [NSLayoutConstraint activateConstraints:@[
-        [_tabBar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
-        [_tabBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
-        [_tabBar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
-        [_tabBar.heightAnchor constraintEqualToConstant:34],
-    ]];
+    if (!gMVCompactUI) {
+        [self.view addSubview:_tabBar];
+        [NSLayoutConstraint activateConstraints:@[
+            [_tabBar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
+            [_tabBar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
+            [_tabBar.topAnchor constraintEqualToAnchor:g.topAnchor constant:4],
+            [_tabBar.heightAnchor constraintEqualToConstant:34],
+        ]];
+    }
     _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],
@@ -344,9 +368,11 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 
         [header.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:6],   // ô tìm kiếm dài hết bảng
         [header.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-6],
-        [header.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:4],
+        (gMVCompactUI ? [header.topAnchor constraintEqualToAnchor:g.topAnchor constant:4]
+                      : [header.topAnchor constraintEqualToAnchor:_tabBar.bottomAnchor constant:4]),
 
-        [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2],
+        (gMVCompactUI ? [_list.leadingAnchor constraintEqualToAnchor:g.leadingAnchor]   // gọn: cây thư mục đè lên danh sách
+                      : [_list.leadingAnchor constraintEqualToAnchor:_sidebar.trailingAnchor constant:2]),
         [_list.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
         [_list.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:0],
     ]];
@@ -374,6 +400,12 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     ]];
     [_resizeHandle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_resize:)]];
 
+    if (gMVCompactUI) {
+        [self.view bringSubviewToFront:_sideBG];
+        [self.view bringSubviewToFront:_sidebar];
+        _sideBG.layer.shadowOpacity = 0;
+        [self _compactInstallTapToClose];
+    }
     [self _buildSelectBar];
     [self _buildGatherBar];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_storeChanged)
@@ -469,6 +501,7 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     _cancelSearch.hidden = YES;
     _filterGrid.hidden = YES;
     _titleRow.hidden = !fav;
+    if (gMVCompactUI) [self _compactSearchMode:NO];
     [self _updateFilterChips];
     _searchBar.placeholder = fav ? @"Tìm trong yêu thích" : @"Tìm trong lịch sử";
     [self _layoutSidebarAnimated:NO];
@@ -477,11 +510,17 @@ NSMutableSet<NSString *> *MVExpanded(void) {
 
 - (void)_layoutSidebarAnimated:(BOOL)animated {
     BOOL show = [self _isFavorites] && !gSidebarHidden && !_searchMode;   // đang tìm: ẩn cột thư mục cho rộng
+    CGFloat w = gSidebarWidth;
+    if (gMVCompactUI) {                 // gọn: cây thư mục rộng hết bảng, đè lên danh sách
+        CGFloat vw = self.view.bounds.size.width > 0 ? self.view.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+        w = MAX(160, vw - 12);
+    }
     _sidebarWidth.active = NO;
-    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:(show ? gSidebarWidth : 0)];
+    _sidebarWidth = [_sidebar.widthAnchor constraintEqualToConstant:(show ? w : 0)];
     _sidebarWidth.active = YES;
     _sidebar.hidden = !show;
-    _resizeHandle.hidden = !show;
+    _resizeHandle.hidden = !show || gMVCompactUI;
+    if (gMVCompactUI) [self _compactUpdateFolderButton];
     if (animated) [UIView animateWithDuration:0.25 animations:^{ [self.view layoutIfNeeded]; }];
 }
 
@@ -861,6 +900,7 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     [self _restoreListSelection];
     [self _updateGatherBar];
     [self _updateTabButtons];
+    if (gMVCompactUI) [self _refreshCompactHeader];
 }
 
 - (void)_updateCounts {

@@ -24,6 +24,7 @@
 #import "MVStats.h"
 #import "MVImageTrim.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "MVCompactCard.h"
 
 static const NSInteger kTabHistory = 0;
 static const NSInteger kTabFavorites = 1;
@@ -108,6 +109,13 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSMutableSet<NSString *> *_khoExpanded;   // căn kho đang mở tin gốc (giữ lâu)
     NSDictionary<NSString *, NSArray *> *_khoPhotos;
     BOOL _kbShown;
+    // giao diện gọn
+    UIButton *_folderBtn;                     // thư mục đang xem trên thanh tiêu đề
+    UIScrollView *_pinsScroll;                // 3 thư mục hay dùng + thư mục con
+    UIStackView *_pinsStack;
+    NSMutableDictionary<NSString *, NSNumber *> *_photoMode;            // uid -> 1 chọn cả ảnh · 2 chọn từng ảnh
+    NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *_photoPicked;   // uid -> ảnh đã tick (thứ tự dán)
+    NSArray<NSNumber *> *_pasteIdx;           // dán vài ảnh của _pasteItem
 }
 - (void)_shapeSidebar;
 - (void)_setNavMenu:(UIMenu *)m;
@@ -276,4 +284,19 @@ NSString *MVStripFolderPrefix(NSString *name);
 @interface MVPanelController (Menus) <UITableViewDragDelegate, UITableViewDropDelegate>
 - (UITargetedPreview *)_previewIn:(UITableView *)tv configuration:(UIContextMenuConfiguration *)config;
 - (void)_dropFolder:(MVFolder *)m at:(NSIndexPath *)ip into:(BOOL)into;
+@end
+
+// MVPanelController+Compact.m — giao diện gọn: thư mục trên thanh tiêu đề, thư mục hay dùng, thẻ tin gọn, chạm chỗ trống để đóng
+@interface MVPanelController (Compact)
+- (void)_compactStyleTile:(UIButton *)b color:(UIColor *)c filled:(BOOL)filled;
+- (UIButton *)_compactFolderButton;
+- (void)_compactUpdateFolderButton;
+- (void)_compactToggleDropdown;
+- (void)_compactSearchMode:(BOOL)on;
+- (void)_compactStyleTabs;
+- (UIScrollView *)_compactPinsRow;
+- (void)_compactPickFolder:(MVFolder *)f;
+- (void)_refreshCompactHeader;
+- (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;
+- (void)_compactInstallTapToClose;
 @end

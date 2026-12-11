@@ -87,6 +87,7 @@
 }
 
 - (void)_updateTabButtons {
+    if (gMVCompactUI) { [self _compactStyleTabs]; return; }
     NSInteger cur = [self _inKho] ? 2 : ([self _isFavorites] ? 1 : 0);
     MVTint tints[3] = { kTintBlue, kTintTeal, kTintGold };
     for (UIButton *b in _tabButtons) {

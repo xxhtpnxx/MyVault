@@ -177,7 +177,9 @@ static void MVHideKeyboardWindows(BOOL hide) {
     if (s[@"sidebarRowHeight"]) [MVPanelController setSidebarRowHeight:[s[@"sidebarRowHeight"] doubleValue]];
     if (s[@"sidebarAlign"]) [MVPanelController setSidebarTextAlignment:[s[@"sidebarAlign"] integerValue]];
     if (s[@"theme"]) gMVTheme = [s[@"theme"] intValue];
-    for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(s[MVCustomColorKeys()[k]]);
+    NSDictionary *allP = [s[@"allPrefs"] isKindOfClass:NSDictionary.class] ? s[@"allPrefs"] : nil;
+    for (int k = 0; k < MV_COLOR_ROLES; k++) { NSString *ck = MVCustomColorKeys()[k]; gMVCustomColor[k] = MVParseHexColor(s[ck] ?: allP[ck]); }
+    gMVCompactUI = allP[@"compactUI"] ? [allP[@"compactUI"] boolValue] : YES;
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
     if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];

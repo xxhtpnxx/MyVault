@@ -66,6 +66,7 @@
             b.contentView.hidden = YES;
             return b;
         }
+        if (gMVCompactUI) return [self _compactCellFor:tv at:ip];
         MVCardCell *c = [tv dequeueReusableCellWithIdentifier:@"card" forIndexPath:ip];
         MVItem *i = _data[ip.row];
         MVItem *p = [self _cardPartnerAt:ip.row];
@@ -300,6 +301,11 @@
             else [MVExpanded() addObject:f.uid];
         }
         gLastFolderID = f.uid;
+        // gọn: chọn xong thư mục thì đóng cây (nhóm có thư mục con: để mở cho chọn tiếp)
+        if (gMVCompactUI && !(f && [[MVStore shared] childrenOfFolder:f].count)) {
+            gSidebarHidden = YES;
+            [self _layoutSidebarAnimated:YES];
+        }
         [self _reload];
         return;
     }

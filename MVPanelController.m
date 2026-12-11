@@ -3198,9 +3198,11 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
             NSIndexPath *pi = [NSIndexPath indexPathForRow:photoRow inSection:0];
             [s tableView:s->_list didSelectRowAtIndexPath:pi];
         } : nil;
+        __weak MVCardCell *wc = c;
         c.onMore = ^{
             __strong typeof(ws) s = ws;
-            NSIndexPath *now = s ? [s->_list indexPathForCell:c] : nil;
+            MVCardCell *sc = wc;
+            NSIndexPath *now = (s && sc) ? [s->_list indexPathForCell:sc] : nil;
             if (now) [s->_list reloadRowsAtIndexPaths:@[now] withRowAnimation:UITableViewRowAnimationAutomatic];
         };
         BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;

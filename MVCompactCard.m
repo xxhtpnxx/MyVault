@@ -608,6 +608,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
     box.layer.cornerRadius = gMVRadius * 0.8;
     box.layer.cornerCurve = kCACornerCurveContinuous;
     if (gMVBtnStyle == 4) { box.backgroundColor = [c colorWithAlphaComponent:0.15]; box.layer.borderWidth = 0; }
+    if (gMVChipStyle == 1) { box.backgroundColor = UIColor.clearColor; box.layer.borderWidth = MAX(1, gMVBorderW * 0.67); }   // chỉ viền
+    BOOL bare = gMVChipStyle == 2;                          // chỉ chữ màu: không nền, không khung
+    if (bare) { box.backgroundColor = UIColor.clearColor; box.layer.borderWidth = 0; }
     UIImageView *iv = [[UIImageView alloc] initWithImage:MVCCSym(MVCCSymFor(kind), f * 0.85, UIImageSymbolWeightBold)];
     iv.tintColor = MVBtnFG(c);
     iv.contentMode = UIViewContentModeCenter;
@@ -615,6 +618,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     l.text = label;
     l.textColor = MVBtnFG(c);
     l.font = [UIFont systemFontOfSize:f weight:UIFontWeightHeavy];
+    if (bare) { iv.tintColor = c; l.textColor = c; }
     UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[ iv, l ]];
     st.spacing = 3;
     st.alignment = UIStackViewAlignmentCenter;
@@ -622,8 +626,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [box addSubview:st];
     [NSLayoutConstraint activateConstraints:@[
         [box.heightAnchor constraintEqualToConstant:round(f * 1.9)],
-        [st.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:4],
-        [st.trailingAnchor constraintEqualToAnchor:box.trailingAnchor constant:-6],
+        [st.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:(bare ? 0 : 4)],
+        [st.trailingAnchor constraintEqualToAnchor:box.trailingAnchor constant:(bare ? -4 : -6)],
         [st.centerYAnchor constraintEqualToAnchor:box.centerYAnchor],
     ]];
     [box setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -758,6 +762,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     NSArray *extras = nil;
     NSArray *specs = MVCCSpecs(text.text, &extras);
     for (UIView *v in _chips.arrangedSubviews) { [_chips removeArrangedSubview:v]; [v removeFromSuperview]; }
+    _chips.spacing = gMVChipStyle == 2 ? 10 : 4;
     for (NSArray *s in specs) [_chips addArrangedSubview:[self _chip:s[0] label:s[1]]];
     if (specs.count) {
         UIView *fill = [UIView new];

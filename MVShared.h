@@ -188,6 +188,7 @@ extern CGFloat gMVCardPad;      // đệm trong thẻ ("ccCardPad", 4–16)
 extern CGFloat gMVCardGap;      // khoảng cách giữa 2 thẻ ("ccCardGap", 0–16)
 extern NSInteger gMVBtnStyle;   // kiểu nút ("ccBtnStyle"): 0 viền neon nền tối · 1 đặc màu · 2 chỉ viền nền trong · 3 3D phím · 4 dịu (mặc định)
 extern BOOL gMVShowDate;        // dòng dưới thẻ có ngày ("ccShowDate", mặc định bật)
+extern NSInteger gMVChipStyle;  // ô thông số giá / m² / tầng ("ccChipStyle"): 0 nền + viền · 1 chỉ viền · 2 chỉ chữ màu (mặc định)
 extern CGFloat gMVTickSize;     // cỡ ô tick chọn chữ / ảnh ("ccTickSize", 16–34)
 extern CGFloat gMVExtraFont;    // cỡ chữ thông số phụ ("ccExtraFont", 9–16)
 extern NSInteger gMVCloseArea;  // chạm nền để đóng bảng ("ccCloseArea"): 0 tắt · 1 nền dưới · 2 nền trên · 3 cả hai
@@ -211,6 +212,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVCardGap = num(@"ccCardGap", 8, 0, 16);
     gMVBtnStyle = (NSInteger)num(@"ccBtnStyle", 4, 0, 4);
     gMVTickSize = num(@"ccTickSize", 22, 16, 34);
+    gMVChipStyle = (NSInteger)num(@"ccChipStyle", 2, 0, 2);
     gMVExtraFont = num(@"ccExtraFont", 12, 9, 16);
     gMVCloseArea = (NSInteger)num(@"ccCloseArea", 3, 0, 3);
     gMVCloseTaps = (NSInteger)num(@"ccCloseTaps", 1, 1, 2);

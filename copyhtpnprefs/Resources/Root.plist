@@ -2159,6 +2159,36 @@
 			</array>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>2</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>ccChipStyle</string>
+			<key>label</key>
+			<string>Kiểu ô thông số (giá · m² · tầng)</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Có nền + khung</string>
+				<string>Chỉ khung mảnh</string>
+				<string>Chỉ chữ màu, không khung</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>

@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Bỏ khung ô thông số (v1.0.0 beta 208)
+- Giá · m² · tầng mặc định chỉ còn biểu tượng + chữ màu, không nền không khung (giống dòng thông số phụ)
+- Cài đặt → "Kiểu ô thông số": có nền + khung · chỉ khung mảnh · chỉ chữ màu
+
 ### Bộ "Xám dịu" mặc định, tick tròn, thanh nút ngay dưới tin, bảng chọn màu mới (v1.0.0 beta 207)
 - Màu mặc định mới "Xám dịu": nền xám, nút viền xám mảnh, nhấn xanh #0A7C7D · băng giá · xanh da trời · đỏ. Bỏ 15 bộ màu có sẵn cho nhẹ
 - Kiểu nút mới "Dịu" (mặc định): chip thông số nền pha màu nhạt không viền, thư mục hay dùng có chấm màu trước tên

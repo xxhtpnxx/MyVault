@@ -4,6 +4,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Gộp tin, chạm xem toàn bộ (v1.0.0 beta 202)
+- Nút trên cùng (☰ · thư mục · ⚙︎ · Xong, tab, ô tìm, hàng thư mục) nhỏ gọn hơn
+- Ô tick ✓ tô xanh lá đặc
+- Đang tick: thêm nút **Gộp** — 1 tin chữ + các tin ảnh đã tick thành 1 tin (ảnh cũ vào Thùng rác 7 ngày)
+- ☰ (Yêu thích) → **🧩 Tự gộp chữ + ảnh thành 1 tin…**: trong thư mục đang mở (hoặc mọi thư mục), tin chữ ngay trên tin ảnh được gộp; ảnh liền ảnh / chữ liền chữ báo ra để chạm tới sửa
+- Chạm vào tin = mở toàn bộ nội dung + Dán tin · Sao chép · Sửa · Thu gọn (Cài đặt → Giao diện gọn → "Chạm tin = xem toàn bộ nội dung", tắt để chạm là dán ngay như cũ)
+
 ### Thông số nổi bật, tick chữ, chỉnh cỡ (v1.0.0 beta 201)
 - Thẻ gọn: hàng thông số chính có khung (🏷 giá · ↔ m² · ≋ số tầng), hàng phụ nhỏ (thang máy · slot ô tô · full đồ · MT · PN), tự đọc từ nội dung tin
 - ○ cạnh tiêu đề = chọn phần chữ → Dán chữ (không kèm ảnh) · Sao chép · Sửa · Chia sẻ

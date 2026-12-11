@@ -192,7 +192,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 @implementation MVCompactCard {
     UIView *_card, *_thumbBox, *_badge, *_textZone;
     UIImageView *_thumb, *_ph;
-    UILabel *_title, *_extra, *_meta, *_pickLabel;
+    UILabel *_title, *_extra, *_meta, *_pickLabel, *_body;
     MVHitButton *_countBtn, *_check, *_share, *_more, *_pickAll, *_collapse, *_textTick;
     UIStackView *_vstack, *_chips, *_gridHead, *_grid, *_actions;
     NSArray<MVHitButton *> *_actBtns;
@@ -369,7 +369,12 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _actions.distribution = UIStackViewDistributionFillEqually;
     _actions.spacing = 6;
 
-    _vstack = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _gridHead, _grid, _actions ]];
+    // toàn bộ nội dung tin (chạm vào tin)
+    _body = [UILabel new];
+    _body.numberOfLines = 0;
+    _body.font = [UIFont systemFontOfSize:13];
+
+    _vstack = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _body, _gridHead, _grid, _actions ]];
     _vstack.axis = UILayoutConstraintAxisVertical;
     _vstack.spacing = 9;
     _vstack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -416,10 +421,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order {
     _check.hidden = state == 0;
     BOOL on = state == 2;
-    UIColor *c = MVColorIconCheck;
-    _check.layer.borderColor = c.CGColor;
-    _check.backgroundColor = on ? c : MVDeep(c);
-    _check.tintColor = on ? UIColor.blackColor : c;
+    UIColor *c = MVColorIconCheck;                         // ô tick tô xanh lá đặc
+    _check.layer.borderColor = (on ? UIColor.whiteColor : c).CGColor;
+    _check.layer.borderWidth = on ? 2 : 1.5;
+    _check.backgroundColor = c;
+    _check.tintColor = UIColor.blackColor;
     if (on && order > 0) {
         [_check setImage:nil forState:UIControlStateNormal];
         [_check setTitle:[NSString stringWithFormat:@"%ld", (long)order] forState:UIControlStateNormal];
@@ -565,11 +571,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _n = photos.imageCount;
     BOOL hasText = text.text.length > 0;
     if ((mode == 1 || mode == 2) && !_n) mode = 0;
-    if (mode == 3 && !hasText) mode = 0;
+    if ((mode == 3 || mode == 4) && !hasText) mode = 0;
     _mode = mode;
     picked = picked ?: @[];
     UIColor *acc = MVColorAccent, *accText = MVColorAccentText, *txt = MVColorText, *sub = MVColorSubText;
-    BOOL photoMode = mode == 1 || mode == 2, textMode = mode == 3;
+    BOOL photoMode = mode == 1 || mode == 2, textMode = mode == 3, viewMode = mode == 4;
 
     // cỡ theo cài đặt
     _thumbW.constant = _thumbH.constant = gCCThumb;
@@ -580,10 +586,20 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_more setImage:MVCCSym(@"ellipsis", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
 
     // khung thẻ: đang chọn ảnh thì ánh màu chọn, chọn chữ thì ánh màu chia sẻ
-    UIColor *selC = textMode ? MVColorIconShare : acc;
+    UIColor *selC = textMode ? MVColorIconShare : (viewMode ? MVColorCardBorder : acc);
     _card.backgroundColor = mode ? MVDeep(selC) : MVColorItemCard;
     _card.layer.borderColor = (mode ? selC : MVColorCardBorder).CGColor;
     _card.layer.borderWidth = mode ? 1.5 : 1;
+    if (viewMode) { _card.backgroundColor = MVColorItemCard; _card.layer.borderColor = acc.CGColor; }
+
+    // toàn bộ nội dung (chạm vào tin)
+    _body.hidden = !viewMode;
+    if (viewMode) {
+        NSMutableString *b = [NSMutableString stringWithString:text.text ?: @""];
+        if (text.note.length) [b appendFormat:@"\n\n📝 %@", text.note];
+        _body.text = b;
+        _body.textColor = txt;
+    } else _body.text = nil;
 
     // ảnh đại diện
     _thumb.hidden = _n == 0;
@@ -710,6 +726,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [self _styleAct:_actBtns[2] title:@"Đóng dấu" color:MVColorIconStamp filled:NO enabled:YES];
         [self _styleAct:_actBtns[3] title:[NSString stringWithFormat:@"Xoá %lu", (unsigned long)k] color:MVColorIconDelete filled:NO
                 enabled:(k > 0 && k < _n)];   // luôn giữ lại ít nhất 1 ảnh
+    } else if (mode == 4) {
+        [self _styleAct:_actBtns[0] title:@"Dán tin" color:MVColorBtnDone filled:YES enabled:YES];
+        [self _styleAct:_actBtns[1] title:@"Sao chép" color:acc filled:NO enabled:YES];
+        [self _styleAct:_actBtns[2] title:@"Sửa" color:MVColorSpecFloor filled:NO enabled:YES];
+        [self _styleAct:_actBtns[3] title:@"Thu gọn" color:[UIColor colorWithWhite:0.72 alpha:1] filled:NO enabled:YES];
     } else if (mode == 3) {
         [self _styleAct:_actBtns[0] title:@"Dán chữ" color:MVColorBtnDone filled:YES enabled:YES];
         [self _styleAct:_actBtns[1] title:@"Sao chép" color:acc filled:NO enabled:YES];

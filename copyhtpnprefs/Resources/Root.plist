@@ -1393,6 +1393,22 @@
 			<string>panel</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccTapToView</string>
+			<key>label</key>
+			<string>Chạm tin = xem toàn bộ nội dung</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
 			<key>action</key>
 			<string>pickColor:</string>
 			<key>cell</key>

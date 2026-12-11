@@ -219,17 +219,17 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [self _updateTabButtons];
 
     UIButton *menuTile = MVTileButton(@"list.bullet", nil, kTintBlue);
-    [menuTile.widthAnchor constraintEqualToConstant:36].active = YES;
-    [menuTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    [menuTile.widthAnchor constraintEqualToConstant:(gMVCompactUI ? 30 : 36)].active = YES;   // gọn: nút trên cùng nhỏ
+    [menuTile.heightAnchor constraintEqualToConstant:(gMVCompactUI ? 30 : 34)].active = YES;
     _menuButton = [[UIBarButtonItem alloc] initWithCustomView:menuTile];
     self.navigationItem.leftBarButtonItem = _menuButton;
     UIButton *doneTile = MVTileButton(nil, @"Xong", kTintTeal);
     doneTile.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
-    [doneTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    [doneTile.heightAnchor constraintEqualToConstant:(gMVCompactUI ? 30 : 34)].active = YES;
     [doneTile addTarget:self action:@selector(_close) forControlEvents:UIControlEventTouchUpInside];
     UIButton *gearTile = MVTileButton(@"gearshape", nil, kTintYellow);
-    [gearTile.widthAnchor constraintEqualToConstant:36].active = YES;
-    [gearTile.heightAnchor constraintEqualToConstant:34].active = YES;
+    [gearTile.widthAnchor constraintEqualToConstant:(gMVCompactUI ? 30 : 36)].active = YES;
+    [gearTile.heightAnchor constraintEqualToConstant:(gMVCompactUI ? 30 : 34)].active = YES;
     [gearTile addTarget:self action:@selector(_showSettings) forControlEvents:UIControlEventTouchUpInside];
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithCustomView:doneTile];
     UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithCustomView:gearTile];
@@ -238,7 +238,12 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
         [self _compactStyleTile:menuTile color:MVColorBtnMenu filled:NO];
         [self _compactStyleTile:gearTile color:MVColorBtnGear filled:NO];
         [self _compactStyleTile:doneTile color:MVColorBtnDone filled:YES];
-        doneTile.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightHeavy];
+        doneTile.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
+        doneTile.contentEdgeInsets = UIEdgeInsetsMake(0, 9, 0, 9);
+        for (UIButton *t in @[menuTile, gearTile]) {
+            UIImage *im = [t imageForState:UIControlStateNormal];
+            [t setImage:[im imageWithConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        }
     }
 
     // Header: [folder title] [search bar]
@@ -254,7 +259,7 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _searchBar.delegate = self;
     _searchBar.returnKeyType = UIReturnKeyDone;
     _searchBar.searchTextField.backgroundColor = MVColorField;
-    [_searchBar.heightAnchor constraintEqualToConstant:42].active = YES;   // slimmer than the default 56
+    [_searchBar.heightAnchor constraintEqualToConstant:(gMVCompactUI ? 36 : 42)].active = YES;   // slimmer than the default 56
 
     // ô tìm kiếm dài hết phần danh sách, tên thư mục nằm ngay dưới
     _fDays = -1;
@@ -272,7 +277,7 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[_tabBar, _searchBar, _cancelSearch] : @[_searchBar, _cancelSearch])];
     searchRow.spacing = gMVCompactUI ? 4 : 0;
     searchRow.alignment = gMVCompactUI ? UIStackViewAlignmentCenter : UIStackViewAlignmentFill;
-    if (gMVCompactUI) [_tabBar.heightAnchor constraintEqualToConstant:34].active = YES;
+    if (gMVCompactUI) [_tabBar.heightAnchor constraintEqualToConstant:30].active = YES;
     _filterGrid = [self _buildFilterGrid];
     _filterGrid.hidden = YES;
     _clearAllBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -757,10 +762,12 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     if (_sortItems) sortItems.state = UIMenuElementStateOn;
     UIAction *pairs = [UIAction actionWithTitle:@"🔗 Ghép cặp tin + ảnh…" image:nil
                                      identifier:nil handler:^(id _) { [ws _showPairReport]; }];
+    UIAction *merge = [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh thành 1 tin…" image:nil
+                                     identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }];
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs, merge,
                     [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],
                     [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }],
                     [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }]]],

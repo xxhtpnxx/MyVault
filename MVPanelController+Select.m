@@ -16,7 +16,9 @@
     [share addTarget:self action:@selector(_shareGatherTapped) forControlEvents:UIControlEventTouchUpInside];
     UIButton *paste = MVTileButton(@"doc.on.clipboard", @"Dán", kTintGold);
     [paste addTarget:self action:@selector(_pasteGatherTapped) forControlEvents:UIControlEventTouchUpInside];
-    for (UIButton *b in @[_gatherButton, share, paste]) {   // nút gọn, nhỏ
+    UIButton *merge = MVTileButton(@"rectangle.stack.badge.plus", @"Gộp", kTintTeal);   // gộp chữ + ảnh đã tick thành 1 tin
+    [merge addTarget:self action:@selector(_mergeGathered) forControlEvents:UIControlEventTouchUpInside];
+    for (UIButton *b in @[_gatherButton, share, paste, merge]) {   // nút gọn, nhỏ
         b.layer.cornerRadius = 9;
         b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
         [b setImage:[[b imageForState:UIControlStateNormal] imageWithConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
@@ -25,10 +27,10 @@
         b.titleLabel.minimumScaleFactor = 0.7;
         b.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 10);
     }
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, share, paste]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, merge, share, paste]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
     row.distribution = UIStackViewDistributionFillEqually;  // 3 nút rộng bằng nhau
-    row.spacing = 8;
+    row.spacing = 6;
     UIButton *x = MVTileButton(@"xmark", nil, kTintRed);
     x.translatesAutoresizingMaskIntoConstraints = NO;
     x.layer.cornerRadius = 13;
@@ -37,7 +39,7 @@
     [_gatherBar addSubview:x];
     [self.view addSubview:_gatherBar];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
-    NSLayoutConstraint *gw = [_gatherBar.widthAnchor constraintEqualToConstant:300];   // gọn giữa bảng
+    NSLayoutConstraint *gw = [_gatherBar.widthAnchor constraintEqualToConstant:360];   // gọn giữa bảng
     gw.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         gw,
@@ -76,7 +78,7 @@
     for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
         if (ip.row >= (NSInteger)_data.count) continue;
         id c = [_list cellForRowAtIndexPath:ip];
-        if (![c isKindOfClass:MVItemCell.class] && ![c isKindOfClass:MVCardCell.class]) continue;
+        if (![c isKindOfClass:MVItemCell.class] && ![c isKindOfClass:MVCardCell.class] && ![c isKindOfClass:MVCompactCard.class]) continue;
         NSUInteger k = [_gatherUIDs indexOfObject:_data[ip.row].uid];
         [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
     }

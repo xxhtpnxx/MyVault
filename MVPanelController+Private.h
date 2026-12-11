@@ -300,4 +300,9 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;
 - (void)_compactInstallTapToClose;
 - (void)_compactTextAction:(MVCompactAction)act item:(MVItem *)text key:(NSString *)key from:(UIView *)src;
+- (void)_compactToggleView:(MVItem *)item;
+- (void)_compactViewAction:(MVCompactAction)act item:(MVItem *)item key:(NSString *)key from:(UIView *)src;
+- (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs;
+- (void)_mergeGathered;
+- (void)_compactAutoMerge;
 @end

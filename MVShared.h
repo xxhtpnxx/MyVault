@@ -165,6 +165,8 @@ static inline UIColor *MVDeep(UIColor *c) {
 }
 // Giao diện gọn (thư mục trên thanh tiêu đề, thẻ tin gọn). Cài đặt "compactUI", mặc định bật
 extern BOOL gMVCompactUI;
+// Giao diện gọn: chạm vào tin = mở toàn bộ nội dung (có nút Dán tin). Tắt: chạm = dán ngay như cũ. Cài đặt "ccTapToView"
+extern BOOL gMVTapToView;
 
 // Group colours ("Đổi màu" on a group); sub-folders use their group's colour
 static inline UIColor *MVGroupColor(NSInteger idx) {

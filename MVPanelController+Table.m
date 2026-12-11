@@ -321,6 +321,11 @@
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
     MVItem *picked = _data[ip.row];
+    // gọn: chạm tin = mở / thu gọn toàn bộ nội dung (dán bằng nút "Dán tin")
+    if (gMVCompactUI && gMVTapToView && ![self _inKho] && [self _cardStyle] && picked.type != MVItemTypeImage && picked.text.length) {
+        [self _compactToggleView:picked];
+        return;
+    }
     if ([self _inKho]) {                                                // Kho: mở chi tiết căn (ảnh, tin gốc, đầu chủ)
         MVKhoDetailController *d = [[MVKhoDetailController alloc] initWithItem:picked photoItems:_khoPhotos[picked.uid] ?: [self _khoPhotosFor:picked]];
         [self.navigationController pushViewController:d animated:YES];

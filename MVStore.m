@@ -12,6 +12,7 @@
 int gMVTheme = 0;
 uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
 BOOL gMVCompactUI = YES;
+BOOL gMVTapToView = YES;
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;

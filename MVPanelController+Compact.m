@@ -8,9 +8,9 @@
 #pragma mark - Kiểu nút
 
 - (void)_compactStyleTile:(UIButton *)b color:(UIColor *)c filled:(BOOL)filled {
-    b.layer.cornerRadius = 10;
+    b.layer.cornerRadius = 7;
     b.layer.cornerCurve = kCACornerCurveContinuous;
-    b.layer.borderWidth = 2;
+    b.layer.borderWidth = 1.5;
     b.layer.borderColor = (filled ? [UIColor colorWithWhite:1 alpha:0.85] : c).CGColor;
     b.backgroundColor = filled ? c : MVDeep(c);
     b.tintColor = filled ? UIColor.whiteColor : c;
@@ -56,7 +56,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     b.titleEdgeInsets = UIEdgeInsetsMake(0, 7, 0, -7);
     [self _compactStyleTile:b color:MVColorBtnFolder filled:NO];
     b.translatesAutoresizingMaskIntoConstraints = NO;
-    [b.heightAnchor constraintEqualToConstant:36].active = YES;
+    [b.heightAnchor constraintEqualToConstant:30].active = YES;
     NSLayoutConstraint *w = [b.widthAnchor constraintEqualToConstant:UIScreen.mainScreen.bounds.size.width];
     w.priority = 250;                         // chiếm hết chỗ trống giữa ☰ và ⚙︎ Xong
     w.active = YES;
@@ -74,7 +74,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     void (^add)(NSString *, UIFont *, UIColor *) = ^(NSString *s, UIFont *f, UIColor *c) {
         if (s.length) [t appendAttributedString:[[NSAttributedString alloc] initWithString:s attributes:@{ NSFontAttributeName: f, NSForegroundColorAttributeName: c }]];
     };
-    UIFont *small = [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], *big = [UIFont systemFontOfSize:14 weight:UIFontWeightBold],
+    UIFont *small = [UIFont systemFontOfSize:10 weight:UIFontWeightHeavy], *big = [UIFont systemFontOfSize:13 weight:UIFontWeightBold],
            *cnt = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
     if (![self _isFavorites]) {
         add(@"Lịch sử", big, txt);
@@ -89,7 +89,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     }
     add(gSidebarHidden ? @"  ▾" : @"  ▴", small, acc);
     [_folderBtn setAttributedTitle:t forState:UIControlStateNormal];
-    [_folderBtn setImage:MVFolderGlyph(acc, 13) forState:UIControlStateNormal];
+    [_folderBtn setImage:MVFolderGlyph(acc, 11) forState:UIControlStateNormal];
     _folderBtn.layer.borderColor = MVColorBtnFolder.CGColor;
     _folderBtn.backgroundColor = gSidebarHidden ? MVDeep(MVColorBtnFolder) : MVDeep(acc);
 }
@@ -124,7 +124,8 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     for (UIButton *b in _tabButtons) {
         BOOL on = b.tag == cur;
         [b setTitle:titles[b.tag] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:(on ? UIFontWeightHeavy : UIFontWeightSemibold)];
+        b.titleLabel.font = [UIFont systemFontOfSize:11 weight:(on ? UIFontWeightHeavy : UIFontWeightSemibold)];
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 7);
         b.backgroundColor = on ? acc : UIColor.clearColor;
         b.layer.cornerRadius = 8;
         b.layer.cornerCurve = kCACornerCurveContinuous;
@@ -150,7 +151,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     st.translatesAutoresizingMaskIntoConstraints = NO;
     [sv addSubview:st];
     [NSLayoutConstraint activateConstraints:@[
-        [sv.heightAnchor constraintEqualToConstant:38],
+        [sv.heightAnchor constraintEqualToConstant:32],
         [st.leadingAnchor constraintEqualToAnchor:sv.contentLayoutGuide.leadingAnchor constant:2],
         [st.trailingAnchor constraintEqualToAnchor:sv.contentLayoutGuide.trailingAnchor constant:-2],
         [st.topAnchor constraintEqualToAnchor:sv.contentLayoutGuide.topAnchor],
@@ -165,7 +166,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 - (UIButton *)_compactChip:(NSString *)title count:(NSInteger)n color:(UIColor *)c filled:(BOOL)filled outline:(BOOL)outline folder:(MVFolder *)f {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:title attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy],
+        NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy],
         NSForegroundColorAttributeName: filled ? MVColorAccentText : c }];
     if (n > 0) [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" %ld", (long)n] attributes:@{
         NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold],
@@ -174,13 +175,13 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [b setImage:MVFolderGlyph(filled ? MVColorAccentText : c, 10) forState:UIControlStateNormal];
     b.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
     b.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 12);
-    b.layer.cornerRadius = 9;
+    b.layer.cornerRadius = 6;
     b.layer.cornerCurve = kCACornerCurveContinuous;
     b.layer.borderWidth = filled ? 1.5 : (outline ? 1.5 : 0);
     b.layer.borderColor = (filled ? UIColor.whiteColor : c).CGColor;
     b.backgroundColor = filled ? MVColorAccent : (outline ? MVDeep(c) : MVColorField);
     b.translatesAutoresizingMaskIntoConstraints = NO;
-    [b.heightAnchor constraintEqualToConstant:30].active = YES;
+    [b.heightAnchor constraintEqualToConstant:26].active = YES;
     b.accessibilityIdentifier = f.uid;
     [b addTarget:self action:@selector(_compactChipTapped:) forControlEvents:UIControlEventTouchUpInside];
     return b;
@@ -450,6 +451,10 @@ static MVItem *MVTextOnly(MVItem *text) {
     c.onAction = ^(MVCompactAction act, UIView *src) {
         __strong typeof(ws) s = ws;
         if (!s) return;
+        if (mode == 4) {                                   // xem toàn bộ: Dán tin · Sao chép · Sửa · Thu gọn
+            [s _compactViewAction:act item:i key:key from:src];
+            return;
+        }
         if (mode == 3) {                                   // phần chữ: Dán chữ · Sao chép · Sửa · Chia sẻ
             [s _compactTextAction:act item:text key:key from:src];
             return;
@@ -524,6 +529,148 @@ static MVItem *MVTextOnly(MVItem *text) {
     if (_searchMode || _list.isEditing || _sidebar.isEditing || [self _selecting]) { [self.view endEditing:YES]; return; }
     if (!gSidebarHidden && [self _isFavorites]) { [self _compactToggleDropdown]; return; }   // cây thư mục đang mở: đóng nó trước
     [self _close];
+}
+
+#pragma mark - Chạm tin: xem toàn bộ nội dung
+
+- (void)_compactToggleView:(MVItem *)item {
+    if (!item.uid) return;
+    NSInteger cur = [_photoMode[item.uid] integerValue];
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _compactSetMode:(cur == 4 ? 0 : 4) forKey:item.uid photos:nil];
+    NSUInteger row = [_data indexOfObject:item];
+    if (row == NSNotFound) { [_list reloadData]; return; }
+    NSIndexPath *ip = [NSIndexPath indexPathForRow:(NSInteger)row inSection:0];
+    [_list reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationFade];
+    if (cur != 4) [_list scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionNone animated:YES];
+}
+
+- (void)_compactViewAction:(MVCompactAction)act item:(MVItem *)item key:(NSString *)key from:(UIView *)src {
+    switch (act) {
+        case MVCompactActionPaste: {                       // Dán tin: như chạm tin kiểu cũ (mẫu {ô}, script khi dán…)
+            [self _compactSetMode:0 forKey:key photos:nil];
+            if (item.templateFields.count) {
+                __weak typeof(self) ws = self;
+                [self _fillTemplate:item completion:^(NSString *filled) { [ws _usePicked:item text:filled]; }];
+            } else [self _usePicked:item text:nil];
+            break;
+        }
+        case MVCompactActionShare:                         // Sao chép phần chữ, bảng vẫn mở
+            [self _compactTextAction:MVCompactActionShare item:item key:key from:src];
+            break;
+        case MVCompactActionStamp:
+            [self _compactSetMode:0 forKey:key photos:nil];
+            [self _editItem:item];
+            break;
+        case MVCompactActionPickOrDelete:
+            [self _compactToggleView:item];
+            break;
+    }
+}
+
+#pragma mark - Gộp tin chữ + ảnh
+
+static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [host presentViewController:a animated:YES completion:nil];
+}
+
+// Gộp: ảnh của các tin ảnh gắn vào tin chữ (thành "cả bộ tin"), tin ảnh cũ vào Thùng rác 7 ngày
+- (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs {
+    MVStore *store = [MVStore shared];
+    NSMutableArray *done = [NSMutableArray array];
+    for (MVItem *img in imgs) {
+        if (img.type != MVItemTypeImage || img == text) continue;
+        [store attachImagesOf:img toItem:text];
+        [done addObject:img];
+    }
+    if (done.count) [store deleteItems:done];
+    return done.count;
+}
+
+// Nút "Gộp" khi đang tick: 1 tin chữ + các tin ảnh đã tick
+- (void)_mergeGathered {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<MVItem *> *texts = [NSMutableArray array], *imgs = [NSMutableArray array];
+    for (NSString *uid in _gatherUIDs) {
+        MVItem *i = [store itemWithUID:uid];
+        if (!i) continue;
+        if (i.type == MVItemTypeImage) [imgs addObject:i]; else [texts addObject:i];
+    }
+    if (texts.count != 1 || !imgs.count) {
+        MVAlertSimple(self, @"Gộp tin", @"Tick 1 tin chữ và ít nhất 1 tin ảnh để gộp thành 1 tin (chữ + ảnh).");
+        return;
+    }
+    NSUInteger n = [self _compactMergeText:texts.firstObject images:imgs];
+    [_gatherUIDs removeAllObjects];
+    [self _updateGatherBar];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [self _reload];
+    if (!n) MVAlertSimple(self, @"Gộp tin", @"Không gộp được.");
+}
+
+// ☰ → Tự gộp: trong Yêu thích (thư mục đang mở, hoặc mọi thư mục), tin chữ ngay trên tin ảnh → gộp thành 1 tin.
+// Ảnh liền ảnh / chữ liền chữ: báo để sửa trước (thứ tự đúng là chữ rồi đến ảnh).
+- (void)_compactAutoMerge {
+    MVStore *store = [MVStore shared];
+    BOOL keepAll = gPairAll;
+    gPairAll = YES;                                    // gộp: xét mọi thư mục, không chỉ thư mục chọn ghép cặp
+    NSMutableDictionary<NSString *, NSString *> *pairs = [NSMutableDictionary dictionary];
+    NSMutableArray<NSDictionary *> *issues = [NSMutableArray array];
+    [self _scanPairs:pairs issues:issues bad:[NSMutableSet set]];
+    gPairAll = keepAll;
+
+    MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
+    if (cur == [self _khoFolder]) cur = nil;
+    NSMutableSet<NSString *> *scope = nil;
+    if (cur) {
+        scope = [NSMutableSet setWithObject:cur.uid];
+        for (MVFolder *c in [store childrenOfFolder:cur]) [scope addObject:c.uid];
+    }
+    NSMutableArray<NSArray<MVItem *> *> *todo = [NSMutableArray array];
+    for (NSString *u in pairs) {
+        MVItem *t = [store itemWithUID:u];
+        if (!t || t.type == MVItemTypeImage || t.isBundle) continue;
+        MVItem *img = [store itemWithUID:pairs[u]];
+        if (!img || img.type != MVItemTypeImage) continue;
+        if (scope && ![scope containsObject:t.folderID]) continue;
+        if ([self _folderNeedsPIN:[store folderWithID:t.folderID]]) continue;
+        [todo addObject:@[ t, img ]];
+    }
+    NSMutableArray<NSDictionary *> *myIssues = [NSMutableArray array];
+    for (NSDictionary *d in issues) if (!scope || [scope containsObject:d[@"folder"]]) [myIssues addObject:d];
+
+    NSString *where = cur ? [@"📁 " stringByAppendingString:MVChildName(cur.name)] : @"tất cả thư mục Yêu thích";
+    NSMutableString *msg = [NSMutableString stringWithFormat:@"Phạm vi: %@\n", where];
+    [msg appendString:todo.count ? [NSString stringWithFormat:@"Gộp được %lu cặp (tin chữ ngay trên tin ảnh) thành 1 tin.", (unsigned long)todo.count]
+                                 : @"Không có cặp chữ + ảnh nào để gộp."];
+    if (myIssues.count) [msg appendFormat:@"\n⚠ %lu chỗ lệch thứ tự (ảnh liền ảnh / chữ liền chữ) — chạm để tới sửa, sửa xong gộp lại.", (unsigned long)myIssues.count];
+    else [msg appendString:@"\n✓ Không có chỗ lệch."];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"🧩 Tự gộp chữ + ảnh" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    if (todo.count) {
+        [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Gộp %lu cặp", (unsigned long)todo.count] style:UIAlertActionStyleDefault handler:^(id x) {
+            __strong typeof(ws) s = ws;
+            if (!s) return;
+            NSUInteger n = 0;
+            for (NSArray<MVItem *> *p in todo) n += [s _compactMergeText:p[0] images:@[ p[1] ]] ? 1 : 0;
+            [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            [s _reload];
+            MVAlertSimple(s, @"Đã gộp", [NSString stringWithFormat:@"Đã gộp %lu tin chữ + ảnh. Tin ảnh cũ nằm trong Thùng rác 7 ngày.", (unsigned long)n]);
+        }]];
+    }
+    NSUInteger shown = 0;
+    for (NSDictionary *d in myIssues) {
+        if (++shown > 15) break;
+        MVFolder *f = [store folderWithID:d[@"folder"]];
+        UIAlertAction *act = [UIAlertAction actionWithTitle:[NSString stringWithFormat:@"⚠ %@ · %@", MVChildName(f.name), d[@"desc"]]
+                                                      style:UIAlertActionStyleDefault handler:^(id x) { [ws _goToFolder:f uid:d[@"uid"]]; }];
+        [a addAction:act];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view;
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 @end

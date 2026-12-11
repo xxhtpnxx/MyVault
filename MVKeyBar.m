@@ -685,7 +685,8 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
         if (!search) { gInsideNow = NO; return orig; }
     }
     // Gắn trong bàn phím (mặc định) khi là bàn phím hệ thống: app không thấy thanh phụ nào
-    BOOL wantInside = !gInsideFailed && MVKB3DNum(@"keyBarMount", 0) == 0 && MVKBSystemKeyboard(r);
+    BOOL wantInside = !gInsideFailed && MVKB3DNum(@"keyBarMount", 0) == 0 && MVKBSystemKeyboard(r)
+                      && ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];   // màn hình chính: giữ thanh phụ
     if (wantInside) {
         if (!gInsideNow) {
             gInsideNow = YES; gInsideSince = CFAbsoluteTimeGetCurrent();

@@ -1467,7 +1467,6 @@ static BOOL MVFBScan(UIView *v, int depth) {
             notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) { [MVToast muteFor:4]; });
         }
         [MVKeyBar start];
-        MVKBInstallInsideHooks();
         MVKeyBar.openTab = ^(NSInteger tab) {
             [MVPanelController requestOpenTab:tab folderName:nil];
             gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;

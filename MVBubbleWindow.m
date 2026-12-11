@@ -124,7 +124,12 @@ static MVPanelController *MVFindPanel(UIViewController *vc) {
 
 - (void)showPanelPasting:(BOOL)paste {
     UIViewController *root = self.rootViewController;
-    if (root.presentedViewController) return;
+    UIViewController *old = root.presentedViewController;
+    if (old && (old.isBeingDismissed || old.view.hidden || !old.view.window)) {   // bảng cũ đóng dở: bỏ hẳn rồi mở bảng mới
+        [root dismissViewControllerAnimated:NO completion:nil];
+        old = nil;
+    }
+    if (old) return;
 
     MVPanelController *panel = [MVPanelController new];
     panel.pasteOnSelect = paste;

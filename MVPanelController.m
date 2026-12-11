@@ -2,6 +2,7 @@
 #import "MVBubbleWindow.h"
 #import "MVStore.h"
 #import "MVItemCell.h"
+#import "MVCardCell.h"
 #import "MVShared.h"
 #import "MVTextPrompt.h"
 #import "MVEditSession.h"
@@ -495,6 +496,8 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _list.estimatedRowHeight = 90;
     _list.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_list registerClass:MVItemCell.class forCellReuseIdentifier:@"item"];
+    [_list registerClass:MVCardCell.class forCellReuseIdentifier:@"card"];
+    [_list registerClass:UITableViewCell.class forCellReuseIdentifier:@"blank"];
     [_list registerClass:MVKhoCell.class forCellReuseIdentifier:@"kho"];
     UILongPressGestureRecognizer *khoLP = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_khoLongPress:)];
     khoLP.minimumPressDuration = 0.45;
@@ -643,8 +646,8 @@ static UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [[UISelectionFeedbackGenerator new] selectionChanged];
     for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
         if (ip.row >= (NSInteger)_data.count) continue;
-        MVItemCell *c = (MVItemCell *)[_list cellForRowAtIndexPath:ip];
-        if (![c isKindOfClass:MVItemCell.class]) continue;
+        id c = [_list cellForRowAtIndexPath:ip];
+        if (![c isKindOfClass:MVItemCell.class] && ![c isKindOfClass:MVCardCell.class]) continue;
         NSUInteger k = [_gatherUIDs indexOfObject:_data[ip.row].uid];
         [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
     }
@@ -1766,6 +1769,26 @@ static NSString *MVOTFold(NSString *s) {
     }
     if (out.count == data.count) return data;
     return [out.array sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return MVCompareFavOrder(b, a); }];
+}
+
+// ---- Kiểu thẻ (Thẻ ngang / Gọn / Ảnh lớn): cặp chữ + ảnh gộp thành một thẻ ----
+- (NSInteger)_cardStyle { return [self _inKho] ? 0 : [MVCardCell styleForFavorites:[self _isFavorites]]; }
+// mục kia của cặp (nằm ngay cạnh, một chữ một ảnh), nil nếu không có
+- (MVItem *)_cardPartnerAt:(NSInteger)row {
+    NSInteger st = [self _pairStateAt:row];
+    NSInteger k = st == 1 ? row + 1 : st == 2 ? row - 1 : -1;
+    if (k < 0 || k >= (NSInteger)_data.count) return nil;
+    MVItem *a = _data[row], *b = _data[k];
+    if ((a.type == MVItemTypeImage) == (b.type == MVItemTypeImage)) return nil;
+    return b;
+}
+- (BOOL)_cardHidesRow:(NSInteger)row {
+    if (row >= (NSInteger)_data.count || ![self _cardStyle]) return NO;
+    return _data[row].type == MVItemTypeImage && [self _cardPartnerAt:row] != nil;
+}
+- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list && [self _cardHidesRow:ip.row]) return 0;
+    return tv.rowHeight;
 }
 
 - (NSInteger)_pairStateAt:(NSInteger)row {
@@ -3148,6 +3171,65 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
         k.onCall = ^{ [MVKho call:phone]; };
         k.onZalo = ^{ [MVKho zalo:phone]; };
         return k;
+    }
+    if (tv == _list && [self _cardStyle]) {
+        if ([self _cardHidesRow:ip.row]) {                       // ảnh của cặp đã nằm trong thẻ tin chữ
+            UITableViewCell *b = [tv dequeueReusableCellWithIdentifier:@"blank" forIndexPath:ip];
+            b.backgroundColor = UIColor.clearColor;
+            b.selectionStyle = UITableViewCellSelectionStyleNone;
+            b.clipsToBounds = YES;
+            b.contentView.hidden = YES;
+            return b;
+        }
+        MVCardCell *c = [tv dequeueReusableCellWithIdentifier:@"card" forIndexPath:ip];
+        MVItem *i = _data[ip.row];
+        MVItem *p = [self _cardPartnerAt:ip.row];
+        MVItem *text = i.type == MVItemTypeImage ? nil : i;
+        MVItem *photos = i.type == MVItemTypeImage ? i : (p ?: (i.imageCount ? i : nil));
+        NSInteger photoRow = p ? [_data indexOfObject:p] : NSNotFound;
+        MVFolder *fo = gLastFolderID == nil ? [[MVStore shared] folderWithID:i.folderID] : nil;
+        [c configureText:text photos:photos style:[self _cardStyle] folder:fo.name number:[_numbers[i.uid] integerValue]];
+        __weak typeof(self) ws = self;
+        c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
+        c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
+        c.onPhotoTap = photoRow != NSNotFound ? ^{
+            __strong typeof(ws) s = ws;
+            if (!s || photoRow >= (NSInteger)s->_data.count) return;
+            NSIndexPath *pi = [NSIndexPath indexPathForRow:photoRow inSection:0];
+            [s tableView:s->_list didSelectRowAtIndexPath:pi];
+        } : nil;
+        c.onMore = ^{
+            __strong typeof(ws) s = ws;
+            NSIndexPath *now = s ? [s->_list indexPathForCell:c] : nil;
+            if (now) [s->_list reloadRowsAtIndexPaths:@[now] withRowAnimation:UITableViewRowAnimationAutomatic];
+        };
+        BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
+        NSRange unit = [self _unitAt:ip.row];
+        [c setMoveUp:(canMove && unit.location > 0) down:(canMove && (NSInteger)NSMaxRange(unit) < (NSInteger)_data.count)];
+        c.onMove = ^(NSInteger dir) {
+            __strong typeof(ws) s = ws;
+            if (!s || ![s _canReorderList]) return;
+            NSUInteger k = [s->_data indexOfObject:i];
+            if (k == NSNotFound) return;
+            NSInteger to = (NSInteger)k + dir;
+            if (to < 0 || to >= (NSInteger)s->_data.count) return;
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [s _moveUnitAt:(NSInteger)k dir:dir];
+        };
+        if ([self _showsGatherChecks] && !i.isBundle) {
+            NSUInteger k = [_gatherUIDs indexOfObject:i.uid];
+            [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
+            c.onCheck = ^{                                         // tick cả cặp chữ + ảnh
+                __strong typeof(ws) s = ws;
+                if (!s) return;
+                [s _toggleGather:i];
+                if (p && [s->_gatherUIDs containsObject:i.uid] != [s->_gatherUIDs containsObject:p.uid]) [s _toggleGather:p];
+            };
+        } else {
+            [c setCheckState:0 order:0];
+            c.onCheck = nil;
+        }
+        return c;
     }
     if (tv == _list) {
         MVItemCell *c = [tv dequeueReusableCellWithIdentifier:@"item" forIndexPath:ip];

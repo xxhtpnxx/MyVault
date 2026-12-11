@@ -9,6 +9,7 @@
 #import "MVStore.h"
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
+#import "MVCardCell.h"
 #import "MVPanelController.h"
 #import "MVKho.h"
 #import "MVAutoSort.h"
@@ -158,6 +159,9 @@ static void MVLoadPrefs(void) {
     for (int k = 0; k < 6; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
     [MVItemCell setMetaStyle:[MVPref(@"metaStyle", @2) integerValue]];
     [MVItemCell setContentLines:[MVPref(@"contentLines", @4) integerValue]];
+    [MVCardCell setStyle:[MVPref(@"cardStyleHist", @1) integerValue] favorites:NO];
+    [MVCardCell setStyle:[MVPref(@"cardStyleFav", @1) integerValue] favorites:YES];
+    [MVCardCell setLines:[MVPref(@"cardLines", @4) integerValue]];
     [MVPanelController setSidebarWidth:[MVPref(@"sidebarWidth", @140) doubleValue]];
     [MVPanelController setLockPIN:MVPref(@"lockPIN", @"")];
 

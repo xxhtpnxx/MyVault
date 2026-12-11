@@ -4,6 +4,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### 15 bộ màu, nút 3D phím, chạm nền trên để đóng (v1.0.0 beta 206)
+- Cài đặt → 🎨 Bộ màu có sẵn: 15 bộ (Neon bàn phím, Xanh đêm, Hổ phách, Synth, Rừng xanh, Sáng iOS, Đỏ bàn phím, Cam neon, Biển ngọc, Chanh trên đen, Than chì, Mint sáng, Hoàng kim, Băng giá, Hoa anh đào). Chọn xong vẫn chỉnh lẻ từng màu được
+- Kiểu nút mới "3D phím (giống bàn phím)": mặt phím bóng, viền bạc, đáy đổ bóng; nút đang chọn là phím màu nổi
+- Bo góc đồng bộ (mặc định bật): kéo 1 thanh "bo góc" là nút, ô tick, thẻ tin, ảnh đổi theo
+- Đóng bảng khi chạm nền: chọn nền trên (quanh ☰ / thư mục / ⚙︎ / tab), nền dưới, cả hai hoặc tắt; chạm 1 hay 2 lần
+- Chỉnh cỡ ô tick chọn chữ / ảnh (mặc định nhỏ lại) và cỡ chữ thông số phụ (mặc định to hơn)
+
 ### Chạm = dán, tick riêng chữ / ảnh, ▲▼ (v1.0.0 beta 205)
 - Chạm phần chữ của thẻ = dán tin luôn; chạm ảnh = dán ảnh luôn (cài đặt "Chạm tin = xem toàn bộ" tắt mặc định)
 - Ô tick riêng: ô vuông cạnh tiêu đề = chọn chữ, ô ở góc ảnh = chọn ảnh (ô trống → tô màu + ✓). Chọn là vào nhóm Gom · Gộp · Chia sẻ · Dán

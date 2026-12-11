@@ -47,6 +47,7 @@ static UIButton *MVPTile(NSString *sym, NSString *title, UIColor *c, BOOL filled
     b.backgroundColor = filled ? c : MVBtnBG(c);
     b.tintColor = filled ? UIColor.whiteColor : MVBtnFG(c);
     [b setTitleColor:(filled ? UIColor.whiteColor : MVBtnFG(c)) forState:UIControlStateNormal];
+    MVKeyfy(b, filled ? c : nil);
     b.userInteractionEnabled = NO;
     b.translatesAutoresizingMaskIntoConstraints = NO;
     [b.heightAnchor constraintEqualToConstant:30].active = YES;

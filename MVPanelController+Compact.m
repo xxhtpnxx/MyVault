@@ -15,6 +15,7 @@
     b.backgroundColor = filled ? c : MVBtnBG(c);
     b.tintColor = filled ? UIColor.whiteColor : MVBtnFG(c);
     [b setTitleColor:(filled ? UIColor.whiteColor : MVBtnFG(c)) forState:UIControlStateNormal];
+    MVKeyfy(b, filled ? c : nil);
 }
 
 // "NGUYÊN CĂN" -> "NC", "Khách hàng" -> "Khách hàng" (ngắn thì giữ nguyên)
@@ -94,6 +95,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     _folderBtn.backgroundColor = gSidebarHidden ? MVBtnBG(MVColorBtnFolder) : MVDeep(acc);
     _folderBtn.layer.borderWidth = gMVBorderW;
     _folderBtn.layer.cornerRadius = gMVRadius + 2;
+    MVKeyfy(_folderBtn, nil);
 }
 
 - (void)_compactToggleDropdown {
@@ -136,6 +138,8 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         b.tintColor = on ? accText : sub;
         [b setTitleColor:(on ? accText : sub) forState:UIControlStateNormal];
         b.alpha = 1;
+        MVKeyfy(b, on ? acc : nil);
+        if (gMVBtnStyle == 3 && !on) [b setTitleColor:MVColorText forState:UIControlStateNormal];
     }
     _tabBar.backgroundColor = MVColorField;
 }
@@ -182,6 +186,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     b.layer.borderWidth = (filled || outline) ? gMVBorderW : 0;
     b.layer.borderColor = (filled ? UIColor.whiteColor : c).CGColor;
     b.backgroundColor = filled ? MVColorAccent : (outline ? MVBtnBG(c) : MVColorField);
+    MVKeyfy(b, filled ? MVColorAccent : nil);
     b.translatesAutoresizingMaskIntoConstraints = NO;
     [b.heightAnchor constraintEqualToConstant:26].active = YES;
     b.accessibilityIdentifier = f.uid;
@@ -214,6 +219,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 
 - (void)_refreshCompactHeader {
     if (!gMVCompactUI) return;
+    _closeTap.numberOfTapsRequired = (NSUInteger)MAX(1, gMVCloseTaps);
     [self _compactUpdateFolderButton];
     [self _compactStyleTabs];
     if (!_pinsStack) return;
@@ -542,14 +548,28 @@ static MVItem *MVTextOnly(MVItem *text) {
 - (void)_compactInstallTapToClose {
     UITapGestureRecognizer *t = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_compactEmptyTap:)];
     t.cancelsTouchesInView = NO;
+    t.numberOfTapsRequired = (NSUInteger)MAX(1, gMVCloseTaps);
+    _closeTap = t;
     t.delegate = (id<UIGestureRecognizerDelegate>)self;
     [self.view addGestureRecognizer:t];
 }
 
-// chỉ nền trống: phần dưới tin cuối và lề bảng. Không phải nút, ô tìm, hàng thư mục, thẻ tin, cột thư mục, thanh chọn
+// chỉ nền trống (Cài đặt "Đóng bảng khi chạm nền"): nền phía trên quanh nút ☰ / thư mục / ⚙︎ / tab,
+// và / hoặc phần dưới tin cuối. Không phải nút, ô tìm, thẻ tin, cột thư mục, thanh chọn
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
-    if (!gMVCompactUI) return NO;
+    if (!gMVCompactUI || g != _closeTap || gMVCloseArea == 0) return NO;
     UIView *v = touch.view;
+    CGPoint p = [touch locationInView:self.view];
+    CGFloat listTop = [_list convertRect:_list.bounds toView:self.view].origin.y;
+    if (p.y < listTop) {                                   // nền phía trên
+        if (!(gMVCloseArea & 2) || !gSidebarHidden) return NO;
+        for (UIView *x = v; x && x != self.view; x = x.superview) {
+            if ([x isKindOfClass:UIControl.class] || [x isKindOfClass:UISearchBar.class] || [x isKindOfClass:UITextField.class]
+                || x == _sidebar || x == _sideBG || x == _selectBar || x == _gatherBar || x == _filterGrid || x == _keyboard) return NO;
+        }
+        return YES;
+    }
+    if (!(gMVCloseArea & 1)) return NO;
     for (UIView *x = v; x && x != self.view; x = x.superview) {
         if ([x isKindOfClass:UIControl.class] || [x isKindOfClass:UITableViewCell.class] || [x isKindOfClass:UISearchBar.class]
             || [x isKindOfClass:UITextField.class] || x == _sidebar || x == _sideBG || x == _selectBar || x == _gatherBar

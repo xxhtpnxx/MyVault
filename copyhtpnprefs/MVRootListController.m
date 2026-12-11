@@ -253,6 +253,28 @@ static UIColor *MVPrefColor(NSString *key) {
     [self reloadSpecifiers];
 }
 
+// 🎨 Bộ màu có sẵn: điền sẵn toàn bộ "Màu riêng" (bộ 1 = mặc định, bỏ hết)
+- (void)applyPreset:(PSSpecifier *)spec {
+    UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Bộ màu có sẵn" message:@"Chọn 1 bộ: điền sẵn toàn bộ màu, sau đó vẫn chỉnh lẻ từng ô được." preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    for (NSArray *pr in MVColorPresets()) {
+        NSDictionary *d = pr[1];
+        UIAlertAction *a = [UIAlertAction actionWithTitle:pr[0] style:UIAlertActionStyleDefault handler:^(id _) {
+            for (NSString *k in MVCustomColorKeys())
+                CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)d[k], (__bridge CFStringRef)kMVPrefsDomain);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyPrefs);
+            [ws _updateColorSwatches];
+            [ws reloadSpecifiers];
+        }];
+        if (d[@"colorAccent"]) [a setValue:MVSwatch(d[@"colorAccent"]) forKey:@"image"];
+        [sh addAction:a];
+    }
+    [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    sh.popoverPresentationController.sourceView = self.view;
+    [self presentViewController:sh animated:YES completion:nil];
+}
+
 - (void)resetColors:(PSSpecifier *)spec {
     for (NSString *k in MVCustomColorKeys())
         CFPreferencesSetAppValue((__bridge CFStringRef)k, NULL, (__bridge CFStringRef)kMVPrefsDomain);

@@ -1911,6 +1911,22 @@
 			<true/>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccRadiusLink</string>
+			<key>label</key>
+			<string>Bo góc đồng bộ (chỉnh 1 thanh = chỉnh tất cả)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
@@ -2070,10 +2086,146 @@
 				<string>Viền neon (nền tối)</string>
 				<string>Đặc màu</string>
 				<string>Chỉ viền (nền trong)</string>
+				<string>3D phím (giống bàn phím)</string>
 			</array>
 			<key>validValues</key>
 			<array>
 				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Giao diện gọn · cỡ ô tick chọn chữ / ảnh</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>22.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>ccTickSize</string>
+			<key>max</key>
+			<real>34.0</real>
+			<key>min</key>
+			<real>16.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>18</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Giao diện gọn · cỡ chữ thông số phụ (PN, full đồ…)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>12.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>ccExtraFont</string>
+			<key>max</key>
+			<real>16.0</real>
+			<key>min</key>
+			<real>9.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>7</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Nền phía trên = khoảng trống quanh nút ☰, thư mục, ⚙︎, tab. Nền dưới = chỗ trống dưới tin cuối.</string>
+			<key>label</key>
+			<string>Đóng bảng khi chạm nền</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>ccCloseArea</string>
+			<key>label</key>
+			<string>Chạm vào</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tắt</string>
+				<string>Nền dưới danh sách</string>
+				<string>Nền phía trên (thanh nút)</string>
+				<string>Cả trên và dưới</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>ccCloseTaps</string>
+			<key>label</key>
+			<string>Số lần chạm</string>
+			<key>page</key>
+			<string>panel</string>
+			<key>validTitles</key>
+			<array>
+				<string>Chạm 1 lần</string>
+				<string>Chạm 2 lần</string>
+			</array>
+			<key>validValues</key>
+			<array>
 				<integer>1</integer>
 				<integer>2</integer>
 			</array>
@@ -2115,6 +2267,16 @@
 			<string>PSGroupCell</string>
 			<key>label</key>
 			<string></string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>applyPreset:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>🎨 Bộ màu có sẵn (15 bộ)…</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>

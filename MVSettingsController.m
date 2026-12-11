@@ -8,7 +8,7 @@
 
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
-    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
+    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"applyPreset:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
                                  @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
@@ -773,6 +773,21 @@ static NSString *MVSliderText(double v) {
     } else if ([a isEqualToString:@"resetKeyBarColors:"]) {
         for (NSString *k in MVKeyBarColorKeys()) [self _set:@"" for:@{ @"key": k }];
         [self.tableView reloadData];
+
+    } else if ([a isEqualToString:@"applyPreset:"]) {
+        UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Bộ màu có sẵn" message:@"Chọn 1 bộ: điền sẵn toàn bộ màu, sau đó vẫn chỉnh lẻ từng ô được." preferredStyle:UIAlertControllerStyleActionSheet];
+        for (NSArray *pr in MVColorPresets()) {
+            NSDictionary *d = pr[1];
+            UIAlertAction *pa = [UIAlertAction actionWithTitle:pr[0] style:UIAlertActionStyleDefault handler:^(id _) {
+                for (NSString *k in MVCustomColorKeys()) [ws _set:(d[k] ?: @"") for:@{ @"key": k }];
+                [ws.tableView reloadData];
+            }];
+            if (d[@"colorAccent"]) [pa setValue:MVSwatch(d[@"colorAccent"]) forKey:@"image"];
+            [sh addAction:pa];
+        }
+        [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        sh.popoverPresentationController.sourceView = self.view;
+        [self presentViewController:sh animated:YES completion:nil];
 
     } else if ([a isEqualToString:@"resetColors:"]) {
         for (NSString *k in MVCustomColorKeys()) [self _set:@"" for:@{ @"key": k }];

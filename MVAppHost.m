@@ -1,5 +1,6 @@
 #import <objc/message.h>
 #import "MVAppHost.h"
+#import "MVCompactCard.h"
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVPanelController.h"
@@ -180,6 +181,8 @@ static void MVHideKeyboardWindows(BOOL hide) {
     NSDictionary *allP = [s[@"allPrefs"] isKindOfClass:NSDictionary.class] ? s[@"allPrefs"] : nil;
     for (int k = 0; k < MV_COLOR_ROLES; k++) { NSString *ck = MVCustomColorKeys()[k]; gMVCustomColor[k] = MVParseHexColor(s[ck] ?: allP[ck]); }
     gMVCompactUI = allP[@"compactUI"] ? [allP[@"compactUI"] boolValue] : YES;
+    [MVCompactCard setChipFont:[allP[@"ccChipFont"] doubleValue] actionHeight:[allP[@"ccActHeight"] doubleValue]
+                      iconSize:[allP[@"ccIconSize"] doubleValue] thumbSize:[allP[@"ccThumbSize"] doubleValue]];   // 0 = giữ mặc định
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];
     if (s[@"contentLines"]) [MVItemCell setContentLines:[s[@"contentLines"] integerValue]];
     if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];

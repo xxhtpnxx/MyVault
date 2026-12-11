@@ -299,4 +299,5 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_refreshCompactHeader;
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;
 - (void)_compactInstallTapToClose;
+- (void)_compactTextAction:(MVCompactAction)act item:(MVItem *)text key:(NSString *)key from:(UIView *)src;
 @end

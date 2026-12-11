@@ -341,6 +341,53 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [self presentViewController:a animated:YES completion:nil];
 }
 
+// Tin chữ không kèm ảnh (cùng uid để cập nhật "lúc dán"), dùng khi chỉ muốn phần chữ của tin có ảnh
+static MVItem *MVTextOnly(MVItem *text) {
+    MVItem *t = [MVItem new];
+    t.uid = text.uid;
+    t.type = MVItemTypeText;
+    t.text = text.text;
+    t.folderID = text.folderID;
+    t.sourceApp = text.sourceApp;
+    t.date = text.date;
+    return t;
+}
+
+- (void)_compactTextAction:(MVCompactAction)act item:(MVItem *)text key:(NSString *)key from:(UIView *)src {
+    if (!text.text.length) return;
+    MVStore *store = [MVStore shared];
+    switch (act) {
+        case MVCompactActionPaste: {                       // Dán chữ (không kèm ảnh)
+            [self _compactSetMode:0 forKey:key photos:nil];
+            [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            if (self.pasteOnSelect) { _pasteMulti = @[ MVTextOnly(text) ]; [self _closePasting:YES]; return; }
+            if (store.isClient) [UIPasteboard generalPasteboard].string = text.text;
+            else [store copyItemToPasteboard:MVTextOnly(text) text:nil];
+            [self _closePasting:NO];
+            break;
+        }
+        case MVCompactActionShare: {                       // Sao chép, bảng vẫn mở
+            if (store.isClient) [UIPasteboard generalPasteboard].string = text.text;
+            else [store copyItemToPasteboard:MVTextOnly(text) text:nil];
+            [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            [self _compactSetMode:0 forKey:key photos:nil];
+            [self _reloadListOnly];
+            break;
+        }
+        case MVCompactActionStamp:                         // Sửa nội dung
+            [self _compactSetMode:0 forKey:key photos:nil];
+            [self _editItem:text];
+            break;
+        case MVCompactActionPickOrDelete: {                // Chia sẻ phần chữ
+            UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[ text.text ] applicationActivities:nil];
+            sh.popoverPresentationController.sourceView = src ?: self.view;
+            sh.popoverPresentationController.sourceRect = src ? src.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+            [self presentViewController:sh animated:YES completion:nil];
+            break;
+        }
+    }
+}
+
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip {
     MVCompactCard *c = [tv dequeueReusableCellWithIdentifier:@"compact" forIndexPath:ip];
     MVItem *i = _data[ip.row];
@@ -365,7 +412,14 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
             return;
         }
         [[UISelectionFeedbackGenerator new] selectionChanged];
-        [s _compactSetMode:(mode == 0 ? 1 : 0) forKey:key photos:photos];
+        [s _compactSetMode:(mode == 1 ? 0 : 1) forKey:key photos:photos];
+        [s _compactReloadCell:wc];
+    };
+    c.onTextTick = ^{
+        __strong typeof(ws) s = ws;
+        if (!s || !text.text.length) return;
+        [[UISelectionFeedbackGenerator new] selectionChanged];
+        [s _compactSetMode:(mode == 3 ? 0 : 3) forKey:key photos:nil];
         [s _compactReloadCell:wc];
     };
     c.onCount = ^{
@@ -395,7 +449,12 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     c.onZoom = ^(NSInteger k) { [MVImageViewer presentForItem:photos from:ws]; };
     c.onAction = ^(MVCompactAction act, UIView *src) {
         __strong typeof(ws) s = ws;
-        if (!s || !photos) return;
+        if (!s) return;
+        if (mode == 3) {                                   // phần chữ: Dán chữ · Sao chép · Sửa · Chia sẻ
+            [s _compactTextAction:act item:text key:key from:src];
+            return;
+        }
+        if (!photos) return;
         NSMutableArray<NSNumber *> *all = [NSMutableArray array];
         for (NSUInteger k = 0; k < n; k++) [all addObject:@(k)];
         NSArray<NSNumber *> *use = mode == 2 ? picked : all;

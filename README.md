@@ -4,6 +4,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Thông số nổi bật, tick chữ, chỉnh cỡ (v1.0.0 beta 201)
+- Thẻ gọn: hàng thông số chính có khung (🏷 giá · ↔ m² · ≋ số tầng), hàng phụ nhỏ (thang máy · slot ô tô · full đồ · MT · PN), tự đọc từ nội dung tin
+- ○ cạnh tiêu đề = chọn phần chữ → Dán chữ (không kèm ảnh) · Sao chép · Sửa · Chia sẻ
+- Ô số ảnh "🖼 n ▾" có màu riêng; góc nút vuông hơn
+- Cài đặt → Giao diện gọn: chỉnh cỡ chữ thông số, cao nút Dán / Chia sẻ…, cỡ nút ✓ chia sẻ ···, cỡ ảnh đại diện; màu giá / m² / tầng / thông số phụ / ô số ảnh
+
 ### Giao diện gọn (v1.0.0 beta 200)
 - Thư mục đang xem nằm trên thanh tiêu đề (vd "NC › Hà Cầu 6 ▾"): chạm để mở cây thư mục đè lên danh sách, chọn thư mục con xong tự đóng. Không còn cột thư mục chiếm chỗ
 - Tab Lịch sử / Thích / Kho thu nhỏ, nằm cùng hàng ô tìm kiếm

@@ -3,14 +3,17 @@
 #import "MVStore.h"
 #import "MVShared.h"
 
-// Nút nhìn nhỏ (28pt) nhưng vùng chạm rộng hơn cho dễ bấm
+// Cỡ chỉnh trong Cài đặt → Giao diện gọn
+static CGFloat gCCChip = 11, gCCAct = 34, gCCIcon = 24, gCCThumb = 84;
+
+// Nút nhìn nhỏ nhưng vùng chạm rộng hơn cho dễ bấm
 @interface MVHitButton : UIButton
 @property (nonatomic) CGFloat hitOutset;
 @end
 @implementation MVHitButton
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
     if (self.hidden || !self.enabled || self.alpha < 0.05) return NO;
-    CGFloat o = self.hitOutset;
+    CGFloat o = MAX(self.hitOutset, (40 - MIN(self.bounds.size.width, self.bounds.size.height)) / 2);   // chạm ít nhất ~40pt
     return CGRectContainsPoint(CGRectInset(self.bounds, -o, -o), p);
 }
 @end
@@ -21,18 +24,19 @@ static UILabel *MVCCLabel(CGFloat size, UIFontWeight w) {
     return l;
 }
 
-// nút viền neon: nền tối pha màu, viền + biểu tượng cùng màu
+static UIImage *MVCCSym(NSString *name, CGFloat pt, UIImageSymbolWeight w) {
+    UIImage *i = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt weight:w]];
+    return i ?: [UIImage systemImageNamed:@"circle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt * 0.6 weight:w]];
+}
+
+// nút viền neon vuông góc: nền tối pha màu, viền + biểu tượng cùng màu
 static MVHitButton *MVCCIcon(NSString *sym) {
     MVHitButton *b = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    b.hitOutset = 6;
-    b.layer.cornerRadius = 8;
+    b.layer.cornerRadius = 5;
     b.layer.cornerCurve = kCACornerCurveContinuous;
     b.layer.borderWidth = 1.5;
-    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]]
-       forState:UIControlStateNormal];
+    b.accessibilityIdentifier = sym;
     b.translatesAutoresizingMaskIntoConstraints = NO;
-    [b.widthAnchor constraintEqualToConstant:28].active = YES;
-    [b.heightAnchor constraintEqualToConstant:28].active = YES;
     return b;
 }
 
@@ -48,15 +52,89 @@ static MVHitButton *MVCCAct(void) {
     b.hitOutset = 4;
     b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     b.titleLabel.adjustsFontSizeToFitWidth = YES;
-    b.titleLabel.minimumScaleFactor = 0.75;
+    b.titleLabel.minimumScaleFactor = 0.7;
     b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     b.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 4);
-    b.layer.cornerRadius = 9;
+    b.layer.cornerRadius = 6;
     b.layer.cornerCurve = kCACornerCurveContinuous;
     b.layer.borderWidth = 1.5;
     b.translatesAutoresizingMaskIntoConstraints = NO;
-    [b.heightAnchor constraintEqualToConstant:34].active = YES;
     return b;
+}
+
+#pragma mark - Đọc thông số
+
+// [[loại, chữ]] — loại: price area floor | lift car sofa mt pn
+static NSArray<NSArray<NSString *> *> *MVCCSpecs(NSString *text, NSArray **extrasOut) {
+    if (extrasOut) *extrasOut = @[];
+    if (!text.length) return @[];
+    static NSArray<NSArray *> *mainRules, *extraRules;
+    static dispatch_once_t o;
+    dispatch_once(&o, ^{
+        NSRegularExpressionOptions ci = NSRegularExpressionCaseInsensitive;
+        NSRegularExpression *(^re)(NSString *) = ^(NSString *p) { return [NSRegularExpression regularExpressionWithPattern:p options:ci error:nil]; };
+        mainRules = @[
+            @[@"price", re(@"(\\d+(?:[.,]\\d+)?)\\s*(?:tr|triệu|trieu|củ)(?![a-zà-ỹ])"), @"%@tr"],
+            @[@"price", re(@"(\\d+(?:[.,]\\d+)?)\\s*(?:tỷ|tỉ)(?![a-zà-ỹ])"), @"%@ tỷ"],
+            @[@"area", re(@"(\\d+(?:[.,]\\d+)?)\\s*(?:m²|m2)"), @"%@m²"],
+            @[@"floor", re(@"(\\d+)\\s*(?:tầng|tang|tấm)(?![a-zà-ỹ])"), @"%@ tầng"],
+        ];
+        extraRules = @[
+            @[@"lift", re(@"(?<!không\\s)(?<!ko\\s)thang\\s*máy|(?<!không\\s)thang may"), @"Thang máy"],
+            @[@"car", re(@"(?:slot|chỗ\\s*(?:để|đỗ)|đỗ|để)\\s*(?:xe\\s*)?(?:ô\\s*tô|ôtô|oto|o\\s*to|xe\\s*hơi)|(?:ô\\s*tô|ôtô|oto)\\s*(?:đỗ|vào|tránh|đỗ cửa)|gara|garage"), @"Slot ô tô"],
+            @[@"sofa", re(@"full\\s*(?:đồ|nội\\s*thất|nt)|đủ\\s*đồ|(?:nội\\s*thất|nt)\\s*(?:đầy\\s*đủ|full)|đầy\\s*đủ\\s*nội\\s*thất"), @"Full đồ"],
+            @[@"mt", re(@"(?:mặt\\s*tiền|mt)\\s*(?:rộng\\s*)?(\\d+(?:[.,]\\d+)?)\\s*m(?![a-zà-ỹ²2])"), @"MT %@m"],
+            @[@"pn", re(@"(\\d+)\\s*(?:pn|phòng\\s*ngủ|ngủ)(?![a-zà-ỹ])"), @"%@PN"],
+        ];
+    });
+    NSRange all = NSMakeRange(0, text.length);
+    NSMutableArray *main = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSArray *r in mainRules) {
+        if ([seen containsObject:r[0]]) continue;
+        NSTextCheckingResult *m = [r[1] firstMatchInString:text options:0 range:all];
+        if (!m || m.numberOfRanges < 2 || [m rangeAtIndex:1].location == NSNotFound) continue;
+        NSString *v = [[text substringWithRange:[m rangeAtIndex:1]] stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        [main addObject:@[r[0], [NSString stringWithFormat:r[2], v]]];
+        [seen addObject:r[0]];
+    }
+    // thứ tự: giá · m² · tầng
+    [main sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+        NSArray *ord = @[@"price", @"area", @"floor"];
+        return [@([ord indexOfObject:a[0]]) compare:@([ord indexOfObject:b[0]])];
+    }];
+    NSMutableArray *extra = [NSMutableArray array];
+    for (NSArray *r in extraRules) {
+        NSTextCheckingResult *m = [r[1] firstMatchInString:text options:0 range:all];
+        if (!m) continue;
+        NSString *label = r[2];
+        if ([label containsString:@"%@"]) {
+            if (m.numberOfRanges < 2 || [m rangeAtIndex:1].location == NSNotFound) continue;
+            label = [NSString stringWithFormat:label, [text substringWithRange:[m rangeAtIndex:1]]];
+        }
+        [extra addObject:@[r[0], label]];
+    }
+    if (extrasOut) *extrasOut = extra;
+    return main;
+}
+
+static NSString *MVCCSymFor(NSString *kind) {
+    static NSDictionary *d;
+    if (!d) d = @{ @"price": @"tag.fill", @"area": @"arrow.up.left.and.arrow.down.right", @"floor": @"square.stack.3d.up.fill",
+                   @"lift": @"arrow.up.arrow.down.square.fill", @"car": @"car.fill", @"sofa": @"sofa.fill",
+                   @"mt": @"arrow.left.and.right", @"pn": @"bed.double.fill" };
+    return d[kind] ?: @"circle.fill";
+}
+
+static UIColor *MVCCColorFor(NSString *kind) {
+    if ([kind isEqualToString:@"price"]) return MVColorSpecPrice;
+    if ([kind isEqualToString:@"area"]) return MVColorSpecArea;
+    if ([kind isEqualToString:@"floor"]) return MVColorSpecFloor;
+    if (MVHasCustomColor(25)) return MVColorSpecExtra;              // tự chọn 1 màu cho mọi thông số phụ
+    static NSDictionary *d;
+    if (!d) d = @{ @"lift": @(0x8AB4FF), @"car": @(0x6FA8FF), @"sofa": @(0xFF7AA8), @"mt": @(0xC9A6FF), @"pn": @(0xFFB26B) };
+    unsigned int h = [d[kind] unsignedIntValue] ?: 0x9C9CA8;
+    return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
 }
 
 #pragma mark - Ô ảnh trong lưới
@@ -69,7 +147,7 @@ static MVHitButton *MVCCAct(void) {
 - (instancetype)init {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     self.translatesAutoresizingMaskIntoConstraints = NO;
-    self.layer.cornerRadius = 9;
+    self.layer.cornerRadius = 6;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     self.clipsToBounds = YES;
     self.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
@@ -88,12 +166,10 @@ static MVHitButton *MVCCAct(void) {
     [self addSubview:_tick];
     _zoom = [MVHitButton buttonWithType:UIButtonTypeCustom];
     _zoom.hitOutset = 6;
-    _zoom.layer.cornerRadius = 7;
+    _zoom.layer.cornerRadius = 5;
     _zoom.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
     _zoom.tintColor = UIColor.whiteColor;
-    [_zoom setImage:[UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right"
-                           withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]]
-           forState:UIControlStateNormal];
+    [_zoom setImage:MVCCSym(@"arrow.up.left.and.arrow.down.right", 10, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     _zoom.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:_zoom];
     NSLayoutConstraint *h = [self.heightAnchor constraintEqualToConstant:74];
@@ -114,15 +190,24 @@ static MVHitButton *MVCCAct(void) {
 #pragma mark - Thẻ
 
 @implementation MVCompactCard {
-    UIView *_card, *_thumbBox, *_badge;
+    UIView *_card, *_thumbBox, *_badge, *_textZone;
     UIImageView *_thumb, *_ph;
-    UILabel *_title, *_spec, *_meta, *_price, *_pickLabel;
-    MVHitButton *_countBtn, *_check, *_share, *_more, *_pickAll, *_collapse;
-    UIStackView *_vstack, *_gridHead, *_grid, *_actions;
+    UILabel *_title, *_extra, *_meta, *_pickLabel;
+    MVHitButton *_countBtn, *_check, *_share, *_more, *_pickAll, *_collapse, *_textTick;
+    UIStackView *_vstack, *_chips, *_gridHead, *_grid, *_actions;
     NSArray<MVHitButton *> *_actBtns;
+    NSMutableArray<NSLayoutConstraint *> *_iconSizes, *_actHeights;
+    NSLayoutConstraint *_thumbW, *_thumbH, *_countH;
     NSString *_photoUID;
     NSInteger _mode;
     NSUInteger _n;
+}
+
++ (void)setChipFont:(CGFloat)font actionHeight:(CGFloat)actH iconSize:(CGFloat)icon thumbSize:(CGFloat)thumb {
+    if (font > 0) gCCChip = MIN(MAX(font, 8), 16);
+    if (actH > 0) gCCAct = MIN(MAX(actH, 24), 48);
+    if (icon > 0) gCCIcon = MIN(MAX(icon, 18), 36);
+    if (thumb > 0) gCCThumb = MIN(MAX(thumb, 56), 120);
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
@@ -131,9 +216,11 @@ static MVHitButton *MVCCAct(void) {
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIView *cv = self.contentView;
+    _iconSizes = [NSMutableArray array];
+    _actHeights = [NSMutableArray array];
 
     _card = [UIView new];
-    _card.layer.cornerRadius = 14;
+    _card.layer.cornerRadius = 12;
     _card.layer.cornerCurve = kCACornerCurveContinuous;
     _card.layer.borderWidth = 1;
     _card.translatesAutoresizingMaskIntoConstraints = NO;
@@ -142,7 +229,7 @@ static MVHitButton *MVCCAct(void) {
     // ảnh đại diện: chạm = chọn cả ảnh
     _thumbBox = [UIView new];
     _thumbBox.translatesAutoresizingMaskIntoConstraints = NO;
-    _thumbBox.layer.cornerRadius = 10;
+    _thumbBox.layer.cornerRadius = 7;
     _thumbBox.layer.cornerCurve = kCACornerCurveContinuous;
     _thumbBox.clipsToBounds = YES;
     _thumbBox.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
@@ -160,15 +247,16 @@ static MVHitButton *MVCCAct(void) {
     _badge.layer.borderWidth = 2;
     _badge.layer.borderColor = UIColor.whiteColor.CGColor;
     _badge.translatesAutoresizingMaskIntoConstraints = NO;
-    UIImageView *ck = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"
-        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightHeavy]]];
+    UIImageView *ck = [[UIImageView alloc] initWithImage:MVCCSym(@"checkmark", 10, UIImageSymbolWeightHeavy)];
     ck.tag = 7;
     ck.translatesAutoresizingMaskIntoConstraints = NO;
     [_badge addSubview:ck];
     [_thumbBox addSubview:_badge];
+    _thumbW = [_thumbBox.widthAnchor constraintEqualToConstant:gCCThumb];
+    _thumbH = [_thumbBox.heightAnchor constraintEqualToConstant:gCCThumb];
+    _thumbH.priority = 999;
     [NSLayoutConstraint activateConstraints:@[
-        [_thumbBox.widthAnchor constraintEqualToConstant:78],
-        [_thumbBox.heightAnchor constraintEqualToConstant:78],
+        _thumbW, _thumbH,
         [_thumb.topAnchor constraintEqualToAnchor:_thumbBox.topAnchor], [_thumb.bottomAnchor constraintEqualToAnchor:_thumbBox.bottomAnchor],
         [_thumb.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor], [_thumb.trailingAnchor constraintEqualToAnchor:_thumbBox.trailingAnchor],
         [_ph.centerXAnchor constraintEqualToAnchor:_thumbBox.centerXAnchor], [_ph.centerYAnchor constraintEqualToAnchor:_thumbBox.centerYAnchor],
@@ -178,31 +266,42 @@ static MVHitButton *MVCCAct(void) {
     ]];
     [_thumbBox addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTapped)]];
 
+    // tiêu đề + ○ chọn phần chữ
     _title = MVCCLabel(14, UIFontWeightBold);
     _title.numberOfLines = 2;
-    _spec = MVCCLabel(12, UIFontWeightRegular);
-    _spec.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_title setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    _textTick = [MVHitButton buttonWithType:UIButtonTypeCustom];
+    _textTick.hitOutset = 10;
+    _textTick.layer.cornerRadius = 10;
+    _textTick.layer.borderWidth = 1.5;
+    _textTick.translatesAutoresizingMaskIntoConstraints = NO;
+    _textTick.accessibilityLabel = @"Chọn phần chữ";
+    [_textTick.widthAnchor constraintEqualToConstant:20].active = YES;
+    [_textTick.heightAnchor constraintEqualToConstant:20].active = YES;
+    [_textTick addTarget:self action:@selector(_textTickTapped) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *titleRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _textTick ]];
+    titleRow.spacing = 6;
+    titleRow.alignment = UIStackViewAlignmentTop;
 
-    // 🖼 n ▾ · giá · #số · giờ · ✓ · chia sẻ · ···
+    // thông số chính (có khung) + phụ (nhỏ)
+    _chips = [UIStackView new];
+    _chips.spacing = 4;
+    _chips.alignment = UIStackViewAlignmentCenter;
+    _extra = [UILabel new];
+    _extra.numberOfLines = 2;
+
+    // 🖼 n ▾ · #số · giờ · ✓ · chia sẻ · ···
     _countBtn = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    _countBtn.hitOutset = 6;
-    _countBtn.layer.cornerRadius = 7;
-    _countBtn.layer.borderWidth = 1;
+    _countBtn.layer.cornerRadius = 5;
+    _countBtn.layer.borderWidth = 1.5;
     _countBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightBold];
-    _countBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 7);
+    _countBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 8);
     _countBtn.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
     _countBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [_countBtn.heightAnchor constraintEqualToConstant:24].active = YES;
+    _countH = [_countBtn.heightAnchor constraintEqualToConstant:gCCIcon];
+    _countH.active = YES;
     [_countBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_countBtn addTarget:self action:@selector(_countTapped) forControlEvents:UIControlEventTouchUpInside];
-    _price = MVCCLabel(11, UIFontWeightHeavy);
-    _price.textAlignment = NSTextAlignmentCenter;
-    _price.layer.cornerRadius = 7;
-    _price.layer.borderWidth = 1;
-    _price.clipsToBounds = YES;
-    _price.translatesAutoresizingMaskIntoConstraints = NO;
-    [_price.heightAnchor constraintEqualToConstant:24].active = YES;
-    [_price setContentCompressionResistancePriority:UILayoutPriorityRequired - 1 forAxis:UILayoutConstraintAxisHorizontal];
     _meta = [UILabel new];
     _meta.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
     _meta.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -214,14 +313,20 @@ static MVHitButton *MVCCAct(void) {
     [_share addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
     _more = MVCCIcon(@"ellipsis");
     _more.showsMenuAsPrimaryAction = YES;
-    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _price, _meta, _check, _share, _more ]];
+    for (UIButton *b in @[ _check, _share, _more ]) {
+        NSLayoutConstraint *w = [b.widthAnchor constraintEqualToConstant:gCCIcon], *h = [b.heightAnchor constraintEqualToConstant:gCCIcon];
+        w.active = h.active = YES;
+        [_iconSizes addObjectsFromArray:@[ w, h ]];
+    }
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _meta, _check, _share, _more ]];
     metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
 
-    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _spec, metaRow ]];
+    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ titleRow, _chips, _extra, metaRow ]];
     right.axis = UILayoutConstraintAxisVertical;
-    right.spacing = 3;
-    [right setCustomSpacing:6 afterView:_spec];
+    right.spacing = 5;
+    right.alignment = UIStackViewAlignmentFill;
+    _textZone = right;
     UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, right ]];
     top.spacing = 10;
     top.alignment = UIStackViewAlignmentTop;
@@ -229,14 +334,12 @@ static MVHitButton *MVCCAct(void) {
     // lưới ảnh: "Đã chọn k/n ảnh" · Chọn tất cả · Thu gọn
     _pickLabel = MVCCLabel(12, UIFontWeightBold);
     _pickAll = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    _pickAll.hitOutset = 6;
     _pickAll.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     _pickAll.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 10);
-    _pickAll.layer.cornerRadius = 8;
+    _pickAll.layer.cornerRadius = 6;
     _pickAll.layer.borderWidth = 1.5;
     [_pickAll addTarget:self action:@selector(_pickAllTapped) forControlEvents:UIControlEventTouchUpInside];
     _collapse = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    _collapse.hitOutset = 6;
     _collapse.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     [_collapse setTitle:@"Thu gọn" forState:UIControlStateNormal];
     _collapse.contentEdgeInsets = UIEdgeInsetsMake(4, 8, 4, 4);
@@ -250,11 +353,14 @@ static MVHitButton *MVCCAct(void) {
     _grid.axis = UILayoutConstraintAxisVertical;
     _grid.spacing = 6;
 
-    // hàng nút cho ảnh
+    // hàng nút cho ảnh / chữ
     NSMutableArray *acts = [NSMutableArray array];
     for (NSInteger k = 0; k < 4; k++) {
         MVHitButton *b = MVCCAct();
         b.tag = k;
+        NSLayoutConstraint *h = [b.heightAnchor constraintEqualToConstant:gCCAct];
+        h.active = YES;
+        [_actHeights addObject:h];
         [b addTarget:self action:@selector(_actTapped:) forControlEvents:UIControlEventTouchUpInside];
         [acts addObject:b];
     }
@@ -286,6 +392,7 @@ static MVHitButton *MVCCAct(void) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+- (void)_textTickTapped { if (self.onTextTick) self.onTextTick(); }
 - (void)_countTapped { if (self.onCount) self.onCount(); }
 - (void)_pickAllTapped { if (self.onPickAll) self.onPickAll(); }
 - (void)_checkTapped { if (self.onCheck) self.onCheck(); }
@@ -302,7 +409,7 @@ static MVHitButton *MVCCAct(void) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     _thumb.image = nil;
-    self.onThumb = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
+    self.onThumb = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
     self.onAction = nil; self.onCheck = nil; self.onShare = nil; self.moreMenu = nil;
 }
 
@@ -317,11 +424,10 @@ static MVHitButton *MVCCAct(void) {
         [_check setImage:nil forState:UIControlStateNormal];
         [_check setTitle:[NSString stringWithFormat:@"%ld", (long)order] forState:UIControlStateNormal];
         [_check setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
-        _check.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightHeavy];
+        _check.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:MAX(10, gCCIcon * 0.48) weight:UIFontWeightHeavy];
     } else {
         [_check setTitle:nil forState:UIControlStateNormal];
-        [_check setImage:[UIImage systemImageNamed:@"checkmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]]
-                forState:UIControlStateNormal];
+        [_check setImage:MVCCSym(@"checkmark", gCCIcon * 0.48, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     }
 }
 
@@ -381,17 +487,70 @@ static MVHitButton *MVCCAct(void) {
         [self _load:photos index:k into:t.image side:90];
         [row addArrangedSubview:t];
     }
-    // hàng cuối thiếu ô: thêm ô trống cho các ô cùng cỡ
-    if (_n % 4) for (NSUInteger k = _n % 4; k < 4; k++) {
-        UIView *pad = [UIView new];
-        [row addArrangedSubview:pad];
+    if (_n % 4) for (NSUInteger k = _n % 4; k < 4; k++) [row addArrangedSubview:[UIView new]];   // ô trống cho đều cỡ
+}
+
+#pragma mark Thông số
+
+- (UIView *)_chip:(NSString *)kind label:(NSString *)label {
+    UIColor *c = MVCCColorFor(kind);
+    CGFloat f = gCCChip;
+    UIView *box = [UIView new];
+    box.backgroundColor = MVDeep(c);
+    box.layer.borderColor = c.CGColor;
+    box.layer.borderWidth = 1;
+    box.layer.cornerRadius = 4;
+    box.layer.cornerCurve = kCACornerCurveContinuous;
+    UIImageView *iv = [[UIImageView alloc] initWithImage:MVCCSym(MVCCSymFor(kind), f * 0.85, UIImageSymbolWeightBold)];
+    iv.tintColor = c;
+    iv.contentMode = UIViewContentModeCenter;
+    UILabel *l = [UILabel new];
+    l.text = label;
+    l.textColor = c;
+    l.font = [UIFont systemFontOfSize:f weight:UIFontWeightHeavy];
+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[ iv, l ]];
+    st.spacing = 3;
+    st.alignment = UIStackViewAlignmentCenter;
+    st.translatesAutoresizingMaskIntoConstraints = NO;
+    [box addSubview:st];
+    [NSLayoutConstraint activateConstraints:@[
+        [box.heightAnchor constraintEqualToConstant:round(f * 1.9)],
+        [st.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:4],
+        [st.trailingAnchor constraintEqualToAnchor:box.trailingAnchor constant:-6],
+        [st.centerYAnchor constraintEqualToAnchor:box.centerYAnchor],
+    ]];
+    [box setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    return box;
+}
+
+- (NSAttributedString *)_extraText:(NSArray<NSArray<NSString *> *> *)extras {
+    NSMutableAttributedString *o = [NSMutableAttributedString new];
+    CGFloat f = MAX(8, gCCChip - 1.5);
+    UIFont *font = [UIFont systemFontOfSize:f weight:UIFontWeightBold];
+    for (NSArray *x in extras) {
+        UIColor *c = MVCCColorFor(x[0]);
+        if (o.length) [o appendAttributedString:[[NSAttributedString alloc] initWithString:@"    " attributes:@{ NSFontAttributeName: font }]];
+        NSTextAttachment *a = [NSTextAttachment new];
+        UIImage *img = [MVCCSym(MVCCSymFor(x[0]), f * 0.9, UIImageSymbolWeightBold) imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
+        a.image = img;
+        CGFloat h = font.capHeight + 1.5;
+        CGFloat w = img.size.height > 0 ? img.size.width * h / img.size.height : h;
+        a.bounds = CGRectMake(0, -0.5, w, h);
+        [o appendAttributedString:[NSAttributedString attributedStringWithAttachment:a]];
+        [o appendAttributedString:[[NSAttributedString alloc] initWithString:[@" " stringByAppendingString:x[1]]
+                                                                  attributes:@{ NSFontAttributeName: font, NSForegroundColorAttributeName: c }]];
     }
+    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+    ps.lineSpacing = 2;
+    [o addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, o.length)];
+    return o;
 }
 
 #pragma mark Configure
 
 - (void)_styleAct:(MVHitButton *)b title:(NSString *)title color:(UIColor *)c filled:(BOOL)filled enabled:(BOOL)en {
     [b setTitle:title forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:MIN(14, MAX(10, gCCAct * 0.36)) weight:UIFontWeightBold];
     b.layer.borderColor = (filled ? [UIColor colorWithWhite:1 alpha:0.85] : c).CGColor;
     b.backgroundColor = filled ? c : MVDeep(c);
     [b setTitleColor:(filled ? UIColor.whiteColor : c) forState:UIControlStateNormal];
@@ -404,21 +563,33 @@ static MVHitButton *MVCCAct(void) {
     MVItem *main = text ?: photos;
     _photoUID = photos.uid;
     _n = photos.imageCount;
-    if (!_n) mode = 0;
+    BOOL hasText = text.text.length > 0;
+    if ((mode == 1 || mode == 2) && !_n) mode = 0;
+    if (mode == 3 && !hasText) mode = 0;
     _mode = mode;
     picked = picked ?: @[];
     UIColor *acc = MVColorAccent, *accText = MVColorAccentText, *txt = MVColorText, *sub = MVColorSubText;
+    BOOL photoMode = mode == 1 || mode == 2, textMode = mode == 3;
 
-    // khung thẻ: đang chọn ảnh thì nền ánh màu chọn
-    _card.backgroundColor = mode ? MVDeep(acc) : MVColorItemCard;
-    _card.layer.borderColor = (mode ? acc : MVColorCardBorder).CGColor;
+    // cỡ theo cài đặt
+    _thumbW.constant = _thumbH.constant = gCCThumb;
+    for (NSLayoutConstraint *c in _iconSizes) c.constant = gCCIcon;
+    for (NSLayoutConstraint *c in _actHeights) c.constant = gCCAct;
+    _countH.constant = gCCIcon;
+    [_share setImage:MVCCSym(@"square.and.arrow.up", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_more setImage:MVCCSym(@"ellipsis", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+
+    // khung thẻ: đang chọn ảnh thì ánh màu chọn, chọn chữ thì ánh màu chia sẻ
+    UIColor *selC = textMode ? MVColorIconShare : acc;
+    _card.backgroundColor = mode ? MVDeep(selC) : MVColorItemCard;
+    _card.layer.borderColor = (mode ? selC : MVColorCardBorder).CGColor;
     _card.layer.borderWidth = mode ? 1.5 : 1;
 
     // ảnh đại diện
     _thumb.hidden = _n == 0;
     _ph.hidden = _n > 0;
     _ph.tintColor = sub;
-    if (_n) [self _load:photos index:0 into:_thumb side:78];
+    if (_n) [self _load:photos index:0 into:_thumb side:gCCThumb];
     BOOL allOn = mode == 1 || (mode == 2 && picked.count == _n);
     _badge.hidden = !allOn;
     _badge.backgroundColor = acc;
@@ -426,49 +597,64 @@ static MVHitButton *MVCCAct(void) {
     _thumbBox.layer.borderWidth = mode == 1 ? 3 : 0;
     _thumbBox.layer.borderColor = acc.CGColor;
 
-    // tiêu đề · thông số · giá
+    // tiêu đề + ○ chọn chữ
     NSString *title = [MVCardCell cardTitleForItem:text];
     if (!title.length) title = _n ? [NSString stringWithFormat:@"%lu ảnh", (unsigned long)_n] : @"(trống)";
     _title.text = title;
     _title.textColor = text.type == MVItemTypeURL ? UIColor.linkColor : txt;
-    NSMutableArray *specs = [[MVCardCell cardSpecsForText:text.text] mutableCopy];
-    NSString *price = nil;
-    for (NSString *s in specs) if ([s hasSuffix:@"tr"]) { price = s; break; }
-    if (price) [specs removeObject:price];
-    NSString *specLine = [specs componentsJoinedByString:@" · "];
-    if (!specLine.length) {
-        if (text.note.length) specLine = [@"📝 " stringByAppendingString:text.note];
-        else if (!text && _n) specLine = @"Chưa có tin chữ đi kèm";
+    _textTick.hidden = !hasText || photoMode;
+    UIColor *tc = MVColorIconShare;
+    _textTick.layer.borderColor = (textMode ? UIColor.whiteColor : tc).CGColor;
+    _textTick.backgroundColor = textMode ? tc : MVDeep(tc);
+    _textTick.tintColor = textMode ? UIColor.whiteColor : tc;
+    [_textTick setImage:(textMode ? MVCCSym(@"checkmark", 9, UIImageSymbolWeightHeavy) : MVCCSym(@"text.alignleft", 8, UIImageSymbolWeightBold))
+               forState:UIControlStateNormal];
+
+    // thông số: chính có khung, phụ nhỏ
+    NSArray *extras = nil;
+    NSArray *specs = MVCCSpecs(text.text, &extras);
+    for (UIView *v in _chips.arrangedSubviews) { [_chips removeArrangedSubview:v]; [v removeFromSuperview]; }
+    for (NSArray *s in specs) [_chips addArrangedSubview:[self _chip:s[0] label:s[1]]];
+    if (specs.count) {
+        UIView *fill = [UIView new];
+        [fill setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
+        [_chips addArrangedSubview:fill];
+    }
+    _chips.hidden = specs.count == 0;
+    _extra.attributedText = extras.count ? [self _extraText:extras] : nil;
+    _extra.hidden = extras.count == 0;
+    if (!specs.count && !extras.count) {          // không có thông số: dòng 2 của tin / ghi chú, chữ nhỏ
+        NSString *line = nil;
+        if (text.note.length) line = [@"📝 " stringByAppendingString:text.note];
+        else if (!text && _n) line = @"Chưa có tin chữ đi kèm";
         else {
             NSArray *lines = [text.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
-            specLine = lines.count > 1 ? [lines[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : @"";
+            for (NSUInteger k = 1; k < lines.count; k++) {
+                NSString *t = [lines[k] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                if (t.length) { line = t; break; }
+            }
+        }
+        if (line.length) {
+            _extra.attributedText = [[NSAttributedString alloc] initWithString:line attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:12], NSForegroundColorAttributeName: sub }];
+            _extra.hidden = NO;
         }
     }
-    _spec.text = specLine;
-    _spec.textColor = sub;
-    _spec.hidden = specLine.length == 0;
-    _price.hidden = price.length == 0;
-    _price.text = price.length ? [NSString stringWithFormat:@"  %@  ", price] : nil;
-    UIColor *pc = MVColorIconCheck;
-    _price.textColor = pc;
-    _price.backgroundColor = MVDeep(pc);
-    _price.layer.borderColor = pc.CGColor;
 
-    // 🖼 n ▾
+    // 🖼 n ▾ — ô số ảnh có màu riêng
     _countBtn.hidden = _n == 0;
     [_countBtn setTitle:[NSString stringWithFormat:@"%lu %@", (unsigned long)_n, mode == 2 ? @"▴" : @"▾"] forState:UIControlStateNormal];
-    [_countBtn setImage:[UIImage systemImageNamed:@"photo.on.rectangle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]]
-               forState:UIControlStateNormal];
-    _countBtn.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    [_countBtn setImage:MVCCSym(@"photo.on.rectangle.angled", 10, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     BOOL open = mode == 2;
-    UIColor *cc = open ? accText : txt;
-    _countBtn.backgroundColor = open ? acc : [UIColor colorWithWhite:0.10 alpha:1];
-    _countBtn.layer.borderColor = (open ? UIColor.whiteColor : [UIColor colorWithWhite:0.28 alpha:1]).CGColor;
+    UIColor *pc = MVColorPhotoBtn;
+    UIColor *cc = open ? accText : pc;
+    _countBtn.backgroundColor = open ? acc : MVDeep(pc);
+    _countBtn.layer.borderColor = (open ? UIColor.whiteColor : pc).CGColor;
     _countBtn.tintColor = cc;
     [_countBtn setTitleColor:cc forState:UIControlStateNormal];
     _countBtn.accessibilityLabel = [NSString stringWithFormat:@"%lu ảnh, %@", (unsigned long)_n, open ? @"thu gọn" : @"chọn từng ảnh"];
 
-    // #số · giờ
+    // #số · thư mục · giờ
     static NSDateFormatter *df;
     if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"HH:mm"; }
     NSMutableArray *bits = [NSMutableArray array];
@@ -478,11 +664,11 @@ static MVHitButton *MVCCAct(void) {
     _meta.text = [bits componentsJoinedByString:@" · "];
     _meta.textColor = sub;
 
-    // ✓ · chia sẻ · ··· (ẩn khi đang thao tác ảnh)
+    // ✓ · chia sẻ · ··· (ẩn khi đang thao tác ảnh / chữ)
     MVCCTint(_share, MVColorIconShare);
     MVCCTint(_more, [UIColor colorWithWhite:0.72 alpha:1]);
     _more.layer.borderColor = [UIColor colorWithWhite:0.30 alpha:1].CGColor;
-    _share.hidden = mode != 0 || !(_n || text.text.length);
+    _share.hidden = mode != 0 || !(_n || hasText);
     __weak typeof(self) ws = self;
     if (@available(iOS 14.0, *)) {
         _more.menu = [UIMenu menuWithTitle:@"" children:@[[UIDeferredMenuElement elementWithProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
@@ -510,13 +696,13 @@ static MVHitButton *MVCCAct(void) {
         for (UIView *v in _grid.arrangedSubviews) { [_grid removeArrangedSubview:v]; [v removeFromSuperview]; }
     }
 
-    // hàng nút cho ảnh
+    // hàng nút
     _actions.hidden = mode == 0;
     if (mode == 1) {
         [self _styleAct:_actBtns[0] title:[NSString stringWithFormat:@"Dán %lu ảnh", (unsigned long)_n] color:MVColorBtnDone filled:YES enabled:YES];
         [self _styleAct:_actBtns[1] title:@"Chia sẻ" color:MVColorIconShare filled:NO enabled:YES];
         [self _styleAct:_actBtns[2] title:@"Đóng dấu" color:MVColorIconStamp filled:NO enabled:YES];
-        [self _styleAct:_actBtns[3] title:@"Chọn ảnh…" color:[UIColor colorWithWhite:0.78 alpha:1] filled:NO enabled:YES];
+        [self _styleAct:_actBtns[3] title:@"Chọn ảnh…" color:MVColorPhotoBtn filled:NO enabled:YES];
     } else if (mode == 2) {
         NSUInteger k = picked.count;
         [self _styleAct:_actBtns[0] title:[NSString stringWithFormat:@"Dán %lu ảnh", (unsigned long)k] color:MVColorBtnDone filled:YES enabled:k > 0];
@@ -524,6 +710,11 @@ static MVHitButton *MVCCAct(void) {
         [self _styleAct:_actBtns[2] title:@"Đóng dấu" color:MVColorIconStamp filled:NO enabled:YES];
         [self _styleAct:_actBtns[3] title:[NSString stringWithFormat:@"Xoá %lu", (unsigned long)k] color:MVColorIconDelete filled:NO
                 enabled:(k > 0 && k < _n)];   // luôn giữ lại ít nhất 1 ảnh
+    } else if (mode == 3) {
+        [self _styleAct:_actBtns[0] title:@"Dán chữ" color:MVColorBtnDone filled:YES enabled:YES];
+        [self _styleAct:_actBtns[1] title:@"Sao chép" color:acc filled:NO enabled:YES];
+        [self _styleAct:_actBtns[2] title:@"Sửa" color:MVColorSpecFloor filled:NO enabled:YES];
+        [self _styleAct:_actBtns[3] title:@"Chia sẻ" color:MVColorIconShare filled:NO enabled:YES];
     }
 }
 @end

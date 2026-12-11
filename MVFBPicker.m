@@ -89,6 +89,13 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (void)_pasteListing:(NSDictionary *)L folder:(MVFolder *)folder;
 + (void)_showRentedIn:(MVFolder *)folder mark:(BOOL)mark;
 + (NSArray<NSDictionary *> *)_allListingsIn:(MVFolder *)folder;
++ (UIViewController *)_topVC;
++ (NSArray<MVFolder *> *)_childrenOf:(MVFolder *)parent;
++ (NSDictionary *)_statsFor:(MVFolder *)f;
++ (void)_openFolder:(MVFolder *)f;
++ (NSString *)_usageLine;
++ (void)_showLog;
++ (void)_showFolderSheet;
 @end
 
 // ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
@@ -1110,7 +1117,7 @@ static void MVAskSBTap(CGPoint p) {
     gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
     gShowEmpty = NO;
     if (gSendMode) { [self _showFolder:nil]; return; }
-    [self _showModes];
+    [self _showFolderSheet];   // bảng thư mục giống cột thư mục của CopyHTPN
 }
 
 + (void)_next:(void (^)(void))block {
@@ -1134,6 +1141,12 @@ static BOOL gShowEmpty = NO;
 
 static BOOL gAutoMode = YES;      // chọn ở bước đầu: Auto (bấm thư mục là dán) / Tự chọn (xem ảnh từng căn)
 + (BOOL)_quick { return gAutoMode; }
+BOOL MVFBAutoMode(void) { return gAutoMode; }
+void MVFBSetAutoMode(BOOL on) { gAutoMode = on; }
+BOOL MVFBShowEmpty(void) { return gShowEmpty; }
+void MVFBSetShowEmpty(BOOL on) { gShowEmpty = on; }
+NSArray<NSString *> *MVFBRecentIDs(void) { return [UD arrayForKey:kRecentKey] ?: @[]; }
+NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; return [d[@"date"] isKindOfClass:NSDate.class] && -[d[@"date"] timeIntervalSinceNow] < 1800 ? d[@"fid"] : nil; }
 
 + (BOOL)_log:(NSDictionary *)e isFolder:(MVFolder *)f {
     if ([e[@"fid"] length]) return [e[@"fid"] isEqualToString:f.uid];
@@ -1294,8 +1307,8 @@ static BOOL gAutoMode = YES;      // chọn ở bước đầu: Auto (bấm thư
         sheet.title = @"FBMagic · Gửi thông tin căn cho khách";
         sheet.message = @"Chọn căn: dán chữ + ảnh vào ô chat, bạn tự bấm Gửi";
     } else {
-        [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Auto / Tự chọn" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [self _next:^{ [self _showModes]; }];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Tất cả thư mục" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            [self _next:^{ [self _showFolderSheet]; }];
         }]];
     }
     [self _present:sheet];
@@ -1907,3 +1920,208 @@ BOOL MVFBSendItemsHere(NSArray<MVItem *> *texts, NSString *greeting) {
     [MVFBPicker _sendListings:Ls];
     return YES;
 }
+
+
+// ---- Bảng chọn thư mục FBMagic: cùng thứ tự + chấm màu + ⭐ như cột thư mục của CopyHTPN ----
+extern BOOL MVFBAutoMode(void);
+extern void MVFBSetAutoMode(BOOL on);
+extern BOOL MVFBShowEmpty(void);
+extern void MVFBSetShowEmpty(BOOL on);
+extern NSArray<NSString *> *MVFBRecentIDs(void);
+extern NSString *MVFBLastUsedID(void);
+
+static NSSet<NSString *> *MVFBStarIDs(void) {
+    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    id raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"starFolders"];
+    return [raw isKindOfClass:NSArray.class] ? [NSSet setWithArray:raw] : [NSSet set];
+}
+
+@interface MVFBFolderSheet : UITableViewController
+@end
+
+@implementation MVFBFolderSheet {
+    NSArray<NSDictionary *> *_rows;       // {f, level, group}
+    NSMutableSet<NSString *> *_open;      // nhóm đang mở xổ
+    NSMutableDictionary<NSString *, NSDictionary *> *_stats;
+    NSSet<NSString *> *_stars;
+    NSUInteger _hidden;
+    UISegmentedControl *_seg;
+    UILabel *_hint;
+}
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"FBMagic";
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"📒 Nhật ký" style:UIBarButtonItemStylePlain target:self action:@selector(_log)];
+    _open = [NSMutableSet set];
+    _stats = [NSMutableDictionary dictionary];
+    _stars = MVFBStarIDs();
+    MVStore *st = [MVStore shared];
+    MVFolder *last = MVFBLastUsedID() ? [st folderWithID:MVFBLastUsedID()] : nil;   // vừa đăng: mở sẵn nhóm của thư mục đó
+    if (last.parentID) [_open addObject:last.parentID];
+    [self _buildHeader];
+    [self _rebuild];
+}
+
+- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_log { [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showLog]; }]; }
+
+- (NSDictionary *)_st:(MVFolder *)f {
+    NSDictionary *x = _stats[f.uid];
+    if (!x) { x = [MVFBPicker _statsFor:f]; _stats[f.uid] = x; }
+    return x;
+}
+
+- (void)_buildHeader {
+    CGFloat W = UIScreen.mainScreen.bounds.size.width;
+    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 10)];
+    UILabel *usage = [UILabel new];
+    usage.numberOfLines = 0; usage.textAlignment = NSTextAlignmentCenter;
+    usage.font = [UIFont systemFontOfSize:12]; usage.textColor = UIColor.secondaryLabelColor;
+    usage.text = [MVFBPicker _usageLine];
+    _seg = [[UISegmentedControl alloc] initWithItems:@[ @"⚡ Auto", @"🖼 Tự chọn" ]];
+    _seg.selectedSegmentIndex = MVFBAutoMode() ? 0 : 1;
+    [_seg addTarget:self action:@selector(_mode) forControlEvents:UIControlEventValueChanged];
+    _hint = [UILabel new];
+    _hint.font = [UIFont systemFontOfSize:12]; _hint.textColor = UIColor.secondaryLabelColor; _hint.textAlignment = NSTextAlignmentCenter;
+    UIScrollView *chips = [UIScrollView new];
+    chips.showsHorizontalScrollIndicator = NO;
+    CGFloat x = 16;
+    MVStore *st = [MVStore shared];
+    for (NSString *fid in MVFBRecentIDs()) {
+        MVFolder *f = [st folderWithID:fid];
+        if (!f || [st isFolderLocked:f] || [MVFBPicker _childrenOf:f].count) continue;
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:[@"🕘 " stringByAppendingString:f.name] forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        b.backgroundColor = UIColor.tertiarySystemFillColor; b.layer.cornerRadius = 14;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
+        [b sizeToFit];
+        b.frame = CGRectMake(x, 0, b.bounds.size.width, 30);
+        b.accessibilityIdentifier = f.uid;
+        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
+        [chips addSubview:b];
+        x += b.bounds.size.width + 8;
+    }
+    chips.contentSize = CGSizeMake(x + 8, 30);
+    CGFloat y = 6;
+    CGFloat uh = ceil([usage sizeThatFits:CGSizeMake(W - 40, CGFLOAT_MAX)].height);
+    usage.frame = CGRectMake(20, y, W - 40, uh); y += uh + 8;
+    _seg.frame = CGRectMake(20, y, W - 40, 32); y += 38;
+    _hint.frame = CGRectMake(20, y, W - 40, 16); y += 22;
+    if (chips.subviews.count) { chips.frame = CGRectMake(0, y, W, 30); y += 38; }
+    for (UIView *v in @[ usage, _seg, _hint, chips ]) { v.autoresizingMask = UIViewAutoresizingFlexibleWidth; [hd addSubview:v]; }
+    hd.frame = CGRectMake(0, 0, W, y);
+    self.tableView.tableHeaderView = hd;
+    [self _updateHint];
+}
+
+- (void)_updateHint { _hint.text = MVFBAutoMode() ? @"Bấm thư mục là dán luôn căn lâu chưa đăng nhất" : @"Chọn thư mục để xem ảnh + tiêu đề từng căn"; }
+- (void)_mode { MVFBSetAutoMode(_seg.selectedSegmentIndex == 0); [self _updateHint]; }
+
+- (void)_rebuild {
+    NSMutableArray *rows = [NSMutableArray array];
+    _hidden = 0;
+    BOOL showEmpty = MVFBShowEmpty();
+    for (MVFolder *f in [MVFBPicker _childrenOf:nil]) {
+        NSArray *kids = [MVFBPicker _childrenOf:f];
+        if (!showEmpty && ![[self _st:f][@"n"] unsignedIntegerValue]) { _hidden++; continue; }
+        [rows addObject:@{ @"f": f, @"level": @0, @"group": @(kids.count > 0) }];
+        if (kids.count && [_open containsObject:f.uid])
+            for (MVFolder *k in kids) {
+                if (!showEmpty && ![[self _st:k][@"n"] unsignedIntegerValue]) { _hidden++; continue; }
+                [rows addObject:@{ @"f": k, @"level": @1, @"group": @NO }];
+            }
+    }
+    _rows = rows;
+    [self.tableView reloadData];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _hidden ? 2 : 1; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _rows.count : 1; }
+
+- (UIImage *)_dot:(UIColor *)c {
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(14, 14)] imageWithActions:^(__unused UIGraphicsImageRendererContext *x) {
+        [(c ?: UIColor.systemGrayColor) setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(2, 2, 10, 10)] fill];
+    }];
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    if (ip.section == 1) {
+        c.textLabel.text = [NSString stringWithFormat:@"👁 Hiện %lu thư mục trống", (unsigned long)_hidden];
+        c.textLabel.textColor = UIColor.secondaryLabelColor;
+        c.textLabel.font = [UIFont systemFontOfSize:14];
+        c.textLabel.textAlignment = NSTextAlignmentCenter;
+        return c;
+    }
+    NSDictionary *r = _rows[ip.row];
+    MVFolder *f = r[@"f"];
+    BOOL group = [r[@"group"] boolValue], sub = [r[@"level"] integerValue] > 0;
+    NSDictionary *x = [self _st:f];
+    NSUInteger n = [x[@"n"] unsignedIntegerValue], fresh = [x[@"fresh"] unsignedIntegerValue], today = [x[@"today"] unsignedIntegerValue];
+    NSDate *last = x[@"last"];
+    BOOL fire = n && (!last || -last.timeIntervalSinceNow >= 3 * 86400.0);
+    BOOL recent = [f.uid isEqualToString:MVFBLastUsedID()];
+    NSString *twisty = group ? ([_open containsObject:f.uid] ? @"▾ " : @"▸ ") : @"";
+    c.textLabel.text = [NSString stringWithFormat:@"%@%@%@📁 %@", twisty, recent ? @"🕘 " : @"", fire ? @"🔥 " : @"", f.name];
+    c.textLabel.font = [UIFont systemFontOfSize:sub ? 15 : 16 weight:UIFontWeightSemibold];
+    UIColor *col = [[MVStore shared] colorForFolderID:f.uid];
+    if (col && !sub) c.textLabel.textColor = col;
+    NSMutableArray *b = [NSMutableArray array];
+    if (n && fresh) [b addObject:fresh == n ? @"chưa đăng" : [NSString stringWithFormat:@"%lu chưa đăng", (unsigned long)fresh]];
+    if (today) [b addObject:[NSString stringWithFormat:@"hôm nay %lu", (unsigned long)today]];
+    else if (last) [b addObject:MVFBAgo(last)];
+    c.detailTextLabel.text = [b componentsJoinedByString:@" · "];
+    c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    c.detailTextLabel.font = [UIFont systemFontOfSize:12];
+    if ([_stars containsObject:f.uid]) {
+        c.imageView.image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(14, 14)] imageWithActions:^(__unused UIGraphicsImageRendererContext *xx) {
+            [@"⭐" drawInRect:CGRectMake(0, -1, 16, 16) withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12] }];
+        }];
+    } else c.imageView.image = sub ? nil : [self _dot:col];
+    c.indentationLevel = sub ? 2 : 0;
+    UILabel *cnt = [UILabel new];
+    cnt.text = [NSString stringWithFormat:@"%lu", (unsigned long)n];
+    cnt.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightMedium];
+    cnt.textColor = UIColor.secondaryLabelColor;
+    [cnt sizeToFit];
+    c.accessoryView = cnt;
+    if (sub) c.backgroundColor = UIColor.tertiarySystemGroupedBackgroundColor;
+    return c;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 1) { MVFBSetShowEmpty(YES); [self _rebuild]; return; }
+    NSDictionary *r = _rows[ip.row];
+    MVFolder *f = r[@"f"];
+    if ([r[@"group"] boolValue]) {   // mở / gập nhóm tại chỗ
+        if ([_open containsObject:f.uid]) [_open removeObject:f.uid]; else [_open addObject:f.uid];
+        [self _rebuild];
+        return;
+    }
+    [self _go:f];
+}
+
+- (void)_chip:(UIButton *)b {
+    MVFolder *f = [[MVStore shared] folderWithID:b.accessibilityIdentifier];
+    if (f) [self _go:f];
+}
+
+- (void)_go:(MVFolder *)f {
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _openFolder:f]; }];
+}
+@end
+
+@implementation MVFBPicker (FolderSheet)
++ (void)_showFolderSheet {
+    MVFBFolderSheet *s = [MVFBFolderSheet new];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [[self _topVC] presentViewController:nav animated:YES completion:nil];
+}
+@end

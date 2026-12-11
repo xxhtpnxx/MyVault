@@ -13,6 +13,8 @@ int gMVTheme = 0;
 uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
 BOOL gMVCompactUI = YES;
 BOOL gMVTapToView = YES;
+CGFloat gMVBorderW = 1.5, gMVCardBorderW = 1, gMVRadius = 5, gMVCardRadius = 12, gMVThumbRadius = 7, gMVCardPad = 9, gMVCardGap = 8;
+NSInteger gMVBtnStyle = 0;
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;

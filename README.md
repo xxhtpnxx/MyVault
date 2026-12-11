@@ -4,6 +4,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Tuỳ chỉnh khung / viền / bo góc, chọn chữ-ảnh vào Gom (v1.0.0 beta 203)
+- Cài đặt → Giao diện gọn: viền nút (0,5–3), viền khung thẻ (0,5–3), bo góc nút / thẻ / ảnh, đệm trong thẻ, khoảng cách thẻ, kiểu nút (viền neon · đặc màu · chỉ viền)
+- Ô NC / CC / … chứa luôn thư mục con: chạm ô → menu chọn thư mục (bỏ hàng chip thư mục con cho gọn)
+- Tin chỉ có chữ: ô vuông bên trái là ô tick phần chữ; tin có ảnh: ô tick chữ vuông to cạnh tiêu đề
+- Chọn ảnh / chọn chữ tự vào nhóm tick → hiện thanh Gom · Gộp · Chia sẻ · Dán
+- Ảnh chưa có thì tự xin ảnh lớn và thử lại (không còn ô ảnh trống)
+
 ### Gộp tin, chạm xem toàn bộ (v1.0.0 beta 202)
 - Nút trên cùng (☰ · thư mục · ⚙︎ · Xong, tab, ô tìm, hàng thư mục) nhỏ gọn hơn
 - Ô tick ✓ tô xanh lá đặc

@@ -87,6 +87,8 @@
 
 - (void)_clearGather {
     [_gatherUIDs removeAllObjects];
+    for (NSString *k in _photoMode.allKeys) if ([_photoMode[k] integerValue] != 4) [_photoMode removeObjectForKey:k];   // bỏ chọn chữ / ảnh
+    [_photoPicked removeAllObjects];
     [self _updateGatherBar];
     [_list reloadData];
 }

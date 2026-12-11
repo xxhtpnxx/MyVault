@@ -182,6 +182,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     for (int k = 0; k < MV_COLOR_ROLES; k++) { NSString *ck = MVCustomColorKeys()[k]; gMVCustomColor[k] = MVParseHexColor(s[ck] ?: allP[ck]); }
     gMVCompactUI = allP[@"compactUI"] ? [allP[@"compactUI"] boolValue] : YES;
     gMVTapToView = allP[@"ccTapToView"] ? [allP[@"ccTapToView"] boolValue] : YES;
+    MVApplyCompactPrefs(^id(NSString *k) { return s[k] ?: allP[k]; });
     [MVCompactCard setChipFont:[allP[@"ccChipFont"] doubleValue] actionHeight:[allP[@"ccActHeight"] doubleValue]
                       iconSize:[allP[@"ccIconSize"] doubleValue] thumbSize:[allP[@"ccThumbSize"] doubleValue]];   // 0 = giữ mặc định
     if (s[@"metaStyle"]) [MVItemCell setMetaStyle:[s[@"metaStyle"] integerValue]];

@@ -305,4 +305,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs;
 - (void)_mergeGathered;
 - (void)_compactAutoMerge;
+- (void)_compactGather:(MVItem *)item on:(BOOL)on;
+- (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

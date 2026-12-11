@@ -8,13 +8,13 @@
 #pragma mark - Kiểu nút
 
 - (void)_compactStyleTile:(UIButton *)b color:(UIColor *)c filled:(BOOL)filled {
-    b.layer.cornerRadius = 7;
+    b.layer.cornerRadius = gMVRadius + 2;
     b.layer.cornerCurve = kCACornerCurveContinuous;
-    b.layer.borderWidth = 1.5;
+    b.layer.borderWidth = gMVBorderW;
     b.layer.borderColor = (filled ? [UIColor colorWithWhite:1 alpha:0.85] : c).CGColor;
-    b.backgroundColor = filled ? c : MVDeep(c);
-    b.tintColor = filled ? UIColor.whiteColor : c;
-    [b setTitleColor:(filled ? UIColor.whiteColor : c) forState:UIControlStateNormal];
+    b.backgroundColor = filled ? c : MVBtnBG(c);
+    b.tintColor = filled ? UIColor.whiteColor : MVBtnFG(c);
+    [b setTitleColor:(filled ? UIColor.whiteColor : MVBtnFG(c)) forState:UIControlStateNormal];
 }
 
 // "NGUYÊN CĂN" -> "NC", "Khách hàng" -> "Khách hàng" (ngắn thì giữ nguyên)
@@ -91,7 +91,9 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [_folderBtn setAttributedTitle:t forState:UIControlStateNormal];
     [_folderBtn setImage:MVFolderGlyph(acc, 11) forState:UIControlStateNormal];
     _folderBtn.layer.borderColor = MVColorBtnFolder.CGColor;
-    _folderBtn.backgroundColor = gSidebarHidden ? MVDeep(MVColorBtnFolder) : MVDeep(acc);
+    _folderBtn.backgroundColor = gSidebarHidden ? MVBtnBG(MVColorBtnFolder) : MVDeep(acc);
+    _folderBtn.layer.borderWidth = gMVBorderW;
+    _folderBtn.layer.cornerRadius = gMVRadius + 2;
 }
 
 - (void)_compactToggleDropdown {
@@ -127,9 +129,9 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         b.titleLabel.font = [UIFont systemFontOfSize:11 weight:(on ? UIFontWeightHeavy : UIFontWeightSemibold)];
         b.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 7);
         b.backgroundColor = on ? acc : UIColor.clearColor;
-        b.layer.cornerRadius = 8;
+        b.layer.cornerRadius = gMVRadius + 2;
         b.layer.cornerCurve = kCACornerCurveContinuous;
-        b.layer.borderWidth = on ? 1.5 : 0;
+        b.layer.borderWidth = on ? gMVBorderW : 0;
         b.layer.borderColor = UIColor.whiteColor.CGColor;
         b.tintColor = on ? accText : sub;
         [b setTitleColor:(on ? accText : sub) forState:UIControlStateNormal];
@@ -175,11 +177,11 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [b setImage:MVFolderGlyph(filled ? MVColorAccentText : c, 10) forState:UIControlStateNormal];
     b.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
     b.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 12);
-    b.layer.cornerRadius = 6;
+    b.layer.cornerRadius = gMVRadius + 1;
     b.layer.cornerCurve = kCACornerCurveContinuous;
-    b.layer.borderWidth = filled ? 1.5 : (outline ? 1.5 : 0);
+    b.layer.borderWidth = (filled || outline) ? gMVBorderW : 0;
     b.layer.borderColor = (filled ? UIColor.whiteColor : c).CGColor;
-    b.backgroundColor = filled ? MVColorAccent : (outline ? MVDeep(c) : MVColorField);
+    b.backgroundColor = filled ? MVColorAccent : (outline ? MVBtnBG(c) : MVColorField);
     b.translatesAutoresizingMaskIntoConstraints = NO;
     [b.heightAnchor constraintEqualToConstant:26].active = YES;
     b.accessibilityIdentifier = f.uid;
@@ -228,34 +230,45 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         [pins addObject:f];
         if (pins.count == 3) break;
     }
+    // mỗi ô (NC, CC…) chứa luôn danh sách thư mục con: chạm ô = chọn thư mục con trong menu
+    UIButton *selected = nil;
+    __weak typeof(self) ws = self;
     for (NSUInteger k = 0; k < pins.count; k++) {
         MVFolder *f = pins[k];
+        UIColor *pc = MVColorPin(k);
         BOOL on = cur && (cur == f || [cur.parentID isEqualToString:f.uid]);
-        UIButton *b = [self _compactChip:MVShortName(f.name) count:0 color:MVColorPin(k) filled:NO outline:YES folder:f];
-        if (on) { b.layer.borderWidth = 2.5; b.backgroundColor = [MVColorPin(k) colorWithAlphaComponent:0.28]; }
+        NSString *title = MVShortName(f.name);
+        if (on && cur != f) title = [NSString stringWithFormat:@"%@ › %@", title, MVChildName(cur.name)];
+        NSArray<MVFolder *> *kids = [store childrenOfFolder:f];
+        if (kids.count) title = [title stringByAppendingString:@" ▾"];
+        UIButton *b = [self _compactChip:title count:0 color:pc filled:NO outline:YES folder:f];
+        if (on) { b.layer.borderWidth = gMVBorderW + 1; b.backgroundColor = [pc colorWithAlphaComponent:0.28]; selected = b; }
+        if (kids.count) {
+            NSMutableArray *acts = [NSMutableArray array];
+            UIAction *all = [UIAction actionWithTitle:[NSString stringWithFormat:@"Tất cả %@", MVShortName(f.name)]
+                                                image:[UIImage systemImageNamed:@"folder.fill"] identifier:nil
+                                              handler:^(id x) { [ws _compactPickFolder:f]; }];
+            NSInteger na = [self _folderNeedsPIN:f] ? 0 : [store countInFolder:f];
+            if (@available(iOS 15.0, *)) { if (na) all.subtitle = [NSString stringWithFormat:@"%ld tin", (long)na]; }
+            if (cur == f) all.state = UIMenuElementStateOn;
+            [acts addObject:all];
+            NSMutableArray *subs = [NSMutableArray array];
+            for (MVFolder *c in kids) {
+                UIAction *a = [UIAction actionWithTitle:MVChildName(c.name) image:[UIImage systemImageNamed:@"folder"] identifier:nil
+                                                handler:^(id x) { [ws _compactPickFolder:c]; }];
+                NSInteger n = [self _folderNeedsPIN:c] ? 0 : [store countInFolder:c];
+                if (@available(iOS 15.0, *)) { if (n) a.subtitle = [NSString stringWithFormat:@"%ld tin", (long)n]; }
+                if (cur == c) a.state = UIMenuElementStateOn;
+                [subs addObject:a];
+            }
+            [acts addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:subs]];
+            b.menu = [UIMenu menuWithTitle:f.name children:acts];
+            b.showsMenuAsPrimaryAction = YES;
+            [b removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
+        }
         [_pinsStack addArrangedSubview:b];
     }
-
-    // thư mục con của nhóm đang mở
-    MVFolder *group = cur.parentID ? [store folderWithID:cur.parentID] : ([store childrenOfFolder:cur].count ? cur : nil);
-    NSArray *kids = group && group != kho ? [store childrenOfFolder:group] : @[];
-    if (kids.count && pins.count) {
-        UIView *bar = [UIView new];
-        bar.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
-        bar.translatesAutoresizingMaskIntoConstraints = NO;
-        [bar.widthAnchor constraintEqualToConstant:1].active = YES;
-        [bar.heightAnchor constraintEqualToConstant:18].active = YES;
-        [_pinsStack addArrangedSubview:bar];
-    }
-    UIButton *selected = nil;
-    for (MVFolder *f in kids) {
-        BOOL on = cur == f;
-        NSInteger n = [self _folderNeedsPIN:f] ? 0 : [store countInFolder:f];
-        UIButton *b = [self _compactChip:MVChildName(f.name) count:n color:MVColorText filled:on outline:NO folder:f];
-        if (on) selected = b;
-        [_pinsStack addArrangedSubview:b];
-    }
-    _pinsScroll.hidden = _searchMode || (pins.count == 0 && kids.count == 0);
+    _pinsScroll.hidden = _searchMode || pins.count == 0;
     if (selected) {
         [_pinsScroll layoutIfNeeded];
         CGRect r = [_pinsScroll convertRect:selected.bounds fromView:selected];
@@ -407,27 +420,29 @@ static MVItem *MVTextOnly(MVItem *text) {
     c.onThumb = ^{
         __strong typeof(ws) s = ws;
         if (!s) return;
-        if (!n) {                                          // tin chữ: chạm ảnh = chạm tin
-            NSIndexPath *now = [s->_list indexPathForCell:wc];
-            if (now) [s tableView:s->_list didSelectRowAtIndexPath:now];
+        if (!n) {                                          // tin chỉ có chữ: ô vuông bên trái = tick phần chữ
+            if (text.text.length) [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
             return;
         }
         [[UISelectionFeedbackGenerator new] selectionChanged];
-        [s _compactSetMode:(mode == 1 ? 0 : 1) forKey:key photos:photos];
+        BOOL on = mode != 1;
+        [s _compactSetMode:(on ? 1 : 0) forKey:key photos:photos];
+        [s _compactGather:photos on:on];                   // chọn ảnh = tick vào nhóm Gom / Gộp
+        if (on && text && text != photos) [s _compactGather:text on:NO];
         [s _compactReloadCell:wc];
     };
     c.onTextTick = ^{
         __strong typeof(ws) s = ws;
         if (!s || !text.text.length) return;
-        [[UISelectionFeedbackGenerator new] selectionChanged];
-        [s _compactSetMode:(mode == 3 ? 0 : 3) forKey:key photos:nil];
-        [s _compactReloadCell:wc];
+        [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
+        if (photos && photos != text) [s _compactGather:photos on:NO];
     };
     c.onCount = ^{
         __strong typeof(ws) s = ws;
         if (!s || !n) return;
         [[UISelectionFeedbackGenerator new] selectionChanged];
         [s _compactSetMode:(mode == 2 ? 0 : 2) forKey:key photos:photos];
+        [s _compactGather:photos on:NO];
         [s _compactReloadCell:wc];
     };
     c.onTick = ^(NSInteger k) {
@@ -671,6 +686,23 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
     [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     a.popoverPresentationController.sourceView = self.view;
     [self presentViewController:a animated:YES completion:nil];
+}
+
+#pragma mark - Chọn chữ / ảnh = tick vào nhóm Gom · Gộp · Dán · Chia sẻ
+
+- (void)_compactGather:(MVItem *)item on:(BOOL)on {
+    if (!item.uid || !_gatherUIDs) return;
+    BOOL has = [_gatherUIDs containsObject:item.uid];
+    if (on && !has) [_gatherUIDs addObject:item.uid];
+    else if (!on && has) [_gatherUIDs removeObject:item.uid];
+    [self _updateGatherBar];
+}
+
+- (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell {
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _compactSetMode:(on ? 3 : 0) forKey:key photos:nil];
+    [self _compactGather:text on:on];
+    [self _compactReloadCell:cell];
 }
 
 @end

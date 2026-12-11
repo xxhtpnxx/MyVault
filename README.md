@@ -4,6 +4,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Khối tick ☰ | 🖼 | ✓✓, số thứ tự dưới ảnh (v1.0.0 beta 209)
+- Khối 3 nấc vuông góc sát đáy thẻ: ☰ chọn phần chữ · 🖼 chọn phần ảnh · ✓✓ chọn tất cả (cả chữ + ảnh vào nhóm Gom)
+- Số thứ tự nằm dưới ảnh, ô rộng bằng ảnh, thẳng cột từ tin này sang tin khác (không che ảnh)
+- Dòng trên tiêu đề: THƯ MỤC · ngày · giờ (không còn bị che)
+- Nút ··· chuyển sang cột phải dưới ▲ 👁 ▼; bo góc mặc định nhỏ hơn (vuông hơn)
+
 ### Bỏ khung ô thông số (v1.0.0 beta 208)
 - Giá · m² · tầng mặc định chỉ còn biểu tượng + chữ màu, không nền không khung (giống dòng thông số phụ)
 - Cài đặt → "Kiểu ô thông số": có nền + khung · chỉ khung mảnh · chỉ chữ màu

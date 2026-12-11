@@ -531,19 +531,31 @@ static MVItem *MVTextOnly(MVItem *text) {
     };
     c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
     c.moreMenu = ^UIMenu *{ return [ws _compactMenuForCell:wc]; };
-    if (mode == 0 && [self _showsGatherChecks] && !i.isBundle) {
-        NSUInteger k = [_gatherUIDs indexOfObject:i.uid];
-        [c setCheckState:(k == NSNotFound ? 1 : 2) order:(k == NSNotFound ? 0 : (NSInteger)k + 1)];
-        c.onCheck = ^{                                     // tick cả cặp chữ + ảnh
-            __strong typeof(ws) s = ws;
-            if (!s) return;
-            [s _toggleGather:i];
-            if (p && [s->_gatherUIDs containsObject:i.uid] != [s->_gatherUIDs containsObject:p.uid]) [s _toggleGather:p];
-        };
-    } else {
-        [c setCheckState:0 order:0];
-        c.onCheck = nil;
-    }
+    [c setCheckState:0 order:0];
+    // nấc ✓✓ "tất cả": cả phần chữ + phần ảnh vào nhóm Gom (Gộp biết phần nào là chữ, phần nào là ảnh)
+    NSMutableArray<MVItem *> *tickUnit = [NSMutableArray array];
+    for (MVItem *x in @[ text ?: i, photos ?: i ]) if (x.uid && ![tickUnit containsObject:x]) [tickUnit addObject:x];
+    BOOL allIn = tickUnit.count > 0 && [self _showsGatherChecks];
+    for (MVItem *x in tickUnit) if (![_gatherUIDs containsObject:x.uid]) allIn = NO;
+    if (mode == 0) [c setAllTicked:allIn];
+    c.onCheck = ^{
+        __strong typeof(ws) s = ws;
+        if (!s || ![s _showsGatherChecks]) return;
+        [[UISelectionFeedbackGenerator new] selectionChanged];
+        BOOL was = YES;
+        for (MVItem *x in tickUnit) if (![s->_gatherUIDs containsObject:x.uid]) was = NO;
+        if (was && [s->_photoMode[key] integerValue] == 0) {
+            for (MVItem *x in tickUnit) [s _compactGather:x on:NO role:0];
+        } else {
+            [s _compactSetMode:0 forKey:key photos:nil];
+            for (MVItem *x in tickUnit) {
+                NSInteger role = tickUnit.count < 2 ? 0 : (x == text ? 1 : 2);
+                [s _compactGather:x on:NO role:0];
+                [s _compactGather:x on:YES role:role];
+            }
+        }
+        [s _compactReloadCell:wc];
+    };
     // thanh nút Dán · Chia sẻ · Gộp · Gom · ✕ ngay dưới tin vừa tick sau cùng
     NSMutableArray *uids = [NSMutableArray array];
     for (MVItem *x in @[ i, p ?: i ]) if (x.uid && ![uids containsObject:x.uid]) [uids addObject:x.uid];
@@ -573,6 +585,9 @@ static MVItem *MVTextOnly(MVItem *text) {
         if (![cell isKindOfClass:MVCompactCard.class]) continue;
         MVCompactCard *c = (MVCompactCard *)cell;
         NSInteger want = (n && [c.unitUIDs containsObject:owner]) ? n : 0;
+        BOOL all = c.unitUIDs.count > 0 && [self _showsGatherChecks];
+        for (NSString *u in c.unitUIDs) if (![_gatherUIDs containsObject:u]) all = NO;
+        [c setAllTicked:all];
         if (want) shown = YES;
         if (c.stripCount != want) { [c setStripCount:want]; changed = YES; }
     }

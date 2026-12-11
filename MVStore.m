@@ -14,7 +14,7 @@ uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
 BOOL gMVCompactUI = YES;
 BOOL gMVTapToView = NO;
 BOOL gMVShowDate = YES;
-CGFloat gMVBorderW = 1.5, gMVCardBorderW = 1, gMVRadius = 5, gMVCardRadius = 12, gMVThumbRadius = 7, gMVCardPad = 9, gMVCardGap = 8;
+CGFloat gMVBorderW = 1.5, gMVCardBorderW = 1, gMVRadius = 3, gMVCardRadius = 9, gMVThumbRadius = 7, gMVCardPad = 9, gMVCardGap = 8;
 NSInteger gMVBtnStyle = 0;
 CGFloat gMVTickSize = 22, gMVExtraFont = 12;
 NSInteger gMVChipStyle = 2;

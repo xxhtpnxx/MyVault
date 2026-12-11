@@ -201,7 +201,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     };
     gMVBorderW = num(@"ccBorder", 1.5, 0.5, 3);
     gMVCardBorderW = num(@"ccCardBorder", 1, 0.5, 3);
-    gMVRadius = num(@"ccRadius", 5, 0, 14);
+    gMVRadius = num(@"ccRadius", 3, 0, 14);
     gMVCardRadius = num(@"ccCardRadius", 12, 0, 22);
     gMVThumbRadius = num(@"ccThumbRadius", 7, 0, 22);
     if (num(@"ccRadiusLink", 1, 0, 1) > 0.5) {          // bo góc đồng bộ: thẻ, ảnh theo thanh "bo góc nút"

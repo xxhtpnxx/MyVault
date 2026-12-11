@@ -3,6 +3,7 @@
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVTextPrompt.h"
+#import "MVCompactPreview.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Buttons of the Settings app that also work here (the rest are skipped)
@@ -240,6 +241,8 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
     UIAlertController *_progress;
     NSString *_colorKey;      // which "Màu riêng" is being picked
     BOOL _pickingScript;      // document picker: script (YES) or backup file (NO)
+    MVCompactPreview *_preview;   // trang có cài đặt giao diện gọn: xem trước ở đầu trang
+    CGFloat _previewWidth;
 }
 
 #pragma mark Spec and values
@@ -350,6 +353,7 @@ static NSString *MVClientSettingsPath(void) {
         [s writeToFile:MVClientSettingsPath() atomically:YES];
     }
     if (self.onChange) self.onChange(key, value);
+    if (_preview && [MVCompactPreview affectsPreview:key]) [self _refreshPreview];
 }
 
 #pragma mark View
@@ -371,6 +375,29 @@ static NSString *MVClientSettingsPath(void) {
     note.frame = CGRectMake(0, 0, sz.width, sz.height + 24);
     self.tableView.tableFooterView = note;
     [self _load];
+    // trang có màu / cỡ / viền của giao diện gọn: xem trước ở đầu trang, đổi là thấy ngay
+    BOOL compact = NO;
+    for (MVSettingsSection *sec in _sections) for (NSDictionary *it in sec.rows) {
+        NSString *k = it[@"key"] ?: it[@"colorKey"];
+        if ([k isKindOfClass:NSString.class] && ([k hasPrefix:@"cc"] || [k isEqualToString:@"compactUI"] || [k isEqualToString:@"colorAccent"])) compact = YES;
+    }
+    if (compact) _preview = [MVCompactPreview new];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = self.tableView.bounds.size.width;
+    if (_preview && w > 0 && fabs(w - _previewWidth) > 0.5) [self _refreshPreview];
+}
+
+- (void)_refreshPreview {
+    if (!_preview) return;
+    CGFloat w = self.tableView.bounds.size.width;
+    if (w <= 0) return;
+    _previewWidth = w;
+    [MVCompactPreview applyPrefs:_values];
+    [_preview rebuildForWidth:w];
+    self.tableView.tableHeaderView = _preview;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sections.count; }

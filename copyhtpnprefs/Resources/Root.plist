@@ -1370,7 +1370,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Giao diện gọn: thư mục nằm trên thanh tiêu đề (chạm để mở cây thư mục), 3 thư mục ⭐ hay dùng ra ngoài, thẻ tin gọn chọn riêng ảnh. Màu bên dưới chỉnh từng ô, chữ, viền; chưa chọn thì dùng tông bàn phím (xanh ngọc, chữ đỏ, viền neon). Mở lại bảng để thấy màu mới.</string>
+			<string>Giao diện gọn: thư mục nằm trên thanh tiêu đề (chạm để mở cây thư mục), 3 thư mục ⭐ hay dùng ra ngoài, thẻ tin gọn chọn riêng ảnh. Màu bên dưới chỉnh từng ô, chữ, viền; chưa chọn thì dùng tông bàn phím (xanh ngọc, chữ đỏ, viền neon). Mở lại bảng để thấy màu mới. Có hình XEM TRƯỚC đổi ngay khi chỉnh: mở ⚙︎ ngay trong bảng CopyHTPN rồi vào mục này.</string>
 			<key>label</key>
 			<string>Giao diện gọn</string>
 			<key>page</key>

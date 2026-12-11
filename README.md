@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Xem trước khi chỉnh giao diện (v1.0.0 beta 204)
+- ⚙︎ trong bảng → trang có mục Giao diện gọn: đầu trang có hình XEM TRƯỚC (thanh trên cùng, tab, ô NC/CC, 2 thẻ tin mẫu có ảnh, thông số, nút) — đổi màu / cỡ / viền / bo góc / kiểu nút là hình đổi ngay
+
 ### Tuỳ chỉnh khung / viền / bo góc, chọn chữ-ảnh vào Gom (v1.0.0 beta 203)
 - Cài đặt → Giao diện gọn: viền nút (0,5–3), viền khung thẻ (0,5–3), bo góc nút / thẻ / ảnh, đệm trong thẻ, khoảng cách thẻ, kiểu nút (viền neon · đặc màu · chỉ viền)
 - Ô NC / CC / … chứa luôn thư mục con: chạm ô → menu chọn thư mục (bỏ hàng chip thư mục con cho gọn)

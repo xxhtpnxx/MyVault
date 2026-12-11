@@ -448,6 +448,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
 // ảnh k của tin: ảnh nhỏ có sẵn (trong app chỉ 4 ảnh đầu), không có thì ảnh lớn SpringBoard gửi sang
 - (void)_load:(MVItem *)item index:(NSUInteger)k into:(UIImageView *)iv side:(CGFloat)side {
+    if (self.previewImage) { iv.image = self.previewImage; return; }
     [self _load:item index:k into:iv side:side attempt:0];
 }
 

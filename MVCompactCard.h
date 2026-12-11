@@ -31,4 +31,5 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @property (nonatomic, copy) void (^onCheck)(void);
 @property (nonatomic, copy) void (^onShare)(UIView *source);
 @property (nonatomic, copy) UIMenu *(^moreMenu)(void);           // nút ··· (cùng menu như nhấn giữ)
+@property (nonatomic, strong) UIImage *previewImage;              // xem trước trong Cài đặt: ảnh mẫu, không đọc file
 @end

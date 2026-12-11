@@ -103,7 +103,7 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 extern int gMVTheme;
 // Own colours ("Màu riêng" in Settings), per role: 0 = use the theme, else 0x01RRGGBB
 // 0–5: nền (theo "Màu nền"); 6–21: giao diện gọn (mặc định tông bàn phím: xanh ngọc, chữ đỏ, viền neon)
-#define MV_COLOR_ROLES 27
+#define MV_COLOR_ROLES 30
 extern uint32_t gMVCustomColor[MV_COLOR_ROLES];
 static inline UIColor *MVThemeColor(int role) {
     if (role < 0 || role >= MV_COLOR_ROLES) role = 0;
@@ -118,6 +118,7 @@ static inline UIColor *MVThemeColor(int role) {
             0x2A2A31,                                           // viền thẻ tin
             0x3BE05A, 0x5CC9D1, 0xF5C02E, 0x8AB4FF,             // thông số: giá, m², tầng, thông số phụ
             0xB58CFF,                                           // ô "🖼 n ▾" (số ảnh)
+            0xFFB938, 0x8AB4FF, 0xC9C9D3,                       // dòng dưới thẻ: số thứ tự, ngày, giờ
         };
         unsigned int h = ui[role - 6];
         return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
@@ -156,6 +157,9 @@ static inline UIColor *MVThemeColor(int role) {
 #define MVColorSpecFloor  MVThemeColor(24)
 #define MVColorSpecExtra  MVThemeColor(25)   // thông số phụ: chỉ dùng khi tự chọn màu, không thì mỗi loại 1 màu
 #define MVColorPhotoBtn   MVThemeColor(26)
+#define MVColorMetaNum    MVThemeColor(27)
+#define MVColorMetaDate   MVThemeColor(28)
+#define MVColorMetaTime   MVThemeColor(29)
 static inline BOOL MVHasCustomColor(int role) { return role >= 0 && role < MV_COLOR_ROLES && (gMVCustomColor[role] & 0x01000000); }
 // nền tối pha màu cho nút viền neon
 static inline UIColor *MVDeep(UIColor *c) {
@@ -165,7 +169,7 @@ static inline UIColor *MVDeep(UIColor *c) {
 }
 // Giao diện gọn (thư mục trên thanh tiêu đề, thẻ tin gọn). Cài đặt "compactUI", mặc định bật
 extern BOOL gMVCompactUI;
-// Giao diện gọn: chạm vào tin = mở toàn bộ nội dung (có nút Dán tin). Tắt: chạm = dán ngay như cũ. Cài đặt "ccTapToView"
+// Giao diện gọn: chạm vào tin = mở toàn bộ nội dung (có nút Dán tin). Tắt (mặc định): chạm = dán ngay. Cài đặt "ccTapToView"
 extern BOOL gMVTapToView;
 // Giao diện gọn — hình dáng chỉnh trong Cài đặt (mục "Giao diện gọn · khung & viền")
 extern CGFloat gMVBorderW;      // viền nút / ô / chip ("ccBorder", 0,5–3)
@@ -176,6 +180,7 @@ extern CGFloat gMVThumbRadius;  // bo góc ảnh ("ccThumbRadius", 0–22)
 extern CGFloat gMVCardPad;      // đệm trong thẻ ("ccCardPad", 4–16)
 extern CGFloat gMVCardGap;      // khoảng cách giữa 2 thẻ ("ccCardGap", 0–16)
 extern NSInteger gMVBtnStyle;   // kiểu nút ("ccBtnStyle"): 0 viền neon nền tối · 1 đặc màu · 2 chỉ viền nền trong
+extern BOOL gMVShowDate;        // dòng dưới thẻ có ngày ("ccShowDate", mặc định bật)
 static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     CGFloat (^num)(NSString *, CGFloat, CGFloat, CGFloat) = ^CGFloat(NSString *k, CGFloat d, CGFloat lo, CGFloat hi) {
         id v = get(k);
@@ -190,6 +195,8 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVCardPad = num(@"ccCardPad", 9, 4, 16);
     gMVCardGap = num(@"ccCardGap", 8, 0, 16);
     gMVBtnStyle = (NSInteger)num(@"ccBtnStyle", 0, 0, 2);
+    gMVShowDate = num(@"ccShowDate", 1, 0, 1) > 0.5;
+    gMVTapToView = num(@"ccTapToView", 0, 0, 1) > 0.5;
 }
 // màu nút theo kiểu nút: nền, chữ / biểu tượng
 static inline UIColor *MVBtnBG(UIColor *c) {
@@ -217,7 +224,8 @@ static inline NSArray<NSString *> *MVCustomColorKeys(void) {
              @"colorBtnMenu", @"colorBtnFolder", @"colorBtnGear", @"colorBtnDone",
              @"colorPin1", @"colorPin2", @"colorPin3",
              @"colorIconCheck", @"colorIconShare", @"colorIconStamp", @"colorIconDelete", @"colorCardBorder",
-             @"colorSpecPrice", @"colorSpecArea", @"colorSpecFloor", @"colorSpecExtra", @"colorPhotoBtn"];
+             @"colorSpecPrice", @"colorSpecArea", @"colorSpecFloor", @"colorSpecExtra", @"colorPhotoBtn",
+             @"colorMetaNum", @"colorMetaDate", @"colorMetaTime"];
 }
 static inline uint32_t MVParseHexColor(id v) {
     if (![v isKindOfClass:NSString.class] || [(NSString *)v length] < 6) return 0;

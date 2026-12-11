@@ -4,6 +4,13 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Chạm = dán, tick riêng chữ / ảnh, ▲▼ (v1.0.0 beta 205)
+- Chạm phần chữ của thẻ = dán tin luôn; chạm ảnh = dán ảnh luôn (cài đặt "Chạm tin = xem toàn bộ" tắt mặc định)
+- Ô tick riêng: ô vuông cạnh tiêu đề = chọn chữ, ô ở góc ảnh = chọn ảnh (ô trống → tô màu + ✓). Chọn là vào nhóm Gom · Gộp · Chia sẻ · Dán
+- Cột phải mỗi thẻ: ▲ lên · 👁 xem toàn bộ nội dung · ▼ xuống
+- Dòng dưới: #số · ngày · giờ, mỗi phần 1 màu (chỉnh trong Cài đặt), bật/tắt ngày
+- Sửa Gộp: nhận cả "cả bộ tin" (chữ có sẵn ảnh) làm nguồn ảnh; báo rõ đang chọn mấy phần chữ / ảnh
+
 ### Xem trước khi chỉnh giao diện (v1.0.0 beta 204)
 - ⚙︎ trong bảng → trang có mục Giao diện gọn: đầu trang có hình XEM TRƯỚC (thanh trên cùng, tab, ô NC/CC, 2 thẻ tin mẫu có ảnh, thông số, nút) — đổi màu / cỡ / viền / bo góc / kiểu nút là hình đổi ngay
 

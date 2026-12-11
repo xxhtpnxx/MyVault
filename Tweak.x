@@ -159,7 +159,6 @@ static void MVLoadPrefs(void) {
     gMVTheme = [MVPref(@"theme", @0) intValue];
     for (int k = 0; k < MV_COLOR_ROLES; k++) gMVCustomColor[k] = MVParseHexColor(MVPref(MVCustomColorKeys()[k], @""));
     gMVCompactUI = [MVPref(@"compactUI", @YES) boolValue];
-    gMVTapToView = [MVPref(@"ccTapToView", @YES) boolValue];
     MVApplyCompactPrefs(^id(NSString *k) { return MVPref(k, nil); });
     [MVCompactCard setChipFont:[MVPref(@"ccChipFont", @11) doubleValue] actionHeight:[MVPref(@"ccActHeight", @34) doubleValue]
                       iconSize:[MVPref(@"ccIconSize", @24) doubleValue] thumbSize:[MVPref(@"ccThumbSize", @84) doubleValue]];

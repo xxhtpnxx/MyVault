@@ -116,6 +116,7 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSMutableDictionary<NSString *, NSNumber *> *_photoMode;            // uid -> 1 chọn cả ảnh · 2 chọn từng ảnh
     NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *_photoPicked;   // uid -> ảnh đã tick (thứ tự dán)
     NSArray<NSNumber *> *_pasteIdx;           // dán vài ảnh của _pasteItem
+    NSMutableDictionary<NSString *, NSNumber *> *_gatherRole;   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
 }
 - (void)_shapeSidebar;
 - (void)_setNavMenu:(UIMenu *)m;
@@ -305,6 +306,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs;
 - (void)_mergeGathered;
 - (void)_compactAutoMerge;
-- (void)_compactGather:(MVItem *)item on:(BOOL)on;
+- (void)_compactGather:(MVItem *)item on:(BOOL)on role:(NSInteger)role;
+- (void)_compactPasteRowAt:(NSIndexPath *)ip;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

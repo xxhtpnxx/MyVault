@@ -84,6 +84,7 @@ static UIView *MVPChip(NSString *title, UIColor *c, BOOL filled) {
     c.previewImage = MVPreviewRoom();
     [c configureText:text photos:photos number:12 folder:nil mode:mode picked:@[]];
     [c setCheckState:(mode ? 0 : 1) order:0];
+    [c setMoveUp:YES down:YES];
     c.userInteractionEnabled = NO;
     c.frame = CGRectMake(0, 0, w, 200);
     [c layoutIfNeeded];

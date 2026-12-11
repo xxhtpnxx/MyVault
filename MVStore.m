@@ -12,7 +12,8 @@
 int gMVTheme = 0;
 uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
 BOOL gMVCompactUI = YES;
-BOOL gMVTapToView = YES;
+BOOL gMVTapToView = NO;
+BOOL gMVShowDate = YES;
 CGFloat gMVBorderW = 1.5, gMVCardBorderW = 1, gMVRadius = 5, gMVCardRadius = 12, gMVThumbRadius = 7, gMVCardPad = 9, gMVCardGap = 8;
 NSInteger gMVBtnStyle = 0;
 
@@ -1291,7 +1292,8 @@ static NSData *MVFreshJPEG(NSData *src) {
 }
 
 - (void)_attachImagesOf:(MVItem *)img toItem:(MVItem *)text tag:(NSString *)tag {
-    if (!img || !text || img == text || img.type != MVItemTypeImage || text.type == MVItemTypeImage || !tag) return;
+    // nguồn: tin ảnh hoặc "cả bộ tin" (chữ có sẵn ảnh) — lấy ảnh của nó gắn vào tin chữ
+    if (!img || !text || img == text || img.imageCount == 0 || text.type == MVItemTypeImage || !tag) return;
     [self _send:@{ @"op": @"attach", @"uid": text.uid, @"image": img.uid, @"tag": tag }];
     // The photo item stays as it is (still usable on its own): the bundle gets its own
     // copies of the files, named from the bundle's uid so app and SpringBoard agree.

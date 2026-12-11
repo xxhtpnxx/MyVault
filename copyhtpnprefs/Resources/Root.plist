@@ -1398,13 +1398,13 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
-			<true/>
+			<false/>
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
 			<string>ccTapToView</string>
 			<key>label</key>
-			<string>Chạm tin = xem toàn bộ nội dung</string>
+			<string>Chạm tin = xem toàn bộ (tắt: chạm là dán)</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>
@@ -1657,6 +1657,58 @@
 			<string>colorPhotoBtn</string>
 			<key>label</key>
 			<string>Ô số ảnh 🖼 n ▾</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorMetaNum</string>
+			<key>label</key>
+			<string>Dòng dưới · số thứ tự</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorMetaDate</string>
+			<key>label</key>
+			<string>Dòng dưới · ngày</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorMetaTime</string>
+			<key>label</key>
+			<string>Dòng dưới · giờ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccShowDate</string>
+			<key>label</key>
+			<string>Hiện ngày cạnh giờ</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>

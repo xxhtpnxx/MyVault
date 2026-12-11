@@ -190,7 +190,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark - Thẻ
 
 @implementation MVCompactCard {
-    UIView *_card, *_thumbBox, *_badge, *_textZone;
+    UIView *_card, *_thumbBox, *_textZone;
+    MVHitButton *_photoTick, *_up, *_down, *_view;
+    UIStackView *_moveCol;
     UIImageView *_thumb, *_ph;
     UILabel *_title, *_extra, *_meta, *_pickLabel, *_body;
     MVHitButton *_countBtn, *_check, *_share, *_more, *_pickAll, *_collapse, *_textTick;
@@ -244,16 +246,14 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _ph.contentMode = UIViewContentModeCenter;
     _ph.translatesAutoresizingMaskIntoConstraints = NO;
     [_thumbBox addSubview:_ph];
-    _badge = [UIView new];
-    _badge.layer.cornerRadius = 11;
-    _badge.layer.borderWidth = 2;
-    _badge.layer.borderColor = UIColor.whiteColor.CGColor;
-    _badge.translatesAutoresizingMaskIntoConstraints = NO;
-    UIImageView *ck = [[UIImageView alloc] initWithImage:MVCCSym(@"checkmark", 10, UIImageSymbolWeightHeavy)];
-    ck.tag = 7;
-    ck.translatesAutoresizingMaskIntoConstraints = NO;
-    [_badge addSubview:ck];
-    [_thumbBox addSubview:_badge];
+    // ô tick phần ảnh ở góc ảnh (chạm phần còn lại của ảnh = dán ảnh)
+    _photoTick = [MVHitButton buttonWithType:UIButtonTypeCustom];
+    _photoTick.hitOutset = 10;
+    _photoTick.layer.cornerCurve = kCACornerCurveContinuous;
+    _photoTick.translatesAutoresizingMaskIntoConstraints = NO;
+    _photoTick.accessibilityLabel = @"Chọn phần ảnh";
+    [_photoTick addTarget:self action:@selector(_photoTickTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_thumbBox addSubview:_photoTick];
     _thumbW = [_thumbBox.widthAnchor constraintEqualToConstant:gCCThumb];
     _thumbH = [_thumbBox.heightAnchor constraintEqualToConstant:gCCThumb];
     _thumbH.priority = 999;
@@ -262,9 +262,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [_thumb.topAnchor constraintEqualToAnchor:_thumbBox.topAnchor], [_thumb.bottomAnchor constraintEqualToAnchor:_thumbBox.bottomAnchor],
         [_thumb.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor], [_thumb.trailingAnchor constraintEqualToAnchor:_thumbBox.trailingAnchor],
         [_ph.centerXAnchor constraintEqualToAnchor:_thumbBox.centerXAnchor], [_ph.centerYAnchor constraintEqualToAnchor:_thumbBox.centerYAnchor],
-        [_badge.topAnchor constraintEqualToAnchor:_thumbBox.topAnchor constant:5], [_badge.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor constant:5],
-        [_badge.widthAnchor constraintEqualToConstant:22], [_badge.heightAnchor constraintEqualToConstant:22],
-        [ck.centerXAnchor constraintEqualToAnchor:_badge.centerXAnchor], [ck.centerYAnchor constraintEqualToAnchor:_badge.centerYAnchor],
+        [_photoTick.topAnchor constraintEqualToAnchor:_thumbBox.topAnchor constant:5], [_photoTick.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor constant:5],
+        [_photoTick.widthAnchor constraintEqualToConstant:24], [_photoTick.heightAnchor constraintEqualToConstant:24],
     ]];
     [_thumbBox addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTapped)]];
 
@@ -331,8 +330,24 @@ static UIColor *MVCCColorFor(NSString *kind) {
     right.spacing = 5;
     right.alignment = UIStackViewAlignmentFill;
     _textZone = right;
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, right ]];
-    top.spacing = 10;
+    // cột phải: ▲ · 👁 xem toàn bộ · ▼
+    _up = MVCCIcon(@"chevron.up");
+    _view = MVCCIcon(@"eye");
+    _down = MVCCIcon(@"chevron.down");
+    _up.accessibilityLabel = @"Lên"; _down.accessibilityLabel = @"Xuống"; _view.accessibilityLabel = @"Xem toàn bộ nội dung";
+    [_up addTarget:self action:@selector(_upTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_down addTarget:self action:@selector(_downTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_view addTarget:self action:@selector(_viewTapped) forControlEvents:UIControlEventTouchUpInside];
+    for (UIButton *b in @[ _up, _view, _down ]) {
+        NSLayoutConstraint *w = [b.widthAnchor constraintEqualToConstant:gCCIcon], *h = [b.heightAnchor constraintEqualToConstant:gCCIcon];
+        w.active = h.active = YES;
+        [_iconSizes addObjectsFromArray:@[ w, h ]];
+    }
+    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _up, _view, _down ]];
+    _moveCol.axis = UILayoutConstraintAxisVertical;
+    _moveCol.spacing = 5;
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, right, _moveCol ]];
+    top.spacing = 8;
     top.alignment = UIStackViewAlignmentTop;
 
     // lưới ảnh: "Đã chọn k/n ảnh" · Chọn tất cả · Thu gọn
@@ -404,6 +419,17 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+- (void)_photoTickTapped { if (self.onPhotoTick) self.onPhotoTick(); }
+- (void)_upTapped { if (self.onMove) self.onMove(-1); }
+- (void)_downTapped { if (self.onMove) self.onMove(1); }
+- (void)_viewTapped { if (self.onView) self.onView(); }
+
+- (void)setMoveUp:(BOOL)up down:(BOOL)down {
+    _up.hidden = !up && !down;
+    _down.hidden = !up && !down;
+    _up.enabled = up; _down.enabled = down;
+    _up.alpha = up ? 1 : 0.3; _down.alpha = down ? 1 : 0.3;
+}
 - (void)_textTickTapped { if (self.onTextTick) self.onTextTick(); }
 - (void)_countTapped { if (self.onCount) self.onCount(); }
 - (void)_pickAllTapped { if (self.onPickAll) self.onPickAll(); }
@@ -421,7 +447,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     _thumb.image = nil;
-    self.onThumb = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
+    self.onThumb = nil; self.onPhotoTick = nil; self.onView = nil; self.onMove = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
     self.onAction = nil; self.onCheck = nil; self.onShare = nil; self.moreMenu = nil;
 }
 
@@ -579,6 +605,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
 #pragma mark Configure
 
+// ô tick kiểu hộp: chưa chọn = ô vuông trống (nền tối, viền màu), đã chọn = tô màu + ✓ trắng, viền trắng
+- (void)_styleTick:(UIButton *)b on:(BOOL)on color:(UIColor *)c mark:(UIColor *)mark {
+    b.layer.borderWidth = MAX(1.5, gMVBorderW + 0.5);
+    b.layer.borderColor = (on ? UIColor.whiteColor : c).CGColor;
+    b.backgroundColor = on ? c : [UIColor colorWithWhite:0 alpha:0.55];
+    b.tintColor = on ? mark : c;
+    [b setImage:(on ? MVCCSym(@"checkmark", 12, UIImageSymbolWeightHeavy) : nil) forState:UIControlStateNormal];
+    b.layer.shadowColor = c.CGColor;
+    b.layer.shadowOpacity = on ? 0.7 : 0;
+    b.layer.shadowRadius = 4;
+    b.layer.shadowOffset = CGSizeZero;
+}
+
 - (void)_styleAct:(MVHitButton *)b title:(NSString *)title color:(UIColor *)c filled:(BOOL)filled enabled:(BOOL)en {
     [b setTitle:title forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont systemFontOfSize:MIN(14, MAX(10, gCCAct * 0.36)) weight:UIFontWeightBold];
@@ -613,7 +652,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_more setImage:MVCCSym(@"ellipsis", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
 
     // hình dáng theo cài đặt: viền, bo góc, đệm, khoảng cách
-    for (UIView *v in @[ _share, _more, _check, _countBtn, _textTick, _pickAll ]) { v.layer.borderWidth = gMVBorderW; v.layer.cornerRadius = gMVRadius; }
+    for (UIView *v in @[ _share, _more, _check, _countBtn, _textTick, _pickAll, _up, _down, _view, _photoTick ]) { v.layer.borderWidth = gMVBorderW; v.layer.cornerRadius = gMVRadius; }
     for (UIView *v in _actBtns) { v.layer.borderWidth = gMVBorderW; v.layer.cornerRadius = gMVRadius + 1; }
     _card.layer.cornerRadius = gMVCardRadius;
     _thumbBox.layer.cornerRadius = gMVThumbRadius;
@@ -642,28 +681,23 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _ph.hidden = _n > 0;
     if (_n) [self _load:photos index:0 into:_thumb side:gCCThumb];
     BOOL allOn = mode == 1 || (mode == 2 && picked.count == _n);
-    BOOL textOnly = _n == 0 && hasText;                    // tin chỉ có chữ: ô vuông bên trái = ô tick phần chữ
-    _badge.hidden = !(allOn || (textOnly && textMode));
-    _badge.backgroundColor = textOnly ? MVColorIconShare : acc;
-    [_badge viewWithTag:7].tintColor = textOnly ? UIColor.whiteColor : accText;
-    _thumbBox.layer.borderWidth = (mode == 1 || (textOnly && textMode)) ? 3 : (textOnly ? gMVBorderW : 0);
-    _thumbBox.layer.borderColor = (textOnly ? MVColorIconShare : acc).CGColor;
-    _thumbBox.backgroundColor = textOnly ? (textMode ? MVDeep(MVColorIconShare) : MVBtnBG(MVColorIconShare)) : [UIColor colorWithWhite:0.16 alpha:1];
-    _ph.tintColor = textOnly ? MVBtnFG(MVColorIconShare) : sub;
-    _thumbBox.accessibilityLabel = textOnly ? @"Chọn phần chữ" : @"Chọn cả ảnh";
+    BOOL textOnly = _n == 0 && hasText;
+    // ô tick phần ảnh: ô vuông trống viền trắng · đã chọn: tô màu chọn + ✓
+    _photoTick.hidden = _n == 0 || mode == 2;
+    [self _styleTick:_photoTick on:allOn color:acc mark:accText];
+    _thumbBox.layer.borderWidth = mode == 1 ? 3 : 0;
+    _thumbBox.layer.borderColor = acc.CGColor;
+    _thumbBox.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
+    _ph.tintColor = textOnly ? MVColorIconShare : sub;
+    _thumbBox.accessibilityLabel = textOnly ? @"Dán tin" : @"Dán ảnh";
 
     // tiêu đề + ○ chọn chữ
     NSString *title = [MVCardCell cardTitleForItem:text];
     if (!title.length) title = _n ? [NSString stringWithFormat:@"%lu ảnh", (unsigned long)_n] : @"(trống)";
     _title.text = title;
     _title.textColor = text.type == MVItemTypeURL ? UIColor.linkColor : txt;
-    _textTick.hidden = !hasText || photoMode || _n == 0;    // tin chỉ chữ: dùng ô vuông bên trái
-    UIColor *tc = MVColorIconShare;
-    _textTick.layer.borderColor = (textMode ? UIColor.whiteColor : tc).CGColor;
-    _textTick.backgroundColor = textMode ? tc : MVBtnBG(tc);
-    _textTick.tintColor = textMode ? UIColor.whiteColor : MVBtnFG(tc);
-    [_textTick setImage:(textMode ? MVCCSym(@"checkmark", 13, UIImageSymbolWeightHeavy) : MVCCSym(@"text.alignleft", 12, UIImageSymbolWeightBold))
-               forState:UIControlStateNormal];
+    _textTick.hidden = !hasText || photoMode;              // ô tick phần chữ cạnh tiêu đề
+    [self _styleTick:_textTick on:textMode color:MVColorIconShare mark:UIColor.whiteColor];
 
     // thông số: chính có khung, phụ nhỏ
     NSArray *extras = nil;
@@ -710,15 +744,21 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_countBtn setTitleColor:cc forState:UIControlStateNormal];
     _countBtn.accessibilityLabel = [NSString stringWithFormat:@"%lu ảnh, %@", (unsigned long)_n, open ? @"thu gọn" : @"chọn từng ảnh"];
 
-    // #số · thư mục · giờ
-    static NSDateFormatter *df;
-    if (!df) { df = [NSDateFormatter new]; df.dateFormat = @"HH:mm"; }
-    NSMutableArray *bits = [NSMutableArray array];
-    if (number > 0) [bits addObject:[NSString stringWithFormat:@"#%ld", (long)number]];
-    if (folderName.length) [bits addObject:folderName];
-    if (main.date) [bits addObject:[df stringFromDate:main.date]];
-    _meta.text = [bits componentsJoinedByString:@" · "];
-    _meta.textColor = sub;
+    // #số · thư mục · ngày · giờ — mỗi phần 1 màu (chỉnh trong Cài đặt)
+    static NSDateFormatter *tf, *dfm;
+    if (!tf) { tf = [NSDateFormatter new]; tf.dateFormat = @"HH:mm"; dfm = [NSDateFormatter new]; dfm.dateFormat = @"dd/MM"; }
+    NSMutableAttributedString *meta = [NSMutableAttributedString new];
+    UIFont *mf = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    void (^addBit)(NSString *, UIColor *) = ^(NSString *t, UIColor *c) {
+        if (!t.length) return;
+        if (meta.length) [meta appendAttributedString:[[NSAttributedString alloc] initWithString:@" · " attributes:@{ NSFontAttributeName: mf, NSForegroundColorAttributeName: sub }]];
+        [meta appendAttributedString:[[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: mf, NSForegroundColorAttributeName: c }]];
+    };
+    if (number > 0) addBit([NSString stringWithFormat:@"#%ld", (long)number], MVColorMetaNum);
+    if (folderName.length) addBit(folderName, sub);
+    if (main.date && gMVShowDate) addBit([dfm stringFromDate:main.date], MVColorMetaDate);
+    if (main.date) addBit([tf stringFromDate:main.date], MVColorMetaTime);
+    _meta.attributedText = meta;
 
     // ✓ · chia sẻ · ··· (ẩn khi đang thao tác ảnh / chữ)
     MVCCTint(_share, MVColorIconShare);
@@ -734,6 +774,14 @@ static UIColor *MVCCColorFor(NSString *kind) {
     }
     _more.hidden = mode != 0;
     if (mode != 0) _check.hidden = YES;
+    MVCCTint(_view, MVColorAccent);
+    MVCCTint(_up, MVColorPin(2));
+    MVCCTint(_down, MVColorPin(2));
+    _view.hidden = !hasText || (mode != 0 && mode != 4);
+    [_view setImage:MVCCSym(mode == 4 ? @"eye.slash" : @"eye", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_up setImage:MVCCSym(@"chevron.up", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+    [_down setImage:MVCCSym(@"chevron.down", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+    _moveCol.hidden = mode == 2 || (_up.hidden && _view.hidden);
 
     // lưới ảnh
     _gridHead.hidden = !open;

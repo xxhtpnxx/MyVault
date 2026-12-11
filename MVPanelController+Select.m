@@ -73,7 +73,7 @@
 
 - (void)_toggleGather:(MVItem *)i {
     // tick từng ô (cả khi tin nằm trong cặp chữ + ảnh); Gom / Dán vẫn xếp chữ trước ảnh
-    if ([_gatherUIDs containsObject:i.uid]) [_gatherUIDs removeObject:i.uid]; else [_gatherUIDs addObject:i.uid];
+    if ([_gatherUIDs containsObject:i.uid]) { [_gatherUIDs removeObject:i.uid]; [_gatherRole removeObjectForKey:i.uid]; } else [_gatherUIDs addObject:i.uid];
     [[UISelectionFeedbackGenerator new] selectionChanged];
     for (NSIndexPath *ip in _list.indexPathsForVisibleRows) {        // cập nhật số thứ tự tick của các dòng đang thấy
         if (ip.row >= (NSInteger)_data.count) continue;
@@ -89,6 +89,7 @@
     [_gatherUIDs removeAllObjects];
     for (NSString *k in _photoMode.allKeys) if ([_photoMode[k] integerValue] != 4) [_photoMode removeObjectForKey:k];   // bỏ chọn chữ / ảnh
     [_photoPicked removeAllObjects];
+    [_gatherRole removeAllObjects];
     [self _updateGatherBar];
     [_list reloadData];
 }

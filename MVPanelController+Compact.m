@@ -417,32 +417,55 @@ static MVItem *MVTextOnly(MVItem *text) {
 
     __weak typeof(self) ws = self;
     __weak MVCompactCard *wc = c;
-    c.onThumb = ^{
+    c.onThumb = ^{                                         // chạm ảnh = dán ảnh luôn · tin chỉ chữ: chạm ô trái = dán tin
         __strong typeof(ws) s = ws;
         if (!s) return;
-        if (!n) {                                          // tin chỉ có chữ: ô vuông bên trái = tick phần chữ
-            if (text.text.length) [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
+        if (!n) {
+            NSIndexPath *now = [s->_list indexPathForCell:wc];
+            if (now) [s _compactPasteRowAt:now];
             return;
         }
+        NSMutableArray<NSNumber *> *all = [NSMutableArray array];
+        for (NSUInteger k = 0; k < n; k++) [all addObject:@(k)];
+        [s _compactSetMode:0 forKey:key photos:nil];
+        [s _compactPastePhotos:photos indexes:all];
+    };
+    c.onPhotoTick = ^{                                     // ô tick góc ảnh: chọn phần ảnh (vào nhóm Gom / Gộp)
+        __strong typeof(ws) s = ws;
+        if (!s || !n) return;
         [[UISelectionFeedbackGenerator new] selectionChanged];
         BOOL on = mode != 1;
         [s _compactSetMode:(on ? 1 : 0) forKey:key photos:photos];
-        [s _compactGather:photos on:on];                   // chọn ảnh = tick vào nhóm Gom / Gộp
-        if (on && text && text != photos) [s _compactGather:text on:NO];
+        [s _compactGather:photos on:on role:2];
+        if (on && text && text != photos) [s _compactGather:text on:NO role:0];
         [s _compactReloadCell:wc];
+    };
+    c.onView = ^{ [ws _compactToggleView:i]; };
+    BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
+    NSRange unit = [self _unitAt:ip.row];
+    [c setMoveUp:(canMove && unit.location > 0) down:(canMove && (NSInteger)NSMaxRange(unit) < (NSInteger)_data.count)];
+    c.onMove = ^(NSInteger dir) {                          // ▲▼: đổi chỗ với tin bên cạnh (cặp chữ + ảnh đi cùng)
+        __strong typeof(ws) s = ws;
+        if (!s || ![s _canReorderList]) return;
+        NSUInteger k = [s->_data indexOfObject:i];
+        if (k == NSNotFound) return;
+        NSInteger to = (NSInteger)k + dir;
+        if (to < 0 || to >= (NSInteger)s->_data.count) return;
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        [s _moveUnitAt:(NSInteger)k dir:dir];
     };
     c.onTextTick = ^{
         __strong typeof(ws) s = ws;
         if (!s || !text.text.length) return;
         [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
-        if (photos && photos != text) [s _compactGather:photos on:NO];
+        if (photos && photos != text) [s _compactGather:photos on:NO role:0];
     };
     c.onCount = ^{
         __strong typeof(ws) s = ws;
         if (!s || !n) return;
         [[UISelectionFeedbackGenerator new] selectionChanged];
         [s _compactSetMode:(mode == 2 ? 0 : 2) forKey:key photos:photos];
-        [s _compactGather:photos on:NO];
+        [s _compactGather:photos on:NO role:0];
         [s _compactReloadCell:wc];
     };
     c.onTick = ^(NSInteger k) {
@@ -595,12 +618,14 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
 - (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs {
     MVStore *store = [MVStore shared];
     NSMutableArray *done = [NSMutableArray array];
+    NSMutableArray *gone = [NSMutableArray array];
     for (MVItem *img in imgs) {
-        if (img.type != MVItemTypeImage || img == text) continue;
+        if (!img.imageCount || img == text) continue;
         [store attachImagesOf:img toItem:text];
         [done addObject:img];
+        if (img.type == MVItemTypeImage) [gone addObject:img];   // tin ảnh riêng → Thùng rác; "cả bộ tin" giữ nguyên chữ của nó
     }
-    if (done.count) [store deleteItems:done];
+    if (gone.count) [store deleteItems:gone];
     return done.count;
 }
 
@@ -611,14 +636,25 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
     for (NSString *uid in _gatherUIDs) {
         MVItem *i = [store itemWithUID:uid];
         if (!i) continue;
-        if (i.type == MVItemTypeImage) [imgs addObject:i]; else [texts addObject:i];
+        NSInteger role = [_gatherRole[uid] integerValue];
+        if (role == 2 || (!role && i.type == MVItemTypeImage)) { if (i.imageCount) [imgs addObject:i]; }   // cho ảnh (tin ảnh / cả bộ tin)
+        else if (i.type != MVItemTypeImage) [texts addObject:i];                                           // nhận ảnh
+    }
+    // tick ✓ cả cặp chữ + ảnh của chính nó: chữ nhận, ảnh cho
+    if (texts.count > 1) {
+        NSMutableArray *withText = [NSMutableArray array];
+        for (MVItem *t in texts) if ([_gatherRole[t.uid] integerValue] == 1) [withText addObject:t];
+        if (withText.count == 1) texts = withText;
     }
     if (texts.count != 1 || !imgs.count) {
-        MVAlertSimple(self, @"Gộp tin", @"Tick 1 tin chữ và ít nhất 1 tin ảnh để gộp thành 1 tin (chữ + ảnh).");
+        MVAlertSimple(self, @"Gộp tin", [NSString stringWithFormat:@"Cần 1 phần chữ và ít nhất 1 phần ảnh.\nĐang chọn: %lu phần chữ, %lu phần ảnh.\n\nTick ô vuông cạnh tiêu đề để chọn chữ, ô ở góc ảnh để chọn ảnh.",
+                                             (unsigned long)texts.count, (unsigned long)imgs.count]);
         return;
     }
     NSUInteger n = [self _compactMergeText:texts.firstObject images:imgs];
     [_gatherUIDs removeAllObjects];
+    [_gatherRole removeAllObjects];
+    for (NSString *k in _photoMode.allKeys) if ([_photoMode[k] integerValue] != 4) [_photoMode removeObjectForKey:k];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self _reload];
@@ -690,18 +726,33 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
 
 #pragma mark - Chọn chữ / ảnh = tick vào nhóm Gom · Gộp · Dán · Chia sẻ
 
-- (void)_compactGather:(MVItem *)item on:(BOOL)on {
+// role: 1 phần chữ · 2 phần ảnh (để Gộp biết tin nào nhận, tin nào cho ảnh, kể cả "cả bộ tin")
+- (void)_compactGather:(MVItem *)item on:(BOOL)on role:(NSInteger)role {
     if (!item.uid || !_gatherUIDs) return;
+    if (!_gatherRole) _gatherRole = [NSMutableDictionary dictionary];
     BOOL has = [_gatherUIDs containsObject:item.uid];
     if (on && !has) [_gatherUIDs addObject:item.uid];
     else if (!on && has) [_gatherUIDs removeObject:item.uid];
+    if (on && role) _gatherRole[item.uid] = @(role); else if (!on) [_gatherRole removeObjectForKey:item.uid];
     [self _updateGatherBar];
+}
+
+// chạm phần chữ: dán luôn (như chạm tin kiểu cũ: mẫu {ô}, script khi dán…)
+- (void)_compactPasteRowAt:(NSIndexPath *)ip {
+    if (ip.row >= (NSInteger)_data.count) return;
+    MVItem *picked = _data[ip.row];
+    if (picked.templateFields.count) {
+        __weak typeof(self) ws = self;
+        [self _fillTemplate:picked completion:^(NSString *filled) { [ws _usePicked:picked text:filled]; }];
+        return;
+    }
+    [self _usePicked:picked text:nil];
 }
 
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell {
     [[UISelectionFeedbackGenerator new] selectionChanged];
     [self _compactSetMode:(on ? 3 : 0) forKey:key photos:nil];
-    [self _compactGather:text on:on];
+    [self _compactGather:text on:on role:1];
     [self _compactReloadCell:cell];
 }
 

@@ -214,6 +214,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
 
 + (void)show {
     if (gHostWindow) return;
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;   // SpringBoard dùng bảng riêng
     [MVStore log:@"show (instant=%d)", (int)[MVStore shared].isClient];
 
     MVStore *store = [MVStore shared];

@@ -160,8 +160,10 @@ static MVPanelController *MVFindPanel(UIViewController *vc) {
 
 // Only grab touches on the bubble, or anywhere while the panel is open.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIViewController *pv = self.rootViewController.presentedViewController;
+    if (pv && (pv.isBeingDismissed || pv.view.hidden || !pv.view.window)) return nil;   // bảng đã đóng: không chặn chạm của màn hình chính
     UIView *hit = [super hitTest:point withEvent:event];
-    if (self.rootViewController.presentedViewController) return hit;
+    if (pv) return hit;
     if (hit == self || hit == self.rootViewController.view) return nil;
     return hit;
 }

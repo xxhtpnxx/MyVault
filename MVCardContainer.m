@@ -165,7 +165,7 @@ static BOOL MVHasFirstResponder(UIView *v) {
     CGRect local = [self.view convertRect:kb fromCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
     CGFloat overlap = MAX(0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(local));
     if ([n.name isEqualToString:UIKeyboardWillHideNotification] || local.size.height < 1) overlap = 0;
-    if (!MVHasFirstResponder(self.view)) overlap = 0;   // bàn phím của app bên dưới: bảng đè lên, không né
+    if (self.instant && !MVHasFirstResponder(self.view)) overlap = 0;   // trong app: bàn phím của app bên dưới, bảng đè lên
     _bottom.constant = overlap > 0 ? -(overlap + 6) : -kEdge;
     NSTimeInterval d = [n.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
     [UIView animateWithDuration:(d > 0 ? d : 0.25) animations:^{ [self.view layoutIfNeeded]; }

@@ -4,6 +4,14 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Bộ "Xám dịu" mặc định, tick tròn, thanh nút ngay dưới tin, bảng chọn màu mới (v1.0.0 beta 207)
+- Màu mặc định mới "Xám dịu": nền xám, nút viền xám mảnh, nhấn xanh #0A7C7D · băng giá · xanh da trời · đỏ. Bỏ 15 bộ màu có sẵn cho nhẹ
+- Kiểu nút mới "Dịu" (mặc định): chip thông số nền pha màu nhạt không viền, thư mục hay dùng có chấm màu trước tên
+- Ô tick tròn kiểu ảnh iPhone: chưa tick nền trắng nhạt, đã tick nền xanh đậm + ✓. Tick ảnh ở góc dưới ảnh, tick chữ cạnh nút chia sẻ; bỏ nút ✓ gom cũ
+- Tick xong: thanh Dán · Chia sẻ · Gộp · Gom n · ✕ hiện ngay dưới tin vừa tick (tin đó cuộn khỏi màn hình thì hiện ở đáy bảng)
+- Thông số phụ chọn màu riêng từng chữ: thang máy, ô tô, full đồ, mặt tiền, phòng ngủ
+- Bảng chọn màu mới: dải màu có sẵn + thanh màu, thanh đậm/nhạt, thanh sáng/tối, chạm mã để nhập
+
 ### 15 bộ màu, nút 3D phím, chạm nền trên để đóng (v1.0.0 beta 206)
 - Cài đặt → 🎨 Bộ màu có sẵn: 15 bộ (Neon bàn phím, Xanh đêm, Hổ phách, Synth, Rừng xanh, Sáng iOS, Đỏ bàn phím, Cam neon, Biển ngọc, Chanh trên đen, Than chì, Mint sáng, Hoàng kim, Băng giá, Hoa anh đào). Chọn xong vẫn chỉnh lẻ từng màu được
 - Kiểu nút mới "3D phím (giống bàn phím)": mặt phím bóng, viền bạc, đáy đổ bóng; nút đang chọn là phím màu nổi

@@ -1644,7 +1644,67 @@
 			<key>colorKey</key>
 			<string>colorSpecExtra</string>
 			<key>label</key>
-			<string>Thông số phụ (thang máy, ô tô, full đồ…)</string>
+			<string>Thông số phụ: 1 màu cho tất cả (để trống = mỗi chữ 1 màu)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSpecLift</string>
+			<key>label</key>
+			<string>Thông số phụ · Thang máy</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSpecCar</string>
+			<key>label</key>
+			<string>Thông số phụ · Ô tô / slot ô tô</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSpecSofa</string>
+			<key>label</key>
+			<string>Thông số phụ · Full đồ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSpecMT</string>
+			<key>label</key>
+			<string>Thông số phụ · Mặt tiền</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorSpecPN</string>
+			<key>label</key>
+			<string>Thông số phụ · Phòng ngủ</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>
@@ -2070,7 +2130,7 @@
 			<key>cell</key>
 			<string>PSLinkListCell</string>
 			<key>default</key>
-			<integer>0</integer>
+			<integer>4</integer>
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>detail</key>
@@ -2087,6 +2147,7 @@
 				<string>Đặc màu</string>
 				<string>Chỉ viền (nền trong)</string>
 				<string>3D phím (giống bàn phím)</string>
+				<string>Dịu (viền xám mảnh, mặc định)</string>
 			</array>
 			<key>validValues</key>
 			<array>
@@ -2094,6 +2155,7 @@
 				<integer>1</integer>
 				<integer>2</integer>
 				<integer>3</integer>
+				<integer>4</integer>
 			</array>
 		</dict>
 		<dict>
@@ -2267,16 +2329,6 @@
 			<string>PSGroupCell</string>
 			<key>label</key>
 			<string></string>
-			<key>page</key>
-			<string>panel</string>
-		</dict>
-		<dict>
-			<key>action</key>
-			<string>applyPreset:</string>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>🎨 Bộ màu có sẵn (15 bộ)…</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>

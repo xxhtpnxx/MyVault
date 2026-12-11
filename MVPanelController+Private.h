@@ -309,5 +309,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactAutoMerge;
 - (void)_compactGather:(MVItem *)item on:(BOOL)on role:(NSInteger)role;
 - (void)_compactPasteRowAt:(NSIndexPath *)ip;
+- (BOOL)_compactUpdateStrips;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

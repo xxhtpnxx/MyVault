@@ -7,7 +7,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = CopyHTPN
 
-CopyHTPN_FILES = Tweak.x MVStore.m MVPanelController.m MVPanelController+Compact.m MVCompactCard.m MVCompactPreview.m MVPanelController+Select.m MVPanelController+KhoPair.m MVPanelController+Filter.m MVPanelController+Actions.m MVPanelController+Table.m MVPanelController+Menus.m MVItemCell.m MVCardCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m MVSnapshot.m MVAppHost.m MVCardContainer.m MVLicense.m MVBackup.m MVScriptRunner.m MVExtras.m MVFBPicker.m MVCopyVault.m MVSettingsController.m MVKho.m MVToast.m MVAutoSort.m MVImageTrim.m MVKeyBar.m MVAITemplates.m MVKhach.m MVWatermark.m MVStats.m
+CopyHTPN_FILES = Tweak.x MVStore.m MVPanelController.m MVPanelController+Compact.m MVCompactCard.m MVCompactPreview.m MVColorSheet.m MVPanelController+Select.m MVPanelController+KhoPair.m MVPanelController+Filter.m MVPanelController+Actions.m MVPanelController+Table.m MVPanelController+Menus.m MVItemCell.m MVCardCell.m MVBubbleWindow.m MVTextPrompt.m MVEditorController.m MVEditSession.m MVSearchKeyboard.m MVSnapshot.m MVAppHost.m MVCardContainer.m MVLicense.m MVBackup.m MVScriptRunner.m MVExtras.m MVFBPicker.m MVCopyVault.m MVSettingsController.m MVKho.m MVToast.m MVAutoSort.m MVImageTrim.m MVKeyBar.m MVAITemplates.m MVKhach.m MVWatermark.m MVStats.m
 CopyHTPN_CFLAGS = -fobjc-arc
 CopyHTPN_WEAK_FRAMEWORKS = PhotosUI Contacts
 CopyHTPN_FRAMEWORKS = UIKit Vision CoreText UniformTypeIdentifiers Security JavaScriptCore ImageIO

@@ -171,9 +171,13 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 
 - (UIButton *)_compactChip:(NSString *)title count:(NSInteger)n color:(UIColor *)c filled:(BOOL)filled outline:(BOOL)outline folder:(MVFolder *)f {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-    NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:title attributes:@{
+    BOOL soft = gMVBtnStyle == 4 && !filled;               // kiểu dịu: chấm màu trước tên, chữ trắng, viền xám
+    NSMutableAttributedString *t = [NSMutableAttributedString new];
+    if (soft) [t appendAttributedString:[[NSAttributedString alloc] initWithString:@"● " attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:9 weight:UIFontWeightHeavy], NSForegroundColorAttributeName: c, NSBaselineOffsetAttributeName: @1 }]];
+    [t appendAttributedString:[[NSAttributedString alloc] initWithString:title attributes:@{
         NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy],
-        NSForegroundColorAttributeName: filled ? MVColorAccentText : c }];
+        NSForegroundColorAttributeName: filled ? MVColorAccentText : (soft ? MVColorText : c) }]];
     if (n > 0) [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" %ld", (long)n] attributes:@{
         NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold],
         NSForegroundColorAttributeName: [(filled ? MVColorAccentText : c) colorWithAlphaComponent:0.7] }]];
@@ -540,7 +544,47 @@ static MVItem *MVTextOnly(MVItem *text) {
         [c setCheckState:0 order:0];
         c.onCheck = nil;
     }
+    // thanh nút Dán · Chia sẻ · Gộp · Gom · ✕ ngay dưới tin vừa tick sau cùng
+    NSMutableArray *uids = [NSMutableArray array];
+    for (MVItem *x in @[ i, p ?: i ]) if (x.uid && ![uids containsObject:x.uid]) [uids addObject:x.uid];
+    c.unitUIDs = uids;
+    BOOL owns = _gatherUIDs.count && [self _showsGatherChecks] && [uids containsObject:_gatherUIDs.lastObject];
+    [c setStripCount:(owns ? (NSInteger)_gatherUIDs.count : 0)];
+    c.onStrip = ^(NSInteger which, UIView *src) {
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        switch (which) {
+            case 0: [s _pasteGatherTapped]; break;
+            case 1: [s _shareGatherTapped]; break;
+            case 2: [s _mergeGathered]; break;
+            case 3: [s _gatherTapped]; break;
+            default: [s _clearGather]; break;
+        }
+    };
     return c;
+}
+
+// giao diện gọn: thanh nút nằm ngay dưới tin vừa tick; tin đó không nằm trên màn hình thì dùng thanh ở đáy bảng
+- (BOOL)_compactUpdateStrips {
+    NSString *owner = _gatherUIDs.lastObject;
+    NSInteger n = (owner && [self _showsGatherChecks]) ? (NSInteger)_gatherUIDs.count : 0;
+    BOOL changed = NO, shown = NO;
+    for (UITableViewCell *cell in _list.visibleCells) {
+        if (![cell isKindOfClass:MVCompactCard.class]) continue;
+        MVCompactCard *c = (MVCompactCard *)cell;
+        NSInteger want = (n && [c.unitUIDs containsObject:owner]) ? n : 0;
+        if (want) shown = YES;
+        if (c.stripCount != want) { [c setStripCount:want]; changed = YES; }
+    }
+    if (changed) {
+        [UIView performWithoutAnimation:^{ [self->_list beginUpdates]; [self->_list endUpdates]; }];
+    }
+    return shown;
+}
+
+// cuộn: tin có thanh nút ra khỏi màn hình thì hiện lại thanh ở đáy bảng
+- (void)scrollViewDidScroll:(UIScrollView *)sv {
+    if (sv == _list && gMVCompactUI && _gatherUIDs.count) [self _updateGatherBar];
 }
 
 #pragma mark - Chạm chỗ trống trong bảng để đóng

@@ -63,6 +63,7 @@
 
 - (void)_updateGatherBar {
     BOOL show = _gatherUIDs.count > 0 && [self _showsGatherChecks];
+    if (gMVCompactUI && [self _compactUpdateStrips]) show = NO;   // đã hiện thanh nút ngay dưới tin
     _gatherBar.hidden = !show;
     if (show) {
         [_gatherButton setTitle:[NSString stringWithFormat:@"Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];

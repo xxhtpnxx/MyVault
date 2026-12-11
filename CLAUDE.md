@@ -50,7 +50,7 @@ Repo: github.com/xxhtpnxx/MyVault · Package `com.htpn.copyhtpn` · bản hiện
 | Còn lại | MVToast, MVStats, MVImageTrim, MVExtras (xem ảnh), MVAITemplates |
 
 ## Màu & giao diện gọn
-- `gMVCompactUI` (cài đặt `compactUI`, mặc định bật). Màu: `MVThemeColor(role)` trong MVShared.h, 22 vai (0–5 nền theo "Màu nền", 6–21 giao diện gọn), khoá cài đặt `MVCustomColorKeys()`, hàng chọn màu trong Root.plist (`pickColor:` + `colorKey`).
+- `gMVCompactUI` (cài đặt `compactUI`, mặc định bật). Màu: `MVThemeColor(role)` trong MVShared.h, 35 vai (0–5 nền theo "Màu nền", 6+ giao diện gọn: bộ "Xám dịu" mặc định), kiểu nút `gMVBtnStyle` (4 dịu mặc định, 3 = 3D phím qua `MVKeyfy`), khoá cài đặt `MVCustomColorKeys()`, hàng chọn màu trong Root.plist (`pickColor:` + `colorKey`) mở `MVColorSheet` (dải màu + thanh màu).
 - Dán / chép vài ảnh: `-[MVStore pasteItem:imageIndexes:]`, `copyItem:imageIndexes:completion:` (lệnh app `pasteIdx` / `copyIdx`).
 
 ## Quy ước khi trả lời

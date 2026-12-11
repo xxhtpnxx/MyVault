@@ -1,3 +1,4 @@
+#import "../MVColorSheet.h"
 #import "MVRootListController.h"
 #import <Preferences/PSSpecifier.h>
 #import <Preferences/PSViewController.h>
@@ -184,38 +185,23 @@ static UIColor *MVPrefColor(NSString *key) {
     [self reloadSpecifiers];
 }
 
-// Chọn màu: bảng màu nhanh + nhập mã + bảng chọn màu của iOS
+// Chọn màu: dải màu + thanh màu (MVColorSheet)
 - (void)pickColor:(PSSpecifier *)spec {
     _colorKey = [spec propertyForKey:@"colorKey"];
     if (!_colorKey) return;
-    UIAlertController *sh = [UIAlertController alertControllerWithTitle:spec.name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    NSString *ck = _colorKey;
+    id cur = MVPrefValue(ck);
     __weak typeof(self) ws = self;
-    for (NSArray *q in MVQuickColors()) {
-        UIAlertAction *a = [UIAlertAction actionWithTitle:q[0] style:UIAlertActionStyleDefault handler:^(id _) { [ws _saveHex:q[1]]; }];
-        [a setValue:MVSwatch(q[1]) forKey:@"image"];
-        [sh addAction:a];
-    }
-    [sh addAction:[UIAlertAction actionWithTitle:@"Nhập mã màu (#RRGGBB)…" style:UIAlertActionStyleDefault handler:^(id _) {
-        UIAlertController *t = [UIAlertController alertControllerWithTitle:@"Mã màu" message:@"Ví dụ: 1C1C1E hoặc #7CFC7C" preferredStyle:UIAlertControllerStyleAlert];
-        [t addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"#RRGGBB"; f.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters; }];
-        [t addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-        [t addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
-            NSString *h = [[t.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-            if (h.length == 6) [ws _saveHex:h.uppercaseString];
-        }]];
-        [ws presentViewController:t animated:YES completion:nil];
-    }]];
-    [sh addAction:[UIAlertAction actionWithTitle:@"Bảng chọn màu iOS…" style:UIAlertActionStyleDefault handler:^(id _) { [ws _openColorPicker:spec]; }]];
-    [sh addAction:[UIAlertAction actionWithTitle:@"Bỏ màu này" style:UIAlertActionStyleDestructive handler:^(id _) {
-        __strong typeof(ws) s = ws; if (!s) return;
-        CFPreferencesSetAppValue((__bridge CFStringRef)s->_colorKey, NULL, (__bridge CFStringRef)kMVPrefsDomain);
+    [MVColorSheet presentFrom:self title:spec.name hex:([cur isKindOfClass:NSString.class] ? cur : nil) onDone:^(NSString *hex) {
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        s->_colorKey = ck;
+        if (hex.length) { [s _saveHex:hex]; return; }
+        CFPreferencesSetAppValue((__bridge CFStringRef)ck, NULL, (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
         [s _updateColorSwatches]; [s reloadSpecifiers];
-    }]];
-    [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    sh.popoverPresentationController.sourceView = self.view;
-    [self presentViewController:sh animated:YES completion:nil];
+    }];
 }
 
 - (void)_openColorPicker:(PSSpecifier *)spec {
@@ -251,28 +237,6 @@ static UIColor *MVPrefColor(NSString *key) {
     notify_post(kMVNotifyPrefs);
     [self _updateColorSwatches];
     [self reloadSpecifiers];
-}
-
-// 🎨 Bộ màu có sẵn: điền sẵn toàn bộ "Màu riêng" (bộ 1 = mặc định, bỏ hết)
-- (void)applyPreset:(PSSpecifier *)spec {
-    UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Bộ màu có sẵn" message:@"Chọn 1 bộ: điền sẵn toàn bộ màu, sau đó vẫn chỉnh lẻ từng ô được." preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) ws = self;
-    for (NSArray *pr in MVColorPresets()) {
-        NSDictionary *d = pr[1];
-        UIAlertAction *a = [UIAlertAction actionWithTitle:pr[0] style:UIAlertActionStyleDefault handler:^(id _) {
-            for (NSString *k in MVCustomColorKeys())
-                CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)d[k], (__bridge CFStringRef)kMVPrefsDomain);
-            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
-            notify_post(kMVNotifyPrefs);
-            [ws _updateColorSwatches];
-            [ws reloadSpecifiers];
-        }];
-        if (d[@"colorAccent"]) [a setValue:MVSwatch(d[@"colorAccent"]) forKey:@"image"];
-        [sh addAction:a];
-    }
-    [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    sh.popoverPresentationController.sourceView = self.view;
-    [self presentViewController:sh animated:YES completion:nil];
 }
 
 - (void)resetColors:(PSSpecifier *)spec {

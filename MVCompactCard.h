@@ -34,6 +34,11 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @property (nonatomic, copy) void (^onAction)(MVCompactAction action, UIView *source);
 @property (nonatomic, copy) void (^onCheck)(void);
 @property (nonatomic, copy) void (^onShare)(UIView *source);
+// thanh nút ngay dưới tin vừa tick (thay thanh Gom ở đáy bảng): 0 Dán · 1 Chia sẻ · 2 Gộp · 3 Gom · 4 Bỏ chọn
+@property (nonatomic, copy) void (^onStrip)(NSInteger which, UIView *source);
+- (void)setStripCount:(NSInteger)count;   // 0 = ẩn thanh, n = số tin đang tick
+@property (nonatomic, readonly) NSInteger stripCount;
+@property (nonatomic, copy) NSArray<NSString *> *unitUIDs;      // uid phần chữ + phần ảnh của thẻ (để biết thẻ nào hiện thanh nút)
 @property (nonatomic, copy) UIMenu *(^moreMenu)(void);           // nút ··· (cùng menu như nhấn giữ)
 @property (nonatomic, strong) UIImage *previewImage;              // xem trước trong Cài đặt: ảnh mẫu, không đọc file
 @end

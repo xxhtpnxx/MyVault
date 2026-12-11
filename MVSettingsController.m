@@ -1,3 +1,4 @@
+#import "MVColorSheet.h"
 #import "MVAITemplates.h"
 #import "MVSettingsController.h"
 #import "MVStore.h"
@@ -8,7 +9,7 @@
 
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
-    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"applyPreset:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
+    return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
                                  @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
@@ -736,58 +737,15 @@ static NSString *MVSliderText(double v) {
         _colorKey = it[@"colorKey"];
         if (!_colorKey) return;
         NSString *ck = _colorKey;
-        UIAlertController *sh = [UIAlertController alertControllerWithTitle:it[@"label"] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        for (NSArray *q in MVQuickColors()) {
-            UIAlertAction *qa = [UIAlertAction actionWithTitle:q[0] style:UIAlertActionStyleDefault handler:^(id _) {
-                [ws _set:q[1] for:@{ @"key": ck }]; [ws.tableView reloadData];
-            }];
-            [qa setValue:MVSwatch(q[1]) forKey:@"image"];
-            [sh addAction:qa];
-        }
-        [sh addAction:[UIAlertAction actionWithTitle:@"Nhập mã màu (#RRGGBB)…" style:UIAlertActionStyleDefault handler:^(id _) {
-            UIAlertController *t = [UIAlertController alertControllerWithTitle:@"Mã màu" message:@"Ví dụ: 1C1C1E hoặc #7CFC7C" preferredStyle:UIAlertControllerStyleAlert];
-            [t addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"#RRGGBB"; }];
-            [t addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-            [t addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
-                NSString *h = [[t.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"#" withString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-                if (h.length == 6) { [ws _set:h.uppercaseString for:@{ @"key": ck }]; [ws.tableView reloadData]; }
-            }]];
-            [ws presentViewController:t animated:YES completion:nil];
-        }]];
-        [sh addAction:[UIAlertAction actionWithTitle:@"Bỏ màu này" style:UIAlertActionStyleDestructive handler:^(id _) {
-            [ws _set:@"" for:@{ @"key": ck }]; [ws.tableView reloadData];
-        }]];
-        [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-        sh.popoverPresentationController.sourceView = self.view;
-        [self presentViewController:sh animated:YES completion:nil];
-        return;
-        UIColorPickerViewController *p = [UIColorPickerViewController new];
-        p.supportsAlpha = NO;
-        p.title = it[@"label"];
-        uint32_t v = MVParseHexColor(_values[_colorKey]);
-        p.selectedColor = v ? [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1]
-                            : UIColor.darkGrayColor;
-        p.delegate = self;
-        [self presentViewController:p animated:YES completion:nil];
+        id cur = _values[ck];
+        [MVColorSheet presentFrom:self title:it[@"label"] hex:([cur isKindOfClass:NSString.class] ? cur : nil) onDone:^(NSString *hex) {
+            [ws _set:hex for:@{ @"key": ck }];
+            [ws.tableView reloadData];
+        }];
 
     } else if ([a isEqualToString:@"resetKeyBarColors:"]) {
         for (NSString *k in MVKeyBarColorKeys()) [self _set:@"" for:@{ @"key": k }];
         [self.tableView reloadData];
-
-    } else if ([a isEqualToString:@"applyPreset:"]) {
-        UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Bộ màu có sẵn" message:@"Chọn 1 bộ: điền sẵn toàn bộ màu, sau đó vẫn chỉnh lẻ từng ô được." preferredStyle:UIAlertControllerStyleActionSheet];
-        for (NSArray *pr in MVColorPresets()) {
-            NSDictionary *d = pr[1];
-            UIAlertAction *pa = [UIAlertAction actionWithTitle:pr[0] style:UIAlertActionStyleDefault handler:^(id _) {
-                for (NSString *k in MVCustomColorKeys()) [ws _set:(d[k] ?: @"") for:@{ @"key": k }];
-                [ws.tableView reloadData];
-            }];
-            if (d[@"colorAccent"]) [pa setValue:MVSwatch(d[@"colorAccent"]) forKey:@"image"];
-            [sh addAction:pa];
-        }
-        [sh addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-        sh.popoverPresentationController.sourceView = self.view;
-        [self presentViewController:sh animated:YES completion:nil];
 
     } else if ([a isEqualToString:@"resetColors:"]) {
         for (NSString *k in MVCustomColorKeys()) [self _set:@"" for:@{ @"key": k }];

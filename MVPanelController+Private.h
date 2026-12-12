@@ -331,6 +331,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (UIButton *)_compactBarButton:(NSInteger)tag;
 - (void)_compactBarTapped:(UIButton *)b;
 - (void)_compactDeleteGathered;
+- (void)_compactSplitGathered;
 - (void)_compactKindMenu:(NSString *)kind value:(NSString *)value from:(UIView *)src;
 - (NSArray<NSDictionary *> *)_compactMergePlanIn:(NSSet<NSString *> *)scope issues:(NSMutableArray<NSDictionary *> *)issues;
 - (NSSet<NSString *> *)_compactMergeScope;

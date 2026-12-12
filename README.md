@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Nút Tách tin đã gộp, bỏ Yêu thích ra Lịch sử (v1.0.0 beta 221)
+- Tick tin đã gộp chữ + ảnh: thanh nổi có thêm nút "Tách" (bỏ gộp) cạnh Xoá · Bỏ; tin ảnh tách ra nằm ngay dưới tin chữ
+- Bỏ khỏi Yêu thích: tin ra Lịch sử thành tin mới nhất (số thứ tự cuối, nằm trên cùng)
+
 ### Sửa bảng thư mục 2 cột hiện trống (v1.0.0 beta 220)
 - Bảng thư mục con hiện đủ 2 cột; cao theo số thư mục (nhiều quá thì cuộn)
 

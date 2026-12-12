@@ -1398,10 +1398,11 @@ static NSData *MVKhoJPEG(UIImage *img) {
     img.imageNames = bundle.imageNames;
     img.imageName = bundle.imageNames.firstObject;
     img.pixelSize = bundle.pixelSize;
-    img.date = [NSDate date];
+    // tách ra: tin ảnh nằm ngay sau tin chữ (cũ hơn 1 giây), không nhảy lên đầu danh sách
+    img.date = bundle.date ? [bundle.date dateByAddingTimeInterval:-1] : [NSDate date];
     img.sourceApp = bundle.sourceApp;
     img.folderID = bundle.folderID;
-    img.favoritedAt = bundle.folderID ? [NSDate date] : nil;
+    img.favoritedAt = bundle.folderID ? (bundle.favoritedAt ? [bundle.favoritedAt dateByAddingTimeInterval:-1] : [NSDate date]) : nil;
     bundle.imageNames = nil; bundle.imageName = nil; bundle.pixelSize = CGSizeZero;
     if (!gClient) {
         [[NSFileManager defaultManager] removeItemAtPath:[MVThumbDir() stringByAppendingFormat:@"/%@.jpg", bundle.uid] error:nil];
@@ -1875,7 +1876,10 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder {
     // Putting it into a (different) folder counts as "added now" for numbering/order
     if (folder && ![folder.uid isEqualToString:item.folderID]) item.favoritedAt = [NSDate date];
-    if (!folder) item.favoritedAt = nil;
+    if (!folder) {
+        item.favoritedAt = nil;
+        if (item.folderID) item.date = [NSDate date];   // bỏ Yêu thích → ra Lịch sử thành tin mới nhất (số thứ tự cuối, nằm trên cùng)
+    }
     item.folderID = folder.uid;
     NSMutableDictionary *c = [@{ @"op": @"move", @"uid": item.uid } mutableCopy];
     if (folder.uid) c[@"folder"] = folder.uid;

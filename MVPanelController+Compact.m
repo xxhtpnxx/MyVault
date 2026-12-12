@@ -919,10 +919,10 @@ static MVItem *MVTextOnly(MVItem *text) {
     bar.layer.shadowRadius = 12;
     bar.layer.shadowOffset = CGSizeMake(0, 8);
     NSMutableArray *bs = [NSMutableArray array];
-    for (NSInteger k = 0; k < 6; k++) [bs addObject:[self _compactBarButton:k]];
+    for (NSInteger k = 0; k < 7; k++) [bs addObject:[self _compactBarButton:k]];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[bs subarrayWithRange:NSMakeRange(0, 4)]];
     row.spacing = 7;
-    UIStackView *row2 = [[UIStackView alloc] initWithArrangedSubviews:@[ bs[5], bs[4] ]];   // Xoá · ✕ Bỏ
+    UIStackView *row2 = [[UIStackView alloc] initWithArrangedSubviews:@[ bs[6], bs[5], bs[4] ]];   // Tách · Xoá · ✕ Bỏ
     row2.spacing = 7;
     UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ row, row2 ]];
     col.axis = UILayoutConstraintAxisVertical;
@@ -942,14 +942,18 @@ static MVItem *MVTextOnly(MVItem *text) {
     UIColor *line = MVColorAccent;
     _floatBar.backgroundColor = [MVColorCard colorWithAlphaComponent:0.97];
     _floatBar.layer.borderColor = line.CGColor;
-    NSArray *titles = @[ @"Chia sẻ", @"Gộp", [NSString stringWithFormat:@"Gom %ld", (long)count], @"Dán", @"Bỏ", @"Xoá" ];
-    NSArray *syms = @[ @"square.and.arrow.up", @"square.on.square", @"checkmark", @"doc.on.clipboard", @"xmark", @"trash" ];
+    NSArray *titles = @[ @"Chia sẻ", @"Gộp", [NSString stringWithFormat:@"Gom %ld", (long)count], @"Dán", @"Bỏ", @"Xoá", @"Tách" ];
+    NSArray *syms = @[ @"square.and.arrow.up", @"square.on.square", @"checkmark", @"doc.on.clipboard", @"xmark", @"trash", @"rectangle.split.2x1" ];
     UIColor *grey = [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1];
-    NSArray *fills = @[ MVColorBarShare, MVColorBarMerge, MVColorBarGom, MVColorBarPaste, grey, grey ];
-    for (NSInteger k = 0; k < 6; k++) {
+    NSArray *fills = @[ MVColorBarShare, MVColorBarMerge, MVColorBarGom, MVColorBarPaste, grey, grey, grey ];
+    // nút Tách (bỏ gộp) chỉ hiện khi có tin đã gộp chữ + ảnh đang được tick
+    BOOL hasBundle = NO;
+    for (NSString *uid in _gatherUIDs) if ([[MVStore shared] itemWithUID:uid].isBundle) { hasBundle = YES; break; }
+    _floatBtns[6].hidden = !hasBundle;
+    for (NSInteger k = 0; k < 7; k++) {
         UIButton *b = _floatBtns[k];
         UIColor *f = fills[k];
-        UIColor *fg = k == 4 ? UIColor.whiteColor : (k == 5 ? MVColorIconDelete : MVOnColor(f));
+        UIColor *fg = k == 4 ? UIColor.whiteColor : (k == 5 ? MVColorIconDelete : (k == 6 ? MVColorBarMerge : MVOnColor(f)));
         [b setTitle:titles[k] forState:UIControlStateNormal];
         [b setTitleColor:fg forState:UIControlStateNormal];
         [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
@@ -957,7 +961,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         b.backgroundColor = f;
         b.layer.cornerRadius = MAX(4, MIN(gMVRadius + 1, 8));
         b.layer.borderWidth = 1;
-        b.layer.borderColor = (k == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : (k == 5 ? MVColorIconDelete : f)).CGColor;
+        b.layer.borderColor = (k == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : (k == 5 ? MVColorIconDelete : (k == 6 ? MVColorBarMerge : f))).CGColor;
     }
 }
 
@@ -993,9 +997,27 @@ static MVItem *MVTextOnly(MVItem *text) {
         case 2: [self _gatherTapped]; break;
         case 3: [self _pasteGatherTapped]; break;
         case 5: [self _compactDeleteGathered]; return;
+        case 6: [self _compactSplitGathered]; return;
         default: [self _clearGather]; break;
     }
     [self _updateGatherBar];
+}
+
+// Tách (bỏ gộp): tin đã gộp chữ + ảnh → tin chữ riêng + tin ảnh riêng
+- (void)_compactSplitGathered {
+    MVStore *store = [MVStore shared];
+    NSUInteger n = 0;
+    for (NSString *uid in [_gatherUIDs copy]) {
+        MVItem *i = [store itemWithUID:uid];
+        if (!i.isBundle) continue;
+        [store detachImagesFrom:i];
+        n++;
+    }
+    [self _clearGather];
+    [self _updateGatherBar];
+    [self _reload];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    if (n) [MVToast showCopyText:[NSString stringWithFormat:@"Đã tách %lu tin thành chữ + ảnh riêng", (unsigned long)n] images:0];
 }
 
 // Xoá các tin đang tick (vào Thùng rác 7 ngày), hỏi lại trước

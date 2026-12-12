@@ -274,11 +274,23 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
     iv.image = cached;
     c.accessibilityIdentifier = key;
-    if (photo && !cached) {
+    if (photo && !cached) [self _loadThumb:photo key:key cell:c tries:0];
+    return c;
+}
+
+// ảnh nhỏ do SpringBoard chép sang có thể tới chậm vài giây sau khi mở: chưa có thì thử lại
+- (void)_loadThumb:(MVItem *)photo key:(NSString *)key cell:(UITableViewCell *)c tries:(NSUInteger)tries {
+    {
         __weak typeof(self) ws = self;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             UIImage *im = [photo image];
-            if (!im) return;
+            if (!im) {
+                if (tries < 15) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    __strong typeof(ws) s = ws;
+                    if (s && [c.accessibilityIdentifier isEqualToString:key]) [s _loadThumb:photo key:key cell:c tries:tries + 1];
+                });
+                return;
+            }
             CGFloat side = 168;
             CGFloat sc = MAX(side / MAX(im.size.width, 1), side / MAX(im.size.height, 1));
             CGSize sz = CGSizeMake(im.size.width * sc, im.size.height * sc);
@@ -291,7 +303,6 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
             });
         });
     }
-    return c;
 }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {

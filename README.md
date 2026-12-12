@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### FBMagic Tự chọn hiện đủ ảnh (v1.0.0 beta 225)
+- Tin gộp chữ + ảnh giờ cũng có ảnh nhỏ trong app (trước chỉ tin ảnh riêng mới có) → danh sách Tự chọn không còn ô trống
+- Ảnh nhỏ của tin trong Yêu thích được làm trước; ảnh tới chậm thì danh sách tự thử lại
+- Tải ảnh nhiều tin: lấy lần lượt từng tin nên đủ ảnh
+
 ### Sửa Safe Mode khi Tải ảnh (v1.0.0 beta 224)
 - Tải ảnh về máy giờ chạy trong app (Facebook, Zalo…), không chạy trong SpringBoard nữa (SpringBoard ghi vào Thư viện Ảnh bị iOS tắt → Safe Mode)
 - Mở bảng ở bong bóng SpringBoard thì báo cần mở trong app

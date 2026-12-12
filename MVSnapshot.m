@@ -57,6 +57,14 @@ static NSUInteger MVSyncThumbs(MVItem *i, NSString *root, NSUInteger generated) 
     return generated;
 }
 
+// Tin có ảnh (cả tin gộp chữ + ảnh), tin trong Yêu thích trước để FBMagic / thẻ gọn có ảnh ngay
+static NSArray<MVItem *> *MVThumbOrder(NSArray<MVItem *> *all) {
+    NSMutableArray *fav = [NSMutableArray array], *rest = [NSMutableArray array];
+    for (MVItem *i in all) if (i.imageCount) [(i.folderID ? fav : rest) addObject:i];
+    [fav addObjectsFromArray:rest];
+    return fav;
+}
+
 // root -> what it last got (store version + settings): unchanged -> nothing to write
 static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     static NSMutableDictionary *d; static dispatch_once_t o;
@@ -77,7 +85,7 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
         [[NSFileManager defaultManager] createDirectoryAtPath:[quickRoot stringByAppendingPathComponent:@"thumbs"] withIntermediateDirectories:YES attributes:nil error:nil];
         NSArray *imgs = [[MVStore shared].items copy];   // chép ảnh nhỏ sau khi báo app mở bảng (mở nhanh hơn)
         dispatch_async(dispatch_get_main_queue(), ^{
-            for (MVItem *i in imgs) if (i.type == MVItemTypeImage) MVSyncThumbs(i, quickRoot, 40);
+            for (MVItem *i in MVThumbOrder(imgs)) MVSyncThumbs(i, quickRoot, 40);
         });
         gActiveRoot = quickRoot;
         return quickRoot;   // already up to date
@@ -95,9 +103,9 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     NSUInteger generated = 0;
     for (MVItem *i in store.items) {
         if (i.sourceApp) [apps addObject:i.sourceApp];
-        if (i.type == MVItemTypeImage) generated = MVSyncThumbs(i, root, generated);
         [items addObject:[i dictionary]];
     }
+    for (MVItem *i in MVThumbOrder(store.items)) generated = MVSyncThumbs(i, root, generated);
     NSMutableArray *folders = [NSMutableArray array];
     for (MVFolder *f in store.folders) [folders addObject:[f dictionary]];
 

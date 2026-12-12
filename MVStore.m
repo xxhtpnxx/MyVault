@@ -381,32 +381,47 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     if (!info[@"NSPhotoLibraryAddUsageDescription"] && !info[@"NSPhotoLibraryUsageDescription"]) {
         [MVToast showCopyText:@"App này không có quyền lưu ảnh. Mở bảng trong Facebook / Zalo để tải" images:0]; return;
     }
-    // danh sách (tin, chỉ số ảnh) theo đúng thứ tự
-    NSMutableArray<NSArray *> *want = [NSMutableArray array];
+    // từng tin một (SpringBoard chỉ giữ ảnh gốc của tin xin sau cùng), giữ đúng thứ tự
+    NSMutableArray<NSArray *> *jobs = [NSMutableArray array];   // [tin, [chỉ số]]
+    NSUInteger total = 0;
     for (NSUInteger k = 0; k < items.count; k++) {
         MVItem *it = items[k];
         if (!it.imageCount) continue;
         id v = k < idxs.count ? idxs[k] : nil;
+        NSMutableArray *ix = [NSMutableArray array];
         if ([v isKindOfClass:NSArray.class] && [v count]) {
-            for (NSNumber *n in v) if ([n isKindOfClass:NSNumber.class] && n.unsignedIntegerValue < it.imageCount) [want addObject:@[ it, n ]];
-        } else for (NSUInteger j = 0; j < it.imageCount; j++) [want addObject:@[ it, @(j) ]];
-        [self requestFullImagesForItem:it];
+            for (NSNumber *n in v) if ([n isKindOfClass:NSNumber.class] && n.unsignedIntegerValue < it.imageCount) [ix addObject:n];
+        } else for (NSUInteger j = 0; j < it.imageCount; j++) [ix addObject:@(j)];
+        if (ix.count) { [jobs addObject:@[ it, ix ]]; total += ix.count; }
     }
-    if (!want.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
-    [MVToast showCopyText:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)want.count] images:0];
-    __block NSUInteger tries = 0;
+    if (!jobs.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
+    [MVToast showCopyText:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)total] images:0];
+    NSMutableArray<UIImage *> *imgs = [NSMutableArray array];
+    __block NSUInteger job = 0, tries = 0;
     __block void (^poll)(void) = nil;
     __weak typeof(self) ws = self;
+    [self requestFullImagesForItem:jobs[0][0]];
     poll = ^{
-        NSMutableArray<UIImage *> *imgs = [NSMutableArray array];
-        for (NSArray *w in want) {
-            UIImage *im = [ws fullImageForItem:w[0] index:[w[1] unsignedIntegerValue]];
-            if (!im) break;
-            [imgs addObject:im];
-        }
-        if (imgs.count < want.count && ++tries < 120) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
-            return;
+        if (job < jobs.count) {
+            MVItem *it = jobs[job][0];
+            NSMutableArray *got = [NSMutableArray array];
+            for (NSNumber *n in jobs[job][1]) {
+                UIImage *im = [ws fullImageForItem:it index:n.unsignedIntegerValue];
+                if (!im) break;
+                [got addObject:im];
+            }
+            BOOL done = got.count == [jobs[job][1] count];
+            if (!done && ++tries < 120) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
+                return;
+            }
+            [imgs addObjectsFromArray:got];
+            job++; tries = 0;
+            if (job < jobs.count) {
+                [ws requestFullImagesForItem:jobs[job][0]];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
+                return;
+            }
         }
         poll = nil;
         if (!imgs.count) { [MVToast showCopyText:@"Không lấy được ảnh gốc, thử lại" images:0]; return; }

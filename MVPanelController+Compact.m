@@ -418,7 +418,6 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     UIView *root = vc.view;
     root.backgroundColor = [UIColor colorWithRed:0.16 green:0.16 blue:0.17 alpha:0.98];
     UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W, 10)];
-    sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [root addSubview:sv];
     __weak typeof(self) ws = self;
     __weak UIViewController *wvc = vc;
@@ -497,8 +496,13 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     sep(CGRectMake(colW, y, 1, h * rowH + 1));
     y += h * rowH + 2;
     sv.contentSize = CGSizeMake(W, y);
-    CGFloat maxH = UIScreen.mainScreen.bounds.size.height * 0.7;
-    vc.preferredContentSize = CGSizeMake(W, MIN(y, maxH));
+    CGFloat maxH = UIScreen.mainScreen.bounds.size.height * 0.7, H = MIN(y, maxH);
+    // khung theo đúng nội dung (ít thư mục → bảng thấp, nhiều → cao tới 70% màn hình rồi cuộn)
+    root.frame = CGRectMake(0, 0, W, H);
+    sv.frame = root.bounds;
+    sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    sv.alwaysBounceVertical = y > maxH;
+    vc.preferredContentSize = CGSizeMake(W, H);
     vc.modalPresentationStyle = UIModalPresentationPopover;
     UIPopoverPresentationController *pp = vc.popoverPresentationController;
     pp.sourceView = b;

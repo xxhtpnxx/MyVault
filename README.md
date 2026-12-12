@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Sửa bảng thư mục 2 cột hiện trống (v1.0.0 beta 220)
+- Bảng thư mục con hiện đủ 2 cột; cao theo số thư mục (nhiều quá thì cuộn)
+
 ### Bảng thư mục 2 cột, tự gộp ở Lịch sử (v1.0.0 beta 219)
 - Chạm NC ▾ / CC ▾ …: bảng thư mục con 2 cột, 📁 + số thứ tự (trên xuống: cột trái trước), số tin; "Tất cả …" ở đầu
 - Lịch sử: tin chữ + các ảnh chép ngay sau (≤ 3 phút) → nút Gộp trên thẻ, 🧩 Tự gộp (menu ☰), tự gộp khi mở nếu bật cài đặt

@@ -412,15 +412,34 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [[UISelectionFeedbackGenerator new] selectionChanged];
     MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
     NSArray<MVFolder *> *kids = [store childrenOfFolder:f];
-    CGFloat W = MIN(UIScreen.mainScreen.bounds.size.width - 20, 420), rowH = 50;
-    UIViewController *vc = [UIViewController new];
-    vc.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIView *root = vc.view;
+    // Bảng nổi tự vẽ ngay trong bảng (không dùng popover: popover bị bàn phím của app che mất nửa dưới → phải kéo mới thấy hết)
+    UIView *host = self.view;
+    CGRect br = [b convertRect:b.bounds toView:host];
+    CGFloat W = MIN(host.bounds.size.width - 20, 420);
+    CGFloat top = CGRectGetMaxY(br) + 6, avail = host.bounds.size.height - top - 10;
+    NSInteger hRows = ((NSInteger)[store childrenOfFolder:f].count + 1) / 2;
+    // hàng tự thấp lại cho vừa hết thư mục (50 → tối thiểu 40), vẫn không vừa thì cuộn
+    CGFloat rowH = MAX(40, MIN(50, floor((avail - 34 - 54) / MAX(hRows, 1))));
+    UIControl *dim = [[UIControl alloc] initWithFrame:host.bounds];
+    dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    UIView *root = [UIView new];
     root.backgroundColor = [UIColor colorWithRed:0.16 green:0.16 blue:0.17 alpha:0.98];
+    root.layer.cornerRadius = 12;
+    root.layer.cornerCurve = kCACornerCurveContinuous;
+    root.layer.borderWidth = 1;
+    root.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    root.clipsToBounds = YES;
+    [dim addSubview:root];
+    __weak UIControl *wdim = dim;
+    void (^closeGrid)(void (^)(void)) = ^(void (^then)(void)) {
+        UIControl *d = wdim;
+        [UIView animateWithDuration:0.15 animations:^{ d.alpha = 0; } completion:^(BOOL x) { [d removeFromSuperview]; if (then) then(); }];
+    };
+    [dim addAction:[UIAction actionWithHandler:^(id _) { closeGrid(nil); }] forControlEvents:UIControlEventTouchUpInside];
     UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W, 10)];
     [root addSubview:sv];
     __weak typeof(self) ws = self;
-    __weak UIViewController *wvc = vc;
     UIColor *line = [UIColor colorWithWhite:1 alpha:0.09];
     UIColor *numC = [UIColor colorWithRed:0.62 green:0.91 blue:1 alpha:1];
     UIColor *icon = MVColorIconShare;
@@ -460,21 +479,22 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
             [c addSubview:n];
             tx = 64;
         }
-        UILabel *nm = [[UILabel alloc] initWithFrame:CGRectMake(tx, 7, r.size.width - tx - 6, 19)];
+        BOOL tight = r.size.height < 46;   // hàng thấp: tên + số tin trên 1 dòng
+        UILabel *nm = [[UILabel alloc] initWithFrame:tight ? CGRectMake(tx, 0, r.size.width - tx - 44, r.size.height) : CGRectMake(tx, 7, r.size.width - tx - 6, 19)];
         nm.text = title;
         nm.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
         nm.textColor = UIColor.whiteColor;
         [c addSubview:nm];
-        UILabel *ct = [[UILabel alloc] initWithFrame:CGRectMake(tx, 26, r.size.width - tx - 6, 16)];
+        UILabel *ct = [[UILabel alloc] initWithFrame:tight ? CGRectMake(r.size.width - 42, 0, 36, r.size.height) : CGRectMake(tx, 26, r.size.width - tx - 6, 16)];
+        if (tight) ct.textAlignment = NSTextAlignmentRight;
         NSInteger cnt = [self _folderNeedsPIN:x] ? -1 : [store countInFolder:x];
-        ct.text = cnt < 0 ? @"🔒" : [NSString stringWithFormat:@"%ld tin", (long)cnt];
+        ct.text = cnt < 0 ? @"🔒" : [NSString stringWithFormat:tight ? @"%ld" : @"%ld tin", (long)cnt];
         ct.font = [UIFont systemFontOfSize:11.5];
         ct.textColor = [UIColor colorWithWhite:0.56 alpha:1];
         [c addSubview:ct];
         for (UIView *v in c.subviews) v.userInteractionEnabled = NO;
         [c addAction:[UIAction actionWithHandler:^(id _) {
-            UIViewController *p = wvc;
-            [p dismissViewControllerAnimated:YES completion:^{ [ws _compactPickFolder:x]; }];
+            closeGrid(^{ [ws _compactPickFolder:x]; });
         }] forControlEvents:UIControlEventTouchUpInside];
         [sv addSubview:c];
         return c;
@@ -496,20 +516,15 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     sep(CGRectMake(colW, y, 1, h * rowH + 1));
     y += h * rowH + 2;
     sv.contentSize = CGSizeMake(W, y);
-    CGFloat maxH = UIScreen.mainScreen.bounds.size.height * 0.7, H = MIN(y, maxH);
-    // khung theo đúng nội dung (ít thư mục → bảng thấp, nhiều → cao tới 70% màn hình rồi cuộn)
-    root.frame = CGRectMake(0, 0, W, H);
+    // khung theo đúng nội dung, ngay dưới nút thư mục, dài tới đáy bảng (không vừa mới cuộn)
+    CGFloat H = MIN(y, MAX(avail, 200));
+    if (top + H > host.bounds.size.height - 10) top = MAX(10, host.bounds.size.height - 10 - H);
+    root.frame = CGRectMake((host.bounds.size.width - W) / 2, top, W, H);
     sv.frame = root.bounds;
-    sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    sv.alwaysBounceVertical = y > maxH;
-    vc.preferredContentSize = CGSizeMake(W, H);
-    vc.modalPresentationStyle = UIModalPresentationPopover;
-    UIPopoverPresentationController *pp = vc.popoverPresentationController;
-    pp.sourceView = b;
-    pp.sourceRect = b.bounds;
-    pp.permittedArrowDirections = UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
-    pp.delegate = (id<UIPopoverPresentationControllerDelegate>)self;
-    [self presentViewController:vc animated:YES completion:nil];
+    sv.alwaysBounceVertical = y > H;
+    dim.alpha = 0;
+    [host addSubview:dim];
+    [UIView animateWithDuration:0.15 animations:^{ dim.alpha = 1; }];
 }
 
 // iPhone: popover vẫn nổi tại chỗ, không bung toàn màn hình

@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Bảng thư mục 2 cột hiện hết (v1.0.0 beta 226)
+- Bảng thư mục con (NC, CC…) mở ngay trong bảng, dài tới đáy bảng, không còn bị bàn phím của app cắt mất nửa dưới
+- Nhiều thư mục: hàng tự thấp lại (tên + số tin trên 1 dòng) cho vừa hết; chạm ra ngoài để đóng
+
 ### FBMagic Tự chọn hiện đủ ảnh (v1.0.0 beta 225)
 - Tin gộp chữ + ảnh giờ cũng có ảnh nhỏ trong app (trước chỉ tin ảnh riêng mới có) → danh sách Tự chọn không còn ô trống
 - Ảnh nhỏ của tin trong Yêu thích được làm trước; ảnh tới chậm thì danh sách tự thử lại

@@ -41,6 +41,7 @@ Repo: github.com/xxhtpnxx/MyVault · Package `com.htpn.copyhtpn` · bản hiện
 | MVSettingsController (900) | ⚙︎ cài đặt trong bảng |
 | MVAutoSort (+ .inc dữ liệu) | Tự xếp tin CC/NC vào thư mục |
 | MVWatermark | Đóng dấu ảnh, che số nhà/biển số/mặt |
+| MVHopDong (+ MVHopDongTemplate.h) | Soạn hợp đồng thuê nhà từ mẫu Word: Claude đọc tin căn + ảnh CCCD, xuất .docx. Mẫu tạo bằng tools/hopdong/*.py |
 | MVLicense | Key ECDSA P-256 theo mã máy, dùng thử 3 ngày |
 | MVBackup / MVCopyVault | Sao lưu .copyhtpn (tar) / nhập dữ liệu từ CopyVault |
 | MVSnapshot / MVAppHost / MVEditSession | Cầu nối SB ↔ app |

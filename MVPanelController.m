@@ -1,4 +1,5 @@
 #import "MVPanelController+Private.h"
+#import "MVHopDong.h"
 
 // Two tabs:
 //  - Lịch sử:   full-width list of everything copied, filter menu on the ☰ button
@@ -781,6 +782,7 @@ NSMutableSet<NSString *> *MVExpanded(void) {
                 options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
                     [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],
                     [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }],
+                    [UIAction actionWithTitle:@"📄 Soạn hợp đồng" image:nil identifier:nil handler:^(id _) { [MVHopDong presentForItem:nil from:ws]; }],
                     [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }]]],
                 [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickItems, pickFolders]],
                 [self _purgeMenu], [self _trashAction]]];

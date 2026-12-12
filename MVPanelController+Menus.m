@@ -1,6 +1,7 @@
 // Menu nhấn giữ, preview tối, kéo thả tin vào thư mục
 #import "MVCompactCard.h"
 #import "MVPanelController+Private.h"
+#import "MVHopDong.h"
 
 @implementation MVPanelController (Menus)
 
@@ -187,6 +188,10 @@
                     identifier:nil handler:^(id _) { [ws _editItem:item]; }]];
             }
             [children addObject:move];
+            if (item.type != MVItemTypeImage) {
+                [children addObject:[UIAction actionWithTitle:@"📄 Soạn hợp đồng" image:nil
+                    identifier:nil handler:^(id _) { dispatch_async(dispatch_get_main_queue(), ^{ [MVHopDong presentForItem:item from:ws]; }); }]];
+            }
             if (!item.isBundle) {
                 UIView *cellView3 = [tv cellForRowAtIndexPath:ip];
                 [children addObject:[UIAction actionWithTitle:(item.type == MVItemTypeImage ? @"Gom với tin chữ vào thư mục…" : @"Gom tin + ảnh vào thư mục…")

@@ -43,6 +43,8 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
                 okButton:ok otherButton:nil window:window hide:YES completion:completion];
 }
 
+volatile NSInteger gMVPromptOpen = 0;
+
 + (void)_showWithTitle:(NSString *)title message:(NSString *)message fields:(NSArray *)placeholders
                 values:(NSArray *)values secure:(BOOL)secure okButton:(NSString *)ok otherButton:(NSString *)other
                 window:(UIWindow *)window hide:(BOOL)hide completion:(void (^)(NSInteger, NSArray *))completion {
@@ -82,6 +84,7 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
     else window.windowLevel = UIWindowLevelNormal + 1;
 
     CFDictionaryRef dict = (__bridge_retained CFDictionaryRef)[d copy];
+    gMVPromptOpen++;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SInt32 err = 0;
         CFTypeRef note = create(kCFAllocatorDefault, 0, createFlags, &err, dict);
@@ -100,6 +103,7 @@ static CFStringRef MVKey(const char *symbol, CFStringRef fallback) {
         }
         if (note) CFRelease(note);
         dispatch_async(dispatch_get_main_queue(), ^{
+            gMVPromptOpen = MAX(0, gMVPromptOpen - 1);
             window.hidden = wasHidden;
             window.windowLevel = oldLevel;
             if (completion) completion(button, result);

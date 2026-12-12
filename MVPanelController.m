@@ -158,6 +158,19 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // trong app: vuốt sang đa nhiệm / ra màn hình chính → đóng bảng cho gọn (không đóng khi đang hiện ô nhập)
+    if ([MVStore shared].isClient) {
+        __weak typeof(self) ws = self;
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(NSNotification *n) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(ws) s = ws;
+                if (!s || gMVPromptOpen > 0 || UIApplication.sharedApplication.applicationState == UIApplicationStateActive) return;
+                if (!s.view.window) return;
+                [s _close];
+            });
+        }];
+    }
     gStars = nil;   // đọc lại thư mục ⭐ mỗi lần mở bảng
     self.view.backgroundColor = MVColorCard;
 

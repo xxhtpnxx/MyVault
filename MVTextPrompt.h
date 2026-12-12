@@ -5,6 +5,8 @@
 // it always gets the keyboard, even while another app is in front.
 //
 // button: 0 = OK, 1 = Cancel, 2 = Other
+extern volatile NSInteger gMVPromptOpen;   // đang hiện ô nhập hệ thống (app tạm mất focus)
+
 @interface MVTextPrompt : NSObject
 + (void)showWithTitle:(NSString *)title
               message:(NSString *)message

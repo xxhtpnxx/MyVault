@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Vuốt đa nhiệm đóng bảng, vuốt xoá cả cặp (v1.0.0 beta 227)
+- Trong app: vuốt sang đa nhiệm / ra màn hình chính là bảng tự đóng (trừ lúc đang hiện ô nhập)
+- Thẻ gọn ghép chữ + tin ảnh: vuốt Xoá / Bỏ thích là xoá / bỏ cả 2 tin
+
 ### Bảng thư mục 2 cột hiện hết (v1.0.0 beta 226)
 - Bảng thư mục con (NC, CC…) mở ngay trong bảng, dài tới đáy bảng, không còn bị bàn phím của app cắt mất nửa dưới
 - Nhiều thư mục: hàng tự thấp lại (tên + số tin trên 1 dòng) cho vừa hết; chạm ra ngoài để đóng

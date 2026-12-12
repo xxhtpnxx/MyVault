@@ -1,5 +1,6 @@
 // Dữ liệu bảng (ô tin, ô thư mục), chạm chọn, script thư mục, sửa sidebar, kéo đổi thứ tự, vuốt
 #import "MVPanelController+Private.h"
+#import "MVCompactCard.h"
 
 @interface MVSidebarCell : UITableViewCell
 @property (nonatomic, strong) UIView *dot;   // group colour, on top-level folders
@@ -590,14 +591,24 @@
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
     if (tv != _list || _selectItems) return nil;
     MVItem *i = _data[ip.row];
+    // thẻ gọn ghép chữ + tin ảnh đi kèm: vuốt là xoá / bỏ thích cả 2
+    NSMutableArray<MVItem *> *unit = [NSMutableArray arrayWithObject:i];
+    UITableViewCell *cell = [tv cellForRowAtIndexPath:ip];
+    if ([cell isKindOfClass:MVCompactCard.class])
+        for (NSString *u in ((MVCompactCard *)cell).unitUIDs) {
+            MVItem *x = [[MVStore shared] itemWithUID:u];
+            if (x && ![unit containsObject:x]) [unit addObject:x];
+        }
     UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
         title:@"Xoá" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-            [[MVStore shared] deleteItem:i]; done(YES);
+            if (unit.count > 1) [[MVStore shared] deleteItems:unit]; else [[MVStore shared] deleteItem:i];
+            done(YES);
         }];
     if ([self _isFavorites]) {
         UIContextualAction *out = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
             title:@"Bỏ thích" handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-                [[MVStore shared] moveItem:i toFolder:nil]; done(YES);
+                for (MVItem *x in unit) [[MVStore shared] moveItem:x toFolder:nil];
+                done(YES);
             }];
         out.backgroundColor = UIColor.systemGrayColor;
         UIContextualAction *edit = [self _editActionFor:i];

@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Bảng thư mục 2 cột, tự gộp ở Lịch sử (v1.0.0 beta 219)
+- Chạm NC ▾ / CC ▾ …: bảng thư mục con 2 cột, 📁 + số thứ tự (trên xuống: cột trái trước), số tin; "Tất cả …" ở đầu
+- Lịch sử: tin chữ + các ảnh chép ngay sau (≤ 3 phút) → nút Gộp trên thẻ, 🧩 Tự gộp (menu ☰), tự gộp khi mở nếu bật cài đặt
+- Sửa nút Gộp bị cắt chữ "…": giờ là icon 🔗 + "Gộp"
+
 ### Tự gộp nâng cấp, tách nhấn giữ (v1.0.0 beta 218)
 - Nhấn giữ ô vuông đầu tin chữ: chỉ hiện menu gọi / mở / chép; nhấn giữ phần chữ: menu tin như cũ
 - Nút 🔗 Gộp trên thẻ chữ + ảnh chưa gộp (Yêu thích), chạm 1 cái là gộp

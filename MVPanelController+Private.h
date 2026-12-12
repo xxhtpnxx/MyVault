@@ -62,6 +62,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 @property (nonatomic, copy) NSArray<NSDictionary *> *plan;      // {t, imgs, dup, folder}
 @property (nonatomic, copy) NSArray<NSDictionary *> *issues;    // {folder, uid, desc}
 @property (nonatomic, copy) NSString *scopeName;
+@property (nonatomic) BOOL history;                              // Lịch sử: không có tuỳ chọn tự xếp
 @property (nonatomic, copy) void (^onMerge)(NSArray<NSDictionary *> *chosen, BOOL autoSort);
 @property (nonatomic, copy) void (^onIssue)(NSDictionary *issue);
 @end
@@ -335,5 +336,8 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (NSSet<NSString *> *)_compactMergeScope;
 - (NSUInteger)_compactApplyMerge:(NSArray<NSDictionary *> *)plan autoSort:(BOOL)autoSort moved:(NSUInteger *)moved;
 - (void)_compactAutoMergeOnOpen;
+- (NSArray<NSDictionary *> *)_compactHistoryPlan;
+- (NSArray<MVItem *> *)_compactHistoryImagesAfter:(MVItem *)t row:(NSInteger)row;
+- (void)_compactChipGrid:(UIButton *)b;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

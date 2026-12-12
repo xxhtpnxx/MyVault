@@ -526,14 +526,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [rowGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [rowGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     _mergeBtn = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    _mergeBtn.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightHeavy];
-    _mergeBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 8);
+    _mergeBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
+    _mergeBtn.titleLabel.lineBreakMode = NSLineBreakByClipping;
+    _mergeBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 9);
+    _mergeBtn.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    [_mergeBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_mergeBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _mergeBtn.layer.cornerRadius = 5;
     _mergeBtn.layer.borderWidth = 1;
     _mergeBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [_mergeBtn.heightAnchor constraintEqualToConstant:24].active = YES;
     _mergeBtn.accessibilityLabel = @"Gộp chữ + ảnh thành 1 tin";
-    [_mergeBtn setTitle:@"🔗 Gộp" forState:UIControlStateNormal];
+    [_mergeBtn setTitle:@"Gộp" forState:UIControlStateNormal];
+    [_mergeBtn setImage:[UIImage systemImageNamed:@"link" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
     _mergeBtn.hidden = YES;
     UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _mergeBtn, rowGap, _seg, _more ]];
@@ -727,6 +732,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     if (!on) return;
     UIColor *c = MVColorBarMerge;
     [_mergeBtn setTitleColor:c forState:UIControlStateNormal];
+    _mergeBtn.tintColor = c;
     _mergeBtn.layer.borderColor = c.CGColor;
     _mergeBtn.backgroundColor = [c colorWithAlphaComponent:0.14];
 }

@@ -41,7 +41,7 @@
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    return s == 0 ? 1 : (s == 1 ? (NSInteger)self.plan.count : (NSInteger)MIN(self.issues.count, (NSUInteger)30));
+    return s == 0 ? (self.history ? 0 : 1) : (s == 1 ? (NSInteger)self.plan.count : (NSInteger)MIN(self.issues.count, (NSUInteger)30));
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if (s == 0) return [@"Phạm vi: " stringByAppendingString:self.scopeName ?: @""];
@@ -49,6 +49,7 @@
     return self.issues.count ? [NSString stringWithFormat:@"⚠ %lu chỗ lệch thứ tự · chạm để tới sửa", (unsigned long)self.issues.count] : nil;
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s == 1 && self.plan.count && self.history) return @"Ảnh chép trong 3 phút sau tin chữ (mỗi ảnh cách nhau ≤ 3 phút) được gắn vào tin chữ đó. Muốn tách lại: nhấn giữ tin → Thêm → Tách tin.";
     return s == 1 && self.plan.count ? @"Nhiều tin ảnh liền nhau được gắn hết vào tin chữ ngay trên. Tin ảnh cũ vào Thùng rác 7 ngày; muốn tách lại: nhấn giữ tin → Thêm → Tách tin." : nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -84,7 +85,9 @@
     c.textLabel.numberOfLines = 2;
     c.textLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     MVFolder *f = p[@"folder"];
-    NSMutableString *sub = [NSMutableString stringWithFormat:@"🖼 %lu ảnh%@ · %@", (unsigned long)nImg, imgs.count > 1 ? [NSString stringWithFormat:@" (%lu tin ảnh)", (unsigned long)imgs.count] : @"", f.name ?: @""];
+    NSDateFormatter *df = [NSDateFormatter new];
+    df.dateFormat = @"dd/MM HH:mm";
+    NSMutableString *sub = [NSMutableString stringWithFormat:@"🖼 %lu ảnh%@ · %@", (unsigned long)nImg, imgs.count > 1 ? [NSString stringWithFormat:@" (%lu tin ảnh)", (unsigned long)imgs.count] : @"", f.name ?: [df stringFromDate:t.date]];
     if ([p[@"dup"] boolValue]) [sub appendString:@" · ⚠ ảnh trùng tin khác"];
     c.detailTextLabel.text = sub;
     c.detailTextLabel.textColor = [p[@"dup"] boolValue] ? UIColor.systemOrangeColor : UIColor.secondaryLabelColor;
@@ -376,7 +379,6 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     }
     // mỗi ô (NC, CC…) chứa luôn danh sách thư mục con: chạm ô = chọn thư mục con trong menu
     UIButton *selected = nil;
-    __weak typeof(self) ws = self;
     for (NSUInteger k = 0; k < pins.count; k++) {
         MVFolder *f = pins[k];
         UIColor *pc = MVColorPin(k);
@@ -387,28 +389,9 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         if (kids.count) title = [title stringByAppendingString:@" ▾"];
         UIButton *b = [self _compactChip:title count:0 color:pc filled:NO outline:YES folder:f];
         if (on) { b.layer.borderWidth = gMVBorderW + 1; b.backgroundColor = [pc colorWithAlphaComponent:0.28]; selected = b; }
-        if (kids.count) {
-            NSMutableArray *acts = [NSMutableArray array];
-            UIAction *all = [UIAction actionWithTitle:[NSString stringWithFormat:@"Tất cả %@", MVShortName(f.name)]
-                                                image:[UIImage systemImageNamed:@"folder.fill"] identifier:nil
-                                              handler:^(id x) { [ws _compactPickFolder:f]; }];
-            NSInteger na = [self _folderNeedsPIN:f] ? 0 : [store countInFolder:f];
-            if (@available(iOS 15.0, *)) { if (na) all.subtitle = [NSString stringWithFormat:@"%ld tin", (long)na]; }
-            if (cur == f) all.state = UIMenuElementStateOn;
-            [acts addObject:all];
-            NSMutableArray *subs = [NSMutableArray array];
-            for (MVFolder *c in kids) {
-                UIAction *a = [UIAction actionWithTitle:MVChildName(c.name) image:[UIImage systemImageNamed:@"folder"] identifier:nil
-                                                handler:^(id x) { [ws _compactPickFolder:c]; }];
-                NSInteger n = [self _folderNeedsPIN:c] ? 0 : [store countInFolder:c];
-                if (@available(iOS 15.0, *)) { if (n) a.subtitle = [NSString stringWithFormat:@"%ld tin", (long)n]; }
-                if (cur == c) a.state = UIMenuElementStateOn;
-                [subs addObject:a];
-            }
-            [acts addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:subs]];
-            b.menu = [UIMenu menuWithTitle:f.name children:acts];
-            b.showsMenuAsPrimaryAction = YES;
+        if (kids.count) {                                  // chạm = bảng thư mục con 2 cột
             [b removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
+            [b addTarget:self action:@selector(_compactChipGrid:) forControlEvents:UIControlEventTouchUpInside];
         }
         [_pinsStack addArrangedSubview:b];
     }
@@ -418,6 +401,116 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         CGRect r = [_pinsScroll convertRect:selected.bounds fromView:selected];
         [_pinsScroll scrollRectToVisible:CGRectInset(r, -40, 0) animated:NO];
     }
+}
+
+#pragma mark - Bảng thư mục con 2 cột (chạm NC ▾ / CC ▾ …)
+
+- (void)_compactChipGrid:(UIButton *)b {
+    MVStore *store = [MVStore shared];
+    MVFolder *f = [store folderWithID:b.accessibilityIdentifier];
+    if (!f) return;
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
+    NSArray<MVFolder *> *kids = [store childrenOfFolder:f];
+    CGFloat W = MIN(UIScreen.mainScreen.bounds.size.width - 20, 420), rowH = 50;
+    UIViewController *vc = [UIViewController new];
+    vc.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    UIView *root = vc.view;
+    root.backgroundColor = [UIColor colorWithRed:0.16 green:0.16 blue:0.17 alpha:0.98];
+    UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W, 10)];
+    sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [root addSubview:sv];
+    __weak typeof(self) ws = self;
+    __weak UIViewController *wvc = vc;
+    UIColor *line = [UIColor colorWithWhite:1 alpha:0.09];
+    UIColor *numC = [UIColor colorWithRed:0.62 green:0.91 blue:1 alpha:1];
+    UIColor *icon = MVColorIconShare;
+    CGFloat y = 0;
+    // tên nhóm + số thư mục
+    UILabel *hd = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, W - 28, 34)];
+    hd.text = [NSString stringWithFormat:@"%@ · %lu thư mục", f.name.uppercaseString, (unsigned long)kids.count];
+    hd.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    hd.textColor = [UIColor colorWithWhite:0.62 alpha:1];
+    [sv addSubview:hd];
+    y = 34;
+    UIView *(^sep)(CGRect) = ^UIView *(CGRect r) { UIView *v = [[UIView alloc] initWithFrame:r]; v.backgroundColor = line; [sv addSubview:v]; return v; };
+    sep(CGRectMake(0, y, W, 1));
+    // một ô: [📁] [số] tên / số tin
+    UIButton *(^cell)(CGRect, MVFolder *, NSInteger, NSString *) = ^UIButton *(CGRect r, MVFolder *x, NSInteger num, NSString *title) {
+        UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
+        c.frame = r;
+        BOOL on = (cur == x);
+        c.backgroundColor = on ? [MVColorAccent colorWithAlphaComponent:0.30] : UIColor.clearColor;
+        UIImageView *iv = [[UIImageView alloc] initWithImage:[[UIImage systemImageNamed:(num ? @"folder.fill" : @"square.stack.3d.up.fill")
+                              withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]
+                              imageWithTintColor:icon renderingMode:UIImageRenderingModeAlwaysOriginal]];
+        iv.contentMode = UIViewContentModeCenter;
+        iv.frame = CGRectMake(8, 0, 22, r.size.height);
+        [c addSubview:iv];
+        CGFloat tx = 34;
+        if (num) {
+            UILabel *n = [[UILabel alloc] initWithFrame:CGRectMake(34, (r.size.height - 22) / 2, 24, 22)];
+            n.text = [NSString stringWithFormat:@"%ld", (long)num];
+            n.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightHeavy];
+            n.adjustsFontSizeToFitWidth = YES;
+            n.textAlignment = NSTextAlignmentCenter;
+            n.textColor = numC;
+            n.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
+            n.layer.cornerRadius = 6;
+            n.clipsToBounds = YES;
+            [c addSubview:n];
+            tx = 64;
+        }
+        UILabel *nm = [[UILabel alloc] initWithFrame:CGRectMake(tx, 7, r.size.width - tx - 6, 19)];
+        nm.text = title;
+        nm.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        nm.textColor = UIColor.whiteColor;
+        [c addSubview:nm];
+        UILabel *ct = [[UILabel alloc] initWithFrame:CGRectMake(tx, 26, r.size.width - tx - 6, 16)];
+        NSInteger cnt = [self _folderNeedsPIN:x] ? -1 : [store countInFolder:x];
+        ct.text = cnt < 0 ? @"🔒" : [NSString stringWithFormat:@"%ld tin", (long)cnt];
+        ct.font = [UIFont systemFontOfSize:11.5];
+        ct.textColor = [UIColor colorWithWhite:0.56 alpha:1];
+        [c addSubview:ct];
+        for (UIView *v in c.subviews) v.userInteractionEnabled = NO;
+        [c addAction:[UIAction actionWithHandler:^(id _) {
+            UIViewController *p = wvc;
+            [p dismissViewControllerAnimated:YES completion:^{ [ws _compactPickFolder:x]; }];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [sv addSubview:c];
+        return c;
+    };
+    // Tất cả <nhóm>
+    UIButton *all = cell(CGRectMake(0, y + 1, W, rowH + 2), f, 0, [@"Tất cả " stringByAppendingString:MVShortName(f.name)]);
+    if (cur != f) all.backgroundColor = [UIColor colorWithWhite:1 alpha:0.04];
+    y += rowH + 3;
+    sep(CGRectMake(0, y, W, 1));
+    // 2 cột chia đều, đánh số từ trên xuống: cột trái 1…h, cột phải h+1…n
+    NSInteger n = (NSInteger)kids.count, h = (n + 1) / 2;
+    CGFloat colW = W / 2;
+    for (NSInteger k = 0; k < n; k++) {
+        NSInteger col = k < h ? 0 : 1, row = k < h ? k : k - h;
+        CGRect r = CGRectMake(col * colW, y + 1 + row * rowH, colW, rowH);
+        cell(r, kids[k], k + 1, MVChildName(kids[k].name));
+        sep(CGRectMake(col * colW, CGRectGetMaxY(r), colW, 1));
+    }
+    sep(CGRectMake(colW, y, 1, h * rowH + 1));
+    y += h * rowH + 2;
+    sv.contentSize = CGSizeMake(W, y);
+    CGFloat maxH = UIScreen.mainScreen.bounds.size.height * 0.7;
+    vc.preferredContentSize = CGSizeMake(W, MIN(y, maxH));
+    vc.modalPresentationStyle = UIModalPresentationPopover;
+    UIPopoverPresentationController *pp = vc.popoverPresentationController;
+    pp.sourceView = b;
+    pp.sourceRect = b.bounds;
+    pp.permittedArrowDirections = UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
+    pp.delegate = (id<UIPopoverPresentationControllerDelegate>)self;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+
+// iPhone: popover vẫn nổi tại chỗ, không bung toàn màn hình
+- (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)c traitCollection:(UITraitCollection *)t {
+    return UIModalPresentationNone;
 }
 
 #pragma mark - Thẻ tin gọn
@@ -585,13 +678,17 @@ static MVItem *MVTextOnly(MVItem *text) {
     };
     c.onView = ^{ [ws _compactToggleView:i]; };
     c.onKindHold = ^(NSString *kind, NSString *value, UIView *src) { [ws _compactKindMenu:kind value:value from:src]; };
-    BOOL canMerge = [self _isFavorites] && text && photos && text != photos && photos.type == MVItemTypeImage && !text.isBundle && ![self _inKho];
+    NSArray<MVItem *> *mergeImgs = nil;
+    if ([self _isFavorites]) {
+        if (text && photos && text != photos && photos.type == MVItemTypeImage && !text.isBundle && ![self _inKho]) mergeImgs = @[ photos ];
+    } else if (text && !n) mergeImgs = [self _compactHistoryImagesAfter:text row:ip.row];   // Lịch sử: ảnh chép ngay sau chữ
+    BOOL canMerge = mergeImgs.count > 0;
     [c setMergeHint:canMerge];
     c.onMerge = canMerge ? ^{
         __strong typeof(ws) s = ws;
         if (!s) return;
         [[UIImpactFeedbackGenerator new] impactOccurred];
-        if ([s _compactMergeText:text images:@[ photos ]]) { [s _reload]; [MVToast showCopyText:@"Đã gộp chữ + ảnh thành 1 tin" images:0]; }
+        if ([s _compactMergeText:text images:mergeImgs]) { [s _reload]; [MVToast showCopyText:@"Đã gộp chữ + ảnh thành 1 tin" images:0]; }
     } : nil;
     BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
     NSRange unit = [self _unitAt:ip.row];
@@ -1120,6 +1217,47 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
     return plan;
 }
 
+// Lịch sử: tin chữ + các tin ảnh chép ngay sau nó (mỗi lần cách nhau ≤ 3 phút), chỉ tin chưa lưu vào Yêu thích
+static const NSTimeInterval kMVMergeGap = 180;
+- (NSArray<NSDictionary *> *)_compactHistoryPlan {
+    MVStore *store = [MVStore shared];
+    NSMutableDictionary<NSString *, NSNumber *> *hashCount = [NSMutableDictionary dictionary];
+    for (MVItem *i in store.items) if (i.imageHash.length) hashCount[i.imageHash] = @([hashCount[i.imageHash] integerValue] + 1);
+    NSArray<MVItem *> *L = [[[store itemsWithFilter:MVFilterAll folder:nil favoritesOnly:NO query:nil]
+                             filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"folderID == nil"]]
+                            sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return [a.date compare:b.date]; }];
+    NSMutableArray *plan = [NSMutableArray array];
+    NSInteger n = (NSInteger)L.count;
+    for (NSInteger k = 0; k < n; k++) {
+        MVItem *t = L[k];
+        if (t.type == MVItemTypeImage || t.isBundle || !t.text.length) continue;
+        NSMutableArray<MVItem *> *imgs = [NSMutableArray array];
+        NSDate *prev = t.date;
+        NSInteger j = k + 1;
+        while (j < n && L[j].type == MVItemTypeImage && [L[j].date timeIntervalSinceDate:prev] <= kMVMergeGap) { prev = L[j].date; [imgs addObject:L[j++]]; }
+        if (!imgs.count) continue;
+        BOOL dup = NO;
+        for (MVItem *im in imgs) if (im.imageHash.length && [hashCount[im.imageHash] integerValue] > 1) dup = YES;
+        [plan addObject:@{ @"t": t, @"imgs": imgs, @"dup": @(dup) }];
+        k = j - 1;
+    }
+    return plan;
+}
+
+// Lịch sử: các tin ảnh chép ngay sau tin chữ này (danh sách mới → cũ nên nằm phía trên thẻ)
+- (NSArray<MVItem *> *)_compactHistoryImagesAfter:(MVItem *)t row:(NSInteger)row {
+    if (t.type == MVItemTypeImage || t.isBundle || t.folderID || !t.text.length) return @[];
+    NSMutableArray *imgs = [NSMutableArray array];
+    NSDate *prev = t.date;
+    for (NSInteger r = row - 1; r >= 0 && r < (NSInteger)_data.count; r--) {
+        MVItem *x = _data[r];
+        if (x.type != MVItemTypeImage || x.folderID || [x.date timeIntervalSinceDate:prev] > kMVMergeGap || [x.date compare:prev] == NSOrderedAscending) break;
+        [imgs addObject:x];
+        prev = x.date;
+    }
+    return imgs;
+}
+
 - (NSSet<NSString *> *)_compactMergeScope {
     MVStore *store = [MVStore shared];
     MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
@@ -1150,13 +1288,18 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
 
 // Yêu thích · mở thư mục: tự gộp (Cài đặt "Tự gộp khi mở thư mục")
 - (void)_compactAutoMergeOnOpen {
-    if (!gMVAutoMergeOpen || ![self _isFavorites]) return;
-    NSString *fid = gLastFolderID ?: @"";
+    if (!gMVAutoMergeOpen || [self _inKho]) return;
+    BOOL fav = [self _isFavorites];
+    // Lịch sử: chạy lại khi có tin mới chép
+    NSString *fid = fav ? (gLastFolderID ?: @"") : [NSString stringWithFormat:@"__hist__%lu", (unsigned long)[MVStore shared].items.count];
     if ([_autoMergedFolder isEqualToString:fid]) return;
     _autoMergedFolder = fid;
-    NSSet *scope = [self _compactMergeScope];
-    if (!scope) return;
-    NSArray *plan = [self _compactMergePlanIn:scope issues:[NSMutableArray array]];
+    NSArray *plan;
+    if (fav) {
+        NSSet *scope = [self _compactMergeScope];
+        if (!scope) return;
+        plan = [self _compactMergePlanIn:scope issues:[NSMutableArray array]];
+    } else plan = [self _compactHistoryPlan];
     if (!plan.count) return;
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1170,13 +1313,16 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
 // 🧩 Tự gộp: xem trước từng cặp (ảnh nhỏ + đầu tin), bỏ tick cặp sai, rồi gộp
 - (void)_compactAutoMerge {
     NSMutableArray *issues = [NSMutableArray array];
-    NSSet *scope = [self _compactMergeScope];
-    NSArray *plan = [self _compactMergePlanIn:scope issues:issues];
+    BOOL fav = [self _isFavorites];
+    NSSet *scope = fav ? [self _compactMergeScope] : nil;
+    NSArray *plan = fav ? [self _compactMergePlanIn:scope issues:issues] : [self _compactHistoryPlan];
     MVFolder *cur = scope ? [[MVStore shared] folderWithID:gLastFolderID] : nil;
     MVMergePreview *vc = [MVMergePreview new];
     vc.plan = plan;
     vc.issues = issues;
-    vc.scopeName = cur ? [@"📁 " stringByAppendingString:MVChildName(cur.name)] : @"tất cả thư mục Yêu thích";
+    vc.history = !fav;
+    vc.scopeName = !fav ? @"Lịch sử · ảnh chép ngay sau chữ (≤ 3 phút)"
+                        : (cur ? [@"📁 " stringByAppendingString:MVChildName(cur.name)] : @"tất cả thư mục Yêu thích");
     __weak typeof(self) ws = self;
     vc.onMerge = ^(NSArray *chosen, BOOL autoSort) {
         __strong typeof(ws) s = ws;

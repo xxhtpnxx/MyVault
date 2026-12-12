@@ -806,7 +806,8 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *autoSort = [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }];
     UIAction *gomKho = [UIAction actionWithTitle:@"📦 Auto gom tin có HH vào Kho hàng" image:nil identifier:nil handler:^(id _) { [ws _autoGomKho]; }];
     UIAction *khach = [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }];
-    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[khach, [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }], gomKho, autoSort, sortItems, pickItems, delPhotos]];
+    UIAction *merge = [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh thành 1 tin…" image:nil identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }];
+    UIMenu *pick = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[merge, khach, [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }], gomKho, autoSort, sortItems, pickItems, delPhotos]];
     return [UIMenu menuWithTitle:@"" children:@[filterMenu, pick, purge, [self _trashAction]]];
 }
 

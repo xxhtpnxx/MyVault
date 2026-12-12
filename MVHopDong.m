@@ -4,6 +4,7 @@
 #import "MVStore.h"
 #import "MVHopDongTemplate.h"
 #import <PhotosUI/PhotosUI.h>
+#import <QuickLook/QuickLook.h>
 #import <zlib.h>
 
 #pragma mark - Cài đặt + Claude
@@ -282,6 +283,100 @@ static NSString *MVHDMakeFile(NSDictionary<NSString *, NSString *> *v) {
     return [docx writeToFile:path atomically:YES] ? path : nil;
 }
 
+
+#pragma mark - Lịch sử soạn + Xem / Chia sẻ / Lưu file
+
+// Lịch sử lưu trong cài đặt chung của CopyHTPN (qua SpringBoard) nên mở ở app nào cũng thấy.
+// Mỗi lần soạn: { id, date, title, v = giá trị đã điền }. File Word tạo lại từ v khi cần.
+static NSMutableArray<NSDictionary *> *gHDLog;
+
+static NSMutableArray<NSDictionary *> *MVHDLog(void) {
+    if (!gHDLog) {
+        id raw = MVHDPref(@"hopDongLog");
+        if (!raw) {
+            NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
+            raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"hopDongLog"];
+        }
+        gHDLog = [NSMutableArray array];
+        if ([raw isKindOfClass:NSArray.class])
+            for (NSDictionary *e in raw) if ([e isKindOfClass:NSDictionary.class] && [e[@"v"] isKindOfClass:NSDictionary.class]) [gHDLog addObject:e];
+    }
+    return gHDLog;
+}
+
+static void MVHDLogSave(void) {
+    while (MVHDLog().count > 60) [gHDLog removeLastObject];
+    [[MVStore shared] setSharedPref:@"hopDongLog" value:[gHDLog copy]];
+}
+
+static NSString *MVHDTitle(NSDictionary *v) {
+    NSString *b = [v[@"b_ten"] length] ? v[@"b_ten"] : @"(chưa có tên khách)";
+    return [v[@"dia_chi"] length] ? [NSString stringWithFormat:@"%@ · %@", b, v[@"dia_chi"]] : b;
+}
+
+static void MVHDLogAdd(NSDictionary *v) {
+    NSMutableDictionary *plain = [NSMutableDictionary dictionary];
+    [v enumerateKeysAndObjectsUsingBlock:^(id k, id o, BOOL *stop) { if ([o isKindOfClass:NSString.class]) plain[k] = o; }];
+    [MVHDLog() insertObject:@{ @"id": NSUUID.UUID.UUIDString, @"date": [NSDate date], @"title": MVHDTitle(plain), @"v": plain } atIndex:0];
+    MVHDLogSave();
+}
+
+@interface MVHDFile : NSObject <QLPreviewControllerDataSource>
+@property (nonatomic, copy) NSString *path;
+@end
+@implementation MVHDFile
+- (NSInteger)numberOfPreviewItemsInPreviewController:(QLPreviewController *)c { return 1; }
+- (id<QLPreviewItem>)previewController:(QLPreviewController *)c previewItemAtIndex:(NSInteger)i { return [NSURL fileURLWithPath:self.path]; }
+
+static MVHDFile *gHDPreviewSource;    // giữ nguồn cho màn xem trước
+
++ (void)preview:(NSString *)path from:(UIViewController *)vc {
+    gHDPreviewSource = [MVHDFile new];
+    gHDPreviewSource.path = path;
+    QLPreviewController *q = [QLPreviewController new];
+    q.dataSource = gHDPreviewSource;
+    [vc presentViewController:q animated:YES completion:nil];
+}
+
++ (void)share:(NSString *)path from:(UIViewController *)vc {
+    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+    sh.popoverPresentationController.sourceView = vc.view;
+    sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(vc.view.bounds), CGRectGetMaxY(vc.view.bounds) - 60, 1, 1);
+    [vc presentViewController:sh animated:YES completion:nil];
+}
+
++ (void)saveToFiles:(NSString *)path from:(UIViewController *)vc {
+    UIDocumentPickerViewController *d = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[[NSURL fileURLWithPath:path]] asCopy:YES];
+    [vc presentViewController:d animated:YES completion:nil];
+}
+
+// Bảng việc với 1 file hợp đồng (vừa tạo hoặc mở lại từ lịch sử)
++ (void)actionsFor:(NSString *)path title:(NSString *)title from:(UIViewController *)vc extra:(NSArray<UIAlertAction *> *)extra {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:path.lastPathComponent preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"👁 Xem" style:UIAlertActionStyleDefault handler:^(id _) { [self preview:path from:vc]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📤 Chia sẻ (Zalo, Messenger…)" style:UIAlertActionStyleDefault handler:^(id _) { [self share:path from:vc]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"💾 Lưu vào Tệp" style:UIAlertActionStyleDefault handler:^(id _) { [self saveToFiles:path from:vc]; }]];
+    for (UIAlertAction *x in extra) [a addAction:x];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = vc.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(vc.view.bounds), CGRectGetMidY(vc.view.bounds), 1, 1);
+    [vc presentViewController:a animated:YES completion:nil];
+}
+@end
+
+// Tạo file + ghi lịch sử + mở bảng Xem / Chia sẻ / Lưu
+static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
+    NSString *path = MVHDMakeFile(v);
+    if (!path) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không lưu được file" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [vc presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    MVHDLogAdd(v);
+    [MVHDFile actionsFor:path title:@"✅ Đã tạo hợp đồng" from:vc extra:nil];
+}
+
 #pragma mark - Biểu mẫu
 
 typedef NS_ENUM(NSInteger, MVHDKind) { MVHDText, MVHDMulti, MVHDNum, MVHDMoneyK, MVHDDate, MVHDPay };
@@ -531,7 +626,7 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     if ([UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]) {
         [a addAction:[UIAlertAction actionWithTitle:@"📷 Chụp ảnh" style:UIAlertActionStyleDefault handler:^(id _) { [self _camera]; }]];
     }
-    [a addAction:[UIAlertAction actionWithTitle:@"🖼 Chọn từ Ảnh (1–2 ảnh)" style:UIAlertActionStyleDefault handler:^(id _) { [self _library]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🖼 Chọn từ Ảnh" style:UIAlertActionStyleDefault handler:^(id _) { [self _library]; }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     a.popoverPresentationController.sourceView = self.view;
     a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
@@ -550,9 +645,11 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     [p dismissViewControllerAnimated:YES completion:^{
         if (img) [self->_cccdImages addObject:img];
         if (self->_cccdImages.count == 1) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Chụp thêm mặt sau?" message:nil preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thêm mặt sau?" message:nil preferredStyle:UIAlertControllerStyleAlert];
             [a addAction:[UIAlertAction actionWithTitle:@"Không, đọc luôn" style:UIAlertActionStyleCancel handler:^(id _) { [self _readCCCD]; }]];
-            [a addAction:[UIAlertAction actionWithTitle:@"Chụp mặt sau" style:UIAlertActionStyleDefault handler:^(id _) { [self _camera]; }]];
+            BOOL cam = p.sourceType == UIImagePickerControllerSourceTypeCamera;
+            [a addAction:[UIAlertAction actionWithTitle:cam ? @"Chụp mặt sau" : @"Chọn mặt sau" style:UIAlertActionStyleDefault
+                                                handler:^(id _) { if (cam) [self _camera]; else [self _library]; }]];
             [self presentViewController:a animated:YES completion:nil];
         } else [self _readCCCD];
     }];
@@ -563,10 +660,8 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 }
 
 - (void)_library {
-    PHPickerConfiguration *cfg = [PHPickerConfiguration new];
-    cfg.filter = [PHPickerFilter imagesFilter];
-    cfg.selectionLimit = 2;
-    PHPickerViewController *p = [[PHPickerViewController alloc] initWithConfiguration:cfg];
+    UIImagePickerController *p = [UIImagePickerController new];   // bộ chọn kiểu cũ: mở được trong bảng trên bàn phím
+    p.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
     p.delegate = self;
     [self presentViewController:p animated:YES completion:nil];
 }
@@ -667,16 +762,71 @@ static NSString *MVHDJPEG64(UIImage *img) {
 - (void)_make {
     [self.view endEditing:YES];
     if (![_v[@"b_ten"] length]) { [self _say:@"Thiếu tên bên thuê" msg:@"Điền tên bên B (hoặc đọc CCCD) trước."]; return; }
-    NSString *path = MVHDMakeFile(_v);
-    if (!path) { [self _say:@"Không lưu được file" msg:nil]; return; }
-    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
-    sh.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
-    [self presentViewController:sh animated:YES completion:nil];
+    MVHDFinish(_v, self);
 }
 
 @end
 
 
+
+#pragma mark - Hợp đồng đã soạn
+
+@interface MVHDHistory : UITableViewController
+@end
+
+@implementation MVHDHistory
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Hợp đồng đã soạn"; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return MAX((NSInteger)MVHDLog().count, 1); }
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    if (!MVHDLog().count) { c.textLabel.text = @"Chưa soạn hợp đồng nào"; c.textLabel.textColor = UIColor.secondaryLabelColor; return c; }
+    NSDictionary *e = MVHDLog()[ip.row];
+    NSDictionary *v = e[@"v"];
+    c.textLabel.text = e[@"title"];
+    c.textLabel.numberOfLines = 2;
+    NSDateFormatter *f = [NSDateFormatter new]; f.dateFormat = @"HH:mm dd/MM/yyyy";
+    NSString *gia = [v[@"gia"] length] ? [NSString stringWithFormat:@" · %@ đ/tháng", v[@"gia"]] : @"";
+    c.detailTextLabel.text = [NSString stringWithFormat:@"Soạn %@%@", [e[@"date"] isKindOfClass:NSDate.class] ? [f stringFromDate:e[@"date"]] : @"", gia];
+    c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    return c;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (!MVHDLog().count) return;
+    NSDictionary *e = MVHDLog()[ip.row];
+    NSString *path = MVHDMakeFile(e[@"v"]);
+    if (!path) return;
+    __weak typeof(self) ws = self;
+    UIAlertAction *edit = [UIAlertAction actionWithTitle:@"✏️ Sửa lại" style:UIAlertActionStyleDefault handler:^(id _) {
+        MVHDForm *f = [MVHDForm new];
+        f.preset = e[@"v"];
+        [ws.navigationController pushViewController:f animated:YES];
+    }];
+    UIAlertAction *del = [UIAlertAction actionWithTitle:@"🗑 Xoá khỏi lịch sử" style:UIAlertActionStyleDestructive handler:^(id _) {
+        [MVHDLog() removeObject:e];
+        MVHDLogSave();
+        [ws.tableView reloadData];
+    }];
+    [MVHDFile actionsFor:path title:e[@"title"] from:self extra:@[edit, del]];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    if (!MVHDLog().count) return nil;
+    UIContextualAction *d = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Xoá"
+        handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+            [MVHDLog() removeObjectAtIndex:ip.row];
+            MVHDLogSave();
+            [tv reloadData];
+            done(YES);
+        }];
+    return [UISwipeActionsConfiguration configurationWithActions:@[d]];
+}
+@end
 
 #pragma mark - Chọn ảnh từ lịch sử CopyHTPN (ảnh vừa chép, vd CCCD khách gửi qua Zalo)
 
@@ -954,7 +1104,8 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
     if (self.item.text.length) _text[0].text = self.item.text;
 
     UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[[self _mainBox], boxA, boxB,
-        MVHDBtn(@"✨ Claude tạo hợp đồng", self, @selector(_go), YES, 0)]];
+        MVHDBtn(@"✨ Claude tạo hợp đồng", self, @selector(_go), YES, 0),
+        MVHDBtn(@"🗂 Hợp đồng đã soạn", self, @selector(_history), NO, 0)]];
     st.axis = UILayoutConstraintAxisVertical;
     st.spacing = 14;
     st.translatesAutoresizingMaskIntoConstraints = NO;
@@ -981,6 +1132,8 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
 }
 
 - (void)_close { [self.view endEditing:YES]; [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)_history { [self.navigationController pushViewController:[MVHDHistory new] animated:YES]; }
 
 - (void)_manual {
     MVHDForm *f = [MVHDForm new];
@@ -1052,28 +1205,11 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
 
 - (void)_library:(UIButton *)b {
     _pickSide = b.tag;
-    PHPickerConfiguration *cfg = [PHPickerConfiguration new];
-    cfg.filter = [PHPickerFilter imagesFilter];
-    cfg.selectionLimit = 2;
-    PHPickerViewController *p = [[PHPickerViewController alloc] initWithConfiguration:cfg];
+    // dùng bộ chọn ảnh kiểu cũ (giống nút Chụp) vì bộ chọn mới của iOS không mở được trong bảng trên bàn phím
+    UIImagePickerController *p = [UIImagePickerController new];
+    p.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
     p.delegate = self;
     [self presentViewController:p animated:YES completion:nil];
-}
-
-- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-    [picker dismissViewControllerAnimated:YES completion:nil];
-    NSInteger side = _pickSide;
-    dispatch_group_t g = dispatch_group_create();
-    NSMutableArray *imgs = [NSMutableArray array];
-    for (PHPickerResult *r in results) {
-        if (![r.itemProvider canLoadObjectOfClass:UIImage.class]) continue;
-        dispatch_group_enter(g);
-        [r.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(id obj, NSError *e) {
-            if ([obj isKindOfClass:UIImage.class]) @synchronized (imgs) { [imgs addObject:obj]; }
-            dispatch_group_leave(g);
-        }];
-    }
-    dispatch_group_notify(g, dispatch_get_main_queue(), ^{ [self->_images[side] addObjectsFromArray:imgs]; [self _refresh]; });
 }
 
 - (void)_say:(NSString *)title msg:(NSString *)msg {
@@ -1194,14 +1330,7 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         f.preset = v;
         [self.navigationController pushViewController:f animated:YES];
     }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Tạo file Word" style:UIAlertActionStyleDefault handler:^(id _) {
-        NSString *path = MVHDMakeFile(v);
-        if (!path) { [self _say:@"Không lưu được file" msg:nil]; return; }
-        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
-        sh.popoverPresentationController.sourceView = self.view;
-        sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMaxY(self.view.bounds) - 60, 1, 1);
-        [self presentViewController:sh animated:YES completion:nil];
-    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Tạo file Word" style:UIAlertActionStyleDefault handler:^(id _) { MVHDFinish(v, self); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     a.preferredAction = a.actions[1];
     [self presentViewController:a animated:YES completion:nil];

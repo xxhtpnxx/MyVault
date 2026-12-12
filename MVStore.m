@@ -5,6 +5,15 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <notify.h>
 #import <ImageIO/ImageIO.h>
+#import <dlfcn.h>
+
+@interface NSObject (MVStorePhotos)   // Photos nạp khi cần (dlopen)
++ (instancetype)sharedPhotoLibrary;
++ (instancetype)creationRequestForAsset;
+- (void)performChanges:(dispatch_block_t)changes completionHandler:(void (^)(BOOL, NSError *))done;
+- (void)addResourceWithType:(NSInteger)type data:(NSData *)data options:(id)options;
+- (void)setCreationDate:(NSDate *)date;
+@end
 #import "MVShared.h"
 #import "MVScriptRunner.h"
 #import "MVBackup.h"
@@ -19,6 +28,7 @@ NSInteger gMVBtnStyle = 0;
 CGFloat gMVTickSize = 22, gMVExtraFont = 12;
 NSInteger gMVChipStyle = 2;
 BOOL gMVAutoMergeOpen = NO;
+BOOL gMVGomMergePairs = YES;
 NSInteger gMVBorderMask = MVBorderCount | MVBorderSeg | MVBorderMove | MVBorderMore | MVBorderShare;
 CGFloat gMVSegW = 30, gMVSegH = 26, gMVNumFont = 12;
 NSInteger gMVCloseArea = 3, gMVCloseTaps = 1;
@@ -361,6 +371,70 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _copyItem:sub text:nil pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
+// ⬇︎ Tải ảnh về máy: SpringBoard lấy ảnh gốc rồi ghi vào Thư viện Ảnh (thứ tự giữ nguyên, ảnh đầu mới nhất)
+- (void)savePhotosOfItems:(NSArray<MVItem *> *)items indexes:(NSArray *)idxs {
+    if (!items.count) return;
+    if (gClient) {
+        NSMutableArray *uids = [NSMutableArray array], *ix = [NSMutableArray array];
+        for (NSUInteger k = 0; k < items.count; k++) {
+            if (!items[k].uid) continue;
+            [uids addObject:items[k].uid];
+            id v = k < idxs.count ? idxs[k] : nil;
+            [ix addObject:[v isKindOfClass:NSArray.class] ? v : @[]];
+        }
+        [self _send:@{ @"op": @"savePhotos", @"uids": uids, @"idx": ix }];
+        return;
+    }
+    NSMutableArray<MVItem *> *subs = [NSMutableArray array];
+    for (NSUInteger k = 0; k < items.count; k++) {
+        MVItem *it = items[k];
+        if (!it.imageCount) continue;
+        id v = k < idxs.count ? idxs[k] : nil;
+        MVItem *sub = ([v isKindOfClass:NSArray.class] && [v count]) ? [self _subsetOf:it indexes:v] : it;
+        if (sub) [subs addObject:sub];
+    }
+    if (!subs.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
+    NSMutableArray *all = [NSMutableArray array];
+    __block void (^next)(NSUInteger) = nil;
+    void (^finish)(void) = ^{
+        NSArray *datas = [all copy];
+        dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_LAZY);
+        Class lib = NSClassFromString(@"PHPhotoLibrary"), req = NSClassFromString(@"PHAssetCreationRequest");
+        void (^fallback)(void) = ^{
+            for (NSData *d in datas) { UIImage *im = [UIImage imageWithData:d]; if (im) UIImageWriteToSavedPhotosAlbum(im, nil, NULL, NULL); }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [MVToast showCopyText:[NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)datas.count] images:0];
+            });
+        };
+        if (!lib || !req) { fallback(); return; }
+        NSDate *base = [NSDate date];
+        [[lib sharedPhotoLibrary] performChanges:^{
+            for (NSUInteger k = 0; k < datas.count; k++) {
+                id r = [req creationRequestForAsset];
+                [r addResourceWithType:1 data:datas[k] options:nil];   // 1 = PHAssetResourceTypePhoto
+                if ([r respondsToSelector:@selector(setCreationDate:)]) [r setCreationDate:[base dateByAddingTimeInterval:-(NSTimeInterval)k]];
+            }
+        } completionHandler:^(BOOL ok, NSError *e) {
+            if (!ok) { fallback(); return; }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+                [MVToast showCopyText:[NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)datas.count] images:0];
+            });
+        }];
+    };
+    // lấy ảnh lần lượt từng tin để giữ đúng thứ tự
+    next = ^(NSUInteger k) {
+        if (k >= subs.count) { next = nil; finish(); return; }
+        [self _photosOf:subs[k] fresh:NO completion:^(NSArray *pb, NSArray *datas, NSArray *exts) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (datas.count) [all addObjectsFromArray:datas];
+                if (next) next(k + 1);
+            });
+        }];
+    };
+    next(0);
+}
+
 - (void)copyItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx completion:(void (^)(void))done {
     if (!item) { if (done) done(); return; }
     if (gClient) { [self _send:@{ @"op": @"copyIdx", @"uid": item.uid, @"idx": idx ?: @[] }]; if (done) done(); return; }
@@ -427,6 +501,18 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
+    else if ([op isEqualToString:@"savePhotos"])  {
+        NSMutableArray *its = [NSMutableArray array], *ix = [NSMutableArray array];
+        NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : @[];
+        NSArray *idx = [c[@"idx"] isKindOfClass:NSArray.class] ? c[@"idx"] : @[];
+        for (NSUInteger k = 0; k < uids.count; k++) {
+            MVItem *it = [self itemWithUID:uids[k]];
+            if (!it) continue;
+            [its addObject:it];
+            [ix addObject:(k < idx.count && [idx[k] isKindOfClass:NSArray.class]) ? idx[k] : NSNull.null];
+        }
+        [self savePhotosOfItems:its indexes:ix];
+    }
     else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
     else if ([op isEqualToString:@"folderBackup"]) {
         NSString *root = _commandRoot, *fid = c[@"folder"];

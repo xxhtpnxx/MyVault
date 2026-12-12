@@ -91,8 +91,23 @@
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close addTarget:self action:@selector(_close) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:close];
+    // ⬇︎ tải ảnh đang xem về Thư viện (nhấn giữ: tải tất cả)
+    UIButton *dl = [UIButton buttonWithType:UIButtonTypeSystem];
+    [dl setImage:[UIImage systemImageNamed:@"square.and.arrow.down.fill"] forState:UIControlStateNormal];
+    [dl setTitle:@" Tải về" forState:UIControlStateNormal];
+    dl.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    dl.tintColor = UIColor.whiteColor;
+    dl.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    dl.layer.cornerRadius = 15;
+    dl.contentEdgeInsets = UIEdgeInsetsMake(5, 10, 5, 12);
+    dl.translatesAutoresizingMaskIntoConstraints = NO;
+    [dl addTarget:self action:@selector(_saveCurrent) forControlEvents:UIControlEventTouchUpInside];
+    [dl addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_saveAll:)]];
+    [self.view addSubview:dl];
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
+        [dl.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
+        [dl.centerYAnchor constraintEqualToAnchor:_counter.centerYAnchor],
         [_counter.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [_counter.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
         [close.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-18],
@@ -136,6 +151,19 @@
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)s { if (s == _pager) [self _updateCounter]; }
+
+- (void)_saveCurrent {
+    CGFloat w = _pager.bounds.size.width;
+    NSUInteger page = w > 0 ? (NSUInteger)round(_pager.contentOffset.x / w) : 0;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [[MVStore shared] savePhotosOfItems:@[ _item ] indexes:@[ @[ @(page) ] ]];
+}
+
+- (void)_saveAll:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [[MVStore shared] savePhotosOfItems:@[ _item ] indexes:@[ NSNull.null ]];
+}
 
 - (void)_close { [_poll invalidate]; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (BOOL)prefersStatusBarHidden { return YES; }

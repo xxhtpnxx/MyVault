@@ -262,6 +262,11 @@
                 image:[UIImage systemImageNamed:@"bolt"] identifier:nil handler:^(id _) { [ws _shortcutItem:item]; }]];
             [children addObject:[UIMenu menuWithTitle:@"Thêm" image:[UIImage systemImageNamed:@"ellipsis.circle"]
                                            identifier:nil options:0 children:more]];
+            if (item.imageCount) {
+                [children addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"Tải %lu ảnh về máy", (unsigned long)item.imageCount]
+                    image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil
+                    handler:^(id _) { [[MVStore shared] savePhotosOfItems:@[ item ] indexes:@[ NSNull.null ]]; }]];
+            }
             if (item.folderID) {
                 [children addObject:[UIAction actionWithTitle:@"Bỏ khỏi Yêu thích" image:[UIImage systemImageNamed:@"star.slash"]
                     identifier:nil handler:^(id _) { [[MVStore shared] moveItem:item toFolder:nil]; }]];

@@ -201,6 +201,7 @@ extern NSInteger gMVChipStyle;
 // viền từng loại nút (bật/tắt trong Cài đặt): số thứ tự · số ảnh · khối tick · ▲▼👁 · ··· · chia sẻ
 enum { MVBorderNum = 1, MVBorderCount = 2, MVBorderSeg = 4, MVBorderMove = 8, MVBorderMore = 16, MVBorderShare = 32 };
 extern NSInteger gMVBorderMask;
+extern BOOL gMVGomMergePairs;   // Gom vào Yêu thích: tự gộp theo cặp tick 1-2, 3-4… ("ccGomMergePairs")
 extern BOOL gMVAutoMergeOpen;   // Yêu thích: mở thư mục là tự gộp các cặp chữ + ảnh ("ccAutoMergeOpen")
 extern CGFloat gMVSegW, gMVSegH, gMVNumFont;   // khối tick: ngang mỗi nấc, cao · cỡ chữ số thứ tự  // ô thông số giá / m² / tầng ("ccChipStyle"): 0 nền + viền · 1 chỉ viền · 2 chỉ chữ màu (mặc định)
 extern CGFloat gMVTickSize;     // cỡ ô tick chọn chữ / ảnh ("ccTickSize", 16–34)
@@ -236,6 +237,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     if (num(@"ccBorderShare", 1, 0, 1) > 0.5) bm |= MVBorderShare;
     gMVBorderMask = bm;
     gMVAutoMergeOpen = num(@"ccAutoMergeOpen", 0, 0, 1) > 0.5;
+    gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;
     gMVSegW = num(@"ccSegW", 30, 20, 48);
     gMVSegH = num(@"ccSegH", 26, 18, 40);
     gMVNumFont = num(@"ccNumFont", 12, 9, 16);

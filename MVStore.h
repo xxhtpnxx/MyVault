@@ -110,6 +110,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
 // Chỉ một vài ảnh của tin (thứ tự = thứ tự trong idx): dán / chép. Trong app: gửi lệnh cho SpringBoard
 - (void)pasteItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx;
+- (void)savePhotosOfItems:(NSArray<MVItem *> *)items indexes:(NSArray *)idxs;   // tải ảnh (bản gốc) về Thư viện Ảnh; idxs[k] = NSArray chỉ số ảnh hoặc NSNull = tất cả
 - (void)copyItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx completion:(void (^)(void))done;
 - (NSUInteger)purgeHistoryOlderThanDays:(NSInteger)days;     // plain history only
 - (NSUInteger)purgeFavoritesUnusedForDays:(NSInteger)days;   // Yêu thích not saved/pasted for that long (0 = all)

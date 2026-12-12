@@ -1,5 +1,6 @@
 // Đóng / dán, chọn thư mục để lưu, chia sẻ, thư mục khoá, mẫu / ghi chú, chuyển tin giữa thư mục
 #import "MVPanelController+Private.h"
+#import "MVToast.h"
 
 @implementation MVPanelController (Actions)
 
@@ -205,10 +206,38 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     MVStore *store = [MVStore shared];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Gom %lu tin vào thư mục", (unsigned long)items.count]
         message:@"Tin chữ trước, ảnh ngay sau" preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray *tickOrder = items.count >= 2 ? [_gatherUIDs copy] : nil;
+    if (tickOrder) {   // chỉ khi đúng là các tin đang tick
+        NSMutableSet *want = [NSMutableSet set];
+        for (MVItem *i in items) if (i.uid) [want addObject:i.uid];
+        if (![want isEqualToSet:[NSSet setWithArray:tickOrder]]) tickOrder = nil;
+    }
     void (^go)(MVFolder *) = ^(MVFolder *f) {
         if (!f) return;
+        NSArray<MVItem *> *list = items;
+        // tự gộp theo thứ tự tick: 1-2, 3-4, 5-6… (1 tin chữ + 1 tin ảnh trong mỗi cặp → 1 tin gộp)
+        if (gMVGomMergePairs && tickOrder.count >= 2) {
+            NSMutableSet *gone = [NSMutableSet set];
+            NSUInteger merged = 0;
+            for (NSUInteger k = 0; k + 1 < tickOrder.count; k += 2) {
+                MVItem *a = [store itemWithUID:tickOrder[k]], *b = [store itemWithUID:tickOrder[k + 1]];
+                if (!a || !b) continue;
+                MVItem *txt = a.type != MVItemTypeImage ? a : b, *img = txt == a ? b : a;
+                if (txt.type == MVItemTypeImage || img.type != MVItemTypeImage || !img.imageCount) continue;
+                if ([ws _compactMergeText:txt images:@[ img ]]) { [gone addObject:img.uid]; merged++; }
+            }
+            if (gone.count) {
+                NSMutableArray *keep = [NSMutableArray array];
+                for (NSString *uid in tickOrder) {   // giữ thứ tự tick
+                    MVItem *i = [gone containsObject:uid] ? nil : [store itemWithUID:uid];
+                    if (i) [keep addObject:i];
+                }
+                list = keep;
+            }
+            if (merged) [MVToast showCopyText:[NSString stringWithFormat:@"🧩 Đã gộp %lu cặp chữ + ảnh", (unsigned long)merged] images:0];
+        }
         NSTimeInterval t = floor([NSDate date].timeIntervalSinceReferenceDate);
-        [items enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {
+        [list enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {
             [store moveItem:i toFolder:f];
             [store setFavoriteDate:[NSDate dateWithTimeIntervalSinceReferenceDate:t + k] forItem:i];
         }];

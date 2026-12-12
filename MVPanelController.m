@@ -762,12 +762,10 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     if (_sortItems) sortItems.state = UIMenuElementStateOn;
     UIAction *pairs = [UIAction actionWithTitle:@"🔗 Ghép cặp tin + ảnh…" image:nil
                                      identifier:nil handler:^(id _) { [ws _showPairReport]; }];
-    UIAction *merge = [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh thành 1 tin…" image:nil
-                                     identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }];
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs, merge,
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
                     [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],
                     [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }],
                     [UIAction actionWithTitle:@"📊 Thống kê & dung lượng" image:nil identifier:nil handler:^(id _) { [ws _showStats]; }]]],

@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Gom theo cặp tick, Tải ảnh về máy (v1.0.0 beta 222)
+- Gom vào Yêu thích: tự gộp theo thứ tự tick 1-2, 3-4, 5-6… (mỗi cặp 1 chữ + 1 ảnh → 1 tin gộp). Tắt/bật trong Cài đặt
+- Tự gộp chỉ còn ở Lịch sử (bỏ khỏi ☰ Yêu thích và khi mở thư mục)
+- Tải ảnh về máy: nút "Tải về" trên thanh nổi khi tick tin ảnh / tin gộp, mục "Tải n ảnh về máy" khi nhấn giữ tin, nút "Tải về" khi xem ảnh (nhấn giữ = tải tất cả)
+
 ### Nút Tách tin đã gộp, bỏ Yêu thích ra Lịch sử (v1.0.0 beta 221)
 - Tick tin đã gộp chữ + ảnh: thanh nổi có thêm nút "Tách" (bỏ gộp) cạnh Xoá · Bỏ; tin ảnh tách ra nằm ngay dưới tin chữ
 - Bỏ khỏi Yêu thích: tin ra Lịch sử thành tin mới nhất (số thứ tự cuối, nằm trên cùng)

@@ -421,7 +421,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *rowGap = [UIView new];
     [rowGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [rowGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, rowGap, _seg, _share ]];
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, rowGap, _seg, _more ]];
     metaRow.spacing = 6;
     metaRow.alignment = UIStackViewAlignmentCenter;
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ
@@ -454,7 +454,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *colGap = [UIView new];
     [colGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [colGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
-    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _up, _view, _down, colGap, _more ]];
+    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ colGap, _up, _view, _down, _share ]];   // dồn xuống đáy, ⇪ ở góc dưới
     _moveCol.axis = UILayoutConstraintAxisVertical;
     _moveCol.spacing = 5;
     // cột ảnh: ảnh · (khoảng trống) · #số thứ tự sát đáy
@@ -481,6 +481,18 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [_numBox.leadingAnchor constraintEqualToAnchor:numWrap.leadingAnchor], [_numBox.trailingAnchor constraintEqualToAnchor:numWrap.trailingAnchor],
     ]];
     UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, thumbGap, numWrap ]];
+    // vùng chạm to dưới ảnh (cả khoảng trống + ô số thứ tự): chạm = tick cả tin
+    UIButton *numTap = [UIButton buttonWithType:UIButtonTypeCustom];
+    numTap.translatesAutoresizingMaskIntoConstraints = NO;
+    numTap.accessibilityLabel = @"Chọn cả tin";
+    [numTap addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
+    [thumbCol addSubview:numTap];
+    [NSLayoutConstraint activateConstraints:@[
+        [numTap.topAnchor constraintEqualToAnchor:_thumbBox.bottomAnchor],
+        [numTap.bottomAnchor constraintEqualToAnchor:thumbCol.bottomAnchor constant:6],
+        [numTap.leadingAnchor constraintEqualToAnchor:thumbCol.leadingAnchor constant:-6],
+        [numTap.trailingAnchor constraintEqualToAnchor:thumbCol.trailingAnchor constant:4],
+    ]];
     thumbCol.axis = UILayoutConstraintAxisVertical;
     thumbCol.spacing = 6;
     thumbCol.alignment = UIStackViewAlignmentFill;
@@ -634,6 +646,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
         b.enabled = en;
         b.alpha = en ? 1 : 0.35;
     }
+    // ô số thứ tự sáng lên khi đã tick cả tin
+    _numBox.backgroundColor = st == 3 ? [on colorWithAlphaComponent:0.35]
+                            : ((gMVBorderMask & MVBorderNum) ? MVBtnBG(MVColorMetaNum) : UIColor.clearColor);
 }
 
 - (void)setAllTicked:(BOOL)on { [self _styleSeg:on ? 3 : 0]; }

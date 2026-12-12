@@ -224,6 +224,8 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 - (void)_refreshCompactHeader {
     if (!gMVCompactUI) return;
     _closeTap.numberOfTapsRequired = (NSUInteger)MAX(1, gMVCloseTaps);
+    if (!_navCloseTap) [self _compactInstallNavTap];
+    _navCloseTap.numberOfTapsRequired = (NSUInteger)MAX(1, gMVCloseTaps);
     [self _compactUpdateFolderButton];
     [self _compactStyleTabs];
     if (!_pinsStack) return;
@@ -427,12 +429,13 @@ static MVItem *MVTextOnly(MVItem *text) {
 
     __weak typeof(self) ws = self;
     __weak MVCompactCard *wc = c;
-    c.onThumb = ^{                                         // chạm ảnh = dán ảnh luôn · tin chỉ chữ: chạm ô trái = dán tin
+    c.onThumb = ^{                                         // chạm ảnh = dán ảnh luôn · tin chỉ chữ: chạm ô vuông đầu tin = tick chữ
         __strong typeof(ws) s = ws;
         if (!s) return;
         if (!n) {
-            NSIndexPath *now = [s->_list indexPathForCell:wc];
-            if (now) [s _compactPasteRowAt:now];
+            if (!text || ![s _showsGatherChecks]) return;
+            [[UISelectionFeedbackGenerator new] selectionChanged];
+            [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
             return;
         }
         NSMutableArray<NSNumber *> *all = [NSMutableArray array];
@@ -611,11 +614,30 @@ static MVItem *MVTextOnly(MVItem *text) {
     _closeTap = t;
     t.delegate = (id<UIGestureRecognizerDelegate>)self;
     [self.view addGestureRecognizer:t];
+    [self _compactInstallNavTap];
+}
+
+// thanh tiêu đề nằm ở thanh điều hướng, ngoài self.view: gắn riêng một cử chỉ chạm cho khoảng trống giữa các nút
+- (void)_compactInstallNavTap {
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    if (!bar || _navCloseTap) return;
+    UITapGestureRecognizer *t = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_compactEmptyTap:)];
+    t.cancelsTouchesInView = NO;
+    t.numberOfTapsRequired = (NSUInteger)MAX(1, gMVCloseTaps);
+    t.delegate = (id<UIGestureRecognizerDelegate>)self;
+    [bar addGestureRecognizer:t];
+    _navCloseTap = t;
 }
 
 // chỉ nền trống (Cài đặt "Đóng bảng khi chạm nền"): nền phía trên quanh nút ☰ / thư mục / ⚙︎ / tab,
 // và / hoặc phần dưới tin cuối. Không phải nút, ô tìm, thẻ tin, cột thư mục, thanh chọn
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
+    if (g == _navCloseTap && _navCloseTap) {               // nền thanh tiêu đề, không phải nút
+        if (!gMVCompactUI || !(gMVCloseArea & 2) || !gSidebarHidden) return NO;
+        for (UIView *x = touch.view; x && x != g.view; x = x.superview)
+            if ([x isKindOfClass:UIControl.class] || [x isKindOfClass:UITextField.class]) return NO;
+        return YES;
+    }
     if (!gMVCompactUI || g != _closeTap || gMVCloseArea == 0) return NO;
     UIView *v = touch.view;
     CGPoint p = [touch locationInView:self.view];

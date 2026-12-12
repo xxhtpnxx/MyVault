@@ -4,6 +4,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Vùng chạm tick to, cột nút dồn xuống, chạm thanh tiêu đề để đóng (v1.0.0 beta 212)
+- Cột phải dồn xuống đáy: ▲ 👁 ▼ rồi ⇪ chia sẻ ở góc dưới; nút ··· chuyển xuống cuối hàng dưới, sau khối tick
+- Chạm cả vùng trống dưới ảnh (chỗ số thứ tự) = tick cả tin; ô số thứ tự sáng lên khi đã tick
+- Tin chỉ có chữ: chạm ô vuông to đầu tin = tick phần chữ
+- Chạm khoảng trống trên thanh tiêu đề (giữa ☰, ô thư mục, ⚙︎) cũng đóng bảng (theo cài đặt "Đóng bảng khi chạm nền")
+
 ### Icon ảnh mới, FBMagic giao diện tối (v1.0.0 beta 211)
 - Nút xem nhiều ảnh: icon mới (ô ảnh 8 màu + khung neon phía sau) kèm số ảnh ▾
 - FBMagic (bảng chọn thư mục, danh sách căn, nhật ký): giao diện tối

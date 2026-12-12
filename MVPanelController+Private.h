@@ -117,7 +117,8 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *_photoPicked;   // uid -> ảnh đã tick (thứ tự dán)
     NSArray<NSNumber *> *_pasteIdx;           // dán vài ảnh của _pasteItem
     NSMutableDictionary<NSString *, NSNumber *> *_gatherRole;
-    UITapGestureRecognizer *_closeTap;          // chạm nền để đóng bảng   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
+    UITapGestureRecognizer *_closeTap;          // chạm nền để đóng bảng
+    UITapGestureRecognizer *_navCloseTap;       // chạm nền thanh tiêu đề để đóng bảng   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
 }
 - (void)_shapeSidebar;
 - (void)_setNavMenu:(UIMenu *)m;
@@ -310,5 +311,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactGather:(MVItem *)item on:(BOOL)on role:(NSInteger)role;
 - (void)_compactPasteRowAt:(NSIndexPath *)ip;
 - (BOOL)_compactUpdateStrips;
+- (void)_compactInstallNavTap;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

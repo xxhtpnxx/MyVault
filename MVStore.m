@@ -18,6 +18,8 @@ CGFloat gMVBorderW = 1.5, gMVCardBorderW = 1, gMVRadius = 3, gMVCardRadius = 9, 
 NSInteger gMVBtnStyle = 0;
 CGFloat gMVTickSize = 22, gMVExtraFont = 12;
 NSInteger gMVChipStyle = 2;
+NSInteger gMVBorderMask = MVBorderCount | MVBorderSeg | MVBorderMove | MVBorderMore | MVBorderShare;
+CGFloat gMVSegW = 30, gMVSegH = 26, gMVNumFont = 12;
 NSInteger gMVCloseArea = 3, gMVCloseTaps = 1;
 
 // In the app process (in-app panel) the store is a client of SpringBoard

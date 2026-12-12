@@ -207,7 +207,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *_seg;                                          // khối 3 nấc: ☰ chữ · 🖼 ảnh · ✓✓ tất cả
     MVHitButton *_segText, *_segPhoto, *_segAll;
     UILabel *_numBox;                                      // số thứ tự dưới ảnh
-    NSLayoutConstraint *_numH, *_segH;
+    NSLayoutConstraint *_numH, *_segH, *_segW, *_numWrapH;
     BOOL _hasText;
     NSArray<MVHitButton *> *_stripBtns;
     NSArray<NSLayoutConstraint *> *_pads;     // đệm trong thẻ: trên, dưới, trái, phải
@@ -355,7 +355,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [NSLayoutConstraint activateConstraints:@[
         [segRow.topAnchor constraintEqualToAnchor:_seg.topAnchor], [segRow.bottomAnchor constraintEqualToAnchor:_seg.bottomAnchor],
         [segRow.leadingAnchor constraintEqualToAnchor:_seg.leadingAnchor], [segRow.trailingAnchor constraintEqualToAnchor:_seg.trailingAnchor],
-        [_seg.widthAnchor constraintEqualToAnchor:_seg.heightAnchor multiplier:3.4], _segH,
+        _segW = [_seg.widthAnchor constraintEqualToConstant:gMVSegW * 3 + 2], _segH,
     ]];
     [_seg setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UIView *rowGap = [UIView new];
@@ -412,7 +412,15 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *thumbGap = [UIView new];
     [thumbGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [thumbGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
-    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, thumbGap, _numBox ]];
+    UIView *numWrap = [UIView new];
+    numWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    [numWrap addSubview:_numBox];
+    _numWrapH = [numWrap.heightAnchor constraintEqualToConstant:gCCIcon];
+    [NSLayoutConstraint activateConstraints:@[
+        _numWrapH, [_numBox.centerYAnchor constraintEqualToAnchor:numWrap.centerYAnchor],
+        [_numBox.leadingAnchor constraintEqualToAnchor:numWrap.leadingAnchor], [_numBox.trailingAnchor constraintEqualToAnchor:numWrap.trailingAnchor],
+    ]];
+    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, thumbGap, numWrap ]];
     thumbCol.axis = UILayoutConstraintAxisVertical;
     thumbCol.spacing = 6;
     thumbCol.alignment = UIStackViewAlignmentFill;
@@ -536,11 +544,14 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIColor *on = MVColorIconCheck, *line = [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1];
     UIColor *off = MVBtnBG(MVColorText);
     if ([off isEqual:UIColor.clearColor]) off = [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1];
+    BOOL segBorder = (gMVBorderMask & MVBorderSeg) != 0;
     _seg.layer.borderColor = line.CGColor;
-    _seg.backgroundColor = line;                           // đường kẻ giữa 3 nấc
+    _seg.layer.borderWidth = segBorder ? 1 : 0;
+    _seg.backgroundColor = segBorder ? line : UIColor.clearColor;   // đường kẻ giữa 3 nấc
     _seg.layer.cornerRadius = MIN(gMVRadius, 4);
-    _segH.constant = gCCIcon;
-    CGFloat sym = gCCIcon * 0.46;
+    _segH.constant = gMVSegH;
+    _segW.constant = gMVSegW * 3 + 2;
+    CGFloat sym = MIN(gMVSegH, gMVSegW) * 0.5;
     NSArray *defs = @[ @[ _segText, @"text.alignleft", @(st == 1), @(_hasText) ],
                        @[ _segPhoto, @"photo", @(st == 2), @(_n > 0) ],
                        @[ _segAll, @"checkmark", @(st == 3), @YES ] ];
@@ -927,9 +938,13 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _numBox.textColor = MVColorMetaNum;
     _numBox.backgroundColor = MVBtnBG(MVColorMetaNum);
     _numBox.layer.borderColor = (gMVBtnStyle == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : MVColorMetaNum).CGColor;
-    _numBox.layer.borderWidth = MAX(0.5, MIN(gMVBorderW, 1.5));
+    _numBox.font = [UIFont monospacedDigitSystemFontOfSize:gMVNumFont weight:UIFontWeightHeavy];
+    BOOL numBorder = (gMVBorderMask & MVBorderNum) != 0;
+    _numBox.layer.borderWidth = numBorder ? MAX(0.5, MIN(gMVBorderW, 1.5)) : 0;
+    if (!numBorder) _numBox.backgroundColor = UIColor.clearColor;
     _numBox.layer.cornerRadius = gMVRadius;
-    _numH.constant = gCCIcon;
+    _numWrapH.constant = MAX(gCCIcon, gMVSegH);
+    _numH.constant = numBorder ? MIN(gCCIcon, gMVNumFont + 10) : gMVNumFont + 4;
 
     // ✓ · chia sẻ · ··· (ẩn khi đang thao tác ảnh / chữ)
     MVCCTint(_share, MVColorIconShare);
@@ -945,14 +960,23 @@ static UIColor *MVCCColorFor(NSString *kind) {
     }
     _more.hidden = mode != 0;
     if (mode != 0) _check.hidden = YES;
-    MVCCTint(_view, gMVBtnStyle == 4 ? MVColorBtnMenu : MVColorAccent);
-    MVCCTint(_up, gMVBtnStyle == 4 ? MVColorBtnMenu : MVColorPin(2));
-    MVCCTint(_down, gMVBtnStyle == 4 ? MVColorBtnMenu : MVColorPin(2));
+    MVCCTint(_view, MVColorMoveBtn);                       // màu riêng ▲ ▼ 👁 (Cài đặt)
+    MVCCTint(_up, MVColorMoveBtn);
+    MVCCTint(_down, MVColorMoveBtn);
     _view.hidden = !hasText || (mode != 0 && mode != 4);
     [_view setImage:MVCCSym(mode == 4 ? @"eye.slash" : @"eye", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     [_up setImage:MVCCSym(@"chevron.up", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
     [_down setImage:MVCCSym(@"chevron.down", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
     _moveCol.hidden = mode == 2;
+    // bỏ viền từng loại nút (Cài đặt → Viền nút)
+    void (^noBorder)(NSArray *, NSInteger) = ^(NSArray *vs, NSInteger bit) {
+        if (gMVBorderMask & bit) return;
+        for (UIView *v in vs) { v.layer.borderWidth = 0; if (gMVBtnStyle != 1) v.backgroundColor = UIColor.clearColor; }
+    };
+    noBorder(@[ _countBtn ], MVBorderCount);
+    noBorder(@[ _up, _view, _down ], MVBorderMove);
+    noBorder(@[ _more ], MVBorderMore);
+    noBorder(@[ _share ], MVBorderShare);
     _photoTick.hidden = YES;                               // tick chữ / ảnh / tất cả nằm ở khối 3 nấc
     _hasText = hasText;
     [self _styleSeg:0];

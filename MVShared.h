@@ -103,7 +103,7 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 extern int gMVTheme;
 // Own colours ("Màu riêng" in Settings), per role: 0 = use the theme, else 0x01RRGGBB
 // 0–5: nền (theo "Màu nền"); 6–21: giao diện gọn (mặc định tông bàn phím: xanh ngọc, chữ đỏ, viền neon)
-#define MV_COLOR_ROLES 35
+#define MV_COLOR_ROLES 36
 extern uint32_t gMVCustomColor[MV_COLOR_ROLES];
 static inline UIColor *MVThemeColor(int role) {
     if (role < 0 || role >= MV_COLOR_ROLES) role = 0;
@@ -121,6 +121,7 @@ static inline UIColor *MVThemeColor(int role) {
             0xC9C9CF,                                           // ô "🖼 n" (số ảnh)
             0xFF6B6B, 0x6CB8FF, 0xC7C7CC,                       // dòng dưới thẻ: số thứ tự, ngày, giờ
             0x9EE7FF, 0x6CB8FF, 0xF5B8D0, 0xC9A6FF, 0xFFC38A,   // thông số phụ từng chữ: thang máy, ô tô, full đồ, mặt tiền, phòng ngủ
+            0xECECEF,                                           // nút ▲ ▼ 👁
         };
         unsigned int h = ui[role - 6];
         return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
@@ -167,6 +168,7 @@ static inline UIColor *MVThemeColor(int role) {
 #define MVColorSpecSofa   MVThemeColor(32)
 #define MVColorSpecMT     MVThemeColor(33)
 #define MVColorSpecPN     MVThemeColor(34)
+#define MVColorMoveBtn    MVThemeColor(35)
 static inline BOOL MVHasCustomColor(int role) { return role >= 0 && role < MV_COLOR_ROLES && (gMVCustomColor[role] & 0x01000000); }
 // nền tối pha màu cho nút viền neon
 static inline UIColor *MVDeep(UIColor *c) {
@@ -188,7 +190,11 @@ extern CGFloat gMVCardPad;      // đệm trong thẻ ("ccCardPad", 4–16)
 extern CGFloat gMVCardGap;      // khoảng cách giữa 2 thẻ ("ccCardGap", 0–16)
 extern NSInteger gMVBtnStyle;   // kiểu nút ("ccBtnStyle"): 0 viền neon nền tối · 1 đặc màu · 2 chỉ viền nền trong · 3 3D phím · 4 dịu (mặc định)
 extern BOOL gMVShowDate;        // dòng dưới thẻ có ngày ("ccShowDate", mặc định bật)
-extern NSInteger gMVChipStyle;  // ô thông số giá / m² / tầng ("ccChipStyle"): 0 nền + viền · 1 chỉ viền · 2 chỉ chữ màu (mặc định)
+extern NSInteger gMVChipStyle;
+// viền từng loại nút (bật/tắt trong Cài đặt): số thứ tự · số ảnh · khối tick · ▲▼👁 · ··· · chia sẻ
+enum { MVBorderNum = 1, MVBorderCount = 2, MVBorderSeg = 4, MVBorderMove = 8, MVBorderMore = 16, MVBorderShare = 32 };
+extern NSInteger gMVBorderMask;
+extern CGFloat gMVSegW, gMVSegH, gMVNumFont;   // khối tick: ngang mỗi nấc, cao · cỡ chữ số thứ tự  // ô thông số giá / m² / tầng ("ccChipStyle"): 0 nền + viền · 1 chỉ viền · 2 chỉ chữ màu (mặc định)
 extern CGFloat gMVTickSize;     // cỡ ô tick chọn chữ / ảnh ("ccTickSize", 16–34)
 extern CGFloat gMVExtraFont;    // cỡ chữ thông số phụ ("ccExtraFont", 9–16)
 extern NSInteger gMVCloseArea;  // chạm nền để đóng bảng ("ccCloseArea"): 0 tắt · 1 nền dưới · 2 nền trên · 3 cả hai
@@ -213,6 +219,17 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVBtnStyle = (NSInteger)num(@"ccBtnStyle", 4, 0, 4);
     gMVTickSize = num(@"ccTickSize", 22, 16, 34);
     gMVChipStyle = (NSInteger)num(@"ccChipStyle", 2, 0, 2);
+    NSInteger bm = 0;
+    if (num(@"ccBorderNum", 0, 0, 1) > 0.5) bm |= MVBorderNum;
+    if (num(@"ccBorderCount", 1, 0, 1) > 0.5) bm |= MVBorderCount;
+    if (num(@"ccBorderSeg", 1, 0, 1) > 0.5) bm |= MVBorderSeg;
+    if (num(@"ccBorderMove", 1, 0, 1) > 0.5) bm |= MVBorderMove;
+    if (num(@"ccBorderMore", 1, 0, 1) > 0.5) bm |= MVBorderMore;
+    if (num(@"ccBorderShare", 1, 0, 1) > 0.5) bm |= MVBorderShare;
+    gMVBorderMask = bm;
+    gMVSegW = num(@"ccSegW", 30, 20, 48);
+    gMVSegH = num(@"ccSegH", 26, 18, 40);
+    gMVNumFont = num(@"ccNumFont", 12, 9, 16);
     gMVExtraFont = num(@"ccExtraFont", 12, 9, 16);
     gMVCloseArea = (NSInteger)num(@"ccCloseArea", 3, 0, 3);
     gMVCloseTaps = (NSInteger)num(@"ccCloseTaps", 1, 1, 2);
@@ -340,7 +357,7 @@ static inline NSArray<NSString *> *MVCustomColorKeys(void) {
              @"colorIconCheck", @"colorIconShare", @"colorIconStamp", @"colorIconDelete", @"colorCardBorder",
              @"colorSpecPrice", @"colorSpecArea", @"colorSpecFloor", @"colorSpecExtra", @"colorPhotoBtn",
              @"colorMetaNum", @"colorMetaDate", @"colorMetaTime",
-             @"colorSpecLift", @"colorSpecCar", @"colorSpecSofa", @"colorSpecMT", @"colorSpecPN"];
+             @"colorSpecLift", @"colorSpecCar", @"colorSpecSofa", @"colorSpecMT", @"colorSpecPN", @"colorMoveBtn"];
 }
 static inline uint32_t MVParseHexColor(id v) {
     if (![v isKindOfClass:NSString.class] || [(NSString *)v length] < 6) return 0;

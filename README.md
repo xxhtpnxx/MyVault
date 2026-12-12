@@ -4,6 +4,12 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Viền từng nút, cỡ khối tick, màu riêng ▲▼👁 (v1.0.0 beta 210)
+- Số thứ tự mặc định không viền, chữ nhỏ hơn; vẫn nằm giữa hàng nút cho thẳng
+- Cài đặt "viền từng nút": bật / tắt viền cho số thứ tự, nút xem nhiều ảnh, khối tick, ▲▼👁, ···, chia sẻ
+- Khối tick ☰ 🖼 ✓✓: chỉnh chiều ngang mỗi nấc và chiều cao · chỉnh cỡ chữ số thứ tự
+- Màu riêng cho nút ▲ ▼ 👁; dòng màu "Số thứ tự (dưới ảnh)" đổi tên cho dễ tìm
+
 ### Khối tick ☰ | 🖼 | ✓✓, số thứ tự dưới ảnh (v1.0.0 beta 209)
 - Khối 3 nấc vuông góc sát đáy thẻ: ☰ chọn phần chữ · 🖼 chọn phần ảnh · ✓✓ chọn tất cả (cả chữ + ảnh vào nhóm Gom)
 - Số thứ tự nằm dưới ảnh, ô rộng bằng ảnh, thẳng cột từ tin này sang tin khác (không che ảnh)

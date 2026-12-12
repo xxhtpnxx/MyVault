@@ -1728,7 +1728,19 @@
 			<key>colorKey</key>
 			<string>colorMetaNum</string>
 			<key>label</key>
-			<string>Dòng dưới · số thứ tự</string>
+			<string>Số thứ tự (dưới ảnh)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorMoveBtn</string>
+			<key>label</key>
+			<string>Nút ▲ ▼ 👁</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>
@@ -2187,6 +2199,208 @@
 				<integer>1</integer>
 				<integer>2</integer>
 			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Tắt viền thì nút chỉ còn biểu tượng / chữ, không khung.</string>
+			<key>label</key>
+			<string>Giao diện gọn · viền từng nút</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderNum</string>
+			<key>label</key>
+			<string>Viền ô số thứ tự</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderCount</string>
+			<key>label</key>
+			<string>Viền nút xem nhiều ảnh</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderSeg</string>
+			<key>label</key>
+			<string>Viền khối tick ☰ 🖼 ✓✓</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderMove</string>
+			<key>label</key>
+			<string>Viền nút ▲ ▼ 👁</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderMore</string>
+			<key>label</key>
+			<string>Viền nút ···</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBorderShare</string>
+			<key>label</key>
+			<string>Viền nút chia sẻ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Khối tick ☰ 🖼 ✓✓ · chiều ngang mỗi nấc</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>30.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>ccSegW</string>
+			<key>max</key>
+			<real>48.0</real>
+			<key>min</key>
+			<real>20.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>28</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Khối tick ☰ 🖼 ✓✓ · chiều cao</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>26.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>ccSegH</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>18.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>22</integer>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Cỡ chữ số thứ tự</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>12.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>isSegmented</key>
+			<true/>
+			<key>key</key>
+			<string>ccNumFont</string>
+			<key>max</key>
+			<real>16.0</real>
+			<key>min</key>
+			<real>9.0</real>
+			<key>page</key>
+			<string>panel</string>
+			<key>segmentCount</key>
+			<integer>7</integer>
+			<key>showValue</key>
+			<true/>
 		</dict>
 		<dict>
 			<key>cell</key>

@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### FBMagic: sửa dán tin gộp thiếu ảnh (v1.0.0 beta 223)
+- Tin gộp chữ + ảnh: dán chữ trước, 1 giây sau dán ảnh (trước đây chữ + ảnh chung 1 lần dán nên Facebook chỉ nhận chữ)
+- Tin gộp không bị ghép nhầm với tin ảnh ngay sau nó
+- Cây đũa: "Tự chọn" lên trước và là mặc định, "Auto" xếp sau
+
 ### Gom theo cặp tick, Tải ảnh về máy (v1.0.0 beta 222)
 - Gom vào Yêu thích: tự gộp theo thứ tự tick 1-2, 3-4, 5-6… (mỗi cặp 1 chữ + 1 ảnh → 1 tin gộp). Tắt/bật trong Cài đặt
 - Tự gộp chỉ còn ở Lịch sử (bỏ khỏi ☰ Yêu thích và khi mở thư mục)

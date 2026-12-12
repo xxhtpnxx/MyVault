@@ -1067,7 +1067,7 @@ static void MVAskSBTap(CGPoint p) {
         MVItem *i = items[k];
         if (i.type == MVItemTypeImage) { [out addObject:@{ @"img": i }]; continue; }
         MVItem *next = k + 1 < items.count ? items[k + 1] : nil;
-        if (next && next.type == MVItemTypeImage) { [out addObject:@{ @"text": i, @"img": next }]; k++; }
+        if (next && next.type == MVItemTypeImage && !i.isBundle) { [out addObject:@{ @"text": i, @"img": next }]; k++; }
         else [out addObject:@{ @"text": i }];
     }
     return out;
@@ -1139,7 +1139,7 @@ static NSString *const kRecentKey = @"FBMagicRecentFolders";   // [uid] thư m�
 static NSString *const kLastUseKey = @"FBMagicLastUse";        // {fid, date}: mở lại trong 30′ thì vào thẳng
 static BOOL gShowEmpty = NO;
 
-static BOOL gAutoMode = YES;      // chọn ở bước đầu: Auto (bấm thư mục là dán) / Tự chọn (xem ảnh từng căn)
+static BOOL gAutoMode = NO;       // chọn ở bước đầu (mặc định Tự chọn): Auto (bấm thư mục là dán) / Tự chọn (xem ảnh từng căn)
 + (BOOL)_quick { return gAutoMode; }
 BOOL MVFBAutoMode(void) { return gAutoMode; }
 void MVFBSetAutoMode(BOOL on) { gAutoMode = on; }
@@ -1238,11 +1238,11 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     NSString *msg = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
                                  : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? [@"\n" stringByAppendingString:MVAIUsageLine()] : @""];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"FBMagic" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"⚡  Auto · bấm thư mục là dán căn lâu chưa đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        gAutoMode = YES; [self _next:^{ [self _enterFolders]; }];
-    }])];
     [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"🖼  Tự chọn · xem ảnh + tiêu đề từng căn" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         gAutoMode = NO; [self _next:^{ [self _enterFolders]; }];
+    }])];
+    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"⚡  Auto · bấm thư mục là dán căn lâu chưa đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        gAutoMode = YES; [self _next:^{ [self _enterFolders]; }];
     }])];
     [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [self _next:^{ [self _showLog]; }];
@@ -1526,6 +1526,15 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
                 if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
                 [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
                 [store pasteItem:img text:nil];
+            });
+        } else if (text && text.isBundle && text.imageCount) {
+            [store pasteLocally:text text:out ?: text.text];
+            NSMutableArray *idx = [NSMutableArray array];
+            for (NSUInteger k = 0; k < text.imageCount; k++) [idx addObject:@(k)];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
+                [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
+                [store pasteItem:text imageIndexes:idx];               // chỉ phần ảnh của tin gộp
             });
         } else if (text && !text.isBundle) {
             [store pasteLocally:text text:out];
@@ -1986,8 +1995,8 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     usage.numberOfLines = 0; usage.textAlignment = NSTextAlignmentCenter;
     usage.font = [UIFont systemFontOfSize:12]; usage.textColor = UIColor.secondaryLabelColor;
     usage.text = [MVFBPicker _usageLine];
-    _seg = [[UISegmentedControl alloc] initWithItems:@[ @"⚡ Auto", @"🖼 Tự chọn" ]];
-    _seg.selectedSegmentIndex = MVFBAutoMode() ? 0 : 1;
+    _seg = [[UISegmentedControl alloc] initWithItems:@[ @"🖼 Tự chọn", @"⚡ Auto" ]];
+    _seg.selectedSegmentIndex = MVFBAutoMode() ? 1 : 0;
     [_seg addTarget:self action:@selector(_mode) forControlEvents:UIControlEventValueChanged];
     _hint = [UILabel new];
     _hint.font = [UIFont systemFontOfSize:12]; _hint.textColor = UIColor.secondaryLabelColor; _hint.textAlignment = NSTextAlignmentCenter;
@@ -2024,7 +2033,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 }
 
 - (void)_updateHint { _hint.text = MVFBAutoMode() ? @"Bấm thư mục là dán luôn căn lâu chưa đăng nhất" : @"Chọn thư mục để xem ảnh + tiêu đề từng căn"; }
-- (void)_mode { MVFBSetAutoMode(_seg.selectedSegmentIndex == 0); [self _updateHint]; }
+- (void)_mode { MVFBSetAutoMode(_seg.selectedSegmentIndex == 1); [self _updateHint]; }
 
 - (void)_rebuild {
     NSMutableArray *rows = [NSMutableArray array];

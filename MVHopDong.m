@@ -937,7 +937,7 @@ static NSString *MVHDJPEG64(UIImage *img) {
 
 #pragma mark - Màn nhanh: ảnh + nội dung đã copy -> Claude tự điền cả hợp đồng
 
-@interface MVHDQuick : UIViewController <PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface MVHDQuick : UIViewController <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property (nonatomic, strong) MVItem *item;
 @end
 

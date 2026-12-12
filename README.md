@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Sửa Safe Mode khi Tải ảnh (v1.0.0 beta 224)
+- Tải ảnh về máy giờ chạy trong app (Facebook, Zalo…), không chạy trong SpringBoard nữa (SpringBoard ghi vào Thư viện Ảnh bị iOS tắt → Safe Mode)
+- Mở bảng ở bong bóng SpringBoard thì báo cần mở trong app
+
 ### FBMagic: sửa dán tin gộp thiếu ảnh (v1.0.0 beta 223)
 - Tin gộp chữ + ảnh: dán chữ trước, 1 giây sau dán ảnh (trước đây chữ + ảnh chung 1 lần dán nên Facebook chỉ nhận chữ)
 - Tin gộp không bị ghép nhầm với tin ảnh ngay sau nó

@@ -9,9 +9,10 @@
 
 @interface NSObject (MVStorePhotos)   // Photos nạp khi cần (dlopen)
 + (instancetype)sharedPhotoLibrary;
-+ (instancetype)creationRequestForAsset;
++ (instancetype)creationRequestForAssetFromImage:(UIImage *)image;
++ (NSInteger)authorizationStatusForAccessLevel:(NSInteger)level;
++ (void)requestAuthorizationForAccessLevel:(NSInteger)level handler:(void (^)(NSInteger))handler;
 - (void)performChanges:(dispatch_block_t)changes completionHandler:(void (^)(BOOL, NSError *))done;
-- (void)addResourceWithType:(NSInteger)type data:(NSData *)data options:(id)options;
 - (void)setCreationDate:(NSDate *)date;
 @end
 #import "MVShared.h"
@@ -371,68 +372,70 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     [self _copyItem:sub text:nil pasting:YES completion:^{ notify_post(kMVNotifyPaste); }];
 }
 
-// ⬇︎ Tải ảnh về máy: SpringBoard lấy ảnh gốc rồi ghi vào Thư viện Ảnh (thứ tự giữ nguyên, ảnh đầu mới nhất)
+// ⬇︎ Tải ảnh về máy: CHỈ làm trong app (app có quyền Ảnh). SpringBoard không được đụng Thư viện Ảnh
+// (thiếu mô tả quyền trong Info.plist → iOS tắt SpringBoard → Safe Mode).
 - (void)savePhotosOfItems:(NSArray<MVItem *> *)items indexes:(NSArray *)idxs {
     if (!items.count) return;
-    if (gClient) {
-        NSMutableArray *uids = [NSMutableArray array], *ix = [NSMutableArray array];
-        for (NSUInteger k = 0; k < items.count; k++) {
-            if (!items[k].uid) continue;
-            [uids addObject:items[k].uid];
-            id v = k < idxs.count ? idxs[k] : nil;
-            [ix addObject:[v isKindOfClass:NSArray.class] ? v : @[]];
-        }
-        [self _send:@{ @"op": @"savePhotos", @"uids": uids, @"idx": ix }];
-        return;
+    if (!gClient) { [MVToast showCopyText:@"Tải ảnh chỉ dùng được khi mở bảng trong app (Facebook, Zalo…)" images:0]; return; }
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    if (!info[@"NSPhotoLibraryAddUsageDescription"] && !info[@"NSPhotoLibraryUsageDescription"]) {
+        [MVToast showCopyText:@"App này không có quyền lưu ảnh. Mở bảng trong Facebook / Zalo để tải" images:0]; return;
     }
-    NSMutableArray<MVItem *> *subs = [NSMutableArray array];
+    // danh sách (tin, chỉ số ảnh) theo đúng thứ tự
+    NSMutableArray<NSArray *> *want = [NSMutableArray array];
     for (NSUInteger k = 0; k < items.count; k++) {
         MVItem *it = items[k];
         if (!it.imageCount) continue;
         id v = k < idxs.count ? idxs[k] : nil;
-        MVItem *sub = ([v isKindOfClass:NSArray.class] && [v count]) ? [self _subsetOf:it indexes:v] : it;
-        if (sub) [subs addObject:sub];
+        if ([v isKindOfClass:NSArray.class] && [v count]) {
+            for (NSNumber *n in v) if ([n isKindOfClass:NSNumber.class] && n.unsignedIntegerValue < it.imageCount) [want addObject:@[ it, n ]];
+        } else for (NSUInteger j = 0; j < it.imageCount; j++) [want addObject:@[ it, @(j) ]];
+        [self requestFullImagesForItem:it];
     }
-    if (!subs.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
-    NSMutableArray *all = [NSMutableArray array];
-    __block void (^next)(NSUInteger) = nil;
-    void (^finish)(void) = ^{
-        NSArray *datas = [all copy];
+    if (!want.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
+    [MVToast showCopyText:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)want.count] images:0];
+    __block NSUInteger tries = 0;
+    __block void (^poll)(void) = nil;
+    __weak typeof(self) ws = self;
+    poll = ^{
+        NSMutableArray<UIImage *> *imgs = [NSMutableArray array];
+        for (NSArray *w in want) {
+            UIImage *im = [ws fullImageForItem:w[0] index:[w[1] unsignedIntegerValue]];
+            if (!im) break;
+            [imgs addObject:im];
+        }
+        if (imgs.count < want.count && ++tries < 120) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
+            return;
+        }
+        poll = nil;
+        if (!imgs.count) { [MVToast showCopyText:@"Không lấy được ảnh gốc, thử lại" images:0]; return; }
         dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_LAZY);
-        Class lib = NSClassFromString(@"PHPhotoLibrary"), req = NSClassFromString(@"PHAssetCreationRequest");
-        void (^fallback)(void) = ^{
-            for (NSData *d in datas) { UIImage *im = [UIImage imageWithData:d]; if (im) UIImageWriteToSavedPhotosAlbum(im, nil, NULL, NULL); }
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [MVToast showCopyText:[NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)datas.count] images:0];
-            });
+        Class lib = NSClassFromString(@"PHPhotoLibrary"), req = NSClassFromString(@"PHAssetChangeRequest");
+        if (!lib || !req) { [MVToast showCopyText:@"Không lưu được ảnh (thiếu Photos)" images:0]; return; }
+        void (^save)(void) = ^{
+            NSDate *base = [NSDate date];
+            [[lib sharedPhotoLibrary] performChanges:^{
+                for (NSUInteger k = 0; k < imgs.count; k++) {
+                    id r = [req creationRequestForAssetFromImage:imgs[k]];
+                    if ([r respondsToSelector:@selector(setCreationDate:)]) [r setCreationDate:[base dateByAddingTimeInterval:-(NSTimeInterval)k]];
+                }
+            } completionHandler:^(BOOL ok, NSError *e) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (ok) [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+                    [MVToast showCopyText:ok ? [NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)imgs.count]
+                                             : @"Không lưu được ảnh. Cho phép app truy cập Ảnh trong Cài đặt." images:0];
+                });
+            }];
         };
-        if (!lib || !req) { fallback(); return; }
-        NSDate *base = [NSDate date];
-        [[lib sharedPhotoLibrary] performChanges:^{
-            for (NSUInteger k = 0; k < datas.count; k++) {
-                id r = [req creationRequestForAsset];
-                [r addResourceWithType:1 data:datas[k] options:nil];   // 1 = PHAssetResourceTypePhoto
-                if ([r respondsToSelector:@selector(setCreationDate:)]) [r setCreationDate:[base dateByAddingTimeInterval:-(NSTimeInterval)k]];
-            }
-        } completionHandler:^(BOOL ok, NSError *e) {
-            if (!ok) { fallback(); return; }
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-                [MVToast showCopyText:[NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)datas.count] images:0];
-            });
+        NSInteger st = [lib authorizationStatusForAccessLevel:1];   // chỉ thêm ảnh
+        if (st == 0) [lib requestAuthorizationForAccessLevel:1 handler:^(NSInteger s2) {
+            if (s2 == 3 || s2 == 4) dispatch_async(dispatch_get_main_queue(), save);
+            else dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showCopyText:@"Chưa cho phép lưu ảnh" images:0]; });
         }];
+        else save();
     };
-    // lấy ảnh lần lượt từng tin để giữ đúng thứ tự
-    next = ^(NSUInteger k) {
-        if (k >= subs.count) { next = nil; finish(); return; }
-        [self _photosOf:subs[k] fresh:NO completion:^(NSArray *pb, NSArray *datas, NSArray *exts) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (datas.count) [all addObjectsFromArray:datas];
-                if (next) next(k + 1);
-            });
-        }];
-    };
-    next(0);
+    poll();
 }
 
 - (void)copyItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx completion:(void (^)(void))done {
@@ -501,18 +504,6 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
-    else if ([op isEqualToString:@"savePhotos"])  {
-        NSMutableArray *its = [NSMutableArray array], *ix = [NSMutableArray array];
-        NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : @[];
-        NSArray *idx = [c[@"idx"] isKindOfClass:NSArray.class] ? c[@"idx"] : @[];
-        for (NSUInteger k = 0; k < uids.count; k++) {
-            MVItem *it = [self itemWithUID:uids[k]];
-            if (!it) continue;
-            [its addObject:it];
-            [ix addObject:(k < idx.count && [idx[k] isKindOfClass:NSArray.class]) ? idx[k] : NSNull.null];
-        }
-        [self savePhotosOfItems:its indexes:ix];
-    }
     else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
     else if ([op isEqualToString:@"folderBackup"]) {
         NSString *root = _commandRoot, *fid = c[@"folder"];

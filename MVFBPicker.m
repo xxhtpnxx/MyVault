@@ -47,6 +47,7 @@ static NSString *MVFBAgo(NSDate *d) {
 }
 
 static __weak UIResponder *gFBResponder;
+static NSString *gFBReturnFID;   // Quay lại: mở bảng thư mục, xổ sẵn nhóm của thư mục vừa xem
 static BOOL gSendMode = NO;   // Messenger / Zalo: chỉ dán chữ + ảnh của căn để gửi khách, không tích nhóm
 static CFAbsoluteTime gMultiUntil = 0;   // Zalo: lần dán ảnh tới sẽ dán từng ảnh một
 
@@ -96,6 +97,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (NSString *)_usageLine;
 + (void)_showLog;
 + (void)_showFolderSheet;
++ (void)_backToFolders:(MVFolder *)parent;
 @end
 
 // ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
@@ -132,7 +134,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 - (void)_back {
     MVFolder *parent = self.parent;
-    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showFolder:parent]; }];
+    gFBReturnFID = self.folder.uid;
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _backToFolders:parent]; }];
 }
 
 - (void)_send {
@@ -192,7 +195,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 - (void)_back {
     MVFolder *parent = self.parent;
-    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showFolder:parent]; }];
+    gFBReturnFID = self.folder.uid;
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _backToFolders:parent]; }];
 }
 
 - (void)_rented {
@@ -1435,7 +1439,8 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"‹ Quay lại" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [self _next:^{ [self _showFolder:parent]; }];
+        gFBReturnFID = folder.uid;
+        [self _next:^{ [self _backToFolders:parent]; }];
     }]];
     [self _present:sheet];
 }
@@ -1986,6 +1991,9 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     MVStore *st = [MVStore shared];
     MVFolder *last = MVFBLastUsedID() ? [st folderWithID:MVFBLastUsedID()] : nil;   // vừa đăng: mở sẵn nhóm của thư mục đó
     if (last.parentID) [_open addObject:last.parentID];
+    MVFolder *back = gFBReturnFID ? [st folderWithID:gFBReturnFID] : nil;   // vừa bấm Quay lại từ 1 thư mục
+    gFBReturnFID = nil;
+    for (MVFolder *x = back.parentID ? [st folderWithID:back.parentID] : nil; x; x = x.parentID ? [st folderWithID:x.parentID] : nil) [_open addObject:x.uid];
     [self _buildHeader];
     [self _rebuild];
 }
@@ -2163,6 +2171,11 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 @end
 
 @implementation MVFBPicker (FolderSheet)
+// Facebook: về bảng thư mục (giống cột thư mục CopyHTPN); gửi khách (Messenger/Zalo): menu cũ
++ (void)_backToFolders:(MVFolder *)parent {
+    if (gSendMode) { [self _showFolder:parent]; return; }
+    [self _showFolderSheet];
+}
 + (void)_showFolderSheet {
     MVFBFolderSheet *s = [MVFBFolderSheet new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];

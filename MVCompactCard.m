@@ -454,7 +454,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *colGap = [UIView new];
     [colGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [colGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
-    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ colGap, _up, _view, _down, _share ]];   // dồn xuống đáy, ⇪ ở góc dưới
+    UIView *colGap2 = [UIView new];                        // khoảng dưới = khoảng trên → ▲ 👁 ▼ nằm giữa đầu thẻ và nút ⇪
+    [colGap2 setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
+    [colGap2 setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
+    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ colGap, _up, _view, _down, colGap2, _share ]];
+    [colGap.heightAnchor constraintEqualToAnchor:colGap2.heightAnchor].active = YES;
     _moveCol.axis = UILayoutConstraintAxisVertical;
     _moveCol.spacing = 5;
     // cột ảnh: ảnh · (khoảng trống) · #số thứ tự sát đáy
@@ -655,7 +659,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
 - (void)setStripCount:(NSInteger)count {
     _stripCount = MAX(0, count);
-    _strip.hidden = count <= 0;
+    _strip.hidden = YES;                                   // thanh nút giờ nổi ngoài thẻ (bảng tự vẽ)
     // đã có thanh nút chung thì ẩn hàng nút riêng của phần chữ / ảnh vừa chọn (giữ khi đang tick từng ảnh / xem toàn bộ)
     _actions.hidden = (count > 0 && (_mode == 1 || _mode == 3)) || _mode == 0;
     if (count <= 0) return;

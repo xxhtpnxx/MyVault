@@ -1750,6 +1750,54 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>colorKey</key>
+			<string>colorBarShare</string>
+			<key>label</key>
+			<string>Thanh nút khi tick · Chia sẻ</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBarMerge</string>
+			<key>label</key>
+			<string>Thanh nút khi tick · Gộp</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBarGom</string>
+			<key>label</key>
+			<string>Thanh nút khi tick · Gom</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>colorBarPaste</string>
+			<key>label</key>
+			<string>Thanh nút khi tick · Dán</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
 			<string>colorMetaDate</string>
 			<key>label</key>
 			<string>Dòng dưới · ngày</string>

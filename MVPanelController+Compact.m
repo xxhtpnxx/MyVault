@@ -597,7 +597,110 @@ static MVItem *MVTextOnly(MVItem *text) {
     if (changed) {
         [UIView performWithoutAnimation:^{ [self->_list beginUpdates]; [self->_list endUpdates]; }];
     }
+    shown = [self _compactPlaceFloatBar];
+    __weak typeof(self) ws = self;                         // vị trí thẻ đổi sau khi nạp lại ô → đặt lại thanh
+    dispatch_async(dispatch_get_main_queue(), ^{ [ws _compactPlaceFloatBar]; });
     return shown;
+}
+
+#pragma mark - Thanh nút nổi khi tick (Chia sẻ · Gộp · Gom · Dán · ✕)
+
+- (UIButton *)_compactBarButton:(NSInteger)tag {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.tag = tag;
+    b.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
+    b.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    [b.widthAnchor constraintEqualToConstant:76].active = YES;   // 5 nút cùng một cỡ
+    [b.heightAnchor constraintEqualToConstant:32].active = YES;
+    [b addTarget:self action:@selector(_compactBarTapped:) forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+- (void)_compactBuildFloatBar {
+    UIView *bar = [UIView new];
+    bar.layer.cornerRadius = 10;
+    bar.layer.cornerCurve = kCACornerCurveContinuous;
+    bar.layer.borderWidth = 1;
+    bar.layer.shadowColor = UIColor.blackColor.CGColor;
+    bar.layer.shadowOpacity = 0.65;
+    bar.layer.shadowRadius = 12;
+    bar.layer.shadowOffset = CGSizeMake(0, 8);
+    NSMutableArray *bs = [NSMutableArray array];
+    for (NSInteger k = 0; k < 5; k++) [bs addObject:[self _compactBarButton:k]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[bs subarrayWithRange:NSMakeRange(0, 4)]];
+    row.spacing = 7;
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ row, bs[4] ]];
+    col.axis = UILayoutConstraintAxisVertical;
+    col.alignment = UIStackViewAlignmentCenter;
+    col.spacing = 7;
+    col.translatesAutoresizingMaskIntoConstraints = NO;
+    [bar addSubview:col];
+    [NSLayoutConstraint activateConstraints:@[
+        [col.centerXAnchor constraintEqualToAnchor:bar.centerXAnchor],
+        [col.topAnchor constraintEqualToAnchor:bar.topAnchor constant:9],
+    ]];
+    _floatBar = bar;
+    _floatBtns = bs;
+}
+
+- (void)_compactStyleFloatBar:(NSInteger)count {
+    UIColor *line = MVColorAccent;
+    _floatBar.backgroundColor = [MVColorCard colorWithAlphaComponent:0.97];
+    _floatBar.layer.borderColor = line.CGColor;
+    NSArray *titles = @[ @"Chia sẻ", @"Gộp", [NSString stringWithFormat:@"Gom %ld", (long)count], @"Dán", @"Bỏ" ];
+    NSArray *syms = @[ @"square.and.arrow.up", @"square.on.square", @"checkmark", @"doc.on.clipboard", @"xmark" ];
+    NSArray *fills = @[ MVColorBarShare, MVColorBarMerge, MVColorBarGom, MVColorBarPaste, [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1] ];
+    for (NSInteger k = 0; k < 5; k++) {
+        UIButton *b = _floatBtns[k];
+        UIColor *f = fills[k];
+        UIColor *fg = k == 4 ? UIColor.whiteColor : MVOnColor(f);
+        [b setTitle:titles[k] forState:UIControlStateNormal];
+        [b setTitleColor:fg forState:UIControlStateNormal];
+        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        b.tintColor = fg;
+        b.backgroundColor = f;
+        b.layer.cornerRadius = MAX(4, MIN(gMVRadius + 1, 8));
+        b.layer.borderWidth = 1;
+        b.layer.borderColor = (k == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : f).CGColor;
+    }
+}
+
+// đặt thanh nổi ngay dưới tin vừa tick (cách 1 khoảng, đè lên tin dưới, không đẩy danh sách);
+// sát đáy màn hình thì đặt phía trên tin. Tin đó không nằm trên màn hình → trả NO (dùng thanh ở đáy bảng)
+- (BOOL)_compactPlaceFloatBar {
+    NSString *owner = _gatherUIDs.lastObject;
+    MVCompactCard *own = nil;
+    if (owner && [self _showsGatherChecks])
+        for (UITableViewCell *cell in _list.visibleCells)
+            if ([cell isKindOfClass:MVCompactCard.class] && [((MVCompactCard *)cell).unitUIDs containsObject:owner]) { own = (MVCompactCard *)cell; break; }
+    if (!own) { _floatBar.hidden = YES; return NO; }
+    if (!_floatBar) [self _compactBuildFloatBar];
+    [self _compactStyleFloatBar:(NSInteger)_gatherUIDs.count];
+    if (_floatBar.superview != _list) [_list addSubview:_floatBar];
+    CGRect cf = own.frame;
+    CGFloat h = 9 + 32 + 7 + 32 + 9, inset = 10, gap = 6;
+    CGFloat y = CGRectGetMaxY(cf) + gap;
+    CGFloat visBottom = _list.contentOffset.y + _list.bounds.size.height - _list.adjustedContentInset.bottom;
+    if (y + h > visBottom) y = CGRectGetMinY(cf) - h - gap;     // gần đáy màn hình: nổi phía trên tin
+    _floatBar.frame = CGRectMake(cf.origin.x + inset, y, cf.size.width - inset * 2, h);
+    _floatBar.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_floatBar.bounds cornerRadius:10].CGPath;
+    _floatBar.hidden = NO;
+    [_list bringSubviewToFront:_floatBar];
+    return YES;
+}
+
+- (void)_compactBarTapped:(UIButton *)b {
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    switch (b.tag) {
+        case 0: [self _shareGatherTapped]; break;
+        case 1: [self _mergeGathered]; break;
+        case 2: [self _gatherTapped]; break;
+        case 3: [self _pasteGatherTapped]; break;
+        default: [self _clearGather]; break;
+    }
+    [self _updateGatherBar];
 }
 
 // cuộn: tin có thanh nút ra khỏi màn hình thì hiện lại thanh ở đáy bảng

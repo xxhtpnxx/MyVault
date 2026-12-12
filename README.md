@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Thanh nút nổi khi tick, ▲👁▼ giữa cột (v1.0.0 beta 213)
+- Tick xong: thanh Chia sẻ · Gộp · Gom · Dán (cùng cỡ, cân giữa) + ✕ Bỏ bên dưới, nổi đè lên tin dưới, cách tin đã chọn 1 khoảng, không đẩy danh sách; gần đáy màn hình thì nổi phía trên tin
+- Màu nút: Chia sẻ xanh dương, Gộp cam, Gom xanh ngọc, Dán đỏ — chỉnh trong Cài đặt "Thanh nút khi tick"
+- Cụm ▲ 👁 ▼ nằm giữa khoảng từ đầu thẻ tới nút ⇪ chia sẻ
+
 ### Vùng chạm tick to, cột nút dồn xuống, chạm thanh tiêu đề để đóng (v1.0.0 beta 212)
 - Cột phải dồn xuống đáy: ▲ 👁 ▼ rồi ⇪ chia sẻ ở góc dưới; nút ··· chuyển xuống cuối hàng dưới, sau khối tick
 - Chạm cả vùng trống dưới ảnh (chỗ số thứ tự) = tick cả tin; ô số thứ tự sáng lên khi đã tick

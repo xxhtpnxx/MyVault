@@ -118,7 +118,9 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSArray<NSNumber *> *_pasteIdx;           // dán vài ảnh của _pasteItem
     NSMutableDictionary<NSString *, NSNumber *> *_gatherRole;
     UITapGestureRecognizer *_closeTap;          // chạm nền để đóng bảng
-    UITapGestureRecognizer *_navCloseTap;       // chạm nền thanh tiêu đề để đóng bảng   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
+    UITapGestureRecognizer *_navCloseTap;       // chạm nền thanh tiêu đề để đóng bảng
+    UIView *_floatBar;                          // thanh nút nổi khi tick (Chia sẻ · Gộp · Gom · Dán · ✕)
+    NSArray<UIButton *> *_floatBtns;   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
 }
 - (void)_shapeSidebar;
 - (void)_setNavMenu:(UIMenu *)m;
@@ -312,5 +314,10 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactPasteRowAt:(NSIndexPath *)ip;
 - (BOOL)_compactUpdateStrips;
 - (void)_compactInstallNavTap;
+- (BOOL)_compactPlaceFloatBar;
+- (void)_compactBuildFloatBar;
+- (void)_compactStyleFloatBar:(NSInteger)count;
+- (UIButton *)_compactBarButton:(NSInteger)tag;
+- (void)_compactBarTapped:(UIButton *)b;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

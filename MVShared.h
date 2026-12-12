@@ -103,7 +103,7 @@ static inline uint64_t MVEncodeKBState(BOOL enabled, MVKeyboardMode mode, BOOL l
 extern int gMVTheme;
 // Own colours ("Màu riêng" in Settings), per role: 0 = use the theme, else 0x01RRGGBB
 // 0–5: nền (theo "Màu nền"); 6–21: giao diện gọn (mặc định tông bàn phím: xanh ngọc, chữ đỏ, viền neon)
-#define MV_COLOR_ROLES 36
+#define MV_COLOR_ROLES 40
 extern uint32_t gMVCustomColor[MV_COLOR_ROLES];
 static inline UIColor *MVThemeColor(int role) {
     if (role < 0 || role >= MV_COLOR_ROLES) role = 0;
@@ -122,6 +122,7 @@ static inline UIColor *MVThemeColor(int role) {
             0xFF6B6B, 0x6CB8FF, 0xC7C7CC,                       // dòng dưới thẻ: số thứ tự, ngày, giờ
             0x9EE7FF, 0x6CB8FF, 0xF5B8D0, 0xC9A6FF, 0xFFC38A,   // thông số phụ từng chữ: thang máy, ô tô, full đồ, mặt tiền, phòng ngủ
             0xECECEF,                                           // nút ▲ ▼ 👁
+            0x2F7FE0, 0xFF7A1A, 0x0A7C7D, 0xE0464E,             // thanh nút khi tick: Chia sẻ, Gộp, Gom, Dán
         };
         unsigned int h = ui[role - 6];
         return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
@@ -169,6 +170,10 @@ static inline UIColor *MVThemeColor(int role) {
 #define MVColorSpecMT     MVThemeColor(33)
 #define MVColorSpecPN     MVThemeColor(34)
 #define MVColorMoveBtn    MVThemeColor(35)
+#define MVColorBarShare   MVThemeColor(36)
+#define MVColorBarMerge   MVThemeColor(37)
+#define MVColorBarGom     MVThemeColor(38)
+#define MVColorBarPaste   MVThemeColor(39)
 static inline BOOL MVHasCustomColor(int role) { return role >= 0 && role < MV_COLOR_ROLES && (gMVCustomColor[role] & 0x01000000); }
 // nền tối pha màu cho nút viền neon
 static inline UIColor *MVDeep(UIColor *c) {
@@ -357,7 +362,8 @@ static inline NSArray<NSString *> *MVCustomColorKeys(void) {
              @"colorIconCheck", @"colorIconShare", @"colorIconStamp", @"colorIconDelete", @"colorCardBorder",
              @"colorSpecPrice", @"colorSpecArea", @"colorSpecFloor", @"colorSpecExtra", @"colorPhotoBtn",
              @"colorMetaNum", @"colorMetaDate", @"colorMetaTime",
-             @"colorSpecLift", @"colorSpecCar", @"colorSpecSofa", @"colorSpecMT", @"colorSpecPN", @"colorMoveBtn"];
+             @"colorSpecLift", @"colorSpecCar", @"colorSpecSofa", @"colorSpecMT", @"colorSpecPN", @"colorMoveBtn",
+             @"colorBarShare", @"colorBarMerge", @"colorBarGom", @"colorBarPaste"];
 }
 static inline uint32_t MVParseHexColor(id v) {
     if (![v isKindOfClass:NSString.class] || [(NSString *)v length] < 6) return 0;

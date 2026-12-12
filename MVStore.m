@@ -1677,10 +1677,27 @@ static NSSet *MVFolderStopWords(void) {
 
 #pragma mark CopyVault import
 
+- (MVItem *)existingItemWithUID:(NSString *)uid text:(NSString *)text {
+    __block MVItem *hit = nil;
+    void (^find)(void) = ^{
+        NSString *t = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        for (MVItem *o in self->_items) {
+            if (uid && [o.uid isEqualToString:uid]) { hit = o; return; }
+            if (t.length && o.type != MVItemTypeImage && [[o.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] isEqualToString:t]) hit = hit ?: o;
+        }
+    };
+    if ([NSThread isMainThread]) find(); else dispatch_sync(dispatch_get_main_queue(), find);
+    return hit;
+}
+
 - (NSString *)importFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir {
+    return [self importFolders:folders items:items imagesFrom:dir allowDuplicates:NO];
+}
+
+- (NSString *)importFolders:(NSArray *)folders items:(NSArray *)items imagesFrom:(NSString *)dir allowDuplicates:(BOOL)dup {
     if (![NSThread isMainThread]) {
         __block NSString *r;
-        dispatch_sync(dispatch_get_main_queue(), ^{ r = [self importFolders:folders items:items imagesFrom:dir]; });
+        dispatch_sync(dispatch_get_main_queue(), ^{ r = [self importFolders:folders items:items imagesFrom:dir allowDuplicates:dup]; });
         return r;
     }
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -1728,7 +1745,7 @@ static NSSet *MVFolderStopWords(void) {
         }
         if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;
         NSString *key = MVDuplicateKey(i);
-        MVItem *same = (key && i.type != MVItemTypeImage) ? keys[key] : nil;
+        MVItem *same = (!dup && key && i.type != MVItemTypeImage) ? keys[key] : nil;
         if (same) {
             // the same text is already here: a plain history copy moves into the folder (one copy per text)
             if (i.folderID && !same.folderID) {

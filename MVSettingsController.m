@@ -5,6 +5,7 @@
 #import "MVShared.h"
 #import "MVTextPrompt.h"
 #import "MVCompactPreview.h"
+#import "MVCopyVaultUI.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Buttons of the Settings app that also work here (the rest are skipped)
@@ -785,9 +786,17 @@ static NSString *MVSliderText(double v) {
                 [ws _message:@"CopyVault" text:err];
                 return;
             }
-            MVPanelCopyVaultPicker *picker = [[MVPanelCopyVaultPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
+            // Cách A: tick nhóm → chép hết vào Lịch sử; ⓘ → Cách B chọn từng tin
+            MVCVGroupsController *picker = [[MVCVGroupsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
             picker.groups = groups;
-            picker.onImport = ^(NSArray<NSString *> *keys) { [ws _importCopyVault:keys]; };
+            picker.onFinished = ^(NSString *msg) {
+                typeof(self) s = ws;
+                if (!s) return;
+                [s.navigationController popToViewController:s animated:YES];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [ws _dataReplaced:@"CopyVault" message:msg];
+                });
+            };
             [ws.navigationController pushViewController:picker animated:YES];
         }];
 

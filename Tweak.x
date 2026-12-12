@@ -560,7 +560,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
                 id only = MVPref(@"copyVaultOnly", nil);   // chosen groups ("Nhập theo thư mục"), one-shot
                 MVSetPref(@"copyVaultOnly", nil);
                 NSSet *filter = [only isKindOfClass:NSArray.class] ? [NSSet setWithArray:only] : nil;
-                NSString *result = [MVCopyVault importOnly:filter error:&err];
+                // theo thư mục (Cài đặt › CopyHTPN): chép vào Lịch sử như trong bảng ⚙︎; không chọn = nhập toàn bộ kiểu cũ
+                NSString *result = filter ? [MVCopyVault importKeys:filter uids:nil folder:nil merge:YES skip:YES error:&err]
+                                          : [MVCopyVault importOnly:nil error:&err];
                 MVSetPref(@"copyVaultResult", result ? [@"✅ " stringByAppendingString:result] : [@"❌ " stringByAppendingString:err ?: @"Lỗi không rõ."]);
                 CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
                 dispatch_async(dispatch_get_main_queue(), ^{ running = NO; notify_post(kMVNotifyCopyVaultDone); });
@@ -1122,6 +1124,29 @@ static void MVPanelAction(NSString *name, NSDictionary *args, NSString *appRoot,
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         MVWhenDone(kMVNotifyCopyVaultDone, ^{ done(@{ @"result": MVPrefString(@"copyVaultResult") }); });
         notify_post(kMVNotifyCopyVault);
+    } else if ([name isEqualToString:@"cvItems"]) {   // CopyVault: các tin trong 1 nhóm (chọn từng tin)
+        NSString *key = [args[@"key"] isKindOfClass:NSString.class] ? args[@"key"] : @"";
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *err = nil;
+            NSArray *list = [MVCopyVault entriesForKey:key error:&err];
+            dispatch_async(dispatch_get_main_queue(), ^{ done(@{ @"items": list ?: @[], @"error": list ? @"" : (err ?: @"Lỗi không rõ.") }); });
+        });
+    } else if ([name isEqualToString:@"cvImport"]) {   // CopyVault → Lịch sử / 1 thư mục
+        static BOOL running = NO;
+        if (running) { done(@{ @"error": @"Đang chép, chờ chút." }); return; }
+        running = YES;
+        NSSet *keys = [args[@"keys"] isKindOfClass:NSArray.class] ? [NSSet setWithArray:args[@"keys"]] : nil;
+        NSSet *uids = [args[@"uids"] isKindOfClass:NSArray.class] ? [NSSet setWithArray:args[@"uids"]] : nil;
+        NSString *fid = [args[@"folder"] isKindOfClass:NSString.class] && [args[@"folder"] length] ? args[@"folder"] : nil;
+        BOOL merge = [args[@"merge"] boolValue], skip = args[@"skip"] ? [args[@"skip"] boolValue] : YES;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *err = nil;
+            NSString *r = [MVCopyVault importKeys:keys uids:uids folder:fid merge:merge skip:skip error:&err];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                running = NO;
+                done(@{ @"result": r ? [@"✅ " stringByAppendingString:r] : [@"❌ " stringByAppendingString:err ?: @"Lỗi không rõ."] });
+            });
+        });
     } else if ([name isEqualToString:@"icloud"]) {
         MVWhenDone(kMVNotifyICloudDone, ^{ done(@{ @"status": MVPrefString(@"icloudStatus") }); });
         MVRunICloudBackup(YES);

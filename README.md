@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Lấy từ CopyVault: vào Lịch sử / chọn từng tin (v1.0.0 beta 231)
+- ⚙︎ › "Lấy từ CopyVault vào Lịch sử / chọn từng tin…": tick nhóm → chép hết lên đầu Lịch sử (giữ thứ tự cũ), không tự tạo thư mục trùng nữa
+- Tuỳ chọn: bỏ qua tin đã có, tự gộp chữ + ảnh (ảnh chép ngay sau tin chữ ≤ 3 phút)
+- Chạm ⓘ một nhóm: xem từng tin (ảnh nhỏ, tiêu đề, "đã có ở …"), tick theo số → "Vào Lịch sử" hoặc "Gom vào…" thư mục có sẵn (cả thư mục con)
+
 ### Sửa xoá từng ảnh hiện nhầm (v1.0.0 beta 230)
 - Xoá ảnh số 1 trong tin nhiều ảnh: trước đây ảnh nhỏ còn nhớ theo vị trí nên nhìn như mất ảnh cuối; giờ nhớ theo tên ảnh, các ảnh dồn lên đúng
 

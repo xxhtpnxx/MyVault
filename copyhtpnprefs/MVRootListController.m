@@ -40,7 +40,7 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 1 : self.groups.count; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return s == 1 ? @"Mỗi nhóm CopyVault thành một thư mục Yêu thích cùng tên (trùng tên thì gộp vào). Kèm ảnh gốc, không xoá dữ liệu đang có." : nil;
+    return s == 1 ? @"Chép vào đầu Lịch sử (bỏ tin đã có, tự gộp chữ + ảnh), kèm ảnh gốc. Xong tick rồi Gom vào thư mục. Chọn từng tin: dùng ⚙︎ trong bảng." : nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"g"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"g"];

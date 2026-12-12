@@ -4922,7 +4922,7 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Nhập từ CopyVault theo thư mục…</string>
+			<string>Lấy từ CopyVault vào Lịch sử / chọn từng tin…</string>
 			<key>page</key>
 			<string>backup</string>
 		</dict>

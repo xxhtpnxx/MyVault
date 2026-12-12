@@ -19,4 +19,10 @@
 // special keys below. Import only the chosen ones (nil = everything).
 + (NSArray<NSDictionary *> *)categoriesError:(NSString **)error;
 + (NSString *)importOnly:(NSSet<NSString *> *)names error:(NSString **)error;
+// Chọn từng tin: các mục trong 1 nhóm (mới trước): @{ uid, title, date, photos, thumb(NSData), have, where }
++ (NSArray<NSDictionary *> *)entriesForKey:(NSString *)key error:(NSString **)error;
+// Chép vào Lịch sử (folderID nil) hoặc 1 thư mục có sẵn: theo nhóm (keys) hoặc từng tin (uids).
+// merge: ảnh chép ngay sau tin chữ (≤ 3 phút) gộp thành 1 tin; skip: bỏ tin đã có (cùng mã / cùng chữ)
++ (NSString *)importKeys:(NSSet<NSString *> *)keys uids:(NSSet<NSString *> *)uids folder:(NSString *)folderID
+                   merge:(BOOL)merge skip:(BOOL)skip error:(NSString **)error;
 @end

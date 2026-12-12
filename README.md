@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Icon ảnh mới, FBMagic giao diện tối (v1.0.0 beta 211)
+- Nút xem nhiều ảnh: icon mới (ô ảnh 8 màu + khung neon phía sau) kèm số ảnh ▾
+- FBMagic (bảng chọn thư mục, danh sách căn, nhật ký): giao diện tối
+- Danh sách thư mục FBMagic: icon thư mục thẳng một cột; thư mục con thụt vào so với thư mục cha; 🔥 / 🕘 chuyển ra sau tên
+
 ### Viền từng nút, cỡ khối tick, màu riêng ▲▼👁 (v1.0.0 beta 210)
 - Số thứ tự mặc định không viền, chữ nhỏ hơn; vẫn nằm giữa hàng nút cho thẳng
 - Cài đặt "viền từng nút": bật / tắt viền cho số thứ tự, nút xem nhiều ảnh, khối tick, ▲▼👁, ···, chia sẻ

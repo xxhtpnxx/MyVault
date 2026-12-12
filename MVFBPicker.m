@@ -1369,6 +1369,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     MVFBLogController *vc = [MVFBLogController new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;       // FBMagic: giao diện tối
     [[self _topVC] presentViewController:nav animated:YES completion:nil];
 }
 
@@ -1381,6 +1382,8 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
         vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;       // FBMagic: giao diện tối
+        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // FBMagic: giao diện tối
         [[self _topVC] presentViewController:nav animated:YES completion:nil];
         return;
     }
@@ -1389,6 +1392,8 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
         vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;       // FBMagic: giao diện tối
+        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // FBMagic: giao diện tối
         if (@available(iOS 15.0, *)) {
             nav.sheetPresentationController.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ];
             nav.sheetPresentationController.prefersGrabberVisible = YES;
@@ -2049,6 +2054,27 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     }];
 }
 
+// ảnh đầu dòng cùng một khổ cho mọi dòng: [dấu 14][mũi tên 12][thư mục 22]; thư mục con: icon thụt vào 26pt
+- (UIImage *)_leadFor:(MVFolder *)f group:(BOOL)group open:(BOOL)open sub:(BOOL)sub color:(UIColor *)col {
+    const CGFloat indent = sub ? 26 : 0, W = 58 + indent, H = 24;
+    BOOL star = [_stars containsObject:f.uid];
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(W, H)] imageWithActions:^(__unused UIGraphicsImageRendererContext *x) {
+        if (!sub) {
+            if (star) [@"⭐" drawInRect:CGRectMake(0, 4, 16, 16) withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12] }];
+            else { [(col ?: UIColor.systemGrayColor) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(2, 7, 10, 10)] fill]; }
+        }
+        if (group) {
+            UIImage *tw = [[UIImage systemImageNamed:(open ? @"chevron.down" : @"chevron.right")
+                                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]]
+                           imageWithTintColor:(col ?: UIColor.secondaryLabelColor) renderingMode:UIImageRenderingModeAlwaysOriginal];
+            [tw drawInRect:CGRectMake(17 + (12 - tw.size.width) / 2, (H - tw.size.height) / 2, tw.size.width, tw.size.height)];
+        }
+        UIImage *fd = [[UIImage systemImageNamed:@"folder.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:(sub ? 15 : 17) weight:UIImageSymbolWeightMedium]]
+                       imageWithTintColor:(col ?: [UIColor colorWithRed:0.55 green:0.78 blue:1 alpha:1]) renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [fd drawInRect:CGRectMake(32 + indent + (22 - fd.size.width) / 2, (H - fd.size.height) / 2, fd.size.width, fd.size.height)];
+    }];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     if (ip.section == 1) {
@@ -2066,11 +2092,15 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     NSDate *last = x[@"last"];
     BOOL fire = n && (!last || -last.timeIntervalSinceNow >= 3 * 86400.0);
     BOOL recent = [f.uid isEqualToString:MVFBLastUsedID()];
-    NSString *twisty = group ? ([_open containsObject:f.uid] ? @"▾ " : @"▸ ") : @"";
-    c.textLabel.text = [NSString stringWithFormat:@"%@%@%@📁 %@", twisty, recent ? @"🕘 " : @"", fire ? @"🔥 " : @"", f.name];
-    c.textLabel.font = [UIFont systemFontOfSize:sub ? 15 : 16 weight:UIFontWeightSemibold];
     UIColor *col = [[MVStore shared] colorForFolderID:f.uid];
-    if (col && !sub) c.textLabel.textColor = col;
+    // cột trái cố định: dấu (chấm / ⭐) · mũi tên nhóm · icon thư mục → icon thẳng hàng; thư mục con thụt vào
+    c.imageView.image = [self _leadFor:f group:group open:[_open containsObject:f.uid] sub:sub color:col];
+    NSMutableString *name = [NSMutableString stringWithString:f.name];
+    if (fire) [name appendString:@"  🔥"];
+    if (recent) [name appendString:@"  🕘"];
+    c.textLabel.text = name;
+    c.textLabel.font = [UIFont systemFontOfSize:sub ? 15 : 16 weight:UIFontWeightSemibold];
+    c.textLabel.textColor = (col && !sub) ? col : UIColor.labelColor;
     NSMutableArray *b = [NSMutableArray array];
     if (n && fresh) [b addObject:fresh == n ? @"chưa đăng" : [NSString stringWithFormat:@"%lu chưa đăng", (unsigned long)fresh]];
     if (today) [b addObject:[NSString stringWithFormat:@"hôm nay %lu", (unsigned long)today]];
@@ -2078,19 +2108,14 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     c.detailTextLabel.text = [b componentsJoinedByString:@" · "];
     c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     c.detailTextLabel.font = [UIFont systemFontOfSize:12];
-    if ([_stars containsObject:f.uid]) {
-        c.imageView.image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(14, 14)] imageWithActions:^(__unused UIGraphicsImageRendererContext *xx) {
-            [@"⭐" drawInRect:CGRectMake(0, -1, 16, 16) withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12] }];
-        }];
-    } else c.imageView.image = sub ? nil : [self _dot:col];
-    c.indentationLevel = sub ? 2 : 0;
+
     UILabel *cnt = [UILabel new];
     cnt.text = [NSString stringWithFormat:@"%lu", (unsigned long)n];
     cnt.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightMedium];
     cnt.textColor = UIColor.secondaryLabelColor;
     [cnt sizeToFit];
     c.accessoryView = cnt;
-    if (sub) c.backgroundColor = UIColor.tertiarySystemGroupedBackgroundColor;
+    c.backgroundColor = sub ? [UIColor colorWithWhite:0.13 alpha:1] : UIColor.secondarySystemGroupedBackgroundColor;
     return c;
 }
 
@@ -2122,6 +2147,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     MVFBFolderSheet *s = [MVFBFolderSheet new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;       // FBMagic: giao diện tối
     [[self _topVC] presentViewController:nav animated:YES completion:nil];
 }
 @end

@@ -24,6 +24,66 @@ static UILabel *MVCCLabel(CGFloat size, UIFontWeight w) {
     return l;
 }
 
+// icon nút xem nhiều ảnh: ô ảnh 8 màu xoay quanh tâm + núi trắng, khung neon xanh ngọc → hồng phía sau
+static UIImage *MVCCPhotoIcon(CGFloat side) {
+    static NSCache *cache;
+    if (!cache) cache = [NSCache new];
+    NSNumber *key = @(round(side * 2));
+    UIImage *hit = [cache objectForKey:key];
+    if (hit) return hit;
+    UIImage *img = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextRef cg = ctx.CGContext;
+        CGFloat k = side / 20.0;
+        CGContextScaleCTM(cg, k, k);
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        // khung neon phía sau
+        UIBezierPath *back = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(5, 1, 14, 13) cornerRadius:3.5];
+        NSArray *neon = @[ (id)[UIColor colorWithRed:0 green:0.94 blue:1 alpha:1].CGColor, (id)[UIColor colorWithRed:1 green:0.30 blue:0.85 alpha:1].CGColor ];
+        CGGradientRef ng = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)neon, NULL);
+        CGContextSaveGState(cg);
+        CGContextSetShadowWithColor(cg, CGSizeZero, 1.6, [UIColor colorWithRed:0.4 green:0.6 blue:1 alpha:0.9].CGColor);
+        CGContextSetLineWidth(cg, 1.5);
+        CGContextAddPath(cg, back.CGPath);
+        CGContextReplacePathWithStrokedPath(cg);
+        CGContextClip(cg);
+        CGContextDrawLinearGradient(cg, ng, CGPointMake(5, 1), CGPointMake(19, 14), 0);
+        CGContextRestoreGState(cg);
+        CGGradientRelease(ng);
+        CGColorSpaceRelease(cs);
+        [[UIColor colorWithRed:0 green:0.94 blue:1 alpha:1] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(14.2, 3.5, 2.2, 2.2)] fill];
+        // ô ảnh phía trước: 8 lát màu quanh tâm
+        UIBezierPath *front = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(1, 5, 14, 14) cornerRadius:3.5];
+        CGContextSaveGState(cg);
+        [front addClip];
+        unsigned int cols[8] = { 0xE5484D, 0xF0913A, 0xF2D04A, 0x8BC34A, 0x4CB08F, 0x4A8FE0, 0x6B57C8, 0xB455A8 };
+        for (int n = 0; n < 8; n++) {
+            CGFloat a0 = 2 * M_PI * n / 8 - M_PI_2, a1 = 2 * M_PI * (n + 1) / 8 - M_PI_2;
+            UIBezierPath *w = [UIBezierPath bezierPath];
+            [w moveToPoint:CGPointMake(8, 12)];
+            [w addArcWithCenter:CGPointMake(8, 12) radius:11 startAngle:a0 endAngle:a1 clockwise:YES];
+            [w closePath];
+            unsigned int c = cols[n];
+            [[UIColor colorWithRed:((c >> 16) & 0xFF) / 255.0 green:((c >> 8) & 0xFF) / 255.0 blue:(c & 0xFF) / 255.0 alpha:1] setFill];
+            [w fill];
+        }
+        [UIColor.whiteColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(9, 7.8, 3, 3)] fill];
+        UIBezierPath *m = [UIBezierPath bezierPath];
+        [m moveToPoint:CGPointMake(3.2, 17)];
+        [m addLineToPoint:CGPointMake(6.7, 13.2)];
+        [m addLineToPoint:CGPointMake(9, 15.6)];
+        [m addLineToPoint:CGPointMake(10.4, 14.2)];
+        [m addLineToPoint:CGPointMake(13.6, 17)];
+        [m closePath];
+        [m fill];
+        CGContextRestoreGState(cg);
+    }];
+    img = [img imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    [cache setObject:img forKey:key];
+    return img;
+}
+
 static UIImage *MVCCSym(NSString *name, CGFloat pt, UIImageSymbolWeight w) {
     UIImage *i = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt weight:w]];
     return i ?: [UIImage systemImageNamed:@"circle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt * 0.6 weight:w]];
@@ -905,7 +965,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     // 🖼 n ▾ — ô số ảnh có màu riêng
     _countBtn.hidden = _n == 0;
     [_countBtn setTitle:[NSString stringWithFormat:@"%lu %@", (unsigned long)_n, mode == 2 ? @"▴" : @"▾"] forState:UIControlStateNormal];
-    [_countBtn setImage:MVCCSym(@"photo.on.rectangle.angled", 10, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_countBtn setImage:MVCCPhotoIcon(MAX(14, gCCIcon * 0.62)) forState:UIControlStateNormal];   // icon ảnh 8 màu + khung neon
     BOOL open = mode == 2;
     UIColor *pc = MVColorPhotoBtn;
     UIColor *cc = open ? accText : pc;

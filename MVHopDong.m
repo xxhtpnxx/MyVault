@@ -480,7 +480,9 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 
 - (void)_done:(void (^)(void))then {
     UIAlertController *b = _busy; _busy = nil;
-    if (b) [b dismissViewControllerAnimated:YES completion:then]; else if (then) then();
+    // hộp "đang đọc" có thể chưa kịp hiện (đang đóng màn chọn ảnh) -> vẫn chạy tiếp
+    if (b.presentingViewController) [b dismissViewControllerAnimated:YES completion:then];
+    else if (then) then();
 }
 
 - (void)_say:(NSString *)title msg:(NSString *)msg {
@@ -570,7 +572,10 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-    [picker dismissViewControllerAnimated:YES completion:nil];
+    [picker dismissViewControllerAnimated:YES completion:^{ [self _loadPicked:results]; }];
+}
+
+- (void)_loadPicked:(NSArray<PHPickerResult *> *)results {
     if (!results.count) return;
     dispatch_group_t g = dispatch_group_create();
     NSMutableArray *imgs = [NSMutableArray array];
@@ -922,11 +927,12 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
 
     MVHDClaude(sys, content, ^(NSString *out, NSString *err) {
         UIAlertController *b = self->_busy; self->_busy = nil;
-        [b dismissViewControllerAnimated:YES completion:^{
+        void (^then)(void) = ^{
             NSDictionary *j = out ? MVHDJSON(out) : nil;
             if (!j) { [self _say:@"Claude chưa điền được" msg:err ?: @"Thử lại, hoặc chụp CCCD rõ hơn."]; return; }
             [self _review:[self _flatten:j lastA:lastA]];
-        }];
+        };
+        if (b.presentingViewController) [b dismissViewControllerAnimated:YES completion:then]; else then();
     });
 }
 

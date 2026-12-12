@@ -3,6 +3,13 @@
 #import "MVPanelController+Private.h"
 #import "MVCompactCard.h"
 
+// nền thanh nổi cho chạm xuyên qua (chỉ các nút nhận chạm) → vẫn tick được tin nằm bên dưới
+@interface MVPassThroughView : UIView
+@end
+@implementation MVPassThroughView
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e { UIView *v = [super hitTest:p withEvent:e]; return v == self ? nil : v; }
+@end
+
 @implementation MVPanelController (Compact)
 
 #pragma mark - Kiểu nút
@@ -434,8 +441,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         if (!s) return;
         if (!n) {
             if (!text || ![s _showsGatherChecks]) return;
-            [[UISelectionFeedbackGenerator new] selectionChanged];
-            [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
+            [s _compactSelectText:text key:key on:![s->_gatherUIDs containsObject:text.uid] cell:wc];
             return;
         }
         NSMutableArray<NSNumber *> *all = [NSMutableArray array];
@@ -447,10 +453,9 @@ static MVItem *MVTextOnly(MVItem *text) {
         __strong typeof(ws) s = ws;
         if (!s || !n) return;
         [[UISelectionFeedbackGenerator new] selectionChanged];
-        BOOL on = mode != 1;
-        [s _compactSetMode:(on ? 1 : 0) forKey:key photos:photos];
+        BOOL on = ![s->_gatherUIDs containsObject:photos.uid];
+        [s _compactSetMode:(on ? 1 : (mode == 1 ? 0 : mode)) forKey:key photos:photos];
         [s _compactGather:photos on:on role:2];
-        if (on && text && text != photos) [s _compactGather:text on:NO role:0];
         [s _compactReloadCell:wc];
     };
     c.onView = ^{ [ws _compactToggleView:i]; };
@@ -470,8 +475,7 @@ static MVItem *MVTextOnly(MVItem *text) {
     c.onTextTick = ^{
         __strong typeof(ws) s = ws;
         if (!s || !text.text.length) return;
-        [s _compactSelectText:text key:key on:(mode != 3) cell:wc];
-        if (photos && photos != text) [s _compactGather:photos on:NO role:0];
+        [s _compactSelectText:text key:key on:![s->_gatherUIDs containsObject:text.uid] cell:wc];
     };
     c.onCount = ^{
         __strong typeof(ws) s = ws;
@@ -540,7 +544,9 @@ static MVItem *MVTextOnly(MVItem *text) {
     for (MVItem *x in @[ text ?: i, photos ?: i ]) if (x.uid && ![tickUnit containsObject:x]) [tickUnit addObject:x];
     BOOL allIn = tickUnit.count > 0 && [self _showsGatherChecks];
     for (MVItem *x in tickUnit) if (![_gatherUIDs containsObject:x.uid]) allIn = NO;
-    if (mode == 0) [c setAllTicked:allIn];
+    BOOL tT = text && [_gatherUIDs containsObject:text.uid], tP = photos && [_gatherUIDs containsObject:photos.uid];
+    [c setTickText:tT photo:tP];
+    if (allIn) [c setAllTicked:YES];
     c.onCheck = ^{
         __strong typeof(ws) s = ws;
         if (!s || ![s _showsGatherChecks]) return;
@@ -590,7 +596,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         NSInteger want = (n && [c.unitUIDs containsObject:owner]) ? n : 0;
         BOOL all = c.unitUIDs.count > 0 && [self _showsGatherChecks];
         for (NSString *u in c.unitUIDs) if (![_gatherUIDs containsObject:u]) all = NO;
-        [c setAllTicked:all];
+        if (all) [c setAllTicked:YES];
         if (want) shown = YES;
         if (c.stripCount != want) { [c setStripCount:want]; changed = YES; }
     }
@@ -619,7 +625,7 @@ static MVItem *MVTextOnly(MVItem *text) {
 }
 
 - (void)_compactBuildFloatBar {
-    UIView *bar = [UIView new];
+    UIView *bar = [MVPassThroughView new];
     bar.layer.cornerRadius = 10;
     bar.layer.cornerCurve = kCACornerCurveContinuous;
     bar.layer.borderWidth = 1;
@@ -628,10 +634,12 @@ static MVItem *MVTextOnly(MVItem *text) {
     bar.layer.shadowRadius = 12;
     bar.layer.shadowOffset = CGSizeMake(0, 8);
     NSMutableArray *bs = [NSMutableArray array];
-    for (NSInteger k = 0; k < 5; k++) [bs addObject:[self _compactBarButton:k]];
+    for (NSInteger k = 0; k < 6; k++) [bs addObject:[self _compactBarButton:k]];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[bs subarrayWithRange:NSMakeRange(0, 4)]];
     row.spacing = 7;
-    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ row, bs[4] ]];
+    UIStackView *row2 = [[UIStackView alloc] initWithArrangedSubviews:@[ bs[5], bs[4] ]];   // Xoá · ✕ Bỏ
+    row2.spacing = 7;
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ row, row2 ]];
     col.axis = UILayoutConstraintAxisVertical;
     col.alignment = UIStackViewAlignmentCenter;
     col.spacing = 7;
@@ -649,13 +657,14 @@ static MVItem *MVTextOnly(MVItem *text) {
     UIColor *line = MVColorAccent;
     _floatBar.backgroundColor = [MVColorCard colorWithAlphaComponent:0.97];
     _floatBar.layer.borderColor = line.CGColor;
-    NSArray *titles = @[ @"Chia sẻ", @"Gộp", [NSString stringWithFormat:@"Gom %ld", (long)count], @"Dán", @"Bỏ" ];
-    NSArray *syms = @[ @"square.and.arrow.up", @"square.on.square", @"checkmark", @"doc.on.clipboard", @"xmark" ];
-    NSArray *fills = @[ MVColorBarShare, MVColorBarMerge, MVColorBarGom, MVColorBarPaste, [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1] ];
-    for (NSInteger k = 0; k < 5; k++) {
+    NSArray *titles = @[ @"Chia sẻ", @"Gộp", [NSString stringWithFormat:@"Gom %ld", (long)count], @"Dán", @"Bỏ", @"Xoá" ];
+    NSArray *syms = @[ @"square.and.arrow.up", @"square.on.square", @"checkmark", @"doc.on.clipboard", @"xmark", @"trash" ];
+    UIColor *grey = [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1];
+    NSArray *fills = @[ MVColorBarShare, MVColorBarMerge, MVColorBarGom, MVColorBarPaste, grey, grey ];
+    for (NSInteger k = 0; k < 6; k++) {
         UIButton *b = _floatBtns[k];
         UIColor *f = fills[k];
-        UIColor *fg = k == 4 ? UIColor.whiteColor : MVOnColor(f);
+        UIColor *fg = k == 4 ? UIColor.whiteColor : (k == 5 ? MVColorIconDelete : MVOnColor(f));
         [b setTitle:titles[k] forState:UIControlStateNormal];
         [b setTitleColor:fg forState:UIControlStateNormal];
         [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
@@ -663,7 +672,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         b.backgroundColor = f;
         b.layer.cornerRadius = MAX(4, MIN(gMVRadius + 1, 8));
         b.layer.borderWidth = 1;
-        b.layer.borderColor = (k == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : f).CGColor;
+        b.layer.borderColor = (k == 4 ? [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1] : (k == 5 ? MVColorIconDelete : f)).CGColor;
     }
 }
 
@@ -680,7 +689,7 @@ static MVItem *MVTextOnly(MVItem *text) {
     [self _compactStyleFloatBar:(NSInteger)_gatherUIDs.count];
     if (_floatBar.superview != _list) [_list addSubview:_floatBar];
     CGRect cf = own.frame;
-    CGFloat h = 9 + 32 + 7 + 32 + 9, inset = 10, gap = 6;
+    CGFloat h = 9 + 32 + 7 + 32 + 9, inset = 10, gap = 8;
     CGFloat y = CGRectGetMaxY(cf) + gap;
     CGFloat visBottom = _list.contentOffset.y + _list.bounds.size.height - _list.adjustedContentInset.bottom;
     if (y + h > visBottom) y = CGRectGetMinY(cf) - h - gap;     // gần đáy màn hình: nổi phía trên tin
@@ -698,9 +707,31 @@ static MVItem *MVTextOnly(MVItem *text) {
         case 1: [self _mergeGathered]; break;
         case 2: [self _gatherTapped]; break;
         case 3: [self _pasteGatherTapped]; break;
+        case 5: [self _compactDeleteGathered]; return;
         default: [self _clearGather]; break;
     }
     [self _updateGatherBar];
+}
+
+// Xoá các tin đang tick (vào Thùng rác 7 ngày), hỏi lại trước
+- (void)_compactDeleteGathered {
+    MVStore *store = [MVStore shared];
+    NSMutableArray<MVItem *> *items = [NSMutableArray array];
+    for (NSString *uid in _gatherUIDs) { MVItem *i = [store itemWithUID:uid]; if (i) [items addObject:i]; }
+    if (!items.count) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %lu tin?", (unsigned long)items.count]
+                                                               message:@"Tin xoá nằm trong Thùng rác 7 ngày, lấy lại được." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        __strong typeof(ws) s = ws;
+        if (!s) return;
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [store deleteItems:items];
+        [s _clearGather];
+        [s _updateGatherBar];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 // cuộn: tin có thanh nút ra khỏi màn hình thì hiện lại thanh ở đáy bảng
@@ -955,7 +986,8 @@ static void MVAlertSimple(UIViewController *host, NSString *title, NSString *msg
 
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell {
     [[UISelectionFeedbackGenerator new] selectionChanged];
-    [self _compactSetMode:(on ? 3 : 0) forKey:key photos:nil];
+    NSInteger cur = [_photoMode[key] integerValue];
+    [self _compactSetMode:(on ? 3 : (cur == 3 ? 0 : cur)) forKey:key photos:nil];
     [self _compactGather:text on:on role:1];
     [self _compactReloadCell:cell];
 }

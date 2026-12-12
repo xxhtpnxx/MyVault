@@ -269,7 +269,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     MVHitButton *_segText, *_segPhoto, *_segAll;
     UILabel *_numBox;                                      // số thứ tự dưới ảnh
     NSLayoutConstraint *_numH, *_segH, *_segW, *_numWrapH;
-    BOOL _hasText;
+    BOOL _hasText, _tickT, _tickP;
     NSArray<MVHitButton *> *_stripBtns;
     NSArray<NSLayoutConstraint *> *_pads;     // đệm trong thẻ: trên, dưới, trái, phải
     NSArray<NSLayoutConstraint *> *_gaps;     // khoảng cách thẻ: trên, dưới
@@ -621,7 +621,10 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
 // khối 3 nấc: state 0 chưa chọn · 1 chữ · 2 ảnh · 3 tất cả
 - (void)_styleSeg:(NSInteger)allState {
-    NSInteger st = _mode == 3 ? 1 : (_mode == 1 ? 2 : (allState ? 3 : 0));
+    // đủ mọi phần của tin → ✓✓ · chỉ chữ → ☰ · chỉ ảnh → 🖼
+    BOOL needT = _hasText, needP = _n > 0;
+    BOOL all = (allState == 3) || ((_tickT || !needT) && (_tickP || !needP) && (_tickT || _tickP));
+    NSInteger st = all ? 3 : (_tickT ? 1 : (_tickP ? 2 : 0));
     UIColor *on = MVColorIconCheck, *line = [UIColor colorWithRed:0.36 green:0.36 blue:0.38 alpha:1];
     UIColor *off = MVBtnBG(MVColorText);
     if ([off isEqual:UIColor.clearColor]) off = [UIColor colorWithRed:0.227 green:0.227 blue:0.239 alpha:1];
@@ -661,6 +664,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 }
 
 - (void)setAllTicked:(BOOL)on { [self _styleSeg:on ? 3 : 0]; }
+- (void)setTickText:(BOOL)t photo:(BOOL)p { _tickT = t; _tickP = p; [self _styleSeg:0]; }
 
 - (void)setStripCount:(NSInteger)count {
     _stripCount = MAX(0, count);
@@ -691,6 +695,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _thumb.image = nil;
     self.onThumb = nil; self.onPhotoTick = nil; self.onView = nil; self.onMove = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
     self.onAction = nil; self.onCheck = nil; self.onShare = nil; self.moreMenu = nil; self.onStrip = nil;
+    _tickT = _tickP = NO;
     _strip.hidden = YES;
 }
 

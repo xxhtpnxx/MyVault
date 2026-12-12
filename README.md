@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Tick nhiều tin cùng lúc, nút Xoá (v1.0.0 beta 215)
+- Sửa: tick phần chữ không còn bỏ tick phần ảnh (và ngược lại) → tick được cùng lúc tin chữ + tin ảnh, hay bao nhiêu tin tuỳ ý
+- Khối ☰ 🖼 ✓✓ hiện đúng phần nào đang được tick
+- Thanh nổi thêm nút Xoá (hỏi lại, vào Thùng rác 7 ngày) cạnh ✕ Bỏ; khoảng trống trên thanh cho chạm xuyên xuống tin bên dưới
+
 ### Đường kẻ ngăn dòng thư mục · ngày · giờ (v1.0.0 beta 214)
 - Thẻ tin: kẻ 1 đường mảnh giữa dòng THƯ MỤC · ngày · giờ và nội dung tin
 

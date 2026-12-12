@@ -319,5 +319,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactStyleFloatBar:(NSInteger)count;
 - (UIButton *)_compactBarButton:(NSInteger)tag;
 - (void)_compactBarTapped:(UIButton *)b;
+- (void)_compactDeleteGathered;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

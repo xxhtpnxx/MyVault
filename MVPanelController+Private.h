@@ -320,5 +320,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (UIButton *)_compactBarButton:(NSInteger)tag;
 - (void)_compactBarTapped:(UIButton *)b;
 - (void)_compactDeleteGathered;
+- (void)_compactKindMenu:(NSString *)kind value:(NSString *)value from:(UIView *)src;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

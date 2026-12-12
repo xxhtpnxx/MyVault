@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Ô đầu tin chữ thông minh (v1.0.0 beta 217)
+- Ô vuông đầu tin chữ tự nhận ra nội dung: số điện thoại (…4 số cuối), link (tên trang), địa chỉ (ngõ/ngách), mã OTP, số tài khoản, giờ hẹn, email, khách cần thuê, giá, tin mẫu {…}, ghi chú (chữ cái đầu)
+- Bình thường: icon nhỏ trong ô màu nhạt + 1 chữ · đã tick: tô màu, ✓ lớn "Đã chọn"
+- Nhấn giữ ô: hiện chi tiết + việc cần làm (Gọi · Mở Zalo · Chép số / Mở trang / Mở Bản đồ / Chép mã / Chép số TK / Gửi email…)
+
 ### Viền neon tin đã tick, sửa dán tin đã gộp (v1.0.0 beta 216)
 - Tin đang tick: viền xanh neon phát sáng (màu chỉnh ở "Viền phát sáng tin đã tick")
 - Sửa: tin đã gộp (chữ + ảnh) tick rồi bấm Dán chỉ ra chữ → giờ dán chữ trước, ảnh ngay sau

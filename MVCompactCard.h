@@ -21,6 +21,8 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 - (void)configureText:(MVItem *)text photos:(MVItem *)photos number:(NSInteger)number
                folder:(NSString *)folderName mode:(NSInteger)mode picked:(NSArray<NSNumber *> *)picked;
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order;   // 0 ẩn · 1 chưa tick · 2 đã tick (số thứ tự)
+// nhấn giữ ô đầu tin chữ: kind = phone/link/map/otp/bank/date/email/client/price/template/note, value = phần nhận ra
+@property (nonatomic, copy) void (^onKindHold)(NSString *kind, NSString *value, UIView *source);
 @property (nonatomic, copy) void (^onThumb)(void);              // chạm ảnh: dán ảnh luôn (tin chữ: chạm ô trái = dán)
 @property (nonatomic, copy) void (^onPhotoTick)(void);         // ô tick góc ảnh: chọn phần ảnh
 @property (nonatomic, copy) void (^onView)(void);              // nút 👁: xem toàn bộ nội dung

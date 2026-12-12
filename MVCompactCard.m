@@ -84,6 +84,69 @@ static UIImage *MVCCPhotoIcon(CGFloat side) {
     return img;
 }
 
+
+// ---- ô đầu tin chữ: nhận ra loại nội dung (số điện thoại, link, địa chỉ, OTP, số TK, hẹn giờ, email, khách cần thuê, giá, mẫu) ----
+static NSString *MVKFirst(NSString *pat, NSString *t, NSUInteger group, NSRegularExpressionOptions opt) {
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pat options:opt error:nil];
+    NSTextCheckingResult *m = [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)];
+    if (!m || [m rangeAtIndex:group].location == NSNotFound) return nil;
+    return [t substringWithRange:[m rangeAtIndex:group]];
+}
+static BOOL MVKHas(NSString *pat, NSString *t) { return MVKFirst(pat, t, 0, NSRegularExpressionCaseInsensitive) != nil; }
+static NSString *MVKDigits(NSString *s) {
+    return [[s componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet] componentsJoinedByString:@""];
+}
+// {kind, value, label, sym, color}
+static NSDictionary *MVKindOf(NSString *t) {
+    if (!t.length) return nil;
+    NSRegularExpressionOptions ci = NSRegularExpressionCaseInsensitive;
+    NSString *v;
+    if (MVKHas(@"\\b(otp|mã xác (nhận|thực)|ma xac nhan|verification|code)\\b", t) && (v = MVKFirst(@"\\b(\\d{4,8})\\b", t, 1, 0)))
+        return @{ @"kind": @"otp", @"value": v, @"label": v, @"sym": @"key.fill", @"color": @0xF5E04A };
+    if (MVKHas(@"(stk|số tài khoản|so tai khoan|ngân hàng|bank|vietcombank|techcombank|mb ?bank|bidv|agribank|vpbank|tpbank|acb)", t)
+        && (v = MVKFirst(@"\\b(\\d[\\d ]{6,18}\\d)\\b", t, 1, 0)) && MVKDigits(v).length >= 8 && MVKDigits(v).length <= 19) {
+        NSString *d = MVKDigits(v);
+        return @{ @"kind": @"bank", @"value": d, @"label": [@"…" stringByAppendingString:[d substringFromIndex:d.length - 4]], @"sym": @"building.columns.fill", @"color": @0x7FE3F0 };
+    }
+    if ((v = MVKFirst(@"(?:\\+84|0)[\\s.-]?\\d(?:[\\s.-]?\\d){7,9}", t, 0, 0))) {
+        NSString *d = MVKDigits(v);
+        if ([d hasPrefix:@"84"]) d = [@"0" stringByAppendingString:[d substringFromIndex:2]];
+        if (d.length >= 9 && d.length <= 11)
+            return @{ @"kind": @"phone", @"value": d, @"label": [@"…" stringByAppendingString:[d substringFromIndex:d.length - 4]], @"sym": @"phone.fill", @"color": @0x7CF2B0 };
+    }
+    if ((v = MVKFirst(@"(https?://|www\\.)[^\\s]+", t, 0, ci))) {
+        NSString *host = MVKFirst(@"(?:https?://)?(?:www\\.|m\\.)?([^/\\s:]+)", v, 1, ci) ?: v;
+        NSArray *parts = [host componentsSeparatedByString:@"."];
+        NSString *name = parts.count >= 2 ? parts[parts.count - 2] : host;
+        if ([name isEqualToString:@"com"] && parts.count >= 3) name = parts[parts.count - 3];
+        return @{ @"kind": @"link", @"value": v, @"label": name, @"sym": @"link", @"color": @0x9EC5FF };
+    }
+    if ((v = MVKFirst(@"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", t, 0, ci))) {
+        NSString *dom = [[v componentsSeparatedByString:@"@"].lastObject componentsSeparatedByString:@"."].firstObject;
+        return @{ @"kind": @"email", @"value": v, @"label": dom ?: @"email", @"sym": @"envelope.fill", @"color": @0xB8D4F0 };
+    }
+    if (MVKHas(@"(hẹn|hen|lúc|luc|xem nhà|xem nha|đi xem|di xem)", t) && (v = MVKFirst(@"\\b(\\d{1,2})\\s?(?:h|giờ|:)\\s?(\\d{2})?\\b", t, 0, ci)))
+        return @{ @"kind": @"date", @"value": v, @"label": [v stringByReplacingOccurrencesOfString:@" " withString:@""], @"sym": @"calendar", @"color": @0xD9B8FF };
+    if (MVKHas(@"(khách|khach)\\s*(cần|can|tìm|tim|muốn|muon)|(cần|can|tìm|tim)\\s*thuê", t)) {
+        NSString *price = MVKFirst(@"(\\d+(?:[.,]\\d+)?)\\s*(tr|triệu|trieu)", t, 0, ci);
+        return @{ @"kind": @"client", @"value": t, @"label": price ? [MVKDigits(price) stringByAppendingString:@"tr"] : @"khách", @"sym": @"person.fill", @"color": @0x7FD8FF };
+    }
+    if ((v = MVKFirst(@"(ngõ|ngo|ngách|ngach|hẻm|kiệt|số nhà|so nha)\\s*\\d+[^,\\n]{0,24}", t, 0, ci))) {
+        NSString *lab = MVKFirst(@"^(\\S+\\s*\\d+)", v, 1, 0) ?: v;
+        return @{ @"kind": @"map", @"value": v, @"label": lab.capitalizedString, @"sym": @"mappin.and.ellipse", @"color": @0xFFC38A };
+    }
+    if ([t rangeOfString:@"{"].location != NSNotFound && [t rangeOfString:@"}"].location != NSNotFound)
+        return @{ @"kind": @"template", @"value": t, @"label": @"Mẫu", @"sym": @"pencil", @"color": @0xF5D78A };
+    if ((v = MVKFirst(@"(\\d+(?:[.,]\\d+)?)\\s*(tr|triệu|trieu)\\b", t, 0, ci)))
+        return @{ @"kind": @"price", @"value": v, @"label": [MVKDigits(MVKFirst(@"\\d+(?:[.,]\\d+)?", v, 0, 0) ?: v) stringByAppendingString:@"tr"], @"sym": @"tag.fill", @"color": @0xFF6B6B };
+    NSString *first = [[t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] substringToIndex:MIN((NSUInteger)1, t.length)].uppercaseString;
+    return @{ @"kind": @"note", @"value": t, @"label": first ?: @"", @"sym": @"", @"color": @0xC9A6FF };
+}
+static UIColor *MVKColor(NSNumber *n) {
+    unsigned int c = n.unsignedIntValue;
+    return [UIColor colorWithRed:((c >> 16) & 0xFF) / 255.0 green:((c >> 8) & 0xFF) / 255.0 blue:(c & 0xFF) / 255.0 alpha:1];
+}
+
 static UIImage *MVCCSym(NSString *name, CGFloat pt, UIImageSymbolWeight w) {
     UIImage *i = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt weight:w]];
     return i ?: [UIImage systemImageNamed:@"circle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt * 0.6 weight:w]];
@@ -270,6 +333,10 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UILabel *_numBox;                                      // số thứ tự dưới ảnh
     NSLayoutConstraint *_numH, *_segH, *_segW, *_numWrapH;
     BOOL _hasText, _tickT, _tickP;
+    UIView *_kindBubble;                                   // ô đầu tin chữ: icon trong ô màu nhạt + 1 chữ
+    UIImageView *_kindIcon;
+    UILabel *_kindLetter, *_kindLabel;
+    NSDictionary *_kind;
     NSArray<MVHitButton *> *_stripBtns;
     NSArray<NSLayoutConstraint *> *_pads;     // đệm trong thẻ: trên, dưới, trái, phải
     NSArray<NSLayoutConstraint *> *_gaps;     // khoảng cách thẻ: trên, dưới
@@ -317,6 +384,41 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _ph.contentMode = UIViewContentModeCenter;
     _ph.translatesAutoresizingMaskIntoConstraints = NO;
     [_thumbBox addSubview:_ph];
+    _kindBubble = [UIView new];
+    _kindBubble.layer.cornerRadius = 10;
+    _kindBubble.layer.cornerCurve = kCACornerCurveContinuous;
+    _kindBubble.translatesAutoresizingMaskIntoConstraints = NO;
+    _kindIcon = [UIImageView new];
+    _kindIcon.contentMode = UIViewContentModeCenter;
+    _kindIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    _kindLetter = [UILabel new];
+    _kindLetter.font = [UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];
+    _kindLetter.textAlignment = NSTextAlignmentCenter;
+    _kindLetter.translatesAutoresizingMaskIntoConstraints = NO;
+    _kindLabel = [UILabel new];
+    _kindLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightHeavy];
+    _kindLabel.textAlignment = NSTextAlignmentCenter;
+    _kindLabel.adjustsFontSizeToFitWidth = YES;
+    _kindLabel.minimumScaleFactor = 0.7;
+    _kindLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [_thumbBox addSubview:_kindBubble];
+    [_kindBubble addSubview:_kindIcon];
+    [_kindBubble addSubview:_kindLetter];
+    [_thumbBox addSubview:_kindLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [_kindBubble.centerXAnchor constraintEqualToAnchor:_thumbBox.centerXAnchor],
+        [_kindBubble.centerYAnchor constraintEqualToAnchor:_thumbBox.centerYAnchor constant:-7],
+        [_kindBubble.widthAnchor constraintEqualToAnchor:_thumbBox.widthAnchor multiplier:0.46],
+        [_kindBubble.heightAnchor constraintEqualToAnchor:_kindBubble.widthAnchor],
+        [_kindIcon.centerXAnchor constraintEqualToAnchor:_kindBubble.centerXAnchor], [_kindIcon.centerYAnchor constraintEqualToAnchor:_kindBubble.centerYAnchor],
+        [_kindLetter.centerXAnchor constraintEqualToAnchor:_kindBubble.centerXAnchor], [_kindLetter.centerYAnchor constraintEqualToAnchor:_kindBubble.centerYAnchor],
+        [_kindLabel.topAnchor constraintEqualToAnchor:_kindBubble.bottomAnchor constant:4],
+        [_kindLabel.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor constant:4],
+        [_kindLabel.trailingAnchor constraintEqualToAnchor:_thumbBox.trailingAnchor constant:-4],
+    ]];
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbHeld:)];
+    hold.minimumPressDuration = 0.4;
+    [_thumbBox addGestureRecognizer:hold];
     // ô tick phần ảnh ở góc ảnh (chạm phần còn lại của ảnh = dán ảnh)
     _photoTick = [MVHitButton buttonWithType:UIButtonTypeCustom];
     _photoTick.hitOutset = 10;
@@ -601,6 +703,48 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+
+- (void)_thumbHeld:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan || !_kind || !self.onKindHold) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    self.onKindHold(_kind[@"kind"], _kind[@"value"], _thumbBox);
+}
+
+// ô đầu tin chữ: bình thường = icon nhỏ trong ô màu nhạt + 1 chữ · đã tick = nền màu chọn, ✓ lớn, "Đã chọn"
+- (void)_styleKind:(BOOL)ticked {
+    BOOL show = _kind != nil;
+    _kindBubble.hidden = _kindLabel.hidden = !show;
+    if (!show) { if (_n == 0) _thumbBox.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1]; return; }
+    UIColor *c = MVKColor(_kind[@"color"]);
+    NSString *sym = _kind[@"sym"];
+    if (ticked) {
+        _thumbBox.backgroundColor = MVColorIconCheck;
+        _thumbBox.layer.borderWidth = 2;
+        _thumbBox.layer.borderColor = MVColorTickGlow.CGColor;
+        _kindBubble.backgroundColor = UIColor.clearColor;
+        _kindIcon.hidden = NO; _kindLetter.hidden = YES;
+        _kindIcon.image = [UIImage systemImageNamed:@"checkmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightHeavy]];
+        _kindIcon.tintColor = UIColor.whiteColor;
+        _kindLabel.text = @"Đã chọn";
+        _kindLabel.textColor = UIColor.whiteColor;
+        return;
+    }
+    _thumbBox.backgroundColor = [UIColor colorWithWhite:0.185 alpha:1];
+    _thumbBox.layer.borderWidth = 1;
+    _thumbBox.layer.borderColor = [UIColor colorWithWhite:0.27 alpha:1].CGColor;
+    _kindBubble.backgroundColor = [c colorWithAlphaComponent:0.16];
+    _kindIcon.hidden = sym.length == 0;
+    _kindLetter.hidden = sym.length > 0;
+    if (sym.length) {
+        _kindIcon.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightBold]];
+        _kindIcon.tintColor = c;
+    } else {
+        _kindLetter.text = _kind[@"label"];
+        _kindLetter.textColor = c;
+    }
+    _kindLabel.text = sym.length ? _kind[@"label"] : @"ghi chú";
+    _kindLabel.textColor = c;
+}
 - (void)_photoTickTapped { if (self.onPhotoTick) self.onPhotoTick(); }
 - (void)_upTapped { if (self.onMove) self.onMove(-1); }
 - (void)_downTapped { if (self.onMove) self.onMove(1); }
@@ -658,6 +802,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
         b.enabled = en;
         b.alpha = en ? 1 : 0.35;
     }
+    [self _styleKind:(_n == 0 && st != 0)];
     // tin đã tick: viền neon phát sáng
     if (st) {
         UIColor *g = MVColorTickGlow;
@@ -706,6 +851,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     _thumb.image = nil;
+    self.onKindHold = nil;
     self.onThumb = nil; self.onPhotoTick = nil; self.onView = nil; self.onMove = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
     self.onAction = nil; self.onCheck = nil; self.onShare = nil; self.moreMenu = nil; self.onStrip = nil;
     _tickT = _tickP = NO;
@@ -951,7 +1097,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
     // ảnh đại diện
     _thumb.hidden = _n == 0;
-    _ph.hidden = _n > 0;
+    _kind = (_n == 0 && hasText) ? MVKindOf(text.text) : nil;
+    _ph.hidden = _n > 0 || _kind != nil;
     if (_n) [self _load:photos index:0 into:_thumb side:gCCThumb];
     BOOL allOn = mode == 1 || (mode == 2 && picked.count == _n);
     BOOL textOnly = _n == 0 && hasText;

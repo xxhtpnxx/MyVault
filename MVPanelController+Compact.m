@@ -1,5 +1,6 @@
 // Giao diện gọn: thư mục trên thanh tiêu đề (chạm = mở cây thư mục), tab + tìm kiếm 1 hàng,
 // 3 thư mục ⭐ hay dùng + thư mục con 1 hàng, thẻ tin gọn chọn riêng ảnh. Màu theo "Màu riêng".
+#import "MVToast.h"
 #import "MVPanelController+Private.h"
 #import "MVCompactCard.h"
 
@@ -459,6 +460,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         [s _compactReloadCell:wc];
     };
     c.onView = ^{ [ws _compactToggleView:i]; };
+    c.onKindHold = ^(NSString *kind, NSString *value, UIView *src) { [ws _compactKindMenu:kind value:value from:src]; };
     BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
     NSRange unit = [self _unitAt:ip.row];
     [c setMoveUp:(canMove && unit.location > 0) down:(canMove && (NSInteger)NSMaxRange(unit) < (NSInteger)_data.count)];
@@ -607,6 +609,56 @@ static MVItem *MVTextOnly(MVItem *text) {
     __weak typeof(self) ws = self;                         // vị trí thẻ đổi sau khi nạp lại ô → đặt lại thanh
     dispatch_async(dispatch_get_main_queue(), ^{ [ws _compactPlaceFloatBar]; });
     return shown;
+}
+
+#pragma mark - Nhấn giữ ô đầu tin chữ: chi tiết + việc cần làm
+
+- (void)_compactKindMenu:(NSString *)kind value:(NSString *)value from:(UIView *)src {
+    NSDictionary *titles = @{ @"phone": @"SỐ ĐIỆN THOẠI", @"link": @"LINK", @"map": @"ĐỊA CHỈ", @"otp": @"MÃ XÁC NHẬN", @"bank": @"SỐ TÀI KHOẢN",
+                              @"date": @"HẸN GIỜ", @"email": @"EMAIL", @"client": @"KHÁCH CẦN THUÊ", @"price": @"GIÁ", @"template": @"TIN MẪU", @"note": @"GHI CHÚ" };
+    NSString *shown = value;
+    if ([kind isEqualToString:@"phone"] && value.length == 10)
+        shown = [NSString stringWithFormat:@"%@ %@ %@", [value substringToIndex:4], [value substringWithRange:NSMakeRange(4, 3)], [value substringFromIndex:7]];
+    if (shown.length > 160) shown = [[shown substringToIndex:160] stringByAppendingString:@"…"];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:titles[kind] ?: @"" message:shown preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    void (^open)(NSString *) = ^(NSString *u) {
+        NSURL *url = [NSURL URLWithString:u];
+        if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        [ws _close];
+    };
+    void (^copy)(NSString *, NSString *) = ^(NSString *t, NSString *msg) {
+        [UIPasteboard generalPasteboard].string = t;
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        (void)msg; [MVToast showCopyText:t images:0];
+    };
+    NSString *enc = [value stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet] ?: @"";
+    if ([kind isEqualToString:@"phone"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"📞  Gọi" style:UIAlertActionStyleDefault handler:^(id _) { open([@"tel:" stringByAppendingString:value]); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"💬  Mở Zalo" style:UIAlertActionStyleDefault handler:^(id _) { open([@"https://zalo.me/" stringByAppendingString:value]); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"📋  Chép số" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép số"); }]];
+    } else if ([kind isEqualToString:@"link"]) {
+        NSString *u = [value hasPrefix:@"http"] ? value : [@"https://" stringByAppendingString:value];
+        [a addAction:[UIAlertAction actionWithTitle:@"🌐  Mở trang" style:UIAlertActionStyleDefault handler:^(id _) { open(u); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"📋  Chép link" style:UIAlertActionStyleDefault handler:^(id _) { copy(u, @"Đã chép link"); }]];
+    } else if ([kind isEqualToString:@"map"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"📍  Mở Bản đồ" style:UIAlertActionStyleDefault handler:^(id _) { open([@"maps://?q=" stringByAppendingString:enc]); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"📋  Chép địa chỉ" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép địa chỉ"); }]];
+    } else if ([kind isEqualToString:@"otp"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"🔑  Chép mã" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép mã"); }]];
+    } else if ([kind isEqualToString:@"bank"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"🏦  Chép số tài khoản" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép số tài khoản"); }]];
+    } else if ([kind isEqualToString:@"email"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"✉️  Gửi email" style:UIAlertActionStyleDefault handler:^(id _) { open([@"mailto:" stringByAppendingString:value]); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"📋  Chép email" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép email"); }]];
+    } else if ([kind isEqualToString:@"date"]) {
+        [a addAction:[UIAlertAction actionWithTitle:@"⏰  Mở Lời nhắc" style:UIAlertActionStyleDefault handler:^(id _) { open(@"x-apple-reminderkit://"); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"📋  Chép giờ hẹn" style:UIAlertActionStyleDefault handler:^(id _) { copy(value, @"Đã chép giờ hẹn"); }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = src;
+    a.popoverPresentationController.sourceRect = src.bounds;
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 #pragma mark - Thanh nút nổi khi tick (Chia sẻ · Gộp · Gom · Dán · ✕)

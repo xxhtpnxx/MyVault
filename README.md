@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Đường kẻ ngăn dòng thư mục · ngày · giờ (v1.0.0 beta 214)
+- Thẻ tin: kẻ 1 đường mảnh giữa dòng THƯ MỤC · ngày · giờ và nội dung tin
+
 ### Thanh nút nổi khi tick, ▲👁▼ giữa cột (v1.0.0 beta 213)
 - Tick xong: thanh Chia sẻ · Gộp · Gom · Dán (cùng cỡ, cân giữa) + ✕ Bỏ bên dưới, nổi đè lên tin dưới, cách tin đã chọn 1 khoảng, không đẩy danh sách; gần đáy màn hình thì nổi phía trên tin
 - Màu nút: Chia sẻ xanh dương, Gộp cam, Gom xanh ngọc, Dán đỏ — chỉnh trong Cài đặt "Thanh nút khi tick"

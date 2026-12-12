@@ -264,6 +264,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     NSMutableArray<NSLayoutConstraint *> *_iconSizes, *_actHeights;
     NSLayoutConstraint *_thumbW, *_thumbH, *_countH, *_textTickW, *_textTickH, *_photoTickW, *_photoTickH;
     UIStackView *_strip;
+    UIView *_metaLine;                                     // đường kẻ ngăn dòng thư mục · ngày · giờ với nội dung tin
     UIView *_seg;                                          // khối 3 nấc: ☰ chữ · 🖼 ảnh · ✓✓ tất cả
     MVHitButton *_segText, *_segPhoto, *_segAll;
     UILabel *_numBox;                                      // số thứ tự dưới ảnh
@@ -430,11 +431,15 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [pushDown setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [pushDown setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
 
-    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ _meta, titleRow, _chips, _extra, pushDown, metaRow ]];
+    _metaLine = [UIView new];
+    _metaLine.translatesAutoresizingMaskIntoConstraints = NO;
+    [_metaLine.heightAnchor constraintEqualToConstant:1].active = YES;
+    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ _meta, _metaLine, titleRow, _chips, _extra, pushDown, metaRow ]];
     right.axis = UILayoutConstraintAxisVertical;
     right.spacing = 4;
     right.alignment = UIStackViewAlignmentFill;
-    [right setCustomSpacing:2 afterView:_meta];
+    [right setCustomSpacing:4 afterView:_meta];
+    [right setCustomSpacing:5 afterView:_metaLine];
     [right setCustomSpacing:0 afterView:pushDown];
     _textZone = right;
     // cột phải: ▲ · 👁 xem toàn bộ · ▼
@@ -1011,6 +1016,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
     if (main.date) addBit([tf stringFromDate:main.date], MVColorMetaTime);
     _meta.attributedText = meta;
     _meta.hidden = meta.length == 0;
+    _metaLine.hidden = _meta.hidden;
+    _metaLine.backgroundColor = [MVColorSubText colorWithAlphaComponent:0.28];
     // #số thứ tự dưới ảnh: ô rộng bằng ảnh, thẳng cột từ tin này sang tin khác
     _numBox.text = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
     _numBox.hidden = number <= 0;

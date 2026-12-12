@@ -4570,7 +4570,7 @@
 			<key>key</key>
 			<string>fbmShowStatus</string>
 			<key>label</key>
-			<string>Hiện thanh trạng thái (dò lỗi)</string>
+			<string>Hiện chữ trạng thái khi dùng cây đũa</string>
 			<key>page</key>
 			<string>facebook</string>
 		</dict>

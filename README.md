@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Công tắc chữ trạng thái FBMagic (v1.0.0 beta 229)
+- Cài đặt › Facebook › "Hiện chữ trạng thái khi dùng cây đũa" (cần FBMagic 0.5.4): tắt là không hiện thanh chữ xanh trên màn hình
+
 ### FBMagic: Quay lại về bảng thư mục (v1.0.0 beta 228)
 - Đang xem căn trong 1 thư mục, bấm "Quay lại" là về bảng thư mục tối (xổ sẵn nhóm vừa xem), không ra menu chữ trắng nữa
 

@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Sửa xoá từng ảnh hiện nhầm (v1.0.0 beta 230)
+- Xoá ảnh số 1 trong tin nhiều ảnh: trước đây ảnh nhỏ còn nhớ theo vị trí nên nhìn như mất ảnh cuối; giờ nhớ theo tên ảnh, các ảnh dồn lên đúng
+
 ### Công tắc chữ trạng thái FBMagic (v1.0.0 beta 229)
 - Cài đặt › Facebook › "Hiện chữ trạng thái khi dùng cây đũa" (cần FBMagic 0.5.4): tắt là không hiện thanh chữ xanh trên màn hình
 

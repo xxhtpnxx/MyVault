@@ -924,7 +924,10 @@ static UIColor *MVCCColorFor(NSString *kind) {
 // Ảnh chưa có (trong app: ảnh nhỏ / ảnh lớn SpringBoard chưa chép sang) → xin ảnh lớn và thử lại vài lần, không để ô trống
 - (void)_load:(MVItem *)item index:(NSUInteger)k into:(UIImageView *)iv side:(CGFloat)side attempt:(NSInteger)attempt {
     if (!item) return;
-    NSString *key = [NSString stringWithFormat:@"%@#%lu#%.0f", item.uid, (unsigned long)k, side];
+    // khoá theo TÊN ảnh (không theo vị trí): xoá bớt ảnh thì ảnh sau dồn lên, không hiện nhầm ảnh cũ
+    NSArray *names = item.imageNames ?: (item.imageName ? @[ item.imageName ] : @[]);
+    NSString *key = k < names.count ? [NSString stringWithFormat:@"%@#%@#%.0f", item.uid, names[k], side]
+                                    : [NSString stringWithFormat:@"%@#%lu#%.0f", item.uid, (unsigned long)k, side];
     UIImage *hit = [MVCardCell cachedThumbForKey:key];
     if (hit) { iv.image = hit; return; }
     NSString *want = item.uid;

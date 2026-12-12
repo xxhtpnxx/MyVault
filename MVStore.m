@@ -2200,6 +2200,14 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
         NSString *pj = [MVPasteJPEGDir() stringByAppendingPathComponent:[[name stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"]];
         dispatch_async(_ioQueue, ^{ [fm removeItemAtPath:pj error:nil]; [fm removeItemAtPath:path error:nil]; });
     }
+    if (gClient && gClientRoot) {
+        // ảnh nhỏ / ảnh lớn SpringBoard đã chép vào app đặt theo vị trí → xoá để chép lại đúng thứ tự mới
+        for (NSUInteger k = 0; k < n; k++) {
+            [fm removeItemAtPath:(k ? [gClientRoot stringByAppendingFormat:@"/thumbs/%@-%lu.jpg", item.uid, (unsigned long)k]
+                                    : [gClientRoot stringByAppendingFormat:@"/thumbs/%@.jpg", item.uid]) error:nil];
+            [fm removeItemAtPath:[gClientRoot stringByAppendingFormat:@"/full/%@", MVFullName(item, k)] error:nil];
+        }
+    }
     item.imageNames = keep;
     item.imageName = keep.firstObject;
     item.imageHash = nil;

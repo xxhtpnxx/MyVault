@@ -677,6 +677,114 @@ static NSString *MVHDJPEG64(UIImage *img) {
 @end
 
 
+
+#pragma mark - Chọn ảnh từ lịch sử CopyHTPN (ảnh vừa chép, vd CCCD khách gửi qua Zalo)
+
+@interface MVHDRecent : UICollectionViewController
+@property (nonatomic, copy) void (^onPick)(NSArray<UIImage *> *images);
+@end
+
+@implementation MVHDRecent {
+    NSArray<MVItem *> *_items;
+    NSMutableOrderedSet<MVItem *> *_sel;
+}
+
+- (instancetype)init {
+    UICollectionViewFlowLayout *l = [UICollectionViewFlowLayout new];
+    CGFloat w = floor((UIScreen.mainScreen.bounds.size.width - 4 * 6) / 3);
+    l.itemSize = CGSizeMake(w, w);
+    l.minimumInteritemSpacing = 6; l.minimumLineSpacing = 6;
+    l.sectionInset = UIEdgeInsetsMake(6, 6, 6, 6);
+    return [super initWithCollectionViewLayout:l];
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Ảnh đã chép";
+    self.collectionView.backgroundColor = UIColor.systemBackgroundColor;
+    [self.collectionView registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"c"];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Thêm" style:UIBarButtonItemStyleDone target:self action:@selector(_add)];
+    NSMutableArray *a = [NSMutableArray array];
+    for (MVItem *i in [MVStore shared].items) {
+        if (!i.imageCount) continue;
+        [a addObject:i];
+        if (a.count >= 60) break;
+    }
+    _items = a;
+    _sel = [NSMutableOrderedSet orderedSet];
+    if (!a.count) {
+        UILabel *l = [UILabel new];
+        l.text = @"Chưa có ảnh nào trong lịch sử CopyHTPN.\nVào Zalo nhấn giữ ảnh CCCD → Sao chép, rồi quay lại.";
+        l.numberOfLines = 0; l.textAlignment = NSTextAlignmentCenter; l.textColor = UIColor.secondaryLabelColor;
+        self.collectionView.backgroundView = l;
+    }
+}
+
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return _items.count; }
+
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+    UICollectionViewCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"c" forIndexPath:ip];
+    for (UIView *v in c.contentView.subviews) [v removeFromSuperview];
+    MVItem *it = _items[ip.item];
+    UIImageView *iv = [[UIImageView alloc] initWithFrame:c.contentView.bounds];
+    iv.image = it.image;
+    iv.contentMode = UIViewContentModeScaleAspectFill;
+    iv.clipsToBounds = YES;
+    iv.layer.cornerRadius = 6;
+    [c.contentView addSubview:iv];
+    NSUInteger k = [_sel indexOfObject:it];
+    if (k != NSNotFound) {
+        iv.layer.borderWidth = 4; iv.layer.borderColor = UIColor.systemBlueColor.CGColor;
+        UILabel *n = [[UILabel alloc] initWithFrame:CGRectMake(6, 6, 26, 26)];
+        n.text = [@(k + 1) stringValue]; n.textAlignment = NSTextAlignmentCenter; n.textColor = UIColor.whiteColor;
+        n.backgroundColor = UIColor.systemBlueColor; n.layer.cornerRadius = 13; n.clipsToBounds = YES;
+        [c.contentView addSubview:n];
+    }
+    if (it.imageCount > 1) {
+        UILabel *m = [[UILabel alloc] initWithFrame:CGRectMake(c.contentView.bounds.size.width - 40, c.contentView.bounds.size.height - 24, 34, 18)];
+        m.text = [NSString stringWithFormat:@"×%lu", (unsigned long)it.imageCount];
+        m.font = [UIFont boldSystemFontOfSize:12]; m.textColor = UIColor.whiteColor; m.textAlignment = NSTextAlignmentCenter;
+        m.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6]; m.layer.cornerRadius = 9; m.clipsToBounds = YES;
+        [c.contentView addSubview:m];
+    }
+    return c;
+}
+
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+    MVItem *it = _items[ip.item];
+    if ([_sel containsObject:it]) [_sel removeObject:it]; else [_sel addObject:it];
+    [cv reloadData];
+}
+
+- (void)_add {
+    if (!_sel.count) { [self.navigationController popViewControllerAnimated:YES]; return; }
+    MVStore *st = [MVStore shared];
+    for (MVItem *it in _sel) [st requestFullImagesForItem:it];               // trong app: xin ảnh gốc từ SpringBoard
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    self.title = @"Đang lấy ảnh…";
+    [self _collect:0];
+}
+
+- (void)_collect:(int)tries {
+    MVStore *st = [MVStore shared];
+    NSMutableArray *out = [NSMutableArray array];
+    BOOL ready = YES;
+    for (MVItem *it in _sel) {
+        for (NSUInteger k = 0; k < it.imageCount; k++) {
+            UIImage *im = [st fullImageForItem:it index:k];
+            if (!im) { ready = NO; im = [it imageAtIndex:k]; }               // chưa có ảnh gốc: tạm dùng ảnh nhỏ
+            if (im) [out addObject:im];
+        }
+    }
+    if (!ready && tries < 24) {                                              // chờ tối đa ~6 giây
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self _collect:tries + 1]; });
+        return;
+    }
+    if (self.onPick) self.onPick(out);
+    [self.navigationController popViewControllerAnimated:YES];
+}
+@end
+
 #pragma mark - Màn nhanh: ảnh + nội dung đã copy -> Claude tự điền cả hợp đồng
 
 @interface MVHDQuick : UIViewController <PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
@@ -691,12 +799,16 @@ static NSString *MVHDJPEG64(UIImage *img) {
     NSMutableArray<UIImage *> *_images[2];
     NSInteger _pickSide;
     UIAlertController *_busy;
+    NSMutableDictionary<NSString *, UITextField *> *_main;    // thông tin chính bạn tự nhập (ưu tiên hơn Claude)
+    UIDatePicker *_ngay;
 }
 
 static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, NSInteger tag) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:primary ? 18 : 15 weight:primary ? UIFontWeightSemibold : UIFontWeightRegular];
+    b.titleLabel.font = [UIFont systemFontOfSize:primary ? 18 : 13 weight:primary ? UIFontWeightSemibold : UIFontWeightRegular];
+    b.titleLabel.adjustsFontSizeToFitWidth = YES;
+    b.titleLabel.minimumScaleFactor = 0.7;
     b.backgroundColor = primary ? UIColor.systemBlueColor : UIColor.tertiarySystemFillColor;
     [b setTitleColor:primary ? UIColor.whiteColor : UIColor.labelColor forState:UIControlStateNormal];
     b.layer.cornerRadius = 10;
@@ -704,6 +816,81 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
     [b.heightAnchor constraintEqualToConstant:primary ? 50 : 38].active = YES;
     [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
+}
+
+- (UIView *)_mainBox {
+    UILabel *h = [UILabel new];
+    h.text = @"📋 Thông tin chính";
+    h.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    UILabel *sub = [UILabel new];
+    sub.text = @"Ô nào để trống thì Claude lấy từ nội dung bên dưới.";
+    sub.numberOfLines = 0;
+    sub.font = [UIFont systemFontOfSize:13];
+    sub.textColor = UIColor.secondaryLabelColor;
+    NSMutableArray *rows = [NSMutableArray arrayWithObjects:h, sub, nil];
+    _main = [NSMutableDictionary dictionary];
+    NSArray *spec = @[ @[@"dia_chi", @"Địa chỉ nhà", @"số nhà, đường, phường, quận", @0],
+                       @[@"dt", @"Diện tích (m²)", @"vd 35", @1],
+                       @[@"tang", @"Số tầng", @"vd 4.5", @2],
+                       @[@"gia", @"Giá thuê / tháng", @"vd 10tr", @0],
+                       @[@"so_thang", @"Thuê bao lâu (tháng)", @"12", @1],
+                       @[@"thang_dong", @"Đóng mấy tháng/lần", @"3", @1],
+                       @[@"thang_coc", @"Cọc mấy tháng", @"1", @1] ];
+    for (NSArray *r in spec) {
+        UILabel *l = [UILabel new];
+        l.text = r[1];
+        l.font = [UIFont systemFontOfSize:15];
+        [l.widthAnchor constraintEqualToConstant:150].active = YES;
+        UITextField *f = [UITextField new];
+        f.placeholder = r[2];
+        f.font = [UIFont systemFontOfSize:15];
+        f.borderStyle = UITextBorderStyleRoundedRect;
+        f.clearButtonMode = UITextFieldViewModeWhileEditing;
+        NSInteger kb = [r[3] integerValue];
+        f.keyboardType = kb == 1 ? UIKeyboardTypeNumberPad : kb == 2 ? UIKeyboardTypeDecimalPad : UIKeyboardTypeDefault;
+        _main[r[0]] = f;
+        UIStackView *line = [[UIStackView alloc] initWithArrangedSubviews:@[l, f]];
+        line.spacing = 8;
+        line.alignment = UIStackViewAlignmentCenter;
+        [rows addObject:line];
+    }
+    UILabel *dl = [UILabel new];
+    dl.text = @"Tính tiền từ ngày";
+    dl.font = [UIFont systemFontOfSize:15];
+    _ngay = [UIDatePicker new];
+    _ngay.datePickerMode = UIDatePickerModeDate;
+    _ngay.preferredDatePickerStyle = UIDatePickerStyleCompact;
+    _ngay.locale = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    UIStackView *dline = [[UIStackView alloc] initWithArrangedSubviews:@[dl, [UIView new], _ngay]];
+    dline.alignment = UIStackViewAlignmentCenter;
+    [rows addObject:dline];
+
+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:rows];
+    st.axis = UILayoutConstraintAxisVertical;
+    st.spacing = 8;
+    st.layoutMargins = UIEdgeInsetsMake(12, 12, 12, 12);
+    st.layoutMarginsRelativeArrangement = YES;
+    st.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    st.layer.cornerRadius = 12;
+    return st;
+}
+
+// Thông tin chính đã nhập -> khoá giống biểu mẫu
+- (NSDictionary *)_mainValues {
+    NSString *(^t)(NSString *) = ^NSString *(NSString *k) {
+        return [self->_main[k].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] ?: @"";
+    };
+    NSMutableDictionary *m = [NSMutableDictionary dictionary];
+    if (t(@"dia_chi").length) m[@"dia_chi"] = t(@"dia_chi");
+    NSString *dt = t(@"dt"), *tang = t(@"tang");
+    if (dt.length || tang.length) {
+        NSString *a = dt.length ? ([dt rangeOfString:@"m"].location == NSNotFound ? [dt stringByAppendingString:@"m²"] : dt) : @"";
+        m[@"dien_tich"] = tang.length ? (a.length ? [NSString stringWithFormat:@"%@ x %@ tầng", a, tang] : [tang stringByAppendingString:@" tầng"]) : a;
+    }
+    if (t(@"gia").length) m[@"gia"] = t(@"gia");
+    for (NSString *k in @[@"so_thang", @"thang_dong", @"thang_coc"]) if (t(k).length) m[k] = t(k);
+    m[@"tu_ngay"] = [MVHDDF() stringFromDate:_ngay.date];
+    return m;
 }
 
 - (UIView *)_box:(NSInteger)side title:(NSString *)title hint:(NSString *)hint {
@@ -734,6 +921,7 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
 
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[
         MVHDBtn(@"📋 Dán", self, @selector(_paste:), NO, side),
+        MVHDBtn(@"🕘 Đã chép", self, @selector(_recent:), NO, side),
         MVHDBtn(@"📷 Chụp", self, @selector(_camera:), NO, side),
         MVHDBtn(@"🖼 Ảnh", self, @selector(_library:), NO, side),
         MVHDBtn(@"Xoá", self, @selector(_clear:), NO, side) ]];
@@ -765,7 +953,7 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         hint:@"Dán tin nhắn chốt với khách (giá, cọc, ngày vào, thời hạn, thoả thuận thêm…) và thêm ảnh CCCD khách."];
     if (self.item.text.length) _text[0].text = self.item.text;
 
-    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[boxA, boxB,
+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[[self _mainBox], boxA, boxB,
         MVHDBtn(@"✨ Claude tạo hợp đồng", self, @selector(_go), YES, 0)]];
     st.axis = UILayoutConstraintAxisVertical;
     st.spacing = 14;
@@ -830,6 +1018,19 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
     [self _refresh];
 }
 
+- (void)_recent:(UIButton *)b {
+    NSInteger side = b.tag;
+    MVHDRecent *r = [MVHDRecent new];
+    __weak typeof(self) ws = self;
+    r.onPick = ^(NSArray<UIImage *> *imgs) {
+        __strong typeof(ws) s2 = ws;
+        if (!s2) return;
+        [s2->_images[side] addObjectsFromArray:imgs];
+        [s2 _refresh];
+    };
+    [self.navigationController pushViewController:r animated:YES];
+}
+
 - (void)_clear:(UIButton *)b { _text[b.tag].text = @""; [_images[b.tag] removeAllObjects]; [self _refresh]; }
 
 - (void)_camera:(UIButton *)b {
@@ -886,7 +1087,7 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
     if (!MVHDHasAI()) { [self _say:@"Chưa có API key" msg:@"Nhập key ở Cài đặt → CopyHTPN → FBMagic · Claude AI viết lại tin."]; return; }
     NSString *ta = [_text[0].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *tb = [_text[1].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!tb.length && !_images[1].count) { [self _say:@"Thiếu thông tin khách" msg:@"Dán nội dung hoặc thêm ảnh CCCD vào ô Khách thuê."]; return; }
+    if (!tb.length && !_images[1].count) { [self _say:@"Thiếu thông tin khách" msg:@"Dán nội dung hoặc thêm ảnh CCCD (📋 Dán / 🕘 Đã chép) vào ô Khách thuê."]; return; }
 
     NSDictionary *lastA = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"MVHDLastA"] ?: @{};
     NSData *lastJ = [NSJSONSerialization dataWithJSONObject:lastA options:0 error:nil];
@@ -906,7 +1107,11 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         @"(không thêm điều gì người dùng không nêu). Ngày ký mặc định hôm nay. Thông tin nào không có thì để chuỗi rỗng, TUYỆT ĐỐI không bịa.",
         today, [[NSString alloc] initWithData:lastJ encoding:NSUTF8StringEncoding] ?: @"{}"];
 
+    NSDictionary *mainV = [self _mainValues];
+    NSData *mainJ = [NSJSONSerialization dataWithJSONObject:mainV options:0 error:nil];
     NSMutableArray *content = [NSMutableArray array];
+    [content addObject:@{ @"type": @"text", @"text": [@"=== THÔNG TIN CHÍNH DO NGƯỜI DÙNG NHẬP (đúng, ưu tiên hơn nội dung) ===\n"
+        stringByAppendingString:[[NSString alloc] initWithData:mainJ encoding:NSUTF8StringEncoding] ?: @"{}"] }];
     NSArray *titles = @[@"PHẦN CHỦ NHÀ (Bên A)", @"PHẦN KHÁCH THUÊ (Bên B)"];
     NSString *texts[2] = { ta, tb };
     for (NSInteger side = 0; side < 2; side++) {
@@ -930,7 +1135,12 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         void (^then)(void) = ^{
             NSDictionary *j = out ? MVHDJSON(out) : nil;
             if (!j) { [self _say:@"Claude chưa điền được" msg:err ?: @"Thử lại, hoặc chụp CCCD rõ hơn."]; return; }
-            [self _review:[self _flatten:j lastA:lastA]];
+            NSMutableDictionary *v = [self _flatten:j lastA:lastA];
+            [v addEntriesFromDictionary:mainV];                                // bạn nhập thì lấy của bạn
+            if (![j[@"ngay_giao"] isKindOfClass:NSString.class] || ![j[@"ngay_giao"] length]) v[@"ngay_giao"] = v[@"tu_ngay"];
+            long long g = MVHDNumber(v[@"gia"]);
+            if (g > 0) v[@"gia"] = MVHDMoney(g);
+            [self _review:v];
         };
         if (b.presentingViewController) [b dismissViewControllerAnimated:YES completion:then]; else then();
     });

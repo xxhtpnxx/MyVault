@@ -4,6 +4,10 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Viền neon tin đã tick, sửa dán tin đã gộp (v1.0.0 beta 216)
+- Tin đang tick: viền xanh neon phát sáng (màu chỉnh ở "Viền phát sáng tin đã tick")
+- Sửa: tin đã gộp (chữ + ảnh) tick rồi bấm Dán chỉ ra chữ → giờ dán chữ trước, ảnh ngay sau
+
 ### Tick nhiều tin cùng lúc, nút Xoá (v1.0.0 beta 215)
 - Sửa: tick phần chữ không còn bỏ tick phần ảnh (và ngược lại) → tick được cùng lúc tin chữ + tin ảnh, hay bao nhiêu tin tuỳ ý
 - Khối ☰ 🖼 ✓✓ hiện đúng phần nào đang được tick

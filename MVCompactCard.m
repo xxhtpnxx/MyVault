@@ -658,6 +658,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
         b.enabled = en;
         b.alpha = en ? 1 : 0.35;
     }
+    // tin đã tick: viền neon phát sáng
+    if (st) {
+        UIColor *g = MVColorTickGlow;
+        _card.layer.borderColor = g.CGColor;
+        _card.layer.borderWidth = 1.5;
+        _card.layer.shadowColor = g.CGColor;
+        _card.layer.shadowOpacity = 0.95;
+        _card.layer.shadowRadius = 7;
+        _card.layer.shadowOffset = CGSizeZero;
+        _card.layer.masksToBounds = NO;
+    } else {
+        _card.layer.shadowOpacity = 0;
+    }
     // ô số thứ tự sáng lên khi đã tick cả tin
     _numBox.backgroundColor = st == 3 ? [on colorWithAlphaComponent:0.35]
                             : ((gMVBorderMask & MVBorderNum) ? MVBtnBG(MVColorMetaNum) : UIColor.clearColor);

@@ -1798,6 +1798,18 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>colorKey</key>
+			<string>colorTickGlow</string>
+			<key>label</key>
+			<string>Viền phát sáng tin đã tick</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
 			<string>colorMetaDate</string>
 			<key>label</key>
 			<string>Dòng dưới · ngày</string>

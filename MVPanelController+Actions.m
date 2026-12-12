@@ -10,7 +10,8 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
     NSMutableArray<MVItem *> *photos = [NSMutableArray array];
     MVItem *firstText = nil;
     for (MVItem *i in items) {
-        if (i.type == MVItemTypeImage || i.isBundle) { [photos addObject:i]; continue; }
+        if (i.type == MVItemTypeImage) { [photos addObject:i]; continue; }
+        if (i.imageCount > 0) [photos addObject:i];       // tin đã gộp (chữ + ảnh): dán chữ trước, ảnh sau
         if (!i.text.length) continue;
         if (!firstText) firstText = i;
         [texts addObject:i.text];
@@ -23,10 +24,18 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
         t = 1.2;
     }
     for (MVItem *img in photos) {
+        // tin đã gộp: chỉ lấy phần ảnh (chữ đã dán ở trên), nếu không app chỉ nhận chữ
+        NSMutableArray<NSNumber *> *idx = nil;
+        if (img.type != MVItemTypeImage) {
+            idx = [NSMutableArray array];
+            for (NSUInteger k = 0; k < img.imageCount; k++) [idx addObject:@(k)];
+        }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (client) {
                 [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPaste" object:nil];
-                [store pasteItem:img text:nil];
+                if (idx) [store pasteItem:img imageIndexes:idx]; else [store pasteItem:img text:nil];
+            } else if (idx) {
+                [store copyItem:img imageIndexes:idx completion:^{ notify_post(kMVNotifyPaste); }];
             } else {
                 [store copyItemToPasteboard:img text:nil completion:^{ notify_post(kMVNotifyPaste); }];
             }

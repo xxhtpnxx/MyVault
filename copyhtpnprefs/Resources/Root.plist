@@ -2264,6 +2264,32 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Bật: mở thư mục trong Yêu thích là tự gộp tin chữ với các tin ảnh ngay dưới nó thành 1 tin. Tắt: chỉ hiện nút 🔗 Gộp trên thẻ.</string>
+			<key>label</key>
+			<string>Tự gộp chữ + ảnh</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccAutoMergeOpen</string>
+			<key>label</key>
+			<string>Tự gộp khi mở thư mục</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Tắt viền thì nút chỉ còn biểu tượng / chữ, không khung.</string>
 			<key>label</key>
 			<string>Giao diện gọn · viền từng nút</string>

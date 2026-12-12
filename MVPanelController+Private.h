@@ -57,6 +57,15 @@ extern BOOL (^gSearchHandoff)(NSInteger tab, NSString *folderID);
 NSString *MVFold(NSString *s);
 NSString *MVStripFolderPrefix(NSString *name);
 
+// bảng xem trước Tự gộp (MVPanelController+Compact.m)
+@interface MVMergePreview : UITableViewController
+@property (nonatomic, copy) NSArray<NSDictionary *> *plan;      // {t, imgs, dup, folder}
+@property (nonatomic, copy) NSArray<NSDictionary *> *issues;    // {folder, uid, desc}
+@property (nonatomic, copy) NSString *scopeName;
+@property (nonatomic, copy) void (^onMerge)(NSArray<NSDictionary *> *chosen, BOOL autoSort);
+@property (nonatomic, copy) void (^onIssue)(NSDictionary *issue);
+@end
+
 @interface MVPanelController () {
     UISegmentedControl *_segment;
     UIBarButtonItem *_menuButton;
@@ -119,6 +128,7 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSMutableDictionary<NSString *, NSNumber *> *_gatherRole;
     UITapGestureRecognizer *_closeTap;          // chạm nền để đóng bảng
     UITapGestureRecognizer *_navCloseTap;       // chạm nền thanh tiêu đề để đóng bảng
+    NSString *_autoMergedFolder;                // tự gộp khi mở thư mục: thư mục đã gộp lần này
     UIView *_floatBar;                          // thanh nút nổi khi tick (Chia sẻ · Gộp · Gom · Dán · ✕)
     NSArray<UIButton *> *_floatBtns;   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
 }
@@ -321,5 +331,9 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactBarTapped:(UIButton *)b;
 - (void)_compactDeleteGathered;
 - (void)_compactKindMenu:(NSString *)kind value:(NSString *)value from:(UIView *)src;
+- (NSArray<NSDictionary *> *)_compactMergePlanIn:(NSSet<NSString *> *)scope issues:(NSMutableArray<NSDictionary *> *)issues;
+- (NSSet<NSString *> *)_compactMergeScope;
+- (NSUInteger)_compactApplyMerge:(NSArray<NSDictionary *> *)plan autoSort:(BOOL)autoSort moved:(NSUInteger *)moved;
+- (void)_compactAutoMergeOnOpen;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end

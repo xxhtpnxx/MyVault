@@ -1,4 +1,5 @@
 // Menu nhấn giữ, preview tối, kéo thả tin vào thư mục
+#import "MVCompactCard.h"
 #import "MVPanelController+Private.h"
 
 @implementation MVPanelController (Menus)
@@ -10,6 +11,10 @@
 
     if ([self _selecting]) return nil;
     if (tv == _list && [self _inKho]) return nil;                      // kho: giữ lâu = xem tin gốc
+    if (tv == _list) {                                                 // ô vuông đầu tin chữ có menu riêng (gọi / mở / chép)
+        UITableViewCell *cell = [tv cellForRowAtIndexPath:ip];
+        if ([cell isKindOfClass:MVCompactCard.class] && [(MVCompactCard *)cell kindTileContainsPoint:[tv convertPoint:pt toView:cell]]) return nil;
+    }
     // Sidebar folder: rename / delete
     if (tv == _sidebar) {
         MVFolder *f = [self _folderAtRow:ip.row];
@@ -240,7 +245,7 @@
                         if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount]; }]];
                 if (fav) [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];
-                [more addObject:[UIAction actionWithTitle:@"Bỏ ảnh khỏi tin (thành mục riêng)" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
+                [more addObject:[UIAction actionWithTitle:@"✂︎ Tách tin (chữ / ảnh riêng)" image:[UIImage systemImageNamed:@"rectangle.split.2x1"]
                     identifier:nil handler:^(id _) { [[MVStore shared] detachImagesFrom:item]; }]];
             } else if (fav && item.type == MVItemTypeImage) {   // bundles are made in Yêu thích only
                 [more addObject:[UIAction actionWithTitle:@"Gộp vào tin chữ…" image:[UIImage systemImageNamed:@"rectangle.stack.badge.plus"]

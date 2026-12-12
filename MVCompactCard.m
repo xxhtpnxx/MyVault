@@ -337,6 +337,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIImageView *_kindIcon;
     UILabel *_kindLetter, *_kindLabel;
     NSDictionary *_kind;
+    MVHitButton *_mergeBtn;
     NSArray<MVHitButton *> *_stripBtns;
     NSArray<NSLayoutConstraint *> *_pads;     // đệm trong thẻ: trên, dưới, trái, phải
     NSArray<NSLayoutConstraint *> *_gaps;     // khoảng cách thẻ: trên, dưới
@@ -524,7 +525,18 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *rowGap = [UIView new];
     [rowGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [rowGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, rowGap, _seg, _more ]];
+    _mergeBtn = [MVHitButton buttonWithType:UIButtonTypeCustom];
+    _mergeBtn.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightHeavy];
+    _mergeBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 8);
+    _mergeBtn.layer.cornerRadius = 5;
+    _mergeBtn.layer.borderWidth = 1;
+    _mergeBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [_mergeBtn.heightAnchor constraintEqualToConstant:24].active = YES;
+    _mergeBtn.accessibilityLabel = @"Gộp chữ + ảnh thành 1 tin";
+    [_mergeBtn setTitle:@"🔗 Gộp" forState:UIControlStateNormal];
+    [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
+    _mergeBtn.hidden = YES;
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _mergeBtn, rowGap, _seg, _more ]];
     metaRow.spacing = 6;
     metaRow.alignment = UIStackViewAlignmentCenter;
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ
@@ -703,6 +715,21 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+- (void)_mergeTapped { if (self.onMerge) self.onMerge(); }
+
+- (BOOL)kindTileContainsPoint:(CGPoint)p {
+    if (!_kind || _thumbBox.hidden) return NO;
+    return CGRectContainsPoint([_thumbBox convertRect:_thumbBox.bounds toView:self], p);
+}
+
+- (void)setMergeHint:(BOOL)on {
+    _mergeBtn.hidden = !on;
+    if (!on) return;
+    UIColor *c = MVColorBarMerge;
+    [_mergeBtn setTitleColor:c forState:UIControlStateNormal];
+    _mergeBtn.layer.borderColor = c.CGColor;
+    _mergeBtn.backgroundColor = [c colorWithAlphaComponent:0.14];
+}
 
 - (void)_thumbHeld:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan || !_kind || !self.onKindHold) return;
@@ -851,7 +878,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     _thumb.image = nil;
-    self.onKindHold = nil;
+    self.onKindHold = nil; self.onMerge = nil;
+    _mergeBtn.hidden = YES;
     self.onThumb = nil; self.onPhotoTick = nil; self.onView = nil; self.onMove = nil; self.onTextTick = nil; self.onCount = nil; self.onTick = nil; self.onZoom = nil; self.onPickAll = nil;
     self.onAction = nil; self.onCheck = nil; self.onShare = nil; self.moreMenu = nil; self.onStrip = nil;
     _tickT = _tickP = NO;

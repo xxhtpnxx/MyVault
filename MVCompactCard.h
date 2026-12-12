@@ -38,6 +38,9 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @property (nonatomic, copy) void (^onShare)(UIView *source);
 // thanh nút ngay dưới tin vừa tick (thay thanh Gom ở đáy bảng): 0 Dán · 1 Chia sẻ · 2 Gộp · 3 Gom · 4 Bỏ chọn
 @property (nonatomic, copy) void (^onStrip)(NSInteger which, UIView *source);
+- (BOOL)kindTileContainsPoint:(CGPoint)p;   // p theo toạ độ ô: nằm trong ô vuông đầu tin chữ (có nhận diện)?
+- (void)setMergeHint:(BOOL)on;            // hiện nút "🔗 Gộp" (cặp chữ + ảnh chưa gộp)
+@property (nonatomic, copy) void (^onMerge)(void);
 - (void)setStripCount:(NSInteger)count;   // 0 = ẩn thanh, n = số tin đang tick
 - (void)setAllTicked:(BOOL)on;            // nấc ✓✓ "tất cả" (cả chữ + ảnh đã vào nhóm Gom)
 - (void)setTickText:(BOOL)t photo:(BOOL)p; // phần chữ / phần ảnh đang nằm trong nhóm Gom

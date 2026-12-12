@@ -4,6 +4,15 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Tự gộp nâng cấp, tách nhấn giữ (v1.0.0 beta 218)
+- Nhấn giữ ô vuông đầu tin chữ: chỉ hiện menu gọi / mở / chép; nhấn giữ phần chữ: menu tin như cũ
+- Nút 🔗 Gộp trên thẻ chữ + ảnh chưa gộp (Yêu thích), chạm 1 cái là gộp
+- Cài đặt "Tự gộp khi mở thư mục" (mặc định tắt)
+- 🧩 Tự gộp: bảng xem trước từng cặp (ảnh nhỏ, đầu tin, số ảnh), chạm / vuốt để bỏ cặp sai, rồi Gộp (n)
+- Nhiều tin ảnh liền nhau gắn hết vào tin chữ ngay trên
+- ⚠ báo ảnh trùng với tin khác; tuỳ chọn gộp xong tự xếp vào thư mục CC / NC hợp nhất
+- Menu "Tách tin (chữ / ảnh riêng)" (nhấn giữ tin → Thêm)
+
 ### Ô đầu tin chữ thông minh (v1.0.0 beta 217)
 - Ô vuông đầu tin chữ tự nhận ra nội dung: số điện thoại (…4 số cuối), link (tên trang), địa chỉ (ngõ/ngách), mã OTP, số tài khoản, giờ hẹn, email, khách cần thuê, giá, tin mẫu {…}, ghi chú (chữ cái đầu)
 - Bình thường: icon nhỏ trong ô màu nhạt + 1 chữ · đã tick: tô màu, ✓ lớn "Đã chọn"

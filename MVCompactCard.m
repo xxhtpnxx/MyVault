@@ -234,6 +234,18 @@ static NSAttributedString *MVCCColoredBody(NSString *s, UIColor *txt) {
     return a;
 }
 
+// chung cư / căn hộ: thư mục CC… hoặc tin có chữ chung cư / căn hộ (thư mục NC… thì không)
+static BOOL MVCCIsApartment(NSString *folder, NSString *text) {
+    NSString *f = [folder.uppercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if ([f hasPrefix:@"CC"]) return YES;
+    if ([f hasPrefix:@"NC"] || [f hasPrefix:@"MB"]) return NO;
+    if (!text.length) return NO;
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bccmn\\b|\\bcc\\b|studio|duplex|penthouse|officetel|tòa|toà"
+                                                             options:NSRegularExpressionCaseInsensitive error:nil];
+    return [re firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] != nil;
+}
+
 #pragma mark - Đọc thông số
 
 // [[loại, chữ]] — loại: price area floor | lift car sofa mt pn
@@ -369,6 +381,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIStackView *_moveCol;
     UIImageView *_thumb, *_ph;
     UILabel *_title, *_extra, *_meta, *_pickLabel, *_body, *_preview;
+    MVHitButton *_linesBtn;
+    UIStackView *_headRow;
+    NSLayoutConstraint *_linesH;
     MVHitButton *_countBtn, *_check, *_share, *_more, *_pickAll, *_collapse, *_textTick;
     UIStackView *_vstack, *_chips, *_gridHead, *_grid, *_actions;
     NSArray<MVHitButton *> *_actBtns;
@@ -516,7 +531,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _extra.numberOfLines = 2;
     // 1 dòng xem trước nội dung tin chữ (dưới thông số)
     _preview = [UILabel new];
-    _preview.numberOfLines = 1;
+    _preview.numberOfLines = 2;
     _preview.lineBreakMode = NSLineBreakByTruncatingTail;
     _preview.font = [UIFont systemFontOfSize:12];
     _preview.hidden = YES;
@@ -534,6 +549,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _countH.active = YES;
     [_countBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_countBtn addTarget:self action:@selector(_countTapped) forControlEvents:UIControlEventTouchUpInside];
+    // ≡ n dòng ▾ — mở / thu gọn toàn bộ nội dung chữ (tin chữ và tin đã gộp)
+    _linesBtn = [MVHitButton buttonWithType:UIButtonTypeCustom];
+    _linesBtn.layer.cornerRadius = 5;
+    _linesBtn.layer.borderWidth = 1;
+    _linesBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightBold];
+    _linesBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 8);
+    _linesBtn.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    _linesBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    _linesH = [_linesBtn.heightAnchor constraintEqualToConstant:gCCIcon];
+    _linesH.active = YES;
+    [_linesBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_linesBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_linesBtn addTarget:self action:@selector(_linesTapped) forControlEvents:UIControlEventTouchUpInside];
     _meta = [UILabel new];
     _meta.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
     _meta.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -581,26 +609,30 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [rowGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [rowGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     _mergeBtn = [MVHitButton buttonWithType:UIButtonTypeCustom];
-    _mergeBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
+    _mergeBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightHeavy];
     _mergeBtn.titleLabel.lineBreakMode = NSLineBreakByClipping;
-    _mergeBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 9);
-    _mergeBtn.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    _mergeBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 7);
+    _mergeBtn.titleEdgeInsets = UIEdgeInsetsMake(0, 2, 0, -2);
     [_mergeBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_mergeBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _mergeBtn.layer.cornerRadius = 5;
     _mergeBtn.layer.borderWidth = 1;
     _mergeBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [_mergeBtn.heightAnchor constraintEqualToConstant:24].active = YES;
+    [_mergeBtn.heightAnchor constraintEqualToConstant:17].active = YES;
+    _mergeBtn.hitOutset = 8;
     _mergeBtn.accessibilityLabel = @"Gộp chữ + ảnh thành 1 tin";
     [_mergeBtn setTitle:@"Gộp" forState:UIControlStateNormal];
-    [_mergeBtn setImage:[UIImage systemImageNamed:@"link" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    [_mergeBtn setImage:[UIImage systemImageNamed:@"link" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
     _mergeBtn.hidden = YES;
-    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _mergeBtn, rowGap, _seg, _more ]];
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _linesBtn, rowGap, _seg, _more ]];
     metaRow.spacing = 6;
     metaRow.alignment = UIStackViewAlignmentCenter;
-    // dòng trên tiêu đề: THƯ MỤC · ngày · giờ
+    // dòng trên tiêu đề: THƯ MỤC · ngày · giờ · [🔗 Gộp] nhỏ sát nút ▲
     _meta.numberOfLines = 1;
+    _headRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _meta, _mergeBtn ]];
+    _headRow.spacing = 4;
+    _headRow.alignment = UIStackViewAlignmentCenter;
     UIView *pushDown = [UIView new];                       // đẩy hàng nút xuống sát đáy thẻ
     [pushDown setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [pushDown setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
@@ -608,11 +640,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _metaLine = [UIView new];
     _metaLine.translatesAutoresizingMaskIntoConstraints = NO;
     [_metaLine.heightAnchor constraintEqualToConstant:1].active = YES;
-    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ _meta, _metaLine, titleRow, _chips, _extra, _preview, pushDown, metaRow ]];
+    UIStackView *right = [[UIStackView alloc] initWithArrangedSubviews:@[ _headRow, _metaLine, titleRow, _chips, _extra, _preview, pushDown, metaRow ]];
     right.axis = UILayoutConstraintAxisVertical;
     right.spacing = 4;
     right.alignment = UIStackViewAlignmentFill;
-    [right setCustomSpacing:4 afterView:_meta];
+    [right setCustomSpacing:4 afterView:_headRow];
     [right setCustomSpacing:5 afterView:_metaLine];
     [right setCustomSpacing:0 afterView:pushDown];
     _textZone = right;
@@ -784,6 +816,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
 - (void)setMergeHint:(BOOL)on {
     _mergeBtn.hidden = !on;
+    _headRow.hidden = _meta.hidden && !on;
     if (!on) return;
     UIColor *c = MVColorBarMerge;
     [_mergeBtn setTitleColor:c forState:UIControlStateNormal];
@@ -845,10 +878,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _up.alpha = up ? 1 : 0.3; _down.alpha = down ? 1 : 0.3;
 }
 - (void)_textTickTapped { if (self.onTextTick) self.onTextTick(); }
-- (void)_countTapped {
-    if (_n == 0) { if (self.onView) self.onView(); return; }   // tin chữ: ≡ n dòng ▾ = mở / thu gọn toàn bộ nội dung
-    if (self.onCount) self.onCount();
-}
+- (void)_countTapped { if (self.onCount) self.onCount(); }
+- (void)_linesTapped { if (self.onView) self.onView(); }   // ≡ n dòng ▾ = mở / thu gọn toàn bộ nội dung
 - (void)_pickAllTapped { if (self.onPickAll) self.onPickAll(); }
 - (void)_checkTapped { if (self.onCheck) self.onCheck(); }
 - (void)_shareTapped { if (self.onShare) self.onShare(_share); }
@@ -1217,28 +1248,41 @@ static UIColor *MVCCColorFor(NSString *kind) {
     // thông số: chính có khung, phụ nhỏ
     NSArray *extras = nil;
     NSArray *specs = MVCCSpecs(text.text, &extras);
+    // PN chỉ cho chung cư / căn hộ (nhà nguyên căn hay nhận sai)
+    if (extras.count && !MVCCIsApartment(folderName, text.text)) {
+        NSMutableArray *ex = [NSMutableArray array];
+        for (NSArray *x in extras) if (![x[0] isEqualToString:@"pn"]) [ex addObject:x];
+        extras = ex;
+    }
     for (UIView *v in _chips.arrangedSubviews) { [_chips removeArrangedSubview:v]; [v removeFromSuperview]; }
     _chips.spacing = gMVChipStyle == 2 ? 10 : 4;
-    for (NSArray *s in specs) [_chips addArrangedSubview:[self _chip:s[0] label:s[1]]];
-    if (specs.count) {
+    // thông số chính + phụ chung 1 hàng; hết chỗ thì phần phụ còn lại xuống dòng chữ nhỏ
+    CGFloat rowW = self.contentView.bounds.size.width;
+    if (rowW < 100) rowW = UIScreen.mainScreen.bounds.size.width;
+    CGFloat avail = rowW - gCCThumb - gCCIcon - 2 * gMVCardPad - 36, used = 0;
+    NSMutableArray *overflow = [NSMutableArray array];
+    NSUInteger shown = 0;
+    for (NSArray *sp in [specs arrayByAddingObjectsFromArray:extras ?: @[]]) {
+        BOOL isMain = [specs containsObject:sp];
+        UIView *chip = [self _chip:sp[0] label:sp[1]];
+        CGFloat w = [chip systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width + _chips.spacing;
+        if (!isMain && (overflow.count || used + w > avail)) { [overflow addObject:sp]; continue; }
+        [_chips addArrangedSubview:chip];
+        used += w;
+        shown++;
+    }
+    if (shown) {
         UIView *fill = [UIView new];
         [fill setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
         [_chips addArrangedSubview:fill];
     }
-    _chips.hidden = specs.count == 0;
-    _extra.attributedText = extras.count ? [self _extraText:extras] : nil;
-    _extra.hidden = extras.count == 0;
-    if (!specs.count && !extras.count) {          // không có thông số: dòng 2 của tin / ghi chú, chữ nhỏ
+    _chips.hidden = shown == 0;
+    _extra.attributedText = overflow.count ? [self _extraText:overflow] : nil;
+    _extra.hidden = overflow.count == 0;
+    if (!overflow.count) {                         // ghi chú / ảnh chưa có chữ: dòng chữ nhỏ
         NSString *line = nil;
         if (text.note.length) line = [@"📝 " stringByAppendingString:text.note];
         else if (!text && _n) line = @"Chưa có tin chữ đi kèm";
-        else {
-            NSArray *lines = [text.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
-            for (NSUInteger k = 1; k < lines.count; k++) {
-                NSString *t = [lines[k] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-                if (t.length) { line = t; break; }
-            }
-        }
         if (line.length) {
             _extra.attributedText = [[NSAttributedString alloc] initWithString:line attributes:@{
                 NSFontAttributeName: [UIFont systemFontOfSize:12], NSForegroundColorAttributeName: sub }];
@@ -1250,7 +1294,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     NSArray<NSString *> *tl = hasText ? MVCCLines(text.text) : @[];
     _preview.hidden = YES;
     _preview.text = nil;
-    if (_n == 0 && hasText && !viewMode && (specs.count || extras.count)) {
+    if (hasText && !viewMode) {
         NSMutableArray *rest = [tl mutableCopy];
         if (rest.count) {
             NSString *first = [rest[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -1266,20 +1310,6 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
     // 🖼 n ▾ — ô số ảnh có màu riêng · tin chữ: ≡ n dòng ▾ (mở toàn bộ nội dung)
     BOOL open = mode == 2;
-    if (_n == 0 && hasText) {
-        BOOL op = viewMode;
-        UIColor *pc = MVColorIconShare;
-        UIColor *cc = op ? accText : MVBtnFG(pc);
-        _countBtn.hidden = NO;
-        [_countBtn setTitle:[NSString stringWithFormat:@"%lu dòng %@", (unsigned long)MAX((NSUInteger)1, tl.count), op ? @"▴" : @"▾"] forState:UIControlStateNormal];
-        [_countBtn setImage:MVCCSym(@"text.alignleft", MAX(11, gCCIcon * 0.42), UIImageSymbolWeightBold) forState:UIControlStateNormal];
-        _countBtn.backgroundColor = op ? acc : MVBtnBG(pc);
-        _countBtn.layer.borderColor = (op ? UIColor.whiteColor : pc).CGColor;
-        _countBtn.tintColor = cc;
-        [_countBtn setTitleColor:cc forState:UIControlStateNormal];
-        MVKeyfy(_countBtn, op ? acc : nil);
-        _countBtn.accessibilityLabel = op ? @"Thu gọn nội dung" : @"Xem toàn bộ nội dung";
-    } else {
     _countBtn.hidden = _n == 0;
     [_countBtn setTitle:[NSString stringWithFormat:@"%lu %@", (unsigned long)_n, mode == 2 ? @"▴" : @"▾"] forState:UIControlStateNormal];
     [_countBtn setImage:MVCCPhotoIcon(MAX(14, gCCIcon * 0.62)) forState:UIControlStateNormal];   // icon ảnh 8 màu + khung neon
@@ -1292,6 +1322,27 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_countBtn setTitleColor:cc forState:UIControlStateNormal];
     MVKeyfy(_countBtn, open ? acc : nil);
     _countBtn.accessibilityLabel = [NSString stringWithFormat:@"%lu ảnh, %@", (unsigned long)_n, open ? @"thu gọn" : @"chọn từng ảnh"];
+
+    // ≡ n dòng ▾ (tin đã gộp: ≡ n ▾ cho gọn)
+    _linesH.constant = gCCIcon;
+    _linesBtn.hidden = !hasText || (mode != 0 && mode != 4);
+    if (!_linesBtn.hidden) {
+        BOOL op = viewMode;
+        UIColor *lc = MVColorIconShare;
+        UIColor *fg = op ? accText : MVBtnFG(lc);
+        NSUInteger nl = MAX((NSUInteger)1, tl.count);
+        NSString *t = _n ? [NSString stringWithFormat:@"%lu %@", (unsigned long)nl, op ? @"▴" : @"▾"]
+                         : [NSString stringWithFormat:@"%lu dòng %@", (unsigned long)nl, op ? @"▴" : @"▾"];
+        [_linesBtn setTitle:t forState:UIControlStateNormal];
+        [_linesBtn setImage:MVCCSym(@"text.alignleft", MAX(11, gCCIcon * 0.42), UIImageSymbolWeightBold) forState:UIControlStateNormal];
+        _linesBtn.backgroundColor = op ? acc : MVBtnBG(lc);
+        _linesBtn.layer.borderColor = (op ? UIColor.whiteColor : lc).CGColor;
+        _linesBtn.layer.borderWidth = gMVBorderW * 0.67;
+        _linesBtn.layer.cornerRadius = gMVRadius;
+        _linesBtn.tintColor = fg;
+        [_linesBtn setTitleColor:fg forState:UIControlStateNormal];
+        MVKeyfy(_linesBtn, op ? acc : nil);
+        _linesBtn.accessibilityLabel = op ? @"Thu gọn nội dung" : @"Xem toàn bộ nội dung";
     }
 
     // #số · thư mục · ngày · giờ — mỗi phần 1 màu (chỉnh trong Cài đặt)
@@ -1310,6 +1361,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _meta.attributedText = meta;
     _meta.hidden = meta.length == 0;
     _metaLine.hidden = _meta.hidden;
+    _headRow.hidden = _meta.hidden && _mergeBtn.hidden;
     _metaLine.backgroundColor = [MVColorSubText colorWithAlphaComponent:0.28];
     // #số thứ tự dưới ảnh: ô rộng bằng ảnh, thẳng cột từ tin này sang tin khác
     _numBox.text = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
@@ -1352,7 +1404,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
         if (gMVBorderMask & bit) return;
         for (UIView *v in vs) { v.layer.borderWidth = 0; if (gMVBtnStyle != 1) v.backgroundColor = UIColor.clearColor; }
     };
-    noBorder(@[ _countBtn ], MVBorderCount);
+    noBorder(@[ _countBtn, _linesBtn ], MVBorderCount);
     noBorder(@[ _up, _view, _down ], MVBorderMove);
     noBorder(@[ _more ], MVBorderMore);
     noBorder(@[ _share ], MVBorderShare);

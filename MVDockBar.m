@@ -133,6 +133,12 @@ static void MVDockPaste(MVItem *it) {
     gVersion++;
 }
 
++ (BOOL)dock:(UIView *)dock containsPoint:(CGPoint)p {
+    UIView *row = objc_getAssociatedObject(dock, kRowKey);
+    if (!row || row.hidden || !row.window) return NO;
+    return CGRectContainsPoint(CGRectInset(row.frame, -2, -6), p);
+}
+
 + (void)hideInDock:(UIView *)dock {
     UIView *row = objc_getAssociatedObject(dock, kRowKey);
     row.hidden = YES;
@@ -197,8 +203,10 @@ static void MVDockPaste(MVItem *it) {
         CGFloat homeTop = dock.window.bounds.size.height - 14;
         limit = MIN(limit, [dock convertPoint:CGPointMake(0, homeTop) fromView:dock.window].y);
     }
+    // lên / xuống: chỉ chặn đáy (trên vạch Home); được vượt lên trên mép khung chân bàn phím
+    // (chạm vẫn ăn nhờ -[UIKeyboardDockView pointInside:] trong Tweak.x)
     CGFloat y = CGRectGetMidY(left) - rowH / 2 + gDY;
-    y = MAX(0, MIN(y, limit - rowH));
+    y = MAX(-80, MIN(y, limit - rowH));
     row.frame = CGRectMake(x0 + gDX, y, x1 - x0, rowH);
     CGFloat W = row.bounds.size.width - 2 * pad;
 
@@ -213,8 +221,12 @@ static void MVDockPaste(MVItem *it) {
             NSUInteger r = k / cols, c = k % cols, inRow = MIN(cols, count - r * cols);
             CGFloat sw = slot > 0 ? slot : gw / MAX((NSUInteger)1, cols);
             CGFloat start = gx0 + (gw - inRow * sw) / 2;          // dòng ít icon hơn vẫn căn giữa
-            CGFloat w = cellW > 0 ? MIN(cellW, sw - 2) : sw;
-            fp[from + k] = CGRectMake(start + c * sw + (sw - w) / 2, pad + r * (bh + gRowGap), w, bh);
+            CGFloat w = cellW > 0 ? MIN(cellW, sw - 2) : sw, hh = bh;
+            if (round) {                                     // nút tròn: luôn vuông (rộng = cao), ô hẹp thì thu nhỏ cả 2 chiều
+                CGFloat dd = MAX(10, MIN(cellH, sw - 2));
+                w = dd; hh = dd + depth;
+            }
+            fp[from + k] = CGRectMake(start + c * sw + (sw - w) / 2, pad + r * (bh + gRowGap) + (bh - hh) / 2, w, hh);
         }
     };
     if (gArrange == 1 && n >= 2) {                              // 2 nhóm: nửa đầu bên trái, nửa sau bên phải
@@ -260,7 +272,7 @@ static void MVDockPaste(MVItem *it) {
         b.tintColor = c;
         b.layer.borderWidth = 0; b.backgroundColor = nil; b.layer.cornerRadius = 0;
         if (k3d) continue;                                     // nút 3D tự vẽ theo cài đặt phím 3D của thanh nút
-        CGFloat r = round ? cellH / 2 : 7;
+        CGFloat r = round ? MIN(b.frame.size.width, b.frame.size.height) / 2 : 7;
         if (framed && gArrange != 2) {
             b.layer.cornerRadius = r; b.layer.borderWidth = 1;
             b.layer.borderColor = (gSet == 2 ? [c colorWithAlphaComponent:0.8] : [ink colorWithAlphaComponent:0.35]).CGColor;

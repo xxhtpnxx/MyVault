@@ -1028,6 +1028,10 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
 }
 
 %hook UIKeyboardDockView
+// hàng icon chân bàn phím có thể nhô lên trên mép khung: vẫn nhận chạm
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
+    return %orig || [MVDockBar dock:self containsPoint:p];
+}
 - (void)layoutSubviews {
     %orig;
 

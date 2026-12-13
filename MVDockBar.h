@@ -9,4 +9,5 @@
 // dock: UIKeyboardDockView · left: khung nút trái · rightX: mép trái của nút bên phải · tint: màu phím
 + (void)layoutInDock:(UIView *)dock left:(CGRect)left rightX:(CGFloat)rightX tint:(UIColor *)tint;
 + (void)hideInDock:(UIView *)dock;
++ (BOOL)dock:(UIView *)dock containsPoint:(CGPoint)p;   // hàng icon nằm (một phần) ngoài khung chân bàn phím vẫn chạm được
 @end

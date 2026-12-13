@@ -1281,7 +1281,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _extra.hidden = overflow.count == 0;
     if (!overflow.count) {                         // ghi chú / ảnh chưa có chữ: dòng chữ nhỏ
         NSString *line = nil;
-        if (text.note.length) line = [@"📝 " stringByAppendingString:text.note];
+        // ghi chú trên thẻ: bỏ dòng "📞 …" tự tách SĐT (vẫn giữ để tìm, xem khi mở ≡ n dòng)
+        NSMutableArray *nl = [NSMutableArray array];
+        for (NSString *x in MVCCLines(text.note)) if (![[x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] hasPrefix:@"📞"]) [nl addObject:x];
+        NSString *ownNote = [nl componentsJoinedByString:@" · "];
+        if (ownNote.length) line = [@"📝 " stringByAppendingString:ownNote];
         else if (!text && _n) line = @"Chưa có tin chữ đi kèm";
         if (line.length) {
             _extra.attributedText = [[NSAttributedString alloc] initWithString:line attributes:@{

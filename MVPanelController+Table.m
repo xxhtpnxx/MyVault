@@ -323,7 +323,7 @@
     [tv deselectRowAtIndexPath:ip animated:YES];
     MVItem *picked = _data[ip.row];
     // gọn: chạm tin = mở / thu gọn toàn bộ nội dung (dán bằng nút "Dán tin")
-    if (gMVCompactUI && gMVTapToView && ![self _inKho] && [self _cardStyle] && picked.type != MVItemTypeImage && picked.text.length) {
+    if (gMVCompactUI && gMVTapToView && ![self _inKho] && [self _cardStyle] && picked.type != MVItemTypeImage && picked.text.length && !picked.isBundle) {   // tin đã gộp: chạm = dán cả chữ + ảnh
         [self _compactToggleView:picked];
         return;
     }

@@ -457,13 +457,14 @@ static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, B
     return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22) | (w << 23) | (h << 30);
 }
 #define kMVNotifyDockStyle "com.htpn.copyhtpn/dockstyle"   // màu 24 bit | chế độ màu << 25 | kiểu nút << 29 | kiểu xếp << 32 | cách 2 dòng << 34 | trái/phải+64 << 39 | 1 << 46
-static inline uint64_t MVEncodeDockStyle(uint32_t hex, NSInteger colorMode, NSInteger set, NSInteger arrange, CGFloat rowGap, CGFloat dx) {
+static inline uint64_t MVEncodeDockStyle(uint32_t hex, NSInteger colorMode, NSInteger set, NSInteger arrange, CGFloat rowGap, CGFloat dx, CGFloat roundD) {
     uint64_t v = (uint64_t)(hex & 0xFFFFFF);
     v |= (uint64_t)(MAX(0, MIN(15, colorMode))) << 25;
     v |= (uint64_t)(MAX(0, MIN(7, set))) << 29;
     v |= (uint64_t)(MAX(0, MIN(3, arrange))) << 32;
     v |= (uint64_t)(MAX(0, MIN(31, lround(rowGap)))) << 34;
     v |= (uint64_t)(MAX(0, MIN(127, lround(dx) + 64))) << 39;
+    v |= (uint64_t)(MAX(0, MIN(63, lround(roundD)))) << 47;   // đường kính nút tròn (0 = tự động)
     return v | (1ULL << 46);
 }
 #define kMVNotifyDockOrder "com.htpn.copyhtpn/dockorder"   // state: 10 ô × 5 bit (mã+1) | cỡ << 50 (3 bit) | tắt << 53

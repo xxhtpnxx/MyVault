@@ -21,6 +21,7 @@ static NSInteger gSet = 0, gArrange = 0;      // xếp: 0 thẳng hàng · 1 hai
 static NSInteger gColorMode = 0;              // 0 nhiều màu · 1–7 màu có sẵn · 8 màu riêng
 static uint32_t gColorHex = 0;
 static CGFloat gRowGap = 6, gDX = 0;          // cách 2 dòng · trái / phải
+static CGFloat gRoundD = 0;                   // đường kính nút tròn (0 = tự động)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
 static const void *kTrayKey = &kTrayKey;
@@ -127,9 +128,9 @@ static void MVDockPaste(MVItem *it) {
     if (!((v >> 46) & 1)) return;
     uint32_t hex = (uint32_t)(v & 0xFFFFFF);
     NSInteger cm = (NSInteger)((v >> 25) & 0xF), set = (NSInteger)((v >> 29) & 7), ar = (NSInteger)((v >> 32) & 3);
-    CGFloat rg = (v >> 34) & 0x1F, dx = (CGFloat)((NSInteger)((v >> 39) & 0x7F) - 64);
-    if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX) return;
-    gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx;
+    CGFloat rg = (v >> 34) & 0x1F, dx = (CGFloat)((NSInteger)((v >> 39) & 0x7F) - 64), rd = (v >> 47) & 0x3F;
+    if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX && rd == gRoundD) return;
+    gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx; gRoundD = rd;
     gVersion++;
 }
 
@@ -147,7 +148,7 @@ static void MVDockPaste(MVItem *it) {
 + (void)_buildIn:(UIView *)row {
     for (UIView *v in [row.subviews copy]) [v removeFromSuperview];
     BOOL line = gSet == 1 || gSet == 2 || gSet == 3;
-    CGFloat pt = gSet >= 3 ? MAX(2, gPt * 0.8) : gPt;   // nút tròn: icon nhỏ hơn ô một chút
+    CGFloat pt = gPt;                                   // cỡ icon riêng, cỡ nút tròn riêng (icon luôn nằm giữa nút)
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold];
     for (NSString *a in gIDs) {
         NSArray *d = MVDockDef(a);
@@ -189,7 +190,20 @@ static void MVDockPaste(MVItem *it) {
     // ---- cỡ ô ----
     BOOL round = gSet >= 3, k3d = gSet == 6, framed = !round && (gFrame || gSet == 2);
     CGFloat depth = k3d ? [MVKeyBar depth3D] : 0;
-    CGFloat cellH = gBoxH > 0 ? gBoxH : (round ? MAX(gPt + 8, 18) : MAX(gPt + (framed ? 14 : 10), 16));
+    CGFloat cellH = round ? (gRoundD > 0 ? gRoundD : MAX(gPt + 10, 20))
+                          : (gBoxH > 0 ? gBoxH : MAX(gPt + (framed ? 14 : 10), 16));
+    NSUInteger rows0 = (gTwoRows && n > 1) ? 2 : 1;
+    // vùng được dùng: từ mép trên khung chân bàn phím (ngay dưới hàng phím) xuống tới trên vạch Home
+    // (đo theo màn hình: cửa sổ bàn phím không cao bằng màn hình)
+    CGFloat limit = dock.bounds.size.height;
+    UIScreen *scr = dock.window.screen ?: UIScreen.mainScreen;
+    CGPoint sb = [dock convertPoint:CGPointMake(0, scr.bounds.size.height - 13) fromCoordinateSpace:scr.coordinateSpace];
+    if (sb.y > 20) limit = MIN(limit, sb.y);
+    {   // to quá không vừa: thu nhỏ ô cho vừa vùng đó
+        CGFloat dep = k3d ? [MVKeyBar depth3D] : 0, padY = gArrange == 2 ? 10 : 0;
+        CGFloat maxCell = (limit - padY - (rows0 - 1) * gRowGap) / rows0 - dep;
+        if (maxCell > 8 && cellH > maxCell) cellH = maxCell;
+    }
     CGFloat cellW = round ? cellH : (gBoxW > 0 ? gBoxW : (framed || gArrange == 1 ? cellH + 8 : 0));   // 0 = cả phần chia
     CGFloat bh = cellH + depth;                                // nút 3D: thêm thân phím phía dưới
     NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1;
@@ -197,16 +211,11 @@ static void MVDockPaste(MVItem *it) {
     CGFloat pad = gArrange == 2 ? 5 : 0;                       // khay nền: lề trong
     CGFloat rowH = blockH + 2 * pad;
 
-    // ---- vị trí: căn giữa theo nút 😊, đáy luôn trên vạch Home ----
-    CGFloat limit = dock.bounds.size.height;
-    if (dock.window) {
-        CGFloat homeTop = dock.window.bounds.size.height - 14;
-        limit = MIN(limit, [dock convertPoint:CGPointMake(0, homeTop) fromView:dock.window].y);
-    }
+    // ---- vị trí: căn giữa theo nút 😊, lên / xuống chỉ trong vùng dưới hàng phím → trên vạch Home ----
     // lên / xuống: chỉ chặn đáy (trên vạch Home); được vượt lên trên mép khung chân bàn phím
     // (chạm vẫn ăn nhờ -[UIKeyboardDockView pointInside:] trong Tweak.x)
     CGFloat y = CGRectGetMidY(left) - rowH / 2 + gDY;
-    y = MAX(-80, MIN(y, limit - rowH));
+    y = MAX(0, MIN(y, limit - rowH));
     row.frame = CGRectMake(x0 + gDX, y, x1 - x0, rowH);
     CGFloat W = row.bounds.size.width - 2 * pad;
 

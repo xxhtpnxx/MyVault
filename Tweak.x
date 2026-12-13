@@ -42,7 +42,8 @@ static void MVReadKBState(void);
 
 static int  gStateToken = 0;
 static BOOL gAutoPaste = YES;
-static BOOL gInAppPanel = YES;   // show the panel inside the frontmost app (real keyboard)
+static BOOL gInAppPanel = YES;
+static BOOL gDeviceLocked = NO;   // đang khoá máy: không bật bảng dự phòng
 static BOOL gShowAcked = NO;
 static BOOL gSearchHandoffPending = NO;   // bảng SpringBoard chờ app mở bảng tìm kiếm rồi tự đóng
 static BOOL gClientShowingFlag = NO;   // an app is showing its own panel right now
@@ -419,7 +420,7 @@ static void MVOpenPanelFromKeyboard(void) {
         notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, bid].UTF8String);
         // App didn't answer (not injected, or snapshot unreadable): use the SpringBoard panel
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (!gShowAcked) [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
+            if (!gShowAcked && !gDeviceLocked) [[MVBubbleWindow shared] showPanelPasting:gAutoPaste];
         });
         return;
     }
@@ -844,7 +845,7 @@ static void MVRefreshed(CFNotificationCenterRef c, void *o, CFStringRef name, co
 // SpringBoard prepared a snapshot for this app: show the panel here
 static void MVShowRequested(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;   // đang khoá / ở nền: không mở
         [MVAppHost show];
     });
 }
@@ -1498,7 +1499,14 @@ static BOOL MVFBScan(UIView *v, int depth) {
         %init(SB);
         {   // khoá / mở khoá máy: bộ nhớ tạm và lệnh tồn đọng được xử lý lúc này -> không hiện thông báo đảo
             int lt;
-            notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) { [MVToast muteFor:4]; });
+            notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) {
+                [MVToast muteFor:4];
+                uint64_t st = 0; notify_get_state(t, &st);
+                if (st == 0) gDeviceLocked = NO;   // mở khoá
+            });
+            // khoá máy: đóng bảng SpringBoard (bảng dự phòng) để mở khoá không còn thấy bảng
+            int lc;
+            notify_register_dispatch("com.apple.springboard.lockcomplete", &lc, dispatch_get_main_queue(), ^(int t) { gDeviceLocked = YES; [[MVBubbleWindow shared] closePanelQuietly]; });
         }
         [MVKeyBar start];
         MVKeyBar.openTab = ^(NSInteger tab) {

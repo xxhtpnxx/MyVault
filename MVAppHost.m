@@ -14,6 +14,7 @@
 
 static UIWindow *gHostWindow;
 static __weak UIWindow *gPreviousKey;
+static __weak MVPanelController *gPanel;
 static __weak UIResponder *gSavedResponder;   // the text field the user was typing in
 
 @interface UIResponder (MVCapture)
@@ -261,6 +262,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:panel];
     MVCardContainer *card = [[MVCardContainer alloc] initWithContent:nav];
     __weak MVPanelController *wp = panel;
+    gPanel = panel;
     card.onRequestClose = ^{ [wp closePanel]; };
     card.instant = YES;
     card.onWillHide = ^{ MVHideKeyboardWindows(NO); };
@@ -292,9 +294,28 @@ static void MVHideKeyboardWindows(BOOL hide) {
     [self _applySettings];
 }
 
+// Khoá máy / app xuống nền: tắt bảng ngay (không đợi hiệu ứng), mở khoá không còn thấy bảng
++ (void)forceClose:(NSString *)why {
+    if (!gHostWindow) return;
+    [MVStore log:@"force close (%@)", why];
+    gHostWindow.hidden = YES;                 // biến mất ngay, kể cả khi đang có hộp thoại / menu đè lên
+    MVPanelController *p = gPanel;
+    if (p) [p closePanel];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gHostWindow && gHostWindow.hidden) [MVAppHost _cleanup];   // đóng chưa xong (app ở nền) → dọn luôn
+    });
+}
+
 + (void)load {
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
     dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) { [MVAppHost forceClose:@"background"]; }];
+        int tok = 0;
+        notify_register_dispatch("com.apple.springboard.lockcomplete", &tok, dispatch_get_main_queue(), ^(__unused int t) { [MVAppHost forceClose:@"lock"]; });
+        // phòng hờ: quay lại app mà bảng vẫn còn (đã bị ẩn khi khoá) → dọn
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) { if (gHostWindow && gHostWindow.hidden) [MVAppHost _cleanup]; }];
         // phòng hờ: bảng đã đóng mà cửa sổ bàn phím / thanh phía trên còn bị ẩn -> hiện lại
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) {

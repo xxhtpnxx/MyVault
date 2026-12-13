@@ -10,41 +10,61 @@
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
 
 static NSArray<NSString *> *gIDs;          // icon đang hiện, theo thứ tự
-static NSInteger gSize = 1;                // 0 nhỏ · 1 vừa · 2 lớn · 3 rất lớn · 4 to nhất
 static BOOL gOn = YES;
 static NSUInteger gVersion = 1;            // đổi cài đặt -> dựng lại nút
 static NSInteger gNextIdx = 0;             // "Dán tin kế tiếp trong Thích"
-static CGFloat gPt = 18, gGap = 0, gDY = 0;   // cỡ icon · khoảng cách (0 = chia đều) · lên xuống
+static CGFloat gPt = 18, gGap = 0, gDY = 0;   // cỡ icon · khoảng cách ngang (0 = chia đều) · lên xuống
 static BOOL gFrame = NO, gTwoRows = NO;       // khung quanh icon · 2 dòng
 static CGFloat gBoxW = 0, gBoxH = 0;          // cỡ ô icon ngang / dọc (0 = tự động)
+// kiểu: 0 đặc · 1 nét mảnh · 2 ô vuông · 3 tròn viền · 4 tròn nền tối · 5 tròn nền màu · 6 tròn 3D (như thanh nút)
+static NSInteger gSet = 0, gArrange = 0;      // xếp: 0 thẳng hàng · 1 hai nhóm · 2 khay nền
+static NSInteger gColorMode = 0;              // 0 nhiều màu · 1–7 màu có sẵn · 8 màu riêng
+static uint32_t gColorHex = 0;
+static CGFloat gRowGap = 6, gDX = 0;          // cách 2 dòng · trái / phải
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
+static const void *kTrayKey = &kTrayKey;
+static const void *kDivKey = &kDivKey;
 
 @interface MVDockButton : UIButton
-@property (nonatomic, copy) NSString *act;
 @end
 @implementation MVDockButton
-// vùng chạm rộng hơn hình (icon chỉ ~18pt)
-- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e { return CGRectContainsPoint(CGRectInset(self.bounds, -2, -8), p); }
+// vùng chạm rộng hơn hình
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e { return CGRectContainsPoint(CGRectInset(self.bounds, -2, -6), p); }
 @end
 
 @interface MVDockBar ()
-+ (void)_tap:(MVDockButton *)b;
++ (void)_tap:(UIButton *)b;
 + (void)_pan:(UIPanGestureRecognizer *)g;
 + (NSArray<UIMenuElement *> *)_folderMenu:(NSString *)a;
 + (UIMenu *)_menuFor:(NSString *)a;
 @end
 
-static UIColor *MVDockColor(NSString *a) {
+static UIColor *MVDockHex(unsigned h) {
+    return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
+}
+
+// màu icon: nhiều màu (mỗi chức năng 1 màu) / 1 màu có sẵn / màu riêng
+static UIColor *MVDockColor(NSString *a, UIColor *tint) {
+    static const unsigned preset[8] = { 0, 0xFFFFFF, 0xAEAEB2, 0x7CFC7C, 0x64D2FF, 0xFFD60A, 0xFF6FAE, 0xFF9F0A };
+    if (gColorMode == 8 && gColorHex) return MVDockHex(gColorHex);
+    if (gColorMode >= 1 && gColorMode <= 7) return MVDockHex(preset[gColorMode]);
     static NSDictionary *c;
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
                    @"snip": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
                    @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB };
     NSNumber *n = c[a];
-    if (!n) return nil;   // không có màu riêng: theo màu phím
-    unsigned h = n.unsignedIntValue;
-    return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
+    return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
+}
+
+// hình icon theo bộ: đặc (.fill nếu có) hoặc nét mảnh (bỏ .fill)
+static UIImage *MVDockSymbol(NSString *name, BOOL line, UIImageSymbolConfiguration *cfg) {
+    NSString *fill = [name hasSuffix:@".fill"] ? name : [name stringByAppendingString:@".fill"];
+    NSString *thin = [name hasSuffix:@".fill"] ? [name substringToIndex:name.length - 5] : name;
+    UIImage *img = nil;
+    for (NSString *n in line ? @[thin, name] : @[fill, name]) if ((img = [UIImage systemImageNamed:n withConfiguration:cfg])) break;
+    return [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 static NSArray *MVDockDef(NSString *a) {
@@ -87,14 +107,11 @@ static void MVDockPaste(MVItem *it) {
 
 + (void)setState:(uint64_t)v {
     NSArray *ids = MVDecodeDock(v);
-    NSInteger size = (NSInteger)((v >> 50) & 7);
     BOOL on = !((v >> 53) & 1);
-    if ([ids isEqualToArray:gIDs] && size == gSize && on == gOn) return;
-    gIDs = ids; gSize = size; gOn = on;
+    if ([ids isEqualToArray:gIDs] && on == gOn) return;
+    gIDs = ids; gOn = on;
     gVersion++;
 }
-
-+ (CGFloat)_pointSize { return gPt; }
 
 + (void)setLayout:(uint64_t)v {
     if (!((v >> 20) & 1)) return;   // chưa có cài đặt: giữ mặc định
@@ -106,9 +123,44 @@ static void MVDockPaste(MVItem *it) {
     gVersion++;
 }
 
++ (void)setStyle:(uint64_t)v {
+    if (!((v >> 46) & 1)) return;
+    uint32_t hex = (uint32_t)(v & 0xFFFFFF);
+    NSInteger cm = (NSInteger)((v >> 25) & 0xF), set = (NSInteger)((v >> 29) & 7), ar = (NSInteger)((v >> 32) & 3);
+    CGFloat rg = (v >> 34) & 0x1F, dx = (CGFloat)((NSInteger)((v >> 39) & 0x7F) - 64);
+    if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX) return;
+    gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx;
+    gVersion++;
+}
+
 + (void)hideInDock:(UIView *)dock {
     UIView *row = objc_getAssociatedObject(dock, kRowKey);
     row.hidden = YES;
+}
+
++ (void)_buildIn:(UIView *)row {
+    for (UIView *v in [row.subviews copy]) [v removeFromSuperview];
+    BOOL line = gSet == 1 || gSet == 2 || gSet == 3;
+    CGFloat pt = gSet >= 3 ? MAX(2, gPt * 0.8) : gPt;   // nút tròn: icon nhỏ hơn ô một chút
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold];
+    for (NSString *a in gIDs) {
+        NSArray *d = MVDockDef(a);
+        if (!d) continue;
+        UIButton *b = gSet == 6 ? [MVKeyBar make3DButton] : [MVDockButton buttonWithType:UIButtonTypeSystem];
+        b.accessibilityIdentifier = a;
+        b.accessibilityLabel = d[0];
+        [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
+        if ([@[@"fav", @"snip", @"gom", @"pfolder"] containsObject:a]) {
+            b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
+            b.menu = [self _menuFor:a];
+        } else if ([a isEqualToString:@"cursor"]) {
+            [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_pan:)]];
+        } else {
+            [b addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
+        }
+        [row addSubview:b];
+    }
+    objc_setAssociatedObject(row, kVerKey, @(gVersion), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 + (void)layoutInDock:(UIView *)dock left:(CGRect)left rightX:(CGFloat)rightX tint:(UIColor *)tint {
@@ -122,56 +174,105 @@ static void MVDockPaste(MVItem *it) {
         [dock addSubview:row];
         objc_setAssociatedObject(dock, kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if ([objc_getAssociatedObject(row, kVerKey) unsignedIntegerValue] != gVersion) {
-        for (UIView *v in row.subviews) [v removeFromSuperview];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:[self _pointSize] weight:UIImageSymbolWeightSemibold];
-        for (NSString *a in gIDs) {
-            NSArray *d = MVDockDef(a);
-            if (!d) continue;
-            MVDockButton *b = [MVDockButton buttonWithType:UIButtonTypeSystem];
-            b.act = a;
-            [b setImage:[UIImage systemImageNamed:d[1] withConfiguration:cfg] forState:UIControlStateNormal];
-            b.accessibilityLabel = d[0];
-            if (gFrame) { b.layer.cornerRadius = 8; b.layer.borderWidth = 1; }
-            if ([@[@"fav", @"snip", @"gom", @"pfolder"] containsObject:a]) {
-                b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
-                b.menu = [self _menuFor:a];
-            } else if ([a isEqualToString:@"cursor"]) {
-                UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_pan:)];
-                [b addGestureRecognizer:pan];
-            } else {
-                [b addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
-            }
-            [row addSubview:b];
-        }
-        objc_setAssociatedObject(row, kVerKey, @(gVersion), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if ([objc_getAssociatedObject(row, kVerKey) unsignedIntegerValue] != gVersion) [self _buildIn:row];
+    NSMutableArray<UIButton *> *btns = [NSMutableArray array];
+    for (UIView *v in row.subviews) if ([v isKindOfClass:UIButton.class]) [btns addObject:(UIButton *)v];
+    NSUInteger n = btns.count;
+    if (!n) { row.hidden = YES; return; }
+
+    // ---- cỡ ô ----
+    BOOL round = gSet >= 3, k3d = gSet == 6, framed = !round && (gFrame || gSet == 2);
+    CGFloat depth = k3d ? [MVKeyBar depth3D] : 0;
+    CGFloat cellH = gBoxH > 0 ? gBoxH : (round ? MAX(gPt + 8, 18) : MAX(gPt + (framed ? 14 : 10), 16));
+    CGFloat cellW = round ? cellH : (gBoxW > 0 ? gBoxW : (framed || gArrange == 1 ? cellH + 8 : 0));   // 0 = cả phần chia
+    CGFloat bh = cellH + depth;                                // nút 3D: thêm thân phím phía dưới
+    NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1;
+    CGFloat blockH = rows * bh + (rows - 1) * gRowGap;
+    CGFloat pad = gArrange == 2 ? 5 : 0;                       // khay nền: lề trong
+    CGFloat rowH = blockH + 2 * pad;
+
+    // ---- vị trí: căn giữa theo nút 😊, đáy luôn trên vạch Home ----
+    CGFloat limit = dock.bounds.size.height;
+    if (dock.window) {
+        CGFloat homeTop = dock.window.bounds.size.height - 14;
+        limit = MIN(limit, [dock convertPoint:CGPointMake(0, homeTop) fromView:dock.window].y);
     }
-    // ô mỗi icon: cỡ icon + lề; 2 dòng thì chia nửa số icon mỗi dòng
-    NSUInteger n = row.subviews.count;
-    NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1, cols = (n + rows - 1) / MAX((NSUInteger)1, rows);
-    CGFloat cell = gBoxH > 0 ? gBoxH : MAX(gPt + (gFrame ? 14 : 10), 16);   // chiều cao ô
-    CGFloat cellW = gBoxW > 0 ? gBoxW : (gFrame ? cell + 6 : 0);           // bề ngang ô (0 = cả phần chia)
-    CGFloat lineGap = 4;
-    CGFloat h = rows * cell + (rows - 1) * lineGap;
-    CGFloat y = CGRectGetMidY(left) - h / 2 + gDY;
-    y = MAX(0, MIN(y, dock.bounds.size.height - h));        // không ra ngoài khung bàn phím (ngoài khung thì chạm không ăn)
-    row.frame = CGRectMake(x0, y, x1 - x0, h);
-    CGFloat W = row.bounds.size.width;
-    // khoảng cách 0 = chia đều cả bề ngang; > 0 = giữ khoảng cách đó, cả cụm căn giữa
-    CGFloat baseW = cellW > 0 ? cellW : cell;
-    CGFloat slotW = gGap > 0 ? MIN(baseW + gGap, W / MAX((NSUInteger)1, cols)) : W / MAX((NSUInteger)1, cols);
-    UIColor *line = [(tint ?: UIColor.labelColor) colorWithAlphaComponent:0.35];
-    for (NSUInteger i = 0; i < n; i++) {
-        MVDockButton *b = (MVDockButton *)row.subviews[i];
-        NSUInteger r = i / cols, c = i % cols;
-        NSUInteger inRow = MIN(cols, n - r * cols);          // dòng cuối có thể ít icon hơn: vẫn căn giữa
-        CGFloat start = (W - inRow * slotW) / 2;
-        CGFloat bw = cellW > 0 ? MIN(slotW - (gGap > 0 ? 0 : 2), cellW) : slotW;
-        b.frame = CGRectMake(start + c * slotW + (slotW - bw) / 2, r * (cell + lineGap), bw, cell);
-        b.tintColor = MVDockColor(b.act) ?: tint ?: UIColor.labelColor;
-        if (gFrame) {
-            b.layer.borderColor = line.CGColor;
-            b.backgroundColor = [(tint ?: UIColor.labelColor) colorWithAlphaComponent:0.08];
+    CGFloat y = CGRectGetMidY(left) - rowH / 2 + gDY;
+    y = MAX(0, MIN(y, limit - rowH));
+    row.frame = CGRectMake(x0 + gDX, y, x1 - x0, rowH);
+    CGFloat W = row.bounds.size.width - 2 * pad;
+
+    // ---- khung từng nút theo kiểu xếp ----
+    CGRect frames[16];
+    CGRect *fp = frames;                                       // khối (block) không dùng thẳng mảng C được
+    CGFloat divX = -1;
+    CGFloat baseW = cellW > 0 ? cellW : cellH;
+    void (^grid)(NSUInteger, NSUInteger, CGFloat, CGFloat, CGFloat) = ^(NSUInteger from, NSUInteger count, CGFloat gx0, CGFloat gw, CGFloat slot) {
+        NSUInteger cols = (count + rows - 1) / rows;
+        for (NSUInteger k = 0; k < count && from + k < 16; k++) {
+            NSUInteger r = k / cols, c = k % cols, inRow = MIN(cols, count - r * cols);
+            CGFloat sw = slot > 0 ? slot : gw / MAX((NSUInteger)1, cols);
+            CGFloat start = gx0 + (gw - inRow * sw) / 2;          // dòng ít icon hơn vẫn căn giữa
+            CGFloat w = cellW > 0 ? MIN(cellW, sw - 2) : sw;
+            fp[from + k] = CGRectMake(start + c * sw + (sw - w) / 2, pad + r * (bh + gRowGap), w, bh);
+        }
+    };
+    if (gArrange == 1 && n >= 2) {                              // 2 nhóm: nửa đầu bên trái, nửa sau bên phải
+        NSUInteger nl = (n + 1) / 2, nr = n - nl;
+        NSUInteger cl = (nl + rows - 1) / rows, cr = (nr + rows - 1) / rows;
+        CGFloat mid = 14;
+        CGFloat slot = baseW + (gGap > 0 ? gGap : 6);
+        slot = MIN(slot, (W - mid) / MAX((NSUInteger)1, cl + cr));
+        CGFloat lw = cl * slot, rw = cr * slot, sx = pad + (W - lw - mid - rw) / 2;
+        grid(0, nl, sx, lw, slot);
+        grid(nl, nr, sx + lw + mid, rw, slot);
+        divX = sx + lw + mid / 2;
+    } else {
+        NSUInteger cols = (n + rows - 1) / rows;
+        CGFloat slot = gGap > 0 ? MIN(baseW + gGap, W / MAX((NSUInteger)1, cols)) : 0;   // 0 = chia đều cả bề ngang
+        grid(0, n, pad, W, slot);
+    }
+
+    // ---- khay nền (D) + vạch ngăn (C) ----
+    CALayer *tray = objc_getAssociatedObject(row, kTrayKey), *div = objc_getAssociatedObject(row, kDivKey);
+    if (!tray) { tray = [CALayer layer]; [row.layer insertSublayer:tray atIndex:0]; objc_setAssociatedObject(row, kTrayKey, tray, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    if (!div) { div = [CALayer layer]; [row.layer insertSublayer:div atIndex:0]; objc_setAssociatedObject(row, kDivKey, div, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    UIColor *ink = tint ?: UIColor.labelColor;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    tray.hidden = gArrange != 2;
+    if (!tray.hidden) {
+        CGRect bb = CGRectNull;
+        for (NSUInteger i = 0; i < n && i < 16; i++) bb = CGRectUnion(bb, frames[i]);
+        tray.frame = CGRectInset(bb, -pad - 2, -pad);
+        tray.cornerRadius = MIN(16, tray.frame.size.height / 2);
+        tray.backgroundColor = [ink colorWithAlphaComponent:0.07].CGColor;
+        tray.borderWidth = 1; tray.borderColor = [ink colorWithAlphaComponent:0.22].CGColor;
+    }
+    div.hidden = divX < 0;
+    if (!div.hidden) { div.frame = CGRectMake(divX, pad + 2, 1, blockH - 4); div.backgroundColor = [ink colorWithAlphaComponent:0.3].CGColor; }
+    [CATransaction commit];
+
+    // ---- màu + kiểu từng nút ----
+    for (NSUInteger i = 0; i < n && i < 16; i++) {
+        UIButton *b = btns[i];
+        b.frame = frames[i];
+        UIColor *c = MVDockColor(b.accessibilityIdentifier, tint);
+        b.tintColor = c;
+        b.layer.borderWidth = 0; b.backgroundColor = nil; b.layer.cornerRadius = 0;
+        if (k3d) continue;                                     // nút 3D tự vẽ theo cài đặt phím 3D của thanh nút
+        CGFloat r = round ? cellH / 2 : 7;
+        if (framed && gArrange != 2) {
+            b.layer.cornerRadius = r; b.layer.borderWidth = 1;
+            b.layer.borderColor = (gSet == 2 ? [c colorWithAlphaComponent:0.8] : [ink colorWithAlphaComponent:0.35]).CGColor;
+            if (gSet != 2) b.backgroundColor = [ink colorWithAlphaComponent:0.08];
+        } else if (gSet == 3) {
+            b.layer.cornerRadius = r; b.layer.borderWidth = 1.5; b.layer.borderColor = [c colorWithAlphaComponent:0.65].CGColor;
+        } else if (gSet == 4) {
+            b.layer.cornerRadius = r; b.layer.borderWidth = 1; b.layer.borderColor = [UIColor colorWithWhite:0.29 alpha:1].CGColor;
+            b.backgroundColor = [UIColor colorWithRed:0.165 green:0.165 blue:0.18 alpha:1];
+        } else if (gSet == 5) {
+            b.layer.cornerRadius = r; b.backgroundColor = c;
+            b.tintColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.09 alpha:1];
         }
     }
     row.hidden = NO;
@@ -269,8 +370,8 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
 
 #pragma mark - Chạm
 
-+ (void)_tap:(MVDockButton *)b {
-    NSString *a = b.act;
++ (void)_tap:(UIButton *)b {
+    NSString *a = b.accessibilityIdentifier;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
     if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear"] containsObject:a]) { [MVKeyBar performAction:a]; return; }

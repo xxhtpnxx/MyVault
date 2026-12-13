@@ -3811,6 +3811,128 @@
 			</array>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>dockArrange</string>
+			<key>label</key>
+			<string>Kiểu xếp</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>A · Thẳng hàng</string>
+				<string>C · 2 nhóm (vạch ngăn giữa)</string>
+				<string>D · Khay nền</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>dockIconSet</string>
+			<key>label</key>
+			<string>Kiểu icon / nút</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Đặc</string>
+				<string>Nét mảnh</string>
+				<string>Trong ô vuông</string>
+				<string>Tròn · viền</string>
+				<string>Tròn · nền tối</string>
+				<string>Tròn · nền màu</string>
+				<string>Tròn · 3D (như thanh nút)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>dockColorMode</string>
+			<key>label</key>
+			<string>Màu icon</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Nhiều màu (hoặc màu riêng nếu đã chọn)</string>
+				<string>Trắng</string>
+				<string>Xám</string>
+				<string>Xanh lá</string>
+				<string>Xanh dương</string>
+				<string>Vàng</string>
+				<string>Hồng</string>
+				<string>Cam</string>
+				<string>Màu riêng</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+				<integer>7</integer>
+				<integer>8</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>dockColor</string>
+			<key>label</key>
+			<string>Màu riêng · icon chân bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>customController</key>
@@ -3912,7 +4034,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Icon chân bàn phím · khoảng cách (pt) — 0 = tự chia đều</string>
+			<string>Icon chân bàn phím · khoảng cách ngang giữa icon (pt) — 0 = tự chia đều</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>
@@ -3959,6 +4081,62 @@
 			<real>20.0</real>
 			<key>min</key>
 			<real>-20.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · trái / phải (pt) — âm = sang trái</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockOffsetX</string>
+			<key>max</key>
+			<real>40.0</real>
+			<key>min</key>
+			<real>-40.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · khoảng cách 2 dòng (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>6.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockRowGap</string>
+			<key>max</key>
+			<real>24.0</real>
+			<key>min</key>
+			<real>0.0</real>
 			<key>page</key>
 			<string>keybar</string>
 			<key>showValue</key>

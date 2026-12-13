@@ -34,4 +34,6 @@
 + (UIResponder *)currentResponder;
 + (void)clearField;
 + (void)runScriptAuto;
++ (UIButton *)make3DButton;   // nút phím 3D (theo cài đặt 3D của thanh nút)
++ (CGFloat)depth3D;
 @end

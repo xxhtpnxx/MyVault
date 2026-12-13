@@ -5,6 +5,7 @@
 @interface MVDockBar : NSObject
 + (void)setState:(uint64_t)v;   // MVEncodeDock(...)
 + (void)setLayout:(uint64_t)v;  // MVEncodeDockLayout(...)
++ (void)setStyle:(uint64_t)v;   // MVEncodeDockStyle(...)
 // dock: UIKeyboardDockView · left: khung nút trái · rightX: mép trái của nút bên phải · tint: màu phím
 + (void)layoutInDock:(UIView *)dock left:(CGRect)left rightX:(CGFloat)rightX tint:(UIColor *)tint;
 + (void)hideInDock:(UIView *)dock;

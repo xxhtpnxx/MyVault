@@ -978,6 +978,13 @@ static NSString *gSnippetsSB;
 #pragma mark - Dùng chung cho dải icon chân bàn phím
 
 + (NSArray<NSString *> *)snippets { return [self _snippets]; }
+// nút tròn 3D cho dải icon chân bàn phím: cùng cách vẽ + cùng cài đặt phím 3D của thanh nút
++ (UIButton *)make3DButton {
+    MVKB3DButton *b = [MVKB3DButton buttonWithType:UIButtonTypeSystem];
+    b.deco = YES;
+    return b;
+}
++ (CGFloat)depth3D { return kDepth; }
 + (void)insertText:(NSString *)text { [self _insert:text]; }
 + (UIResponder *)currentResponder { return [self _responder]; }
 + (void)clearField {

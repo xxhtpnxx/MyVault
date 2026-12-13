@@ -243,6 +243,14 @@ static void MVLoadPrefs(void) {
         NSArray *dk = MVPref(@"dockIcons", MVDockDefaultOrder());
         if (![dk isKindOfClass:NSArray.class] || dk.count < 1) dk = MVDockDefaultOrder();
         notify_set_state(td, MVEncodeDock(dk, 1, [MVPref(@"dockBar", @YES) boolValue]));
+        static int ts;
+        if (!ts) notify_register_check(kMVNotifyDockStyle, &ts);
+        // "Màu riêng · icon" (hex): có màu riêng mà đang để "Nhiều màu" thì dùng màu riêng; chọn 1 màu có sẵn thì màu đó thắng
+        uint32_t dc = MVParseHexColor(MVPref(@"dockColor", @"")), dhex = dc & 0xFFFFFF;
+        NSInteger dmode = [MVPref(@"dockColorMode", @0) integerValue];
+        if (dc && dmode == 0) dmode = 8;
+        notify_set_state(ts, MVEncodeDockStyle(dhex, dmode, [MVPref(@"dockIconSet", @0) integerValue],
+                                               [MVPref(@"dockArrange", @0) integerValue], [MVPref(@"dockRowGap", @6) doubleValue], [MVPref(@"dockOffsetX", @0) doubleValue]));
         static int tl;
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_set_state(tl, MVEncodeDockLayout([MVPref(@"dockIconPt", @18) doubleValue], [MVPref(@"dockIconGap", @0) doubleValue], [MVPref(@"dockOffsetY", @0) doubleValue],
@@ -695,6 +703,10 @@ static void MVReadKBState(void) {
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_get_state(tl, &lv);
         [MVDockBar setLayout:lv];
+        static int ts; uint64_t sv = 0;
+        if (!ts) notify_register_check(kMVNotifyDockStyle, &ts);
+        notify_get_state(ts, &sv);
+        [MVDockBar setStyle:sv];
         [MVDockBar setState:dv];
     }
     [MVKeyBar setButtonWidth:(int)((gKBState >> 60) & 7)];

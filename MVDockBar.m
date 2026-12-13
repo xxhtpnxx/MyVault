@@ -156,7 +156,16 @@ static void MVDockPaste(MVItem *it) {
         UIButton *b = gSet == 6 ? [MVKeyBar make3DButton] : [MVDockButton buttonWithType:UIButtonTypeSystem];
         b.accessibilityIdentifier = a;
         b.accessibilityLabel = d[0];
-        [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
+        if (gSet >= 3) {
+            // nút tròn: icon là lớp riêng, giữ tỷ lệ, đặt giữa mặt nút (không để nút kéo giãn hình)
+            UIImageView *iv = [[UIImageView alloc] initWithImage:MVDockSymbol(d[1], line, cfg)];
+            iv.contentMode = UIViewContentModeScaleAspectFit;
+            iv.userInteractionEnabled = NO;
+            iv.tag = 7701;
+            [b addSubview:iv];
+        } else {
+            [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
+        }
         if ([@[@"fav", @"snip", @"gom", @"pfolder"] containsObject:a]) {
             b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
             b.menu = [self _menuFor:a];
@@ -280,6 +289,13 @@ static void MVDockPaste(MVItem *it) {
         UIColor *c = MVDockColor(b.accessibilityIdentifier, tint);
         b.tintColor = c;
         b.layer.borderWidth = 0; b.backgroundColor = nil; b.layer.cornerRadius = 0;
+        UIImageView *iv = [b viewWithTag:7701];
+        if (iv) {   // icon giữa mặt nút tròn: cỡ theo "cỡ icon", không quá ~70% đường kính
+            CGFloat face = b.bounds.size.width;            // nút 3D: phần mặt phím = bề ngang (thân phím nằm dưới)
+            CGFloat sz = MIN(gPt, face * 0.7);
+            iv.frame = CGRectMake((face - sz) / 2, (face - sz) / 2, sz, sz);
+            [b bringSubviewToFront:iv];
+        }
         if (k3d) continue;                                     // nút 3D tự vẽ theo cài đặt phím 3D của thanh nút
         CGFloat r = round ? MIN(b.frame.size.width, b.frame.size.height) / 2 : 7;
         if (framed && gArrange != 2) {

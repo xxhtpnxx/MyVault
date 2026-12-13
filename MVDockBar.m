@@ -23,6 +23,7 @@ static uint32_t gColorHex = 0;
 static CGFloat gRowGap = 6, gDX = 0;          // cách 2 dòng · trái / phải
 static CGFloat gRoundD = 0;                   // đường kính nút tròn (0 = tự động)
 static CGFloat gRadius = 0;                   // bo góc nút chữ nhật 3D (0 = theo phím 3D)
+static __weak UIView *gActiveRow;              // hàng icon đang hiện (để giành điểm chạm trước mọi lớp)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
 static const void *kTrayKey = &kTrayKey;
@@ -133,6 +134,23 @@ static void MVDockPaste(MVItem *it) {
     if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX && rd == gRoundD && ra == gRadius) return;
     gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx; gRoundD = rd; gRadius = ra;
     gVersion++;
+}
+
+// Điểm chạm rơi vào 1 nút ở chân bàn phím: trả về nút đó, vượt mọi lớp phím / bóng / nút khác
++ (UIView *)hitInView:(UIView *)v point:(CGPoint)p {
+    UIView *row = gActiveRow;
+    if (!row || row.hidden || !row.window || row.window != v.window || row.alpha < 0.01) return nil;
+    CGPoint q = [row convertPoint:p fromView:v];
+    if (!CGRectContainsPoint(CGRectInset(row.bounds, -4, -8), q)) return nil;
+    UIView *best = nil; CGFloat bestD = CGFLOAT_MAX;
+    for (UIView *b in row.subviews) {
+        if (![b isKindOfClass:UIButton.class] || b.hidden) continue;
+        CGRect r = CGRectInset(b.frame, -4, -6);
+        if (!CGRectContainsPoint(r, q)) continue;
+        CGFloat dx = q.x - CGRectGetMidX(b.frame), dy = q.y - CGRectGetMidY(b.frame), d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = b; }          // vùng nới rộng chồng nhau: lấy nút gần nhất
+    }
+    return best;
 }
 
 + (BOOL)dock:(UIView *)dock containsPoint:(CGPoint)p {
@@ -316,6 +334,7 @@ static void MVDockPaste(MVItem *it) {
         }
     }
     row.hidden = NO;
+    gActiveRow = row;
     // luôn nằm trên cùng: không bị bóng đổ / nền của bàn phím tuỳ biến (BroadHTPN…) che
     row.layer.zPosition = 10000;
     [dock bringSubviewToFront:row];

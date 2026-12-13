@@ -951,7 +951,13 @@ static BOOL MVHandleOpenCommand(NSString *s) {
 %hook UIInputSetHostView
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
     if ([MVKeyBar containsPoint:p inView:self]) return YES;
+    if ([MVDockBar hitInView:self point:p]) return YES;
     return %orig;
+}
+// nút ở chân bàn phím giành điểm chạm trước mọi lớp khác (phím, bóng, nút của bàn phím tuỳ biến)
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    UIView *mine = [MVDockBar hitInView:self point:p];
+    return mine ?: %orig;
 }
 %end
 
@@ -1032,6 +1038,10 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
 // hàng icon chân bàn phím có thể nhô lên trên mép khung: vẫn nhận chạm
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
     return %orig || [MVDockBar dock:self containsPoint:p];
+}
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    UIView *mine = [MVDockBar hitInView:self point:p];
+    return mine ?: %orig;
 }
 - (void)layoutSubviews {
     %orig;

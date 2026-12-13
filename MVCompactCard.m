@@ -602,9 +602,14 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [NSLayoutConstraint activateConstraints:@[
         [segRow.topAnchor constraintEqualToAnchor:_seg.topAnchor], [segRow.bottomAnchor constraintEqualToAnchor:_seg.bottomAnchor],
         [segRow.leadingAnchor constraintEqualToAnchor:_seg.leadingAnchor], [segRow.trailingAnchor constraintEqualToAnchor:_seg.trailingAnchor],
-        _segW = [_seg.widthAnchor constraintEqualToConstant:gMVSegW * 3 + 2], _segH,
+        _segH,
     ]];
-    [_seg setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    // khối 3 nấc co lại trước khi nút 📷 n / ≡ n bị cắt thành "…"
+    _segW = [_seg.widthAnchor constraintEqualToConstant:gMVSegW * 3 + 2];
+    _segW.priority = 700;
+    _segW.active = YES;
+    [_seg.widthAnchor constraintGreaterThanOrEqualToConstant:3 * 22 + 2].active = YES;
+    [_seg setContentCompressionResistancePriority:700 forAxis:UILayoutConstraintAxisHorizontal];
     UIView *rowGap = [UIView new];
     [rowGap setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [rowGap setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
@@ -626,7 +631,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
     _mergeBtn.hidden = YES;
     UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _linesBtn, rowGap, _seg, _more ]];
-    metaRow.spacing = 6;
+    metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ · [🔗 Gộp] nhỏ sát nút ▲
     _meta.numberOfLines = 1;

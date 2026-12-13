@@ -4,6 +4,7 @@
 #import "MVStore.h"
 #import "MVAppHost.h"
 #import "MVPanelController.h"
+#import "MVAutoSort.h"
 #import <objc/runtime.h>
 
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
@@ -13,6 +14,8 @@ static NSInteger gSize = 1;                // 0 nhỏ · 1 vừa · 2 lớn · 3
 static BOOL gOn = YES;
 static NSUInteger gVersion = 1;            // đổi cài đặt -> dựng lại nút
 static NSInteger gNextIdx = 0;             // "Dán tin kế tiếp trong Thích"
+static CGFloat gPt = 18, gGap = 0, gDY = 0;   // cỡ icon · khoảng cách (0 = chia đều) · lên xuống
+static BOOL gFrame = NO, gTwoRows = NO;       // khung quanh icon · 2 dòng
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
 
@@ -27,6 +30,8 @@ static const void *kVerKey = &kVerKey;
 @interface MVDockBar ()
 + (void)_tap:(MVDockButton *)b;
 + (void)_pan:(UIPanGestureRecognizer *)g;
++ (NSArray<UIMenuElement *> *)_folderMenu:(NSString *)a;
++ (UIMenu *)_menuFor:(NSString *)a;
 @end
 
 static UIColor *MVDockColor(NSString *a) {
@@ -34,7 +39,7 @@ static UIColor *MVDockColor(NSString *a) {
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
                    @"snip": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
-                   @"next": @0xF0997B, @"clean": @0xED93B1 };
+                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB };
     NSNumber *n = c[a];
     if (!n) return nil;   // không có màu riêng: theo màu phím
     unsigned h = n.unsignedIntValue;
@@ -88,9 +93,15 @@ static void MVDockPaste(MVItem *it) {
     gVersion++;
 }
 
-+ (CGFloat)_pointSize {
-    static const CGFloat sz[] = { 15, 18, 21, 24, 27, 27, 27, 27 };
-    return sz[MAX(0, MIN(7, gSize))];
++ (CGFloat)_pointSize { return gPt; }
+
++ (void)setLayout:(uint64_t)v {
+    if (!((v >> 20) & 1)) return;   // chưa có cài đặt: giữ mặc định
+    CGFloat pt = v & 0x3F, gap = (v >> 6) & 0x3F, dy = (CGFloat)((NSInteger)((v >> 12) & 0x3F) - 32);
+    BOOL fr = (v >> 21) & 1, two = (v >> 22) & 1;
+    if (pt == gPt && gap == gGap && dy == gDY && fr == gFrame && two == gTwoRows) return;
+    gPt = pt; gGap = gap; gDY = dy; gFrame = fr; gTwoRows = two;
+    gVersion++;
 }
 
 + (void)hideInDock:(UIView *)dock {
@@ -119,7 +130,8 @@ static void MVDockPaste(MVItem *it) {
             b.act = a;
             [b setImage:[UIImage systemImageNamed:d[1] withConfiguration:cfg] forState:UIControlStateNormal];
             b.accessibilityLabel = d[0];
-            if ([a isEqualToString:@"fav"] || [a isEqualToString:@"snip"]) {
+            if (gFrame) { b.layer.cornerRadius = 8; b.layer.borderWidth = 1; }
+            if ([@[@"fav", @"snip", @"gom", @"pfolder"] containsObject:a]) {
                 b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
                 b.menu = [self _menuFor:a];
             } else if ([a isEqualToString:@"cursor"]) {
@@ -132,16 +144,31 @@ static void MVDockPaste(MVItem *it) {
         }
         objc_setAssociatedObject(row, kVerKey, @(gVersion), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGFloat h = MAX(CGRectGetHeight(left), [self _pointSize] + 14);
-    row.frame = CGRectMake(x0, CGRectGetMidY(left) - h / 2, x1 - x0, h);
-    // chia đều bề ngang: các icon căn giữa giữa hai nút của bàn phím
+    // ô mỗi icon: cỡ icon + lề; 2 dòng thì chia nửa số icon mỗi dòng
     NSUInteger n = row.subviews.count;
-    CGFloat w = n ? row.bounds.size.width / n : 0;
+    NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1, cols = (n + rows - 1) / MAX((NSUInteger)1, rows);
+    CGFloat cell = gPt + (gFrame ? 14 : 10);
+    CGFloat lineGap = 4;
+    CGFloat h = rows * cell + (rows - 1) * lineGap;
+    CGFloat y = CGRectGetMidY(left) - h / 2 + gDY;
+    y = MAX(0, MIN(y, dock.bounds.size.height - h));        // không ra ngoài khung bàn phím (ngoài khung thì chạm không ăn)
+    row.frame = CGRectMake(x0, y, x1 - x0, h);
+    CGFloat W = row.bounds.size.width;
+    // khoảng cách 0 = chia đều cả bề ngang; > 0 = giữ khoảng cách đó, cả cụm căn giữa
+    CGFloat slotW = gGap > 0 ? MIN(cell + gGap, W / MAX((NSUInteger)1, cols)) : W / MAX((NSUInteger)1, cols);
+    UIColor *line = [(tint ?: UIColor.labelColor) colorWithAlphaComponent:0.35];
     for (NSUInteger i = 0; i < n; i++) {
         MVDockButton *b = (MVDockButton *)row.subviews[i];
-        b.frame = CGRectMake(i * w, 0, w, h);
+        NSUInteger r = i / cols, c = i % cols;
+        NSUInteger inRow = MIN(cols, n - r * cols);          // dòng cuối có thể ít icon hơn: vẫn căn giữa
+        CGFloat start = (W - inRow * slotW) / 2;
+        CGFloat bw = gFrame ? MIN(slotW - 4, cell + 6) : slotW;
+        b.frame = CGRectMake(start + c * slotW + (slotW - bw) / 2, r * (cell + lineGap), bw, cell);
         b.tintColor = MVDockColor(b.act) ?: tint ?: UIColor.labelColor;
-        if (b.menu) b.menu = [self _menuFor:b.act];   // danh sách thư mục / câu mẫu mới nhất
+        if (gFrame) {
+            b.layer.borderColor = line.CGColor;
+            b.backgroundColor = [(tint ?: UIColor.labelColor) colorWithAlphaComponent:0.08];
+        }
     }
     row.hidden = NO;
     [dock bringSubviewToFront:row];
@@ -157,32 +184,75 @@ static void MVDockPaste(MVItem *it) {
         if (!acts.count) [acts addObject:[UIAction actionWithTitle:@"Chưa có câu mẫu (Cài đặt → Thanh nút → Mẫu)" image:nil identifier:nil handler:^(__kindof UIAction *x) {}]];
         return [UIMenu menuWithTitle:@"Câu mẫu" children:acts];
     }
-    // Lưu tin vừa chép vào thư mục: dựng menu lúc chạm (dữ liệu mới nhất)
-    UIDeferredMenuElement *el = [UIDeferredMenuElement elementWithProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
-        MVStore *st = MVDockStore();
-        MVItem *it = MVDockNewest(^BOOL(MVItem *x) { return YES; });
-        if (!st || !it) { done(@[[UIAction actionWithTitle:@"Chưa có dữ liệu — mở bảng CopyHTPN 1 lần trong app này" image:nil identifier:nil handler:^(__kindof UIAction *x) {}]]); return; }
-        NSString *head = it.title.length ? it.title : [[it.text ?: @"📷 Ảnh" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
-        if (head.length > 40) head = [[head substringToIndex:40] stringByAppendingString:@"…"];
-        NSMutableArray *groups = [NSMutableArray array];
-        for (MVFolder *g in st.folders) {
-            if (g.parentID.length) continue;
-            NSMutableArray *subs = [NSMutableArray array];
-            for (MVFolder *f in st.folders) if ([f.parentID isEqualToString:g.uid]) {
-                MVFolder *ff = f;
-                [subs addObject:[UIAction actionWithTitle:f.name image:nil identifier:nil handler:^(__kindof UIAction *x) { [st moveItem:it toFolder:ff]; }]];
-            }
-            MVFolder *gg = g;
-            UIAction *self_ = [UIAction actionWithTitle:subs.count ? [NSString stringWithFormat:@"Cho vào %@", g.name] : g.name
-                                                  image:[UIImage systemImageNamed:@"folder"] identifier:nil
-                                                handler:^(__kindof UIAction *x) { [st moveItem:it toFolder:gg]; }];
-            if (subs.count) { [subs insertObject:self_ atIndex:0]; [groups addObject:[UIMenu menuWithTitle:g.name image:[UIImage systemImageNamed:@"folder.fill"] identifier:nil options:0 children:subs]]; }
-            else [groups addObject:self_];
-        }
-        if (!groups.count) [groups addObject:[UIAction actionWithTitle:@"Chưa có thư mục" image:nil identifier:nil handler:^(__kindof UIAction *x) {}]];
-        done(@[[UIMenu menuWithTitle:[NSString stringWithFormat:@"Lưu: %@", head] image:nil identifier:nil options:UIMenuOptionsDisplayInline children:groups]]);
-    }];
+    // Lưu vào Thích / Gom tin gộp / Dán tin của thư mục: dựng menu lúc chạm (dữ liệu mới nhất)
+    void (^prov)(void (^)(NSArray<UIMenuElement *> *)) = ^(void (^done)(NSArray<UIMenuElement *> *)) { done([MVDockBar _folderMenu:a]); };
+    UIDeferredMenuElement *el;
+    if (@available(iOS 15.0, *)) el = [UIDeferredMenuElement elementWithUncachedProvider:prov];   // mỗi lần chạm đọc dữ liệu mới
+    else el = [UIDeferredMenuElement elementWithProvider:prov];
     return [UIMenu menuWithTitle:@"" children:@[el]];
+}
+
+static UIAction *MVDockInfo(NSString *t) { return [UIAction actionWithTitle:t image:nil identifier:nil handler:^(__kindof UIAction *x) {}]; }
+
+static NSString *MVDockHead(MVItem *it) {
+    NSString *h = it.title.length ? it.title : [[it.text.length ? it.text : @"📷 Ảnh" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] firstObject];
+    return h.length > 38 ? [[h substringToIndex:38] stringByAppendingString:@"…"] : h;
+}
+
+// cây thư mục (nhóm ▸ thư mục con); pick nhận thư mục được chọn
+static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFolder *)) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVFolder *g in [st childrenOfFolder:nil]) {
+        NSArray *kids = [st childrenOfFolder:g];
+        MVFolder *gg = g;
+        UIAction *own = [UIAction actionWithTitle:kids.count ? [NSString stringWithFormat:@"Chính %@", g.name] : g.name
+                                            image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(__kindof UIAction *x) { pick(gg); }];
+        if (!kids.count) { [out addObject:own]; continue; }
+        NSMutableArray *subs = [NSMutableArray arrayWithObject:own];
+        for (MVFolder *f in kids) { MVFolder *ff = f; [subs addObject:[UIAction actionWithTitle:f.name image:nil identifier:nil handler:^(__kindof UIAction *x) { pick(ff); }]]; }
+        [out addObject:[UIMenu menuWithTitle:g.name image:[UIImage systemImageNamed:@"folder.fill"] identifier:nil options:0 children:subs]];
+    }
+    if (!out.count) [out addObject:MVDockInfo(@"Chưa có thư mục")];
+    return out;
+}
+
++ (NSArray<UIMenuElement *> *)_folderMenu:(NSString *)a {
+    MVStore *st = MVDockStore();
+    if (!st) return @[MVDockInfo(@"Chưa có dữ liệu — mở bảng CopyHTPN 1 lần trong app này")];
+    if ([a isEqualToString:@"pfolder"]) {   // dán tin mới nhất của thư mục (nhóm: gồm cả thư mục con)
+        NSArray *tree = MVDockFolderTree(st, ^(MVFolder *f) {
+            NSMutableSet *ids = [NSMutableSet setWithObject:f.uid];
+            for (MVFolder *c in [st childrenOfFolder:f]) [ids addObject:c.uid];
+            MVItem *it = MVDockNewest(^BOOL(MVItem *x) { return x.folderID && [ids containsObject:x.folderID]; });
+            if (it) MVDockPaste(it);
+            else [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning];
+        });
+        return @[[UIMenu menuWithTitle:@"Dán tin mới nhất của thư mục" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:tree]];
+    }
+    BOOL gom = [a isEqualToString:@"gom"];
+    MVItem *it = gom ? MVDockNewest(^BOOL(MVItem *x) { return x.isBundle; }) : MVDockNewest(^BOOL(MVItem *x) { return YES; });
+    if (!it) return @[MVDockInfo(gom ? @"Chưa có tin gộp — dùng icon Gộp chữ + ảnh trước" : @"Chưa có tin nào")];
+    void (^put)(MVFolder *) = ^(MVFolder *f) {
+        if (gom) [MVAutoSort moveItem:it toFolder:f]; else [st moveItem:it toFolder:f];
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    };
+    NSMutableArray *top = [NSMutableArray array];
+    // gợi ý giống lúc gom trong bảng: theo từ khoá thư mục (✨ … %), không có thì theo tên thư mục trong tin
+    NSArray *sugs = it.text.length ? [MVAutoSort suggestionsFor:it limit:3] : @[];
+    for (NSDictionary *g in sugs) {
+        MVFolder *f = g[@"folder"];
+        if (![f isKindOfClass:MVFolder.class]) continue;
+        [top addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"✨ %@  ·  %@%%", f.name, g[@"score"]] image:nil identifier:nil handler:^(__kindof UIAction *x) { put(f); }]];
+    }
+    if (!top.count) {
+        MVFolder *sug = [st suggestedFolderForItem:it];
+        if (sug) [top addObject:[UIAction actionWithTitle:[@"✨ Gợi ý: " stringByAppendingString:sug.name] image:nil identifier:nil handler:^(__kindof UIAction *x) { put(sug); }]];
+    }
+    NSMutableArray *all = [NSMutableArray array];
+    NSString *title = [NSString stringWithFormat:@"%@: %@", gom ? @"Gom" : @"Lưu", MVDockHead(it)];
+    if (top.count) [all addObject:[UIMenu menuWithTitle:title image:nil identifier:nil options:UIMenuOptionsDisplayInline children:top]];
+    [all addObject:[UIMenu menuWithTitle:top.count ? @"Thư mục khác" : title image:nil identifier:nil options:UIMenuOptionsDisplayInline children:MVDockFolderTree(st, put)]];
+    return all;
 }
 
 #pragma mark - Chạm
@@ -214,6 +284,15 @@ static void MVDockPaste(MVItem *it) {
             if ([l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) [keep addObject:l];
         NSString *clean = [keep componentsJoinedByString:@"\n"];
         if (![clean isEqualToString:t]) [ti replaceRange:all withText:clean];
+        return;
+    }
+    if ([a isEqualToString:@"merge"]) {      // gộp tin chữ mới nhất + tin ảnh mới nhất thành 1 tin
+        if (!MVDockStore()) { [MVKeyBar performAction:@"ls"]; return; }
+        MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && !x.isBundle && x.text.length; });
+        MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
+        if (!t || !im) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
+        [[MVStore shared] attachImagesOf:im toItem:t];
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         return;
     }
     // dán tin từ lịch sử / Thích

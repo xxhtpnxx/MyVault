@@ -242,7 +242,11 @@ static void MVLoadPrefs(void) {
         if (!td) notify_register_check(kMVNotifyDockOrder, &td);
         NSArray *dk = MVPref(@"dockIcons", MVDockDefaultOrder());
         if (![dk isKindOfClass:NSArray.class] || dk.count < 1) dk = MVDockDefaultOrder();
-        notify_set_state(td, MVEncodeDock(dk, [MVPref(@"dockIconSize", @1) integerValue], [MVPref(@"dockBar", @YES) boolValue]));
+        notify_set_state(td, MVEncodeDock(dk, 1, [MVPref(@"dockBar", @YES) boolValue]));
+        static int tl;
+        if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
+        notify_set_state(tl, MVEncodeDockLayout([MVPref(@"dockIconPt", @18) doubleValue], [MVPref(@"dockIconGap", @0) doubleValue], [MVPref(@"dockOffsetY", @0) doubleValue],
+                                               [MVPref(@"dockFrame", @NO) boolValue], [MVPref(@"dockRows", @1) integerValue] == 2));
     }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
@@ -686,6 +690,10 @@ static void MVReadKBState(void) {
         static int td; uint64_t dv = 0;
         if (!td) notify_register_check(kMVNotifyDockOrder, &td);
         notify_get_state(td, &dv);
+        static int tl; uint64_t lv = 0;
+        if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
+        notify_get_state(tl, &lv);
+        [MVDockBar setLayout:lv];
         [MVDockBar setState:dv];
     }
     [MVKeyBar setButtonWidth:(int)((gKBState >> 60) & 7)];

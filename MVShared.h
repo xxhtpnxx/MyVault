@@ -425,6 +425,9 @@ static inline NSArray<NSString *> *MVKeyBarDefaultOrder(void) { return @[@"ls", 
 static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
     return @[@[@"Dán tin ảnh gần nhất", @"photo.on.rectangle", @"pimg"],
              @[@"Dán tin chữ gần nhất", @"text.alignleft", @"ptext"],
+             @[@"Gộp tin chữ mới nhất + ảnh mới nhất", @"link", @"merge"],
+             @[@"Gom tin gộp mới nhất vào thư mục (có gợi ý)", @"tray.and.arrow.down.fill", @"gom"],
+             @[@"Dán tin mới nhất của 1 thư mục", @"folder.fill", @"pfolder"],
              @[@"Dán lại (bộ nhớ tạm)", @"arrow.triangle.2.circlepath", @"again"],
              @[@"Dán SĐT của mình", @"phone.fill", @"myphone"],
              @[@"Script chống trùng (tự chọn CC / NC)", @"dice.fill", @"scr"],
@@ -446,6 +449,12 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"]];
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
+#define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20
+// … | khung quanh icon << 21 | 2 dòng << 22
+static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, BOOL frame, BOOL twoRows) {
+    uint64_t p = (uint64_t)MAX(8, MIN(63, lround(pt))), g = (uint64_t)MAX(0, MIN(63, lround(gap))), y = (uint64_t)MAX(0, MIN(63, lround(dy) + 32));
+    return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22);
+}
 #define kMVNotifyDockOrder "com.htpn.copyhtpn/dockorder"   // state: 10 ô × 5 bit (mã+1) | cỡ << 50 (3 bit) | tắt << 53
 static inline uint64_t MVEncodeDock(NSArray *ids, NSInteger size, BOOL on) {
     NSArray *all = MVDockAllButtons(); uint64_t v = 0; int slot = 0;

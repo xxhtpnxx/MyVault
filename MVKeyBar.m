@@ -971,9 +971,35 @@ static NSString *gSnippetsSB;
 }
 
 + (void)_tap:(UIButton *)b {
-    NSString *act = [self _buttons][b.tag][2];
-    UIApplication *app = UIApplication.sharedApplication;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self performAction:[self _buttons][b.tag][2]];
+}
+
+#pragma mark - Dùng chung cho dải icon chân bàn phím
+
++ (NSArray<NSString *> *)snippets { return [self _snippets]; }
++ (void)insertText:(NSString *)text { [self _insert:text]; }
++ (UIResponder *)currentResponder { return [self _responder]; }
++ (void)clearField {
+    UIResponder *r = [self _responder];
+    if (![r conformsToProtocol:@protocol(UITextInput)]) return;
+    id<UITextInput> ti = (id<UITextInput>)r;
+    UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+    if (all) [ti replaceRange:all withText:@""];
+}
+// script chống trùng: tin chung cư / căn hộ → script CC, còn lại → NC
++ (void)runScriptAuto {
+    NSString *t = [self _fieldText:NULL input:NULL];
+    if (![t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) t = [UIPasteboard generalPasteboard].string ?: @"";
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bcc\\b|studio|duplex|penthouse|officetel"
+                                                             options:NSRegularExpressionCaseInsensitive error:nil];
+    BOOL cc = t.length && [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)] != nil;
+    [self _runScript:cc];
+}
+
++ (void)performAction:(NSString *)act {
+    UIApplication *app = UIApplication.sharedApplication;
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }
@@ -986,6 +1012,7 @@ static NSString *gSnippetsSB;
     else if ([act isEqualToString:@"tag"]) [self _tag];
     else if ([act isEqualToString:@"ai"]) [self _ai];
     else if ([act isEqualToString:@"can"]) [self _can];
+    else if ([act isEqualToString:@"clear"]) [self clearField];
     else {
         UIResponder *r = [self _responder];
         if ([act isEqualToString:@"undo"]) { [r.undoManager undo]; return; }

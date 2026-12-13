@@ -3748,6 +3748,76 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Hàng icon (chỉ hình) ở chân bàn phím, giữa nút 😊 và nút CopyHTPN. Chọn 2–10 icon trong 21 chức năng: dán tin ảnh / tin chữ / tin gộp gần nhất, dán lại, SĐT của mình, script chống trùng, hoàn tác, xoá ô, tìm, lưu vào Thích, kéo con trỏ, câu mẫu, xuống dòng… Các icon tự chia đều, căn giữa.</string>
+			<key>label</key>
+			<string>Icon chân bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockBar</string>
+			<key>label</key>
+			<string>Hiện icon chân bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockIconSize</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Nhỏ</string>
+				<string>Vừa</string>
+				<string>Lớn</string>
+				<string>Rất lớn</string>
+				<string>To nhất</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVDockOrderController</string>
+			<key>iconColor</key>
+			<string>FF9F0A</string>
+			<key>label</key>
+			<string>Chọn / sắp xếp icon (2–10)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>square.grid.3x1.below.line.grid.1x2</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
 			<key>label</key>
 			<string>Bàn phím</string>

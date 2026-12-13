@@ -421,6 +421,51 @@ static inline NSArray<NSString *> *MVDecodeKeyBarOrder(uint64_t v) {
 }
 static inline NSArray<NSString *> *MVKeyBarDefaultOrder(void) { return @[@"ls", @"yt", @"kho", @"cc", @"nc", @"paste", @"all", @"copy", @"clear", @"hide"]; }
 
+// Dải icon chân bàn phím (giữa nút 😊 và nút CopyHTPN): chỉ hình, 2–10 icon, căn giữa
+static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
+    return @[@[@"Dán tin ảnh gần nhất", @"photo.on.rectangle", @"pimg"],
+             @[@"Dán tin chữ gần nhất", @"text.alignleft", @"ptext"],
+             @[@"Dán lại (bộ nhớ tạm)", @"arrow.triangle.2.circlepath", @"again"],
+             @[@"Dán SĐT của mình", @"phone.fill", @"myphone"],
+             @[@"Script chống trùng (tự chọn CC / NC)", @"dice.fill", @"scr"],
+             @[@"Hoàn tác", @"arrow.uturn.backward", @"undo"],
+             @[@"Xoá cả ô", @"eraser.fill", @"clear"],
+             @[@"Mở bảng ở ô tìm", @"magnifyingglass", @"search"],
+             @[@"Lưu tin vừa chép vào Thích", @"star.fill", @"fav"],
+             @[@"Mở Kho", @"shippingbox.fill", @"kho"],
+             @[@"Kéo con trỏ (giữ rồi vuốt)", @"arrow.left.and.right", @"cursor"],
+             @[@"Dán tin gộp gần nhất", @"doc.richtext", @"bundle"],
+             @[@"Câu mẫu", @"text.bubble.fill", @"snip"],
+             @[@"Chọn hết", @"selection.pin.in.out", @"all"],
+             @[@"Chép cả ô", @"doc.on.doc.fill", @"copyall"],
+             @[@"Mở Lịch sử", @"clock.arrow.circlepath", @"ls"],
+             @[@"Mở Thích", @"star.circle.fill", @"yt"],
+             @[@"Dán tin kế tiếp trong Thích", @"forward.end.fill", @"next"],
+             @[@"Xoá dòng trống trong ô", @"line.3.horizontal.decrease", @"clean"],
+             @[@"Xuống dòng (không gửi)", @"return", @"newline"],
+             @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"]];
+}
+static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
+#define kMVNotifyDockOrder "com.htpn.copyhtpn/dockorder"   // state: 10 ô × 5 bit (mã+1) | cỡ << 50 (3 bit) | tắt << 53
+static inline uint64_t MVEncodeDock(NSArray *ids, NSInteger size, BOOL on) {
+    NSArray *all = MVDockAllButtons(); uint64_t v = 0; int slot = 0;
+    for (NSString *x in ids) {
+        if (slot >= 10) break;
+        NSUInteger k = NSNotFound;
+        for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
+        if (k == NSNotFound) continue;
+        v |= (uint64_t)(k + 1) << (5 * slot++);
+    }
+    v |= (uint64_t)(MAX(0, MIN(7, size)) & 7) << 50;
+    if (!on) v |= 1ULL << 53;
+    return v;
+}
+static inline NSArray<NSString *> *MVDecodeDock(uint64_t v) {
+    NSArray *all = MVDockAllButtons(); NSMutableArray *o = [NSMutableArray array];
+    for (int s = 0; s < 10; s++) { NSUInteger k = (v >> (5 * s)) & 0x1F; if (!k) break; if (k <= all.count) [o addObject:all[k - 1][2]]; }
+    return o.count ? o : MVDockDefaultOrder();
+}
+
 static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorBg", @"kbColorBtn", @"kbColorBorder", @"kbColorText"]; }
 #define kMVNotifyKBColors1 "com.htpn.copyhtpn/kbcolors1"   // state: nền thanh | nền nút << 32 (mỗi màu 0x01RRGGBB, 0 = theo bảng màu)
 #define kMVNotifyKBColors2 "com.htpn.copyhtpn/kbcolors2"   // state: viền | chữ << 32

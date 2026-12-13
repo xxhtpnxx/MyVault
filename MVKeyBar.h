@@ -27,4 +27,11 @@
 + (void)set3DSettings:(NSDictionary *)d;   // SpringBoard
 + (void)reload3D;
 + (NSArray<NSNumber *> *)encode3D:(NSDictionary *)d;   // SpringBoard: 4 trạng thái notify   // 0 giống bàn phím (3D), 1 phẳng
+// dải icon chân bàn phím dùng chung các thao tác của thanh nút
++ (void)performAction:(NSString *)act;     // ls yt kho paste all copy cc nc hide clear tag ai can undo redo left right top
++ (NSArray<NSString *> *)snippets;
++ (void)insertText:(NSString *)text;
++ (UIResponder *)currentResponder;
++ (void)clearField;
++ (void)runScriptAuto;
 @end

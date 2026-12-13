@@ -550,6 +550,13 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
     UITableView *_tv;
     NSMutableArray<NSString *> *_on, *_off;
 }
++ (NSArray *)_all { return MVKeyBarAllButtons(); }
++ (NSArray *)_def { return MVKeyBarDefaultOrder(); }
++ (NSString *)_key { return @"keyBarOrder"; }
++ (NSUInteger)_min { return 1; }
++ (NSUInteger)_max { return 15; }
++ (NSString *)_title { return @"Sắp xếp nút"; }
++ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)n, (unsigned long)((n + 1) / 2)]; }
 - (void)loadView {
     _tv = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     _tv.dataSource = self; _tv.delegate = self;
@@ -559,27 +566,27 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Sắp xếp nút";
-    NSArray *ord = MVPrefValue(@"keyBarOrder");
-    if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = MVKeyBarDefaultOrder();
+    self.title = [self.class _title];
+    NSArray *ord = MVPrefValue([self.class _key]);
+    if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = [self.class _def];
     _on = [ord mutableCopy];
     _off = [NSMutableArray array];
-    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    for (NSArray *d in [self.class _all]) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Mặc định" style:UIBarButtonItemStylePlain target:self action:@selector(_reset)];
 }
 - (void)_reset {
-    _on = [MVKeyBarDefaultOrder() mutableCopy];
+    _on = [[self.class _def] mutableCopy];
     _off = [NSMutableArray array];
-    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    for (NSArray *d in [self.class _all]) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
     [self _save];
 }
 - (void)_save {
-    CFPreferencesSetAppValue(CFSTR("keyBarOrder"), (__bridge CFArrayRef)_on, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesSetAppValue((__bridge CFStringRef)[self.class _key], (__bridge CFArrayRef)_on, (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     notify_post(kMVNotifyPrefs);
     [_tv reloadData];
 }
-static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) if ([d[2] isEqualToString:x]) return d; return nil; }
+static NSArray *MVKBDefIn(NSArray *all, NSString *x) { for (NSArray *d in all) if ([d[2] isEqualToString:x]) return d; return @[x, @"questionmark", x]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _on.count : _off.count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
@@ -587,25 +594,25 @@ static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 1) return nil;
-    return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)((_on.count + 1) / 2)];
+    return [self.class _footer:_on.count];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"k"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"k"];
     NSString *x = (ip.section == 0 ? _on : _off)[ip.row];
-    NSArray *d = MVKBDef(x);
+    NSArray *d = MVKBDefIn([self.class _all], x);
     c.textLabel.text = ip.section == 0 ? [NSString stringWithFormat:@"%ld.  %@", (long)ip.row + 1, d[0]] : d[0];
     c.imageView.image = [UIImage systemImageNamed:d[1]];
     c.imageView.tintColor = ip.section == 0 ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
     return c;
 }
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
-    return ip.section == 0 ? (_on.count > 1 ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
-                           : (_on.count < 15 ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
+    return ip.section == 0 ? (_on.count > [self.class _min] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
+                           : (_on.count < [self.class _max] ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
 }
 - (NSString *)tableView:(UITableView *)tv titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return @"Ẩn"; }
 - (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
-    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > 1) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
-    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < 15) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
+    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > [self.class _min]) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
+    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < [self.class _max]) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
     [self _save];
 }
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0; }
@@ -620,6 +627,19 @@ static NSArray *MVKBDef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
     dispatch_async(dispatch_get_main_queue(), ^{ [self _save]; });
 }
 - (BOOL)tableView:(UITableView *)tv shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)ip { return YES; }
+@end
+
+// Icon chân bàn phím: cùng cách chọn / sắp xếp, 2–10 icon
+@interface MVDockOrderController : MVKeyOrderController
+@end
+@implementation MVDockOrderController
++ (NSArray *)_all { return MVDockAllButtons(); }
++ (NSArray *)_def { return MVDockDefaultOrder(); }
++ (NSString *)_key { return @"dockIcons"; }
++ (NSUInteger)_min { return 2; }
++ (NSUInteger)_max { return 10; }
++ (NSString *)_title { return @"Icon chân bàn phím"; }
++ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Đang hiện %lu icon (2–10), chia đều giữa nút 😊 và nút CopyHTPN. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)n]; }
 @end
 
 @interface MVSnippetsController : PSViewController <UITableViewDataSource, UITableViewDelegate>

@@ -175,36 +175,43 @@ static NSSet<NSString *> *MVPrivateKeys(void) {
 @interface MVKeyOrderPanel : UITableViewController
 @property (nonatomic, copy) NSArray<NSString *> *order;
 @property (nonatomic, copy) void (^onSave)(NSArray<NSString *> *order);
+@property (nonatomic) BOOL dock;   // YES = icon chân bàn phím (2–10), NO = thanh nút (1–15)
 @end
 @implementation MVKeyOrderPanel {
     NSMutableArray<NSString *> *_on, *_off;
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (NSArray *)_all { return self.dock ? MVDockAllButtons() : MVKeyBarAllButtons(); }
+- (NSArray *)_def { return self.dock ? MVDockDefaultOrder() : MVKeyBarDefaultOrder(); }
+- (NSUInteger)_min { return self.dock ? 2 : 1; }
+- (NSUInteger)_max { return self.dock ? 10 : 15; }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Sắp xếp nút";
+    self.title = self.dock ? @"Icon chân bàn phím" : @"Sắp xếp nút";
     self.tableView.backgroundColor = MVColorCard;
     _on = [self.order mutableCopy];
     _off = [NSMutableArray array];
-    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    for (NSArray *d in [self _all]) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
     self.tableView.editing = YES;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Mặc định" style:UIBarButtonItemStylePlain target:self action:@selector(_reset)];
 }
 - (void)_reset {
-    _on = [MVKeyBarDefaultOrder() mutableCopy];
+    _on = [[self _def] mutableCopy];
     _off = [NSMutableArray array];
-    for (NSArray *d in MVKeyBarAllButtons()) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
+    for (NSArray *d in [self _all]) if (![_on containsObject:d[2]]) [_off addObject:d[2]];
     [self _save];
 }
 - (void)_save { if (self.onSave) self.onSave([_on copy]); [self.tableView reloadData]; }
-static NSArray *MVKODef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) if ([d[2] isEqualToString:x]) return d; return @[x, @"questionmark", x]; }
+static NSArray *MVKODef(NSString *x) { for (NSArray *d in [MVKeyBarAllButtons() arrayByAddingObjectsFromArray:MVDockAllButtons()]) if ([d[2] isEqualToString:x]) return d; return @[x, @"questionmark", x]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _on.count : _off.count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     return s == 0 ? [NSString stringWithFormat:@"Đang hiện · %lu nút", (unsigned long)_on.count] : @"Nút khác — chạm ＋ để thêm";
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return s == 0 ? [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)((_on.count + 1) / 2)] : nil;
+    if (s != 0) return nil;
+    if (self.dock) return [NSString stringWithFormat:@"Đang hiện %lu icon (2–10), chia đều giữa nút 😊 và nút CopyHTPN. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)_on.count];
+    return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)((_on.count + 1) / 2)];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -216,13 +223,13 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in MVKeyBarAllButtons()) 
     return c;
 }
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tv editingStyleForRowAtIndexPath:(NSIndexPath *)ip {
-    return ip.section == 0 ? (_on.count > 1 ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
-                           : (_on.count < 15 ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
+    return ip.section == 0 ? (_on.count > [self _min] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone)
+                           : (_on.count < [self _max] ? UITableViewCellEditingStyleInsert : UITableViewCellEditingStyleNone);
 }
 - (NSString *)tableView:(UITableView *)tv titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return @"Ẩn"; }
 - (void)tableView:(UITableView *)tv commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
-    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > 1) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
-    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < 15) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
+    if (st == UITableViewCellEditingStyleDelete && ip.section == 0 && _on.count > [self _min]) { [_off insertObject:_on[ip.row] atIndex:0]; [_on removeObjectAtIndex:ip.row]; }
+    else if (st == UITableViewCellEditingStyleInsert && ip.section == 1 && _on.count < [self _max]) { [_on addObject:_off[ip.row]]; [_off removeObjectAtIndex:ip.row]; }
     [self _save];
 }
 - (BOOL)tableView:(UITableView *)tv canMoveRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0; }
@@ -565,6 +572,16 @@ static NSString *MVSliderText(double v) {
         id raw = _values[@"keyBarSnippets"];
         k.raw = [raw isKindOfClass:NSString.class] && [raw length] ? raw : MVKeyBarDefaultSnippets();
         k.onSave = ^(NSString *r) { [ws _set:r for:@{ @"key": @"keyBarSnippets" }]; };
+        if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
+        else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
+        return;
+    }
+    if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVDockOrderController"]) {
+        MVKeyOrderPanel *k = [MVKeyOrderPanel new];
+        k.dock = YES;
+        NSArray *ord = _values[@"dockIcons"];
+        k.order = [ord isKindOfClass:NSArray.class] && ord.count >= 2 ? ord : MVDockDefaultOrder();
+        k.onSave = ^(NSArray *o) { [ws _set:o for:@{ @"key": @"dockIcons" }]; };
         if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
         else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
         return;

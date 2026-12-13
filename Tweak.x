@@ -16,6 +16,7 @@
 #import "MVAutoSort.h"
 #import "MVKhach.h"
 #import "MVKeyBar.h"
+#import "MVDockBar.h"
 #import "MVToast.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
@@ -235,6 +236,13 @@ static void MVLoadPrefs(void) {
         notify_set_state(to, MVEncodeKeyBarOrder(ord));
         [MVKeyBar setOrder:ord];
         [MVKeyBar setSnippets:MVPref(@"keyBarSnippets", MVKeyBarDefaultSnippets())];
+    }
+    {   // dải icon chân bàn phím: icon (2–10) + cỡ + bật/tắt
+        static int td;
+        if (!td) notify_register_check(kMVNotifyDockOrder, &td);
+        NSArray *dk = MVPref(@"dockIcons", MVDockDefaultOrder());
+        if (![dk isKindOfClass:NSArray.class] || dk.count < 1) dk = MVDockDefaultOrder();
+        notify_set_state(td, MVEncodeDock(dk, [MVPref(@"dockIconSize", @1) integerValue], [MVPref(@"dockBar", @YES) boolValue]));
     }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];
@@ -674,6 +682,12 @@ static void MVReadKBState(void) {
         notify_get_state(to, &ov);
         if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov)];
     }
+    {   // dải icon chân bàn phím
+        static int td; uint64_t dv = 0;
+        if (!td) notify_register_check(kMVNotifyDockOrder, &td);
+        notify_get_state(td, &dv);
+        [MVDockBar setState:dv];
+    }
     [MVKeyBar setButtonWidth:(int)((gKBState >> 60) & 7)];
     {
         static int t1, t2; uint64_t a = 0, b = 0;
@@ -1026,7 +1040,12 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
     // Restore the mic unless we are replacing it
     if (mic && mode != MVKeyboardModeReplaceMic) { mic.alpha = 1; mic.userInteractionEnabled = YES; }
 
-    if (mode == MVKeyboardModeOff) { mine.hidden = YES; return; }
+    CGRect leftF = left ? [left convertRect:left.bounds toView:self] : CGRectZero;
+    if (mode == MVKeyboardModeOff) {
+        mine.hidden = YES;
+        if (left) [MVDockBar layoutInDock:self left:leftF rightX:(mic ? [mic convertRect:mic.bounds toView:self].origin.x : self.bounds.size.width - CGRectGetMaxX(leftF)) tint:left.tintColor];
+        return;
+    }
 
     CGRect slot;
     if (mic) {
@@ -1037,6 +1056,7 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
         slot = CGRectMake(self.bounds.size.width - CGRectGetMaxX(lf), lf.origin.y, lf.size.width, lf.size.height);
     } else {
         mine.hidden = YES;
+        [MVDockBar hideInDock:self];
         return;
     }
 
@@ -1068,6 +1088,10 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
     [mine setImage:MVKeyboardIcon(MVKBIconSize(gKBState), MVKBIconStyle(gKBState)) forState:UIControlStateNormal];
     mine.hidden = NO;
     [self bringSubviewToFront:mine];
+    // dải icon chân bàn phím: giữa nút trái và nút CopyHTPN (hoặc micro nếu nút nằm cạnh micro)
+    CGFloat rx = mine.frame.origin.x;
+    if (mic && mode != MVKeyboardModeReplaceMic) rx = MIN(rx, slot.origin.x);
+    [MVDockBar layoutInDock:self left:leftF rightX:rx tint:left.tintColor];
 }
 %end
 

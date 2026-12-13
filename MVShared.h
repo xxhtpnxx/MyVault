@@ -450,10 +450,11 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20
-// … | khung quanh icon << 21 | 2 dòng << 22
-static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, BOOL frame, BOOL twoRows) {
-    uint64_t p = (uint64_t)MAX(8, MIN(63, lround(pt))), g = (uint64_t)MAX(0, MIN(63, lround(gap))), y = (uint64_t)MAX(0, MIN(63, lround(dy) + 32));
-    return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22);
+// … | khung quanh icon << 21 | 2 dòng << 22 | bề ngang ô << 23 (7 bit, 0 = tự động) | chiều cao ô << 30 (7 bit)
+static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, BOOL frame, BOOL twoRows, CGFloat boxW, CGFloat boxH) {
+    uint64_t p = (uint64_t)MAX(2, MIN(63, lround(pt))), g = (uint64_t)MAX(0, MIN(63, lround(gap))), y = (uint64_t)MAX(0, MIN(63, lround(dy) + 32));
+    uint64_t w = (uint64_t)MAX(0, MIN(127, lround(boxW))), h = (uint64_t)MAX(0, MIN(127, lround(boxH)));
+    return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22) | (w << 23) | (h << 30);
 }
 #define kMVNotifyDockOrder "com.htpn.copyhtpn/dockorder"   // state: 10 ô × 5 bit (mã+1) | cỡ << 50 (3 bit) | tắt << 53
 static inline uint64_t MVEncodeDock(NSArray *ids, NSInteger size, BOOL on) {

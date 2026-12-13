@@ -16,6 +16,7 @@ static NSUInteger gVersion = 1;            // đổi cài đặt -> dựng lại
 static NSInteger gNextIdx = 0;             // "Dán tin kế tiếp trong Thích"
 static CGFloat gPt = 18, gGap = 0, gDY = 0;   // cỡ icon · khoảng cách (0 = chia đều) · lên xuống
 static BOOL gFrame = NO, gTwoRows = NO;       // khung quanh icon · 2 dòng
+static CGFloat gBoxW = 0, gBoxH = 0;          // cỡ ô icon ngang / dọc (0 = tự động)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
 
@@ -99,8 +100,9 @@ static void MVDockPaste(MVItem *it) {
     if (!((v >> 20) & 1)) return;   // chưa có cài đặt: giữ mặc định
     CGFloat pt = v & 0x3F, gap = (v >> 6) & 0x3F, dy = (CGFloat)((NSInteger)((v >> 12) & 0x3F) - 32);
     BOOL fr = (v >> 21) & 1, two = (v >> 22) & 1;
-    if (pt == gPt && gap == gGap && dy == gDY && fr == gFrame && two == gTwoRows) return;
-    gPt = pt; gGap = gap; gDY = dy; gFrame = fr; gTwoRows = two;
+    CGFloat bw = (v >> 23) & 0x7F, bh = (v >> 30) & 0x7F;
+    if (pt == gPt && gap == gGap && dy == gDY && fr == gFrame && two == gTwoRows && bw == gBoxW && bh == gBoxH) return;
+    gPt = pt; gGap = gap; gDY = dy; gFrame = fr; gTwoRows = two; gBoxW = bw; gBoxH = bh;
     gVersion++;
 }
 
@@ -147,7 +149,8 @@ static void MVDockPaste(MVItem *it) {
     // ô mỗi icon: cỡ icon + lề; 2 dòng thì chia nửa số icon mỗi dòng
     NSUInteger n = row.subviews.count;
     NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1, cols = (n + rows - 1) / MAX((NSUInteger)1, rows);
-    CGFloat cell = gPt + (gFrame ? 14 : 10);
+    CGFloat cell = gBoxH > 0 ? gBoxH : MAX(gPt + (gFrame ? 14 : 10), 16);   // chiều cao ô
+    CGFloat cellW = gBoxW > 0 ? gBoxW : (gFrame ? cell + 6 : 0);           // bề ngang ô (0 = cả phần chia)
     CGFloat lineGap = 4;
     CGFloat h = rows * cell + (rows - 1) * lineGap;
     CGFloat y = CGRectGetMidY(left) - h / 2 + gDY;
@@ -155,14 +158,15 @@ static void MVDockPaste(MVItem *it) {
     row.frame = CGRectMake(x0, y, x1 - x0, h);
     CGFloat W = row.bounds.size.width;
     // khoảng cách 0 = chia đều cả bề ngang; > 0 = giữ khoảng cách đó, cả cụm căn giữa
-    CGFloat slotW = gGap > 0 ? MIN(cell + gGap, W / MAX((NSUInteger)1, cols)) : W / MAX((NSUInteger)1, cols);
+    CGFloat baseW = cellW > 0 ? cellW : cell;
+    CGFloat slotW = gGap > 0 ? MIN(baseW + gGap, W / MAX((NSUInteger)1, cols)) : W / MAX((NSUInteger)1, cols);
     UIColor *line = [(tint ?: UIColor.labelColor) colorWithAlphaComponent:0.35];
     for (NSUInteger i = 0; i < n; i++) {
         MVDockButton *b = (MVDockButton *)row.subviews[i];
         NSUInteger r = i / cols, c = i % cols;
         NSUInteger inRow = MIN(cols, n - r * cols);          // dòng cuối có thể ít icon hơn: vẫn căn giữa
         CGFloat start = (W - inRow * slotW) / 2;
-        CGFloat bw = gFrame ? MIN(slotW - 4, cell + 6) : slotW;
+        CGFloat bw = cellW > 0 ? MIN(slotW - (gGap > 0 ? 0 : 2), cellW) : slotW;
         b.frame = CGRectMake(start + c * slotW + (slotW - bw) / 2, r * (cell + lineGap), bw, cell);
         b.tintColor = MVDockColor(b.act) ?: tint ?: UIColor.labelColor;
         if (gFrame) {
@@ -171,7 +175,15 @@ static void MVDockPaste(MVItem *it) {
         }
     }
     row.hidden = NO;
+    // luôn nằm trên cùng: không bị bóng đổ / nền của bàn phím tuỳ biến (BroadHTPN…) che
+    row.layer.zPosition = 10000;
     [dock bringSubviewToFront:row];
+    dock.layer.zPosition = MAX(dock.layer.zPosition, 1000);
+    UIView *up = dock.superview;
+    for (int k = 0; up && k < 2 && ![up isKindOfClass:UIWindow.class]; k++, up = up.superview) {
+        // chỉ đổi thứ tự vẽ (zPosition), không đổi thứ tự nhận chạm của các lớp bàn phím
+        if (up.superview && ![up.superview isKindOfClass:UIWindow.class]) up.layer.zPosition = MAX(up.layer.zPosition, 1000);
+    }
 }
 
 #pragma mark - Menu (Lưu vào Thích, Câu mẫu)

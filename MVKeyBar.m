@@ -190,6 +190,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 
 @interface MVKB3DButton : UIButton
 @property (nonatomic) BOOL deco;
+@property (nonatomic) CGFloat cornerOverride;   // >= 0: bo góc riêng (pt), < 0: theo cài đặt 3D
 @end
 @implementation MVKB3DButton {
     CALayer *_shadow;
@@ -240,7 +241,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     BOOL p = self.highlighted;
     CGRect b = self.bounds;
     CGRect shape = CGRectMake(0, 0, b.size.width, b.size.height - kDepth);
-    CGFloat r = shape.size.height / 2 * MVKB3DNum(@"kb3dRound", 100) / 100.0;
+    CGFloat r = _cornerOverride >= 0 ? MIN(_cornerOverride, shape.size.height / 2)
+                                     : shape.size.height / 2 * MVKB3DNum(@"kb3dRound", 100) / 100.0;
     CGFloat conc = MVKB3DNum(@"kb3dConcave", 70) / 100.0, shad = MVKB3DNum(@"kb3dShadow", 90) / 100.0;
     CGRect baseR = CGRectOffset(shape, 0, kDepth);
     _shadow.frame = baseR;
@@ -981,8 +983,16 @@ static NSString *gSnippetsSB;
 // nút tròn 3D cho dải icon chân bàn phím: cùng cách vẽ + cùng cài đặt phím 3D của thanh nút
 + (UIButton *)make3DButton {
     MVKB3DButton *b = [MVKB3DButton buttonWithType:UIButtonTypeSystem];
+    b.cornerOverride = -1;
     b.deco = YES;
     return b;
+}
++ (void)set3DButton:(UIButton *)b corner:(CGFloat)r {
+    if (![b isKindOfClass:MVKB3DButton.class]) return;
+    MVKB3DButton *k = (MVKB3DButton *)b;
+    if (k.cornerOverride == r) return;
+    k.cornerOverride = r;
+    [k setNeedsLayout];
 }
 + (CGFloat)depth3D { return kDepth; }
 + (void)insertText:(NSString *)text { [self _insert:text]; }

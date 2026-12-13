@@ -3866,6 +3866,7 @@
 				<string>Tròn · nền tối</string>
 				<string>Tròn · nền màu</string>
 				<string>Tròn · 3D (như thanh nút)</string>
+				<string>Chữ nhật · 3D (như thanh nút)</string>
 			</array>
 			<key>validValues</key>
 			<array>
@@ -3876,6 +3877,7 @@
 				<integer>4</integer>
 				<integer>5</integer>
 				<integer>6</integer>
+				<integer>7</integer>
 			</array>
 		</dict>
 		<dict>
@@ -4006,7 +4008,35 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Icon chân bàn phím · bề ngang ô (pt) — 0 = tự động</string>
+			<string>Icon chân bàn phím · bo góc nút chữ nhật 3D (pt) — 0 = theo phím 3D</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockRadius</string>
+			<key>max</key>
+			<real>30.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · bề ngang ô / nút chữ nhật (pt) — 0 = tự động</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>
@@ -4034,7 +4064,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Icon chân bàn phím · chiều cao ô (pt) — 0 = tự động</string>
+			<string>Icon chân bàn phím · chiều cao ô / nút chữ nhật (pt) — 0 = tự động</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>

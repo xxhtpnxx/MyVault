@@ -25,6 +25,7 @@ static CGFloat gRoundD = 0;                   // đường kính nút tròn (0 =
 static CGFloat gRadius = 0;                   // bo góc nút chữ nhật 3D (0 = theo phím 3D)
 static NSInteger gGroupStyle = 0;             // 0 vạch ngăn mảnh · 1 vạch ngăn 3D nổi · 2 nút có cả chữ
 static const void *kDiv3DKey = &kDiv3DKey;
+static const void *kWellKey = &kWellKey;
 static __weak UIView *gActiveRow;              // hàng icon đang hiện (để giành điểm chạm trước mọi lớp)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
@@ -274,6 +275,7 @@ static void MVDockPaste(MVItem *it) {
     CGRect frames[16];
     CGRect *fp = frames;                                       // khối (block) không dùng thẳng mảng C được
     CGFloat divX = -1;
+    CGRect groupL = CGRectNull, groupR = CGRectNull;
     CGFloat baseW = cellW > 0 ? cellW : cellH;
     void (^grid)(NSUInteger, NSUInteger, CGFloat, CGFloat, CGFloat) = ^(NSUInteger from, NSUInteger count, CGFloat gx0, CGFloat gw, CGFloat slot) {
         NSUInteger cols = (count + rows - 1) / rows;
@@ -299,6 +301,8 @@ static void MVDockPaste(MVItem *it) {
         grid(0, nl, sx, lw, slot);
         grid(nl, nr, sx + lw + mid, rw, slot);
         divX = sx + lw + mid / 2;
+        groupL = CGRectNull; groupR = CGRectNull;
+        for (NSUInteger i = 0; i < n && i < 16; i++) { if (i < nl) groupL = CGRectUnion(groupL, frames[i]); else groupR = CGRectUnion(groupR, frames[i]); }
     } else {
         NSUInteger cols = (n + rows - 1) / rows;
         CGFloat slot = gGap > 0 ? MIN(baseW + gGap, W / MAX((NSUInteger)1, cols)) : 0;   // 0 = chia đều cả bề ngang
@@ -321,7 +325,51 @@ static void MVDockPaste(MVItem *it) {
         tray.borderWidth = 1; tray.borderColor = [ink colorWithAlphaComponent:0.22].CGColor;
     }
     div.hidden = divX < 0 || gGroupStyle == 1;
-    if (!div.hidden) { div.frame = CGRectMake(divX, pad + 2, 1.5, blockH - 4); div.backgroundColor = [ink colorWithAlphaComponent:0.35].CGColor; }
+    if (!div.hidden) {   // rãnh lõm: đường tối + đường sáng sát bên
+        div.frame = CGRectMake(divX - 1, pad + 2, 2.5, blockH - 4);
+        div.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+        div.cornerRadius = 1.2;
+        div.borderWidth = 0;
+        div.shadowColor = UIColor.whiteColor.CGColor; div.shadowOpacity = 0.18; div.shadowRadius = 0; div.shadowOffset = CGSizeMake(1, 0);
+    }
+    // 2 nhóm: mỗi nhóm nằm trong 1 hốc lõm (nền tối + bóng đổ vào trong) cho có chiều sâu
+    NSArray *wells = objc_getAssociatedObject(row, kWellKey);
+    if (!wells) {
+        NSMutableArray *w = [NSMutableArray array];
+        for (int k = 0; k < 2; k++) {
+            CALayer *well = [CALayer layer];
+            well.masksToBounds = YES;
+            CAShapeLayer *inner = [CAShapeLayer layer];
+            inner.fillRule = kCAFillRuleEvenOdd;
+            inner.fillColor = UIColor.blackColor.CGColor;
+            inner.shadowColor = UIColor.blackColor.CGColor;
+            inner.shadowOpacity = 0.9; inner.shadowRadius = 3.5; inner.shadowOffset = CGSizeMake(0, 2.5);
+            [well addSublayer:inner];
+            [row.layer insertSublayer:well atIndex:0];
+            [w addObject:well];
+        }
+        wells = w;
+        objc_setAssociatedObject(row, kWellKey, wells, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect gr[2] = { groupL, groupR };
+    for (int k = 0; k < 2; k++) {
+        CALayer *well = wells[k];
+        well.hidden = CGRectIsNull(gr[k]) || divX < 0;
+        if (well.hidden) continue;
+        CGRect f = CGRectInset(gr[k], -4, -4);
+        well.frame = f;
+        CGFloat cr = MIN(12, f.size.height / 2);
+        well.cornerRadius = cr;
+        well.backgroundColor = [UIColor colorWithWhite:0 alpha:0.38].CGColor;
+        well.borderWidth = 0.75;
+        well.borderColor = [UIColor colorWithWhite:1 alpha:0.07].CGColor;      // mép dưới sáng nhẹ
+        CAShapeLayer *inner = well.sublayers.firstObject;
+        CGRect b0 = CGRectMake(0, 0, f.size.width, f.size.height);
+        UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectInset(b0, -20, -20)];
+        [path appendPath:[UIBezierPath bezierPathWithRoundedRect:b0 cornerRadius:cr]];
+        inner.frame = b0;
+        inner.path = path.CGPath;
+    }
     [CATransaction commit];
     // vạch ngăn 3D nổi: một phím 3D hẹp (cùng chất liệu nút thanh trên), không nhận chạm
     UIButton *d3 = objc_getAssociatedObject(row, kDiv3DKey);

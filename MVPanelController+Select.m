@@ -365,6 +365,17 @@
 }
 
 // rows on screen follow _selectedUIDs (reloadData forgets the table's own selection)
+// Chọn nhiều tin: ô của bảng để selectionStyle None nên vòng tròn không tô → bật lại + tô nền xanh nhạt
+- (void)tableView:(UITableView *)tv willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv != _list || !_selectItems) { cell.multipleSelectionBackgroundView = nil; return; }
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    cell.tintColor = UIColor.systemGreenColor;
+    UIView *bg = [UIView new];
+    bg.backgroundColor = [UIColor.systemGreenColor colorWithAlphaComponent:0.22];
+    bg.layer.cornerRadius = 12;
+    cell.multipleSelectionBackgroundView = bg;
+}
+
 - (void)_restoreListSelection {
     if (!_selectItems) return;
     [_data enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {

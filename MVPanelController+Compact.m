@@ -1387,6 +1387,33 @@ static const NSTimeInterval kMVMergeGap = 180;
     });
 }
 
+// ⚡ Gộp tất cả ngay: gộp mọi cặp chữ + ảnh (thư mục đang mở, hoặc mọi thư mục), rồi liệt kê chỗ lỗi — chạm là tới tin đó
+- (void)_compactMergeAllNow {
+    NSMutableArray *issues = [NSMutableArray array];
+    BOOL fav = [self _isFavorites];
+    NSSet *scope = fav ? [self _compactMergeScope] : nil;
+    NSArray *plan = fav ? [self _compactMergePlanIn:scope issues:issues] : [self _compactHistoryPlan];
+    NSUInteger n = plan.count ? [self _compactApplyMerge:plan autoSort:NO moved:NULL] : 0;
+    if (n) { [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess]; [self _reload]; }
+    if (!issues.count) {
+        MVAlertSimple(self, @"Gộp tất cả", n ? [NSString stringWithFormat:@"Đã gộp %lu căn (chữ + ảnh). Không có chỗ lỗi.\nTin ảnh cũ nằm trong Thùng rác 7 ngày.", (unsigned long)n]
+                                             : @"Không có cặp chữ + ảnh nào cần gộp.");
+        return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Đã gộp %lu căn · %lu chỗ lỗi", (unsigned long)n, (unsigned long)issues.count]
+                                                               message:@"Chạm 1 chỗ lỗi để tới đúng tin đó sửa (thêm ảnh / thêm chữ / xoá tin thừa), xong chạy lại Gộp tất cả."
+                                                        preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    for (NSDictionary *d in [issues subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)15, issues.count))]) {
+        [a addAction:[UIAlertAction actionWithTitle:[@"⚠ " stringByAppendingString:d[@"desc"] ?: @"Tin lệch cặp"] style:UIAlertActionStyleDefault handler:^(id _) {
+            [ws _goToFolder:[[MVStore shared] folderWithID:d[@"folder"]] uid:d[@"uid"]];
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // 🧩 Tự gộp: xem trước từng cặp (ảnh nhỏ + đầu tin), bỏ tick cặp sai, rồi gộp
 - (void)_compactAutoMerge {
     NSMutableArray *issues = [NSMutableArray array];

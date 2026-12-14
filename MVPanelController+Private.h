@@ -325,6 +325,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (NSUInteger)_compactMergeText:(MVItem *)text images:(NSArray<MVItem *> *)imgs;
 - (void)_mergeGathered;
 - (void)_compactAutoMerge;
+- (void)_compactMergeAllNow;
 - (void)_compactGather:(MVItem *)item on:(BOOL)on role:(NSInteger)role;
 - (void)_compactPasteRowAt:(NSIndexPath *)ip;
 - (BOOL)_compactUpdateStrips;

@@ -781,7 +781,10 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     UIAction *pickFolders = [UIAction actionWithTitle:@"Chọn nhiều thư mục để xoá" image:[UIImage systemImageNamed:@"folder.badge.minus"]
                                            identifier:nil handler:^(id _) { [ws _beginSelectFolders]; }];
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
-                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems, pairs,
+                options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems,
+                    [UIAction actionWithTitle:@"⚡ Gộp tất cả ngay (báo chỗ lỗi)" image:nil identifier:nil handler:^(id _) { [ws _compactMergeAllNow]; }],
+                    [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh (xem trước)…" image:nil identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }],
+                    pairs,
                     [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],
                     [UIAction actionWithTitle:@"👥 Sổ khách" image:nil identifier:nil handler:^(id _) { [ws _showKhach]; }],
                     [UIAction actionWithTitle:@"📄 Soạn hợp đồng" image:nil identifier:nil handler:^(id _) { [MVHopDong presentForItem:nil from:ws]; }],

@@ -50,6 +50,7 @@ static NSArray<NSURL *> *MVGroupDirs(void) {
         [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
         [d writeToFile:p atomically:YES];
     }
+    [MVStore log:@"Gửi HD: ghi tên người nhận vào %lu thư mục nhóm + pasteboard", (unsigned long)MVGroupDirs().count];
     UIPasteboard *pb = [UIPasteboard pasteboardWithName:kChatBoard create:YES];
     [pb setData:[NSPropertyListSerialization dataWithPropertyList:d format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] ?: [NSData data]
 forPasteboardType:@"com.htpn.copyhtpn.chat"];
@@ -82,6 +83,10 @@ static void MVExtLog(NSString *fmt, ...) {
     va_end(ap);
     NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"HH:mm:ss.SSS";
     line = [NSString stringWithFormat:@"%@ [share-ext] %@\n", [df stringFromDate:[NSDate date]], line];
+    // cách 2: pasteboard riêng của nhà phát triển (phòng khi không có thư mục nhóm)
+    UIPasteboard *pb = [UIPasteboard pasteboardWithName:@"com.htpn.copyhtpn.extlog" create:YES];
+    NSString *old = [[NSString alloc] initWithData:[pb dataForPasteboardType:@"public.utf8-plain-text"] ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"";
+    [pb setData:[[old stringByAppendingString:line] dataUsingEncoding:NSUTF8StringEncoding] forPasteboardType:@"public.utf8-plain-text"];
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
         [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -92,6 +97,12 @@ static void MVExtLog(NSString *fmt, ...) {
 }
 
 + (void)flushExtensionLog {
+    UIPasteboard *pb = [UIPasteboard pasteboardWithName:@"com.htpn.copyhtpn.extlog" create:NO];
+    NSString *pt = [[NSString alloc] initWithData:[pb dataForPasteboardType:@"public.utf8-plain-text"] ?: [NSData data] encoding:NSUTF8StringEncoding];
+    if (pt.length) {
+        [pb setData:[NSData data] forPasteboardType:@"public.utf8-plain-text"];
+        for (NSString *l in [pt componentsSeparatedByString:@"\n"]) if (l.length) [MVStore log:@"%@ (pb)", l];
+    }
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
         NSString *t = [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
@@ -380,6 +391,10 @@ static BOOL MVTapShareApp(NSString *name) {
     sh.popoverPresentationController.sourceView = vc.view;
     sh.popoverPresentationController.sourceRect = vc.view.bounds;
     [MVStore log:@"Gửi HD: bảng chia sẻ iOS cho \"%@\" (%lu ảnh), tự chạm Zalo", chat, (unsigned long)files.count];
+    sh.completionWithItemsHandler = ^(UIActivityType type, BOOL done, NSArray *items, NSError *err) {
+        [MVStore log:@"Gửi HD: bảng chia sẻ xong: %@ %@", type ?: @"-", done ? @"(đã gửi)" : @"(huỷ)"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVZaloShare flushExtensionLog]; });
+    };
     [vc presentViewController:sh animated:YES completion:^{
         // bảng chia sẻ của iOS là tiến trình khác: nhờ SpringBoard chạm thật vào ô Zalo (ô thứ N trong hàng app)
         NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
@@ -404,9 +419,10 @@ static BOOL MVTapShareApp(NSString *name) {
     NSBundle *b = NSBundle.mainBundle;
     if (![b.bundlePath hasSuffix:@".appex"]) return;
     if (![b.infoDictionary[@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"]) return;
+    MVExtLog(@"màn chia sẻ mở (%@), nhóm: %lu thư mục", b.bundleIdentifier, (unsigned long)MVGroupDirs().count);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         NSString *chat = MVTakeChat();
-        if (!chat) return;   // không phải lượt "Gửi HD": để yên màn Chia sẻ
+        if (!chat) { MVExtLog(@"không có tên người nhận (không phải lượt Gửi HD, hoặc không truyền sang được)"); return; }
         MVExtLog(@"bắt đầu, người nhận \"%@\" (%@)", chat, NSBundle.mainBundle.bundleIdentifier);
         __block int tries = 0;
         __block void (^step)(void);

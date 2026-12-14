@@ -115,7 +115,6 @@
     [_gatherUIDs removeAllObjects];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    [MVToast showCopyText:[NSString stringWithFormat:@"✨ %@ · %@", cc ? @"CC" : @"NC", name] images:0];   // biết chắc script nào vừa chạy
     [self _closePasting:YES];
 }
 
@@ -164,6 +163,7 @@
     [_gatherRole removeAllObjects];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [MVToast showCopyText:[NSString stringWithFormat:@"✨ %@ · %@", cc ? @"CC" : @"NC", name] images:0];   // biết chắc script nào vừa chạy
     [self _closePasting:YES];
 }
 

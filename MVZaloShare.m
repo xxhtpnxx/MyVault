@@ -87,7 +87,7 @@ static void MVExtLog(NSString *fmt, ...) {
     UIPasteboard *pb = [UIPasteboard pasteboardWithName:@"com.htpn.copyhtpn.extlog" create:YES];
     NSString *old = [[NSString alloc] initWithData:[pb dataForPasteboardType:@"public.utf8-plain-text"] ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"";
     [pb setData:[[old stringByAppendingString:line] dataUsingEncoding:NSUTF8StringEncoding] forPasteboardType:@"public.utf8-plain-text"];
-    for (NSURL *dir in MVGroupDirs()) {
+    for (NSURL *dir in [MVGroupDirs() subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)1, MVGroupDirs().count))]) {   // 1 nơi là đủ (tránh lặp)
         NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
         [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
         NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:p];
@@ -97,19 +97,21 @@ static void MVExtLog(NSString *fmt, ...) {
 }
 
 + (void)flushExtensionLog {
+    NSMutableOrderedSet *lines = [NSMutableOrderedSet orderedSet];
     UIPasteboard *pb = [UIPasteboard pasteboardWithName:@"com.htpn.copyhtpn.extlog" create:NO];
     NSString *pt = [[NSString alloc] initWithData:[pb dataForPasteboardType:@"public.utf8-plain-text"] ?: [NSData data] encoding:NSUTF8StringEncoding];
     if (pt.length) {
         [pb setData:[NSData data] forPasteboardType:@"public.utf8-plain-text"];
-        for (NSString *l in [pt componentsSeparatedByString:@"\n"]) if (l.length) [MVStore log:@"%@ (pb)", l];
+        for (NSString *l in [pt componentsSeparatedByString:@"\n"]) if (l.length) [lines addObject:l];
     }
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
         NSString *t = [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
         if (!t.length) continue;
         [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
-        for (NSString *l in [t componentsSeparatedByString:@"\n"]) if (l.length) [MVStore log:@"%@", l];
+        for (NSString *l in [t componentsSeparatedByString:@"\n"]) if (l.length) [lines addObject:l];
     }
+    for (NSString *l in lines) [MVStore log:@"%@", l];
 }
 
 + (void)load {
@@ -258,32 +260,9 @@ static NSArray<UIWindow *> *MVAllWindows(void) {
     return out;
 }
 
-static void MVFindFields(UIView *v, NSMutableArray *out) {
-    if (v.hidden || v.alpha < 0.01) return;
-    if ([v isKindOfClass:UITextField.class]) [out addObject:v];
-    for (UIView *s in v.subviews) MVFindFields(s, out);
-}
-
 static NSString *MVFold(NSString *s) {
     return [[s stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil]
             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
-}
-
-// ô tìm kiếm: ô trong UISearchBar, hoặc ô có chữ gợi ý "Tìm…/Search…"
-static UITextField *MVSearchField(void) {
-    UITextField *fallback = nil;
-    for (UIWindow *w in MVAllWindows()) {
-        NSMutableArray *fs = [NSMutableArray array];
-        MVFindFields(w, fs);
-        for (UITextField *f in fs) {
-            NSString *ph = MVFold(f.placeholder ?: f.attributedPlaceholder.string ?: @"");
-            BOOL inBar = NO;
-            for (UIView *p = f.superview; p; p = p.superview) if ([p isKindOfClass:UISearchBar.class]) { inBar = YES; break; }
-            if (inBar || [ph containsString:@"tim"] || [ph containsString:@"search"]) return f;
-            if (!fallback && !f.secureTextEntry) fallback = f;
-        }
-    }
-    return fallback;
 }
 
 static void MVFindLabels(UIView *v, NSString *want, NSMutableArray *out) {
@@ -415,6 +394,94 @@ static BOOL MVTapShareApp(NSString *name) {
     }];
 }
 
+// ---- ô nhập bất kỳ (Zalo tự vẽ ô tìm kiếm, không phải UITextField chuẩn) ----
+static void MVWalk(UIView *v, void (^fn)(UIView *)) { fn(v); for (UIView *s in v.subviews) MVWalk(s, fn); }
+
+static BOOL MVVisible(UIView *v) {
+    for (UIView *p = v; p; p = p.superview) if (p.hidden) return NO;
+    return v.window != nil;
+}
+
+static CGRect MVScreenRect(UIView *v) {
+    UIWindow *w = v.window;
+    CGRect r = [v convertRect:v.bounds toView:w];
+    return w.screen ? [w convertRect:r toCoordinateSpace:w.screen.coordinateSpace] : r;
+}
+
+// ô nhập chữ phía trên màn hình (ô tìm kiếm), bỏ qua ô chú thích tin ở dưới
+static UIView *MVSearchInput(NSMutableString *dump) {
+    UIView *best = nil; CGFloat bestY = CGFLOAT_MAX;
+    CGFloat half = UIScreen.mainScreen.bounds.size.height * 0.45;
+    for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
+        if (![v conformsToProtocol:@protocol(UIKeyInput)] || [v isKindOfClass:UIWindow.class] || !MVVisible(v)) return;
+        if ([v isKindOfClass:UITextField.class] && (((UITextField *)v).secureTextEntry || !((UITextField *)v).enabled)) return;
+        if ([v isKindOfClass:UITextView.class] && !((UITextView *)v).editable) return;
+        CGRect r = MVScreenRect(v);
+        if (dump) [dump appendFormat:@" %@@%.0f,%.0f", NSStringFromClass(v.class), r.origin.x, r.origin.y];
+        if (r.size.width < 40 || r.size.height < 10) return;
+        if (CGRectGetMinY(r) < half && CGRectGetMinY(r) < bestY) { best = v; bestY = CGRectGetMinY(r); }
+    });
+    return best;
+}
+
+// dòng chữ gợi ý "Tìm kiếm" (khi ô tự vẽ không nhận gõ trực tiếp: chạm thật vào đó)
+static UIView *MVSearchHint(void) {
+    __block UIView *hit = nil;
+    for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
+        if (hit || ![v isKindOfClass:UILabel.class] || !MVVisible(v)) return;
+        NSString *t = MVFold(((UILabel *)v).text ?: @"");
+        if ([t hasPrefix:@"tim kiem"] || [t isEqualToString:@"search"] || [t hasPrefix:@"tim nhom"] || [t hasPrefix:@"tim ban"]) hit = v;
+    });
+    return hit;
+}
+
+static void MVSBTap(CGPoint p) {
+    int tok = 0;
+    notify_register_check("com.htpn.copyhtpn/tap-at", &tok);
+    notify_set_state(tok, ((uint64_t)lround(p.x * 10) << 32) | (uint64_t)lround(p.y * 10));
+    notify_post("com.htpn.copyhtpn/tap-at");
+}
+
+static UIResponder *MVFirstResponder(void) {
+    for (UIWindow *w in MVAllWindows()) {
+        SEL s = NSSelectorFromString(@"firstResponder");
+        if ([w respondsToSelector:s]) {
+            UIResponder *r = ((UIResponder *(*)(id, SEL))objc_msgSend)(w, s);
+            if (r && r != (UIResponder *)w) return r;
+        }
+    }
+    return nil;
+}
+
+static BOOL MVTypeInto(UIView *v, NSString *text) {
+    if (![v conformsToProtocol:@protocol(UIKeyInput)]) return NO;
+    [v becomeFirstResponder];
+    if ([v isKindOfClass:UITextField.class] && ((UITextField *)v).text.length) ((UITextField *)v).text = @"";
+    [(id<UIKeyInput>)v insertText:text];
+    if ([v isKindOfClass:UITextField.class]) [(UITextField *)v sendActionsForControlEvents:UIControlEventEditingChanged];
+    return YES;
+}
+
+// tick: chạm thật vào dòng có đúng tên (nằm dưới ô tìm kiếm)
+static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
+    NSString *want = MVFold(chat);
+    UIView *best = nil; CGFloat by = CGFLOAT_MAX;
+    for (UIWindow *w in MVAllWindows()) {
+        NSMutableArray *ls = [NSMutableArray array];
+        MVFindLabels(w, want, ls);
+        for (UILabel *l in ls) {
+            if (!MVVisible(l)) continue;
+            CGRect r = MVScreenRect(l);
+            if (CGRectGetMinY(r) > belowY + 4 && CGRectGetMinY(r) < by) { best = l; by = CGRectGetMinY(r); }
+        }
+    }
+    if (!best) return NO;
+    CGRect r = MVScreenRect(best);
+    MVSBTap(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
+    MVExtLog(@"nhờ chạm dòng \"%@\" tại (%.0f, %.0f)", chat, CGRectGetMidX(r), CGRectGetMidY(r));
+    return YES;
+}
+
 + (void)startInShareExtensionIfNeeded {
     NSBundle *b = NSBundle.mainBundle;
     if (![b.bundlePath hasSuffix:@".appex"]) return;
@@ -428,29 +495,52 @@ static BOOL MVTapShareApp(NSString *name) {
         __block void (^step)(void);
         __block __weak void (^weakStep)(void);
         step = ^{
-            UITextField *f = MVSearchField();
-            if (!f && ++tries < 40) {   // màn Chia sẻ còn đang dựng (~12 giây)
+            NSMutableString *dump = tries == 0 || tries == 20 ? [NSMutableString string] : nil;
+            UIView *f = MVSearchInput(dump);
+            if (dump) MVExtLog(@"ô nhập thấy được:%@", dump.length ? dump : @" (không có)");
+            UIView *hint = f ? nil : MVSearchHint();
+            if (!f && !hint && ++tries < 40) {   // màn Chia sẻ còn đang dựng (~12 giây)
                 void (^again)(void) = weakStep;
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
                 return;
             }
-            if (!f) { MVExtLog(@"KHÔNG thấy ô tìm kiếm sau %d lần (%lu cửa sổ)", tries, (unsigned long)MVAllWindows().count); return; }
-            MVExtLog(@"thấy ô tìm: %@ chữ gợi ý \"%@\"", NSStringFromClass(f.class), f.placeholder ?: @"");
-            [f becomeFirstResponder];
-            if (f.text.length) f.text = @"";
-            [f insertText:chat];                    // gõ như bàn phím: ô tìm kiếm lọc danh sách như khi tự gõ
-            [f sendActionsForControlEvents:UIControlEventEditingChanged];
-            __block int tick = 0;
-            __block void (^tickStep)(void);
-            __block __weak void (^weakTick)(void);
-            tickStep = ^{
-                if (MVTickChat(chat)) { MVExtLog(@"đã tick đúng cuộc trò chuyện"); return; }
-                if (++tick >= 12) { MVExtLog(@"KHÔNG thấy dòng trùng tên để tick"); return; }
-                void (^again)(void) = weakTick;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+            __block CGFloat searchBottom = 0;
+            void (^afterTyped)(void) = ^{
+                __block int tick = 0;
+                __block void (^tickStep)(void);
+                __block __weak void (^weakTick)(void);
+                tickStep = ^{
+                    if (MVTickChat(chat)) { MVExtLog(@"đã tick đúng cuộc trò chuyện"); return; }
+                    if (tick == 4 && MVSBTickChat(chat, searchBottom)) return;   // chạm thường không ăn: chạm thật
+                    if (++tick >= 12) { MVExtLog(@"KHÔNG thấy dòng trùng tên để tick"); return; }
+                    void (^again)(void) = weakTick;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+                };
+                weakTick = tickStep;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), tickStep);
             };
-            weakTick = tickStep;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), tickStep);
+            if (f) {
+                searchBottom = CGRectGetMaxY(MVScreenRect(f));
+                MVExtLog(@"gõ vào ô %@", NSStringFromClass(f.class));
+                MVTypeInto(f, chat);
+                afterTyped();
+                return;
+            }
+            if (hint) {   // chạm thật vào chữ "Tìm kiếm" để mở ô, rồi gõ vào ô đang nhận chữ
+                CGRect r = MVScreenRect(hint);
+                searchBottom = CGRectGetMaxY(r);
+                MVExtLog(@"nhờ chạm chữ \"%@\" tại (%.0f, %.0f)", ((UILabel *)hint).text, CGRectGetMidX(r), CGRectGetMidY(r));
+                MVSBTap(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    UIResponder *fr = MVFirstResponder();
+                    UIView *g = MVSearchInput(nil);
+                    UIView *target = [fr isKindOfClass:UIView.class] && [fr conformsToProtocol:@protocol(UIKeyInput)] ? (UIView *)fr : g;
+                    MVExtLog(@"ô đang nhận chữ: %@", target ? NSStringFromClass(target.class) : @"KHÔNG có");
+                    if (target && MVTypeInto(target, chat)) afterTyped();
+                });
+                return;
+            }
+            MVExtLog(@"KHÔNG thấy ô tìm kiếm lẫn chữ \"Tìm kiếm\" sau %d lần (%lu cửa sổ)", tries, (unsigned long)MVAllWindows().count);
         };
         weakStep = step;
         step();

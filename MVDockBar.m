@@ -72,7 +72,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn" };
     return d[a] ?: @"";
 }
 
@@ -585,7 +585,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     NSString *a = b.accessibilityIdentifier;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
-    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
+    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare", @"send"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
     if ([a isEqualToString:@"panel"]) { if (gOpenPanel) gOpenPanel(); else [MVKeyBar performAction:@"ls"]; return; }
     if ([a isEqualToString:@"emoji"]) { MVDockEmoji(); return; }
     if ([a isEqualToString:@"again"]) { [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil]; return; }

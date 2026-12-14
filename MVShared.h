@@ -484,7 +484,8 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Xuống dòng (không gửi)", @"return", @"newline"],
              @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mở bảng CopyHTPN", @"doc.on.clipboard.fill", @"panel"],
-             @[@"Emoji (bàn phím biểu tượng)", @"face.smiling", @"emoji"]];
+             @[@"Emoji (bàn phím biểu tượng)", @"face.smiling", @"emoji"],
+             @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", @"paperplane.circle.fill", @"send"]];
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20

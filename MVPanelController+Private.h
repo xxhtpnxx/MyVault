@@ -264,6 +264,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (MVFolder *)_createFoldersFrom:(NSString *)input;
 - (void)_shareItem:(MVItem *)item fromView:(UIView *)source;
 - (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source;
+- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source toChat:(NSString *)chat;
 - (UIMenu *)_phoneMenuFor:(MVItem *)item;
 - (void)_promptFolderName:(MVFolder *)folder completion:(void (^)(MVFolder *))completion;
 - (BOOL)_isHidden:(MVItem *)i;
@@ -287,7 +288,6 @@ NSString *MVStripFolderPrefix(NSString *name);
 // MVPanelController+Table.m — Dữ liệu bảng (ô tin, ô thư mục), chạm chọn, script thư mục, sửa sidebar, kéo đổi thứ tự, vuốt
 @interface MVPanelController (Table) <UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate>
 - (void)_usePicked:(MVItem *)picked text:(NSString *)text;
-- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source toChat:(NSString *)chat;
 - (void)_finishPick:(MVItem *)picked text:(NSString *)text;
 - (void)_scriptFailed:(NSString *)err item:(MVItem *)item;
 - (void)_previewScript:(MVItem *)item;

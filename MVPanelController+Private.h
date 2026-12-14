@@ -347,3 +347,5 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactChipGrid:(UIButton *)b;
 - (void)_compactSelectText:(MVItem *)text key:(NSString *)key on:(BOOL)on cell:(UITableViewCell *)cell;
 @end
+
+void MVRememberPicked(MVPanelController *pc, NSString *uid);   // MVPanelController.m: nhớ tin chọn cuối theo từng nơi

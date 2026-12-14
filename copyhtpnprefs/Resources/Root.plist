@@ -3854,6 +3854,38 @@
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
+			<string>keyBarHideLandscape</string>
+			<key>label</key>
+			<string>Xoay ngang: ẩn thanh nút phía trên bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockHideLandscape</string>
+			<key>label</key>
+			<string>Xoay ngang: ẩn icon chân bàn phím</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
 			<string>dockFrame</string>
 			<key>label</key>
 			<string>Khung quanh từng icon</string>

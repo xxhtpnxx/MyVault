@@ -239,9 +239,12 @@ static void MVLoadPrefs(void) {
         if (!to2) notify_register_check(kMVNotifyKBOrder2, &to2);
         notify_set_state(to2, MVEncodeKeyBarOrder(ord, 1));            // ô 13+ trước, ô 1–12 sau (app đọc khi ô đầu đổi)
         notify_set_state(to, MVEncodeKeyBarOrder(ord, 0));
+        static int tland;
+        if (!tland) notify_register_check(kMVNotifyLandscape, &tland);
+        notify_set_state(tland, ([MVPref(@"keyBarHideLandscape", @NO) boolValue] ? 1 : 0) | ([MVPref(@"dockHideLandscape", @NO) boolValue] ? 2 : 0) | 4);
         [MVKeyBar setOrder:ord];
         [MVKeyBar setSnippets:MVPref(@"keyBarSnippets", MVKeyBarDefaultSnippets())];
-        for (NSString *sk in @[ @"keyBarSnippets2", @"keyBarSnippets3", @"keyBarSnippets4" ]) [MVKeyBar setSnippets:MVPref(sk, @"") forKey:sk];
+        for (NSString *sk in @[ @"keyBarSnippets2", @"keyBarSnippets3", @"keyBarSnippets4", @"dockSnippets", @"dockSnippets2", @"dockSnippets3", @"dockSnippets4" ]) [MVKeyBar setSnippets:MVPref(sk, @"") forKey:sk];
     }
     {   // dải icon chân bàn phím: icon (2–10) + cỡ + bật/tắt
         static int td;
@@ -846,6 +849,11 @@ static void MVReadKBState(void) {
         notify_get_state(to, &ov);
         notify_get_state(to2, &ov2);
         if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov, ov2)];
+        static int tland; uint64_t lv2 = 0;
+        if (!tland) notify_register_check(kMVNotifyLandscape, &tland);
+        notify_get_state(tland, &lv2);
+        [MVKeyBar setHideLandscape:(lv2 & 1) != 0];
+        [MVDockBar setHideLandscape:(lv2 & 2) != 0];
     }
     {   // dải icon chân bàn phím
         static int td, td2; uint64_t dv = 0, dv2 = 0;

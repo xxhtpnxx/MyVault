@@ -15,6 +15,9 @@ static char kMVSnipKey;
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
+static BOOL gHideLand = NO;                 // công tắc: xoay ngang thì ẩn thanh nút
+static BOOL MVKBLandscape(void) { CGRect b = UIScreen.mainScreen.bounds; return b.size.width > b.size.height; }
+static BOOL MVKBOnNow(void) { return gOn && !(gHideLand && MVKBLandscape()); }
 static BOOL gInsideNow = NO;   // thanh đang nằm TRONG bàn phím hệ thống (như SquidExtender)
 static BOOL gInsideFailed = NO; // bàn phím không cao thêm được -> quay về thanh phụ
 static CFAbsoluteTime gInsideSince;
@@ -448,6 +451,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 + (void)setOpenTab:(void (^)(NSInteger))b { gOpenTab = [b copy]; }
 + (void (^)(NSInteger))openTab { return gOpenTab; }
 
++ (void)setHideLandscape:(BOOL)h { gHideLand = h; }
 + (void)setEnabled:(BOOL)on {
     gOn = on;
     if (!on) dispatch_async(dispatch_get_main_queue(), ^{ gWin.hidden = YES; });
@@ -457,7 +461,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 + (CGFloat)barHeight { return kBarH; }
 
 + (NSDictionary *)adjustKeyboardInfo:(NSDictionary *)info {
-    if (!gOn || !gStarted || ![info isKindOfClass:NSDictionary.class]) return info;
+    if (!MVKBOnNow() || !gStarted || ![info isKindOfClass:NSDictionary.class]) return info;
     NSValue *ev = info[UIKeyboardFrameEndUserInfoKey];
     if (![ev isKindOfClass:NSValue.class] || [info[@"MVKeyBarAdjusted"] boolValue]) return info;
     CGRect scr = UIScreen.mainScreen.bounds;
@@ -636,7 +640,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     return YES;
 }
 
-+ (BOOL)insideActive { return gOn && gStarted && gInsideNow; }
++ (BOOL)insideActive { return MVKBOnNow() && gStarted && gInsideNow; }
 
 // Gọi sau khi bàn phím hệ thống tự xếp phím: dời phím xuống, đặt thanh nút vào phần trên cùng
 + (void)placeInsideKeyboard:(UIView *)impl {
@@ -672,7 +676,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
 }
 
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig {
-    if (!gOn || !gStarted) { gInsideNow = NO; return orig; }
+    if (!MVKBOnNow() || !gStarted) { gInsideNow = NO; return orig; }
     if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) {
         if (gBar && gBar.superview != orig) { [gBar removeFromSuperview]; [orig addSubview:gBar]; gBar.hidden = NO; [orig setNeedsLayout]; }
         return orig;
@@ -751,7 +755,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
 }
 
 + (BOOL)coverClassOf:(UIResponder *)r base:(Class)base {
-    if (!gOn || !gStarted || !r) return NO;
+    if (!MVKBOnNow() || !gStarted || !r) return NO;
     SEL sel = @selector(inputAccessoryView);
     static NSMutableSet *done;
     if (!done) done = [NSMutableSet set];
@@ -784,7 +788,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
 }
 
 + (void)_kb:(NSNotification *)n {
-    if (!gOn) return;
+    if (!MVKBOnNow()) return;
     CGRect end = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     CGRect scr = UIScreen.mainScreen.bounds;
     BOOL shown = end.size.height > 120 && end.origin.y < scr.size.height - 40 && CGRectGetMaxY(end) >= scr.size.height - 1;

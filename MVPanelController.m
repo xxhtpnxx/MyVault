@@ -831,6 +831,41 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     [self _reload];
 }
 
+// Nhớ chỗ chọn cuối theo từng nơi (Lịch sử · Yêu thích từng thư mục · Kho): mở lại bảng / thư mục là cuộn tới đó
+static NSString *gShownKey;
+static NSString *MVPlaceKey(MVPanelController *pc, BOOL fav) {
+    return fav ? [@"fav:" stringByAppendingString:gLastFolderID ?: @"all"] : @"hist";
+}
+static NSMutableDictionary *MVLastPicked(void) {
+    static NSMutableDictionary *d;
+    if (!d) {
+        id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"MVLastPicked"];
+        d = [v isKindOfClass:NSDictionary.class] ? [v mutableCopy] : [NSMutableDictionary dictionary];
+    }
+    return d;
+}
+void MVRememberPicked(MVPanelController *pc, NSString *uid) {
+    if (!uid.length || !pc) return;
+    MVLastPicked()[MVPlaceKey(pc, [pc _isFavorites])] = uid;
+    [[NSUserDefaults standardUserDefaults] setObject:MVLastPicked() forKey:@"MVLastPicked"];
+}
+
+- (void)_scrollToLastPickedIfNewPlace {
+    NSString *key = MVPlaceKey(self, [self _isFavorites]);
+    if ([key isEqualToString:gShownKey]) return;                // vẫn ở chỗ cũ: giữ nguyên vị trí cuộn
+    gShownKey = key;
+    if (_searchMode || _searchBar.text.length) return;
+    NSString *uid = MVLastPicked()[key];
+    if (!uid) return;
+    NSUInteger k = [_data indexOfObjectPassingTest:^BOOL(MVItem *i, NSUInteger idx, BOOL *stop) { return [i.uid isEqualToString:uid]; }];
+    if (k == NSNotFound || (NSInteger)k >= [_list numberOfRowsInSection:0]) return;
+    NSIndexPath *ip = [NSIndexPath indexPathForRow:k inSection:0];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ((NSInteger)k < [self->_list numberOfRowsInSection:0])
+            [self->_list scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    });
+}
+
 - (void)_reloadListOnly {
     MVStore *store = [MVStore shared];
     NSString *q = _searchBar.text;
@@ -920,6 +955,7 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     [chrono enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger idx, BOOL *stop) { nums[i.uid] = @(idx + 1); }];
     _numbers = nums;
     [_list reloadData];
+    [self _scrollToLastPickedIfNewPlace];
     [self _restoreListSelection];
     [self _updateGatherBar];
     [self _updateTabButtons];
@@ -1019,6 +1055,8 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    gShownKey = nil;                                              // mỗi lần mở bảng: về chỗ chọn cuối
+    [self _scrollToLastPickedIfNewPlace];
     if (gForceTab >= 0 && CFAbsoluteTimeGetCurrent() - gForceAt < 4) {   // mở bằng nút L.Sử / Thích / Kho: chắc chắn đúng tab
         NSInteger t = gForceTab; gForceTab = -1;
         [MVPanelController _applyRequestedTab:t folderName:gForceFolder];

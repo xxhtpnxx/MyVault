@@ -53,6 +53,7 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
     NSArray<MVItem *> *multi = _pasteMulti;
     NSArray<NSNumber *> *pendingIdx = _pasteIdx;
     _pasteItem = nil; _pasteText = nil; _pasteMulti = nil; _pasteIdx = nil;
+    if (paste) MVRememberPicked(self, (pending ?: multi.firstObject).uid);   // lần sau mở lại đúng chỗ này
     [MVUnlocked() removeAllObjects];      // locked folders lock again when the panel closes
     BOOL client = [MVStore shared].isClient;
     void (^finish)(void) = ^{

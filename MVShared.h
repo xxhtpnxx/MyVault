@@ -432,6 +432,7 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";
 }
+#define kMVNotifyLandscape "com.htpn.copyhtpn/landscape"   // state: bit 0 ẩn thanh nút khi xoay ngang · bit 1 ẩn icon chân bàn phím · bit 2 đã có cài đặt
 #define kMVNotifyKBOrder  "com.htpn.copyhtpn/kborder"    // state: mỗi 5 bit = (chỉ số nút + 1), 0 = hết; ô 0–11
 #define kMVNotifyKBOrder2 "com.htpn.copyhtpn/kborder2"   // ô 12–23
 static inline uint64_t MVEncodeKeyBarOrder(NSArray *ids, int part) {
@@ -474,7 +475,7 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Mở Kho", @"shippingbox.fill", @"kho"],
              @[@"Kéo con trỏ (giữ rồi vuốt)", @"arrow.left.and.right", @"cursor"],
              @[@"Dán tin gộp gần nhất", @"doc.richtext", @"bundle"],
-             @[@"Câu mẫu", @"text.bubble.fill", @"snip"],
+             @[@"Câu mẫu (riêng của chân bàn phím)", @"text.bubble.fill", @"snip"],
              @[@"Chọn hết", @"selection.pin.in.out", @"all"],
              @[@"Chép cả ô", @"doc.on.doc.fill", @"copyall"],
              @[@"Mở Lịch sử", @"clock.arrow.circlepath", @"ls"],
@@ -485,7 +486,10 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mở bảng CopyHTPN", @"doc.on.clipboard.fill", @"panel"],
              @[@"Emoji (bàn phím biểu tượng)", @"face.smiling", @"emoji"],
-             @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", @"paperplane.circle.fill", @"send"]];
+             @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", @"paperplane.circle.fill", @"send"],
+             @[@"Câu mẫu 2 (riêng của chân bàn phím)", @"bubble.left.and.bubble.right.fill", @"snip2"],
+             @[@"Câu mẫu 3 (riêng của chân bàn phím)", @"ellipsis.bubble.fill", @"snip3"],
+             @[@"Câu mẫu 4 (riêng của chân bàn phím)", @"quote.bubble.fill", @"snip4"]];   // tối đa 31 loại (5 bit)
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20

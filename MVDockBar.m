@@ -61,7 +61,7 @@ static UIColor *MVDockColor(NSString *a, UIColor *tint) {
     static NSDictionary *c;
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
-                   @"snip": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
+                   @"snip": @0x97C459, @"snip2": @0x97C459, @"snip3": @0x97C459, @"snip4": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
                    @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB };
     NSNumber *n = c[a];
     return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
@@ -72,7 +72,7 @@ static NSString *MVDockShort(NSString *a) {
     static NSDictionary *d;
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
-                   @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"all": @"All", @"copyall": @"Chép",
+                   @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"snip2": @"Mẫu 2", @"snip3": @"Mẫu 3", @"snip4": @"Mẫu 4", @"all": @"All", @"copyall": @"Chép",
                    @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn" };
     return d[a] ?: @"";
 }
@@ -127,7 +127,10 @@ static void MVDockPaste(MVItem *it) {
 static BOOL gFull = NO;
 static void (^gOpenPanel)(void);
 static __weak UIView *gEmojiBtn;
-+ (BOOL)fullWidth { return gFull && gOn; }
+static BOOL gHideLand = NO;
++ (void)setHideLandscape:(BOOL)h { if (h != gHideLand) { gHideLand = h; gVersion++; } }
+static BOOL MVDockLandscapeHidden(void) { CGRect b = UIScreen.mainScreen.bounds; return gHideLand && b.size.width > b.size.height; }
++ (BOOL)fullWidth { return gFull && gOn && !MVDockLandscapeHidden(); }
 + (void)setOpenPanel:(void (^)(void))open { gOpenPanel = [open copy]; }
 + (void)setEmojiButton:(UIView *)b { if (b) gEmojiBtn = b; }
 
@@ -238,7 +241,7 @@ static void MVDockEmoji(void) {
         } else {
             [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
         }
-        if ([a isEqualToString:@"snip"]) {       // Câu mẫu: bảng 2 khung
+        if ([a hasPrefix:@"snip"]) {       // Câu mẫu 1–4 của chân bàn phím (khác thanh nút trên): bảng 2 khung
             [b addTarget:self action:@selector(_snipTap:) forControlEvents:UIControlEventTouchUpInside];
         } else if ([@[@"fav", @"gom", @"pfolder", @"merge"] containsObject:a]) {
             b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
@@ -257,7 +260,7 @@ static void MVDockEmoji(void) {
     if (!gIDs) gIDs = MVDockDefaultOrder();
     UIView *row = objc_getAssociatedObject(dock, kRowKey);
     CGFloat x0 = CGRectGetMaxX(left) + 6, x1 = rightX - 6;
-    if (!gOn || x1 - x0 < 60 || CGRectIsEmpty(left)) { row.hidden = YES; return; }
+    if (!gOn || MVDockLandscapeHidden() || x1 - x0 < 60 || CGRectIsEmpty(left)) { row.hidden = YES; return; }
     if (!row) {
         row = [UIView new];
         row.backgroundColor = UIColor.clearColor;
@@ -316,9 +319,10 @@ static void MVDockEmoji(void) {
             NSUInteger r = k / cols, c = k % cols, inRow = MIN(cols, count - r * cols);
             CGFloat sw = slot > 0 ? slot : gw / MAX((NSUInteger)1, cols);
             CGFloat start = gx0 + (gw - inRow * sw) / 2;          // dòng ít icon hơn vẫn căn giữa
-            CGFloat w = cellW > 0 ? MIN(cellW, sw - 2) : sw, hh = bh;
+            CGFloat gp = gGap > 0 ? gGap : 2;                      // khoảng hở thật giữa 2 nút (hết chỗ thì nút hẹp lại)
+            CGFloat w = cellW > 0 ? MAX(10, MIN(cellW, sw - gp)) : sw, hh = bh;
             if (round) {                                     // nút tròn: luôn vuông (rộng = cao), ô hẹp thì thu nhỏ cả 2 chiều
-                CGFloat dd = MAX(10, MIN(cellH, sw - 2));
+                CGFloat dd = MAX(10, MIN(cellH, sw - gp));
                 w = dd; hh = dd + depth;
             }
             fp[from + k] = CGRectMake(start + c * sw + (sw - w) / 2, pad + r * (bh + gRowGap) + (bh - hh) / 2, w, hh);
@@ -480,7 +484,9 @@ static void MVDockEmoji(void) {
 #pragma mark - Menu (Lưu vào Thích, Câu mẫu)
 
 + (void)_snipTap:(UIButton *)b {
-    [MVSnipPopup showKey:@"keyBarSnippets" title:@"Mẫu câu" fromView:b];
+    NSString *num = [b.accessibilityIdentifier substringFromIndex:4];          // "" / "2" / "3" / "4"
+    [MVSnipPopup showKey:[@"dockSnippets" stringByAppendingString:num]
+                   title:[NSString stringWithFormat:@"Mẫu câu%@%@ · chân bàn phím", num.length ? @" " : @"", num] fromView:b];
 }
 
 + (UIMenu *)_menuFor:(NSString *)a {

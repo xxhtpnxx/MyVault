@@ -308,7 +308,8 @@ static void MVDockEmoji(void) {
     CGRect *fp = frames;                                       // khối (block) không dùng thẳng mảng C được
     CGFloat divX = -1;
     CGRect groupL = CGRectNull, groupR = CGRectNull;
-    CGFloat baseW = cellW > 0 ? cellW : cellH;
+    // khoảng cách icon: tính từ mép icon nhìn thấy (icon trơn chỉ rộng bằng cỡ hình, không phải cả ô cao)
+    CGFloat seenW = cellW > 0 ? cellW : (round ? cellH : gPt + 4);
     void (^grid)(NSUInteger, NSUInteger, CGFloat, CGFloat, CGFloat) = ^(NSUInteger from, NSUInteger count, CGFloat gx0, CGFloat gw, CGFloat slot) {
         NSUInteger cols = (count + rows - 1) / rows;
         for (NSUInteger k = 0; k < count && from + k < 16; k++) {
@@ -327,7 +328,7 @@ static void MVDockEmoji(void) {
         NSUInteger nl = (n + 1) / 2, nr = n - nl;
         NSUInteger cl = (nl + rows - 1) / rows, cr = (nr + rows - 1) / rows;
         CGFloat mid = 14;
-        CGFloat slot = baseW + (gGap > 0 ? gGap : 6);
+        CGFloat slot = seenW + (gGap > 0 ? gGap : 6);
         slot = MIN(slot, (W - mid) / MAX((NSUInteger)1, cl + cr));
         CGFloat lw = cl * slot, rw = cr * slot, sx = pad + (W - lw - mid - rw) / 2;
         grid(0, nl, sx, lw, slot);
@@ -337,7 +338,7 @@ static void MVDockEmoji(void) {
         for (NSUInteger i = 0; i < n && i < 16; i++) { if (i < nl) groupL = CGRectUnion(groupL, frames[i]); else groupR = CGRectUnion(groupR, frames[i]); }
     } else {
         NSUInteger cols = (n + rows - 1) / rows;
-        CGFloat slot = gGap > 0 ? MIN(baseW + gGap, W / MAX((NSUInteger)1, cols)) : 0;   // 0 = chia đều cả bề ngang
+        CGFloat slot = gGap > 0 ? MIN(seenW + gGap, W / MAX((NSUInteger)1, cols)) : 0;   // 0 = chia đều cả bề ngang
         grid(0, n, pad, W, slot);
     }
 

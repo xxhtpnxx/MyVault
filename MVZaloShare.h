@@ -13,4 +13,6 @@
 + (void)rememberChat:(NSString *)chat;
 // chạy trong tiến trình màn Chia sẻ của Zalo (share extension): tự gõ tên + tick
 + (void)startInShareExtensionIfNeeded;
+// chuyển nhật ký của màn Chia sẻ vào nhật ký chung (app gọi khi trở lại)
++ (void)flushExtensionLog;
 @end

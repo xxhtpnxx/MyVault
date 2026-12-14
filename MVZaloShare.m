@@ -74,6 +74,40 @@ static NSString *MVTakeChat(void) {
     return chat;
 }
 
+// nhật ký từ màn Chia sẻ (tiến trình riêng): ghi vào thư mục nhóm, app đọc lại và chuyển vào nhật ký chung
+static void MVExtLog(NSString *fmt, ...) {
+    va_list ap; va_start(ap, fmt);
+    NSString *line = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+    NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"HH:mm:ss.SSS";
+    line = [NSString stringWithFormat:@"%@ [share-ext] %@\n", [df stringFromDate:[NSDate date]], line];
+    for (NSURL *dir in MVGroupDirs()) {
+        NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:p];
+        if (!h) { [line writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil]; continue; }
+        [h seekToEndOfFile]; [h writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [h closeFile];
+    }
+}
+
++ (void)flushExtensionLog {
+    for (NSURL *dir in MVGroupDirs()) {
+        NSString *p = [dir.path stringByAppendingPathComponent:@"Library/Caches/CopyHTPN-ext.log"];
+        NSString *t = [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
+        if (!t.length) continue;
+        [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+        for (NSString *l in [t componentsSeparatedByString:@"\n"]) if (l.length) [MVStore log:@"%@", l];
+    }
+}
+
++ (void)load {
+    if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) { [MVZaloShare flushExtensionLog]; }];
+    });
+}
+
 #pragma mark - Trong app: đọc tên cuộc trò chuyện
 
 static UIWindow *MVAppWindow(void) {
@@ -165,8 +199,35 @@ static NSString *MVShareExtID(void) {
         UIImage *img = [UIImage imageWithContentsOfFile:u.path];
         if (img) [c addImage:img];
     }
-    [MVStore log:@"Gửi HD: mở màn chia sẻ %@ cho \"%@\" (%lu ảnh)", eid, chat, (unsigned long)files.count];
-    [vc presentViewController:c animated:YES completion:nil];
+    [MVStore log:@"Gửi HD: mở màn chia sẻ %@ cho \"%@\" (%lu ảnh) từ %@ (cửa sổ %@)", eid, chat, (unsigned long)files.count,
+        NSStringFromClass(vc.class), vc.view.window ? NSStringFromClass(vc.view.window.class) : @"KHÔNG có"];
+    if (!vc.view.window) return NO;
+    __weak UIViewController *wc = c;
+    __weak UIViewController *wvc = vc;
+    [vc presentViewController:c animated:YES completion:^{ [MVStore log:@"Gửi HD: đã trình bày màn chia sẻ"]; }];
+    // kiểm tra: màn Chia sẻ của app không hiện được (iOS từ chối) → bảng chia sẻ thường
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIViewController *cc = wc;
+        BOOL shown = cc && cc.viewIfLoaded.window && !cc.isBeingDismissed && cc.presentingViewController;
+        CGSize sz = cc.viewIfLoaded.bounds.size;
+        NSUInteger subs = cc.viewIfLoaded.subviews.count;
+        [MVStore log:@"Gửi HD: kiểm tra màn chia sẻ: %@ (khung %.0fx%.0f, %lu lớp con)", shown ? @"đang hiện" : @"KHÔNG hiện", sz.width, sz.height, (unsigned long)subs];
+        if (shown && subs > 0) return;
+        UIViewController *host = wvc;
+        if (!host) return;
+        void (^fallback)(void) = ^{
+            [MVStore log:@"Gửi HD: chuyển sang bảng chia sẻ của iOS"];
+            NSMutableArray *th = [NSMutableArray array];
+            if (text.length) [th addObject:text];
+            [th addObjectsFromArray:files];
+            UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:th applicationActivities:nil];
+            sh.popoverPresentationController.sourceView = host.view;
+            sh.popoverPresentationController.sourceRect = host.view.bounds;
+            [host presentViewController:sh animated:YES completion:nil];
+        };
+        if (host.presentedViewController) [host dismissViewControllerAnimated:NO completion:fallback];
+        else fallback();
+    });
     return YES;
 }
 
@@ -260,6 +321,7 @@ static BOOL MVTickChat(NSString *chat) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         NSString *chat = MVTakeChat();
         if (!chat) return;   // không phải lượt "Gửi HD": để yên màn Chia sẻ
+        MVExtLog(@"bắt đầu, người nhận \"%@\" (%@)", chat, NSBundle.mainBundle.bundleIdentifier);
         __block int tries = 0;
         __block void (^step)(void);
         __block __weak void (^weakStep)(void);
@@ -270,7 +332,8 @@ static BOOL MVTickChat(NSString *chat) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
                 return;
             }
-            if (!f) return;
+            if (!f) { MVExtLog(@"KHÔNG thấy ô tìm kiếm sau %d lần (%lu cửa sổ)", tries, (unsigned long)MVAllWindows().count); return; }
+            MVExtLog(@"thấy ô tìm: %@ chữ gợi ý \"%@\"", NSStringFromClass(f.class), f.placeholder ?: @"");
             [f becomeFirstResponder];
             if (f.text.length) f.text = @"";
             [f insertText:chat];                    // gõ như bàn phím: ô tìm kiếm lọc danh sách như khi tự gõ
@@ -279,7 +342,8 @@ static BOOL MVTickChat(NSString *chat) {
             __block void (^tickStep)(void);
             __block __weak void (^weakTick)(void);
             tickStep = ^{
-                if (MVTickChat(chat) || ++tick >= 12) return;
+                if (MVTickChat(chat)) { MVExtLog(@"đã tick đúng cuộc trò chuyện"); return; }
+                if (++tick >= 12) { MVExtLog(@"KHÔNG thấy dòng trùng tên để tick"); return; }
                 void (^again)(void) = weakTick;
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
             };

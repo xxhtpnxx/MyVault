@@ -67,6 +67,8 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 @property (nonatomic, copy) BOOL (^captureAllowed)(void);     // checked on every copy (activation / expiry)
 + (instancetype)shared;
 - (void)startMonitoring;
+- (void)pollNow;                                             // xem ngay bộ nhớ tạm (vd lúc mở bảng)
+- (void)_setScreenOn:(BOOL)on;
 
 // ---- In-app panel support ----
 // App process: the store reads a snapshot SpringBoard wrote into <root> and sends

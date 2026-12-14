@@ -436,6 +436,8 @@ static BOOL MVCheckUsable(void) {
 
 // Open the panel: inside the frontmost app when possible, otherwise in SpringBoard
 static void MVOpenPanelFromKeyboard(void) {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"])
+        [[MVStore shared] pollNow];                // SpringBoard: tin vừa chép trước khi mở bảng không bị sót
     if (!MVCheckUsable()) return;
     NSString *bid = [MVStore frontmostBundleID];
     if (gInAppPanel && bid && ![bid isEqualToString:@"com.apple.springboard"]

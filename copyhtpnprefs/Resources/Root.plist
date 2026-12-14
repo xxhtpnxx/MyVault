@@ -5212,6 +5212,21 @@
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Tiết kiệm pin</string>
+			<key>footerText</key><string>Chỉ giả VoiceOver (để FBMagic đọc được nút, nhóm) khi đang soạn bài, cây đũa hoặc lượt đăng. Lướt bảng tin, xem video thì tắt. Thử nghiệm: nếu không tự tích nhóm được nữa thì tắt công tắc này.</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>Chỉ bật khi soạn bài</string>
+			<key>key</key><string>fbmSaveBattery</string>
+			<key>default</key><false/>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Đăng liền nhiều bài · số căn mặc định</string>
 			<key>footerText</key><string>Cây đũa → 🚀 Đăng liền nhiều bài. FBMagic dán sẵn từng căn, tích nhóm, bấm Lưu; bạn tự bấm Đăng.</string>
 			<key>page</key><string>facebook</string>

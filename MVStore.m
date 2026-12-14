@@ -872,11 +872,41 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
 #pragma mark Monitoring
 
+// Tiết kiệm pin: nghe tín hiệu "bộ nhớ tạm đổi" của iOS (bắt ngay), hỏi dự phòng thưa 1 giây,
+// và dừng hẳn khi màn hình tắt / khoá (không ai chép gì lúc đó).
+static void MVPBChanged(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [[MVStore shared] pollNow]; });
+}
+
+static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static int token = -1;
+        if (token == -1) notify_register_check("com.apple.springboard.hasBlankedScreen", &token);
+        uint64_t blank = 0;
+        notify_get_state(token, &blank);
+        [[MVStore shared] _setScreenOn:!blank];
+    });
+}
+
+- (void)_startTimer {
+    [_timer invalidate];
+    _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 target:self selector:@selector(_poll) userInfo:nil repeats:YES];
+    _timer.tolerance = 0.3;                     // cho iOS gộp lần thức dậy với việc khác
+}
+
+- (void)_setScreenOn:(BOOL)on {
+    if (on) { if (!_timer.isValid) { [self _startTimer]; [self _poll]; } }
+    else { [_timer invalidate]; _timer = nil; }
+}
+
+- (void)pollNow { [self _poll]; }
+
 - (void)startMonitoring {
     _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;
-    // UIPasteboardChangedNotification only fires in-process, so poll changeCount (cheap).
-    _timer = [NSTimer scheduledTimerWithTimeInterval:0.3 target:self
-                                            selector:@selector(_poll) userInfo:nil repeats:YES];
+    CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
+    CFNotificationCenterAddObserver(dc, NULL, MVPBChanged, CFSTR("com.apple.pasteboard.notify.changed"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, NULL, MVScreenBlank, CFSTR("com.apple.springboard.hasBlankedScreen"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    [self _startTimer];
 }
 
 - (void)_poll {

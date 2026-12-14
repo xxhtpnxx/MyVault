@@ -2826,6 +2826,54 @@
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>customController</key>
+			<string>MVSnippetsController</string>
+			<key>snippetKey</key>
+			<string>keyBarSnippets2</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Câu mẫu 2 (nút Mẫu 2)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>text.bubble</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVSnippetsController</string>
+			<key>snippetKey</key>
+			<string>keyBarSnippets3</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Câu mẫu 3 (nút Mẫu 3)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>text.bubble</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
+			<string>MVSnippetsController</string>
+			<key>snippetKey</key>
+			<string>keyBarSnippets4</string>
+			<key>iconColor</key>
+			<string>30D158</string>
+			<key>label</key>
+			<string>Câu mẫu 4 (nút Mẫu 4)</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>sfIcon</key>
+			<string>text.bubble</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>customController</key>
 			<string>MVAITemplatesController</string>
 			<key>iconColor</key>
 			<string>BF5AF2</string>

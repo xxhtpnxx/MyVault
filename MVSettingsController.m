@@ -571,9 +571,10 @@ static NSString *MVSliderText(double v) {
     }
     if ([kind isEqualToString:@"PSLinkCell"] && [it[@"customController"] isEqual:@"MVSnippetsController"]) {
         MVSnippetPanel *k = [MVSnippetPanel new];
-        id raw = _values[@"keyBarSnippets"];
-        k.raw = [raw isKindOfClass:NSString.class] && [raw length] ? raw : MVKeyBarDefaultSnippets();
-        k.onSave = ^(NSString *r) { [ws _set:r for:@{ @"key": @"keyBarSnippets" }]; };
+        NSString *sk = [it[@"snippetKey"] length] ? it[@"snippetKey"] : @"keyBarSnippets";   // Mẫu / Mẫu 2–4
+        id raw = _values[sk];
+        k.raw = [raw isKindOfClass:NSString.class] && [raw length] ? raw : ([sk isEqualToString:@"keyBarSnippets"] ? MVKeyBarDefaultSnippets() : @"");
+        k.onSave = ^(NSString *r) { [ws _set:r for:@{ @"key": sk }]; };
         if (self.navigationController) [self.navigationController pushViewController:k animated:YES];
         else [self presentViewController:[[UINavigationController alloc] initWithRootViewController:k] animated:YES completion:nil];
         return;

@@ -546,12 +546,19 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         btn.layer.cornerRadius = 8;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = MVKBHex(0x3a3a3c, 1).CGColor;
-        if ([b[2] isEqualToString:@"snip"]) {       // Mẫu: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
+        if ([b[2] hasPrefix:@"snip"]) {       // Mẫu / Mẫu 2–4: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
+            NSString *num = [b[2] substringFromIndex:4];                    // "" / "2" / "3" / "4"
+            NSString *sk = [@"keyBarSnippets" stringByAppendingString:num];
             if (@available(iOS 15.0, *)) {
                 btn.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
                     NSMutableArray *acts = [NSMutableArray array];
-                    for (NSString *sn in [MVKeyBar _snippets])
+                    for (NSString *sn in [MVKeyBar _snippetsFor:sk])
                         [acts addObject:[UIAction actionWithTitle:sn image:nil identifier:nil handler:^(id _) { [MVKeyBar _insert:sn]; }]];
+                    if (!acts.count) {
+                        UIAction *e = [UIAction actionWithTitle:[NSString stringWithFormat:@"Chưa có câu · thêm ở Cài đặt › Câu mẫu %@", num] image:nil identifier:nil handler:^(id _) {}];
+                        e.attributes = UIMenuElementAttributesDisabled;
+                        [acts addObject:e];
+                    }
                     done(acts);
                 }]]];
                 btn.showsMenuAsPrimaryAction = YES;
@@ -907,16 +914,22 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     else { [UIPasteboard generalPasteboard].string = out; [self _flash:@"Đã chép bài viết lại vào bộ nhớ tạm"]; }
 }
 
-static NSString *gSnippetsSB;
-+ (void)setSnippets:(NSString *)s { gSnippetsSB = s; }
-+ (NSArray<NSString *> *)_snippets {
-    NSString *raw = gSnippetsSB;
+static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
++ (void)setSnippets:(NSString *)s { [self setSnippets:s forKey:@"keyBarSnippets"]; }
++ (void)setSnippets:(NSString *)s forKey:(NSString *)key {
+    if (!gSnippetsSB) gSnippetsSB = [NSMutableDictionary dictionary];
+    gSnippetsSB[key] = [s isKindOfClass:NSString.class] ? s : @"";
+}
++ (NSArray<NSString *> *)_snippets { return [self _snippetsFor:@"keyBarSnippets"]; }
++ (NSArray<NSString *> *)_snippetsFor:(NSString *)key {
+    BOOL first = [key isEqualToString:@"keyBarSnippets"];
+    NSString *raw = gSnippetsSB[key];
     if (!raw) {   // trong app: lấy từ settings.plist (SpringBoard ghi khi mở bảng)
         NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
-        id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"keyBarSnippets"];
+        id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][key];
         raw = [v isKindOfClass:NSString.class] ? v : nil;
     }
-    if (!raw.length) raw = MVKeyBarDefaultSnippets();
+    if (!raw.length && first) raw = MVKeyBarDefaultSnippets();
     NSMutableArray *o = [NSMutableArray array];
     for (NSString *x in [raw componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"|\n"]]) {
         NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -1069,6 +1082,10 @@ static NSString *MVFold(NSString *s) {
     else if ([act isEqualToString:@"ai"]) [self _ai];
     else if ([act isEqualToString:@"can"]) [self _can];
     else if ([act isEqualToString:@"clear"]) [self clearField];
+    else if ([act isEqualToString:@"send"]) {     // Gửi căn: bảng thư mục → căn → dán chữ + ảnh (gửi khách trong Messenger…)
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Gửi căn dùng trong app (Messenger…)"]; return; }
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBSendRequest" object:nil];   // MVFBPicker.m
+    }
     else if ([act isEqualToString:@"zshare"]) {   // Gửi HD: chọn tin → màn Chia sẻ của app, tự gõ tên cuộc trò chuyện đang mở
         if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Gửi HD dùng trong app (Zalo…)"]; return; }
         NSString *chat = [MVZaloShare currentChatTitle];

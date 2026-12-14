@@ -235,9 +235,13 @@ static void MVLoadPrefs(void) {
         if (!to) notify_register_check(kMVNotifyKBOrder, &to);
         NSArray *ord = MVPref(@"keyBarOrder", MVKeyBarDefaultOrder());
         if (![ord isKindOfClass:NSArray.class] || !ord.count) ord = MVKeyBarDefaultOrder();
-        notify_set_state(to, MVEncodeKeyBarOrder(ord));
+        static int to2;
+        if (!to2) notify_register_check(kMVNotifyKBOrder2, &to2);
+        notify_set_state(to2, MVEncodeKeyBarOrder(ord, 1));            // ô 13+ trước, ô 1–12 sau (app đọc khi ô đầu đổi)
+        notify_set_state(to, MVEncodeKeyBarOrder(ord, 0));
         [MVKeyBar setOrder:ord];
         [MVKeyBar setSnippets:MVPref(@"keyBarSnippets", MVKeyBarDefaultSnippets())];
+        for (NSString *sk in @[ @"keyBarSnippets2", @"keyBarSnippets3", @"keyBarSnippets4" ]) [MVKeyBar setSnippets:MVPref(sk, @"") forKey:sk];
     }
     {   // dải icon chân bàn phím: icon (2–10) + cỡ + bật/tắt
         static int td;
@@ -832,10 +836,12 @@ static void MVReadKBState(void) {
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
     [MVKeyBar setButtonSize:(int)((gKBState >> 57) & 7)];
     {
-        static int to; uint64_t ov = 0;
+        static int to, to2; uint64_t ov = 0, ov2 = 0;
         if (!to) notify_register_check(kMVNotifyKBOrder, &to);
+        if (!to2) notify_register_check(kMVNotifyKBOrder2, &to2);
         notify_get_state(to, &ov);
-        if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov)];
+        notify_get_state(to2, &ov2);
+        if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov, ov2)];
     }
     {   // dải icon chân bàn phím
         static int td; uint64_t dv = 0;

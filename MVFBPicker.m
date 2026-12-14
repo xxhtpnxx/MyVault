@@ -62,6 +62,7 @@ static void MVFBBatchStart(void) {
     gBatchPick = NO; gBatchSel = nil;
     if (items.count) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchStart" object:nil userInfo:@{ @"items": items }];
 }
+static BOOL gForceSend = NO;   // nút "Gửi căn" trên bàn phím: chế độ gửi kể cả trong Facebook
 static BOOL gSendMode = NO;   // Messenger / Zalo: chỉ dán chữ + ảnh của căn để gửi khách, không tích nhóm
 static CFAbsoluteTime gMultiUntil = 0;   // Zalo: lần dán ảnh tới sẽ dán từng ảnh một
 
@@ -1169,6 +1170,7 @@ static void MVAskSBTap(CGPoint p) {
 }
 
 + (void)show {
+    BOOL forceSend = gForceSend; gForceSend = NO;                    // "Gửi căn": chỉ áp cho lần mở này
     if (!gBatchOpening) { gBatchPick = NO; gBatchSel = nil; }       // vuốt đóng bảng lúc trước: bấm cây đũa lại là chế độ thường
     gBatchOpening = NO;
     MVStore *store = [MVStore shared];
@@ -1184,7 +1186,7 @@ static void MVAskSBTap(CGPoint p) {
     [self _stopQueue];                                                // mở lại bảng: huỷ hàng chờ gửi
     gFBResponder = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
-    gSendMode = ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
+    gSendMode = forceSend || ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
     gShowEmpty = NO;
     if (gSendMode) { [self _showFolder:nil]; return; }
     [self _showFolderSheet];   // bảng thư mục giống cột thư mục của CopyHTPN
@@ -1921,6 +1923,9 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
         });
         return;
     }
+    // Nút "Gửi căn" trên bàn phím (mọi app): mở bảng thư mục ở chế độ gửi - chọn căn là dán chữ + ảnh
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"MVFBSendRequest" object:nil queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(__unused NSNotification *n) { gForceSend = YES; [self show]; }];
     // Facebook: đăng tin. Messenger / Zalo: gửi thông tin căn cho khách.
     NSArray *apps = @[ @"com.facebook.Facebook", @"com.facebook.Messenger", @"vn.com.vng.zingalo" ];
     if (![apps containsObject:NSBundle.mainBundle.bundleIdentifier]) return;

@@ -5,6 +5,7 @@
 @class MVFolder;
 @interface MVKeyBar : NSObject
 + (void)start;
++ (void)setSnippets:(NSString *)s forKey:(NSString *)key;     // Mẫu 2 / 3 / 4 (keyBarSnippets2…4)
 + (NSString *)scriptNameForText:(NSString *)t;
 + (BOOL)textLooksCC:(NSString *)t folder:(MVFolder *)f;    // tin chung cư? (theo tên thư mục trước, rồi theo chữ)           // script CC (chung cư / căn hộ) hoặc NC, nil = chưa có                                         // gọi 1 lần trong %ctor của app
 + (void)setEnabled:(BOOL)on;

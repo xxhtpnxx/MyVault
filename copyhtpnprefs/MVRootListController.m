@@ -717,8 +717,8 @@ static NSArray *MVKBDefIn(NSArray *all, NSString *x) { for (NSArray *d in all) i
     _tv.dataSource = self; _tv.delegate = self;
     self.view = _tv;
     _list = [NSMutableArray array];
-    id raw = MVPrefValue(@"keyBarSnippets");
-    if (![raw isKindOfClass:NSString.class] || ![raw length]) raw = MVKeyBarDefaultSnippets();
+    id raw = MVPrefValue([self _skey]);
+    if (![raw isKindOfClass:NSString.class] || ![raw length]) raw = [[self _skey] isEqualToString:@"keyBarSnippets"] ? MVKeyBarDefaultSnippets() : @"";
         for (NSString *x in [raw componentsSeparatedByString:@"|"]) {
             NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (t.length) [_list addObject:t];
@@ -726,22 +726,26 @@ static NSArray *MVKBDefIn(NSArray *all, NSString *x) { for (NSArray *d in all) i
 }
 - (void)setEditing:(BOOL)e animated:(BOOL)a { [super setEditing:e animated:a]; [_tv setEditing:e animated:a]; }
 - (void)_styleCell:(UITableViewCell *)c {}
+- (NSString *)_skey {                                               // Mẫu / Mẫu 2–4: khoá trong Root.plist "snippetKey"
+    NSString *k = [self.specifier propertyForKey:@"snippetKey"];
+    return [k isKindOfClass:NSString.class] && k.length ? k : @"keyBarSnippets";
+}
 - (void)_save {
-    CFPreferencesSetAppValue(CFSTR("keyBarSnippets"), (__bridge CFStringRef)[_list componentsJoinedByString:@" | "], (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesSetAppValue((__bridge CFStringRef)[self _skey], (__bridge CFStringRef)[_list componentsJoinedByString:@" | "], (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     notify_post(kMVNotifyPrefs);
     [_tv reloadData];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Câu mẫu";
+    self.title = [NSString stringWithFormat:@"Câu mẫu %@", [[self _skey] substringFromIndex:14]];
     self.navigationItem.rightBarButtonItems = @[
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(_add)],
         self.editButtonItem];
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return _list.count; }
-- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return [NSString stringWithFormat:@"%lu câu · nút Mẫu trên bàn phím", (unsigned long)_list.count]; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return [NSString stringWithFormat:@"%lu câu · nút Mẫu %@ trên bàn phím", (unsigned long)_list.count, [[self _skey] substringFromIndex:14]]; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return @"Chạm để sửa, ＋ để thêm, Sửa để kéo đổi thứ tự hoặc xoá."; }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];

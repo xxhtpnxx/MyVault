@@ -424,26 +424,34 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mẫu", @"text.bubble", @"snip"], @[@"AI", @"sparkles", @"ai"],
              @[@"Hashtag", @"number", @"tag"], @[@"Dán căn", @"photo.on.rectangle.angled", @"can"],
-             @[@"Gửi HD", @"paperplane.fill", @"zshare"]];   // tối đa 15 loại nút (4 bit / ô)
+             @[@"Gửi HD", @"paperplane.fill", @"zshare"],
+             @[@"Gửi căn", @"paperplane.circle.fill", @"send"],                 // chọn thư mục → căn: dán chữ + ảnh để gửi (Messenger…)
+             @[@"Mẫu 2", @"text.bubble.fill", @"snip2"], @[@"Mẫu 3", @"ellipsis.bubble", @"snip3"],
+             @[@"Mẫu 4", @"quote.bubble", @"snip4"]];   // tối đa 31 loại nút (5 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";
 }
-#define kMVNotifyKBOrder "com.htpn.copyhtpn/kborder"   // state: mỗi 4 bit = (chỉ số nút + 1), 0 = hết; tối đa 15 nút
-static inline uint64_t MVEncodeKeyBarOrder(NSArray *ids) {
-    NSArray *all = MVKeyBarAllButtons(); uint64_t v = 0; int slot = 0;
+#define kMVNotifyKBOrder  "com.htpn.copyhtpn/kborder"    // state: mỗi 5 bit = (chỉ số nút + 1), 0 = hết; ô 0–11
+#define kMVNotifyKBOrder2 "com.htpn.copyhtpn/kborder2"   // ô 12–23
+static inline uint64_t MVEncodeKeyBarOrder(NSArray *ids, int part) {
+    NSArray *all = MVKeyBarAllButtons(); uint64_t v = 0; int slot = 0, n = 0;
     for (NSString *x in ids) {
-        if (slot >= 15) break;
         NSUInteger k = NSNotFound;
         for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
         if (k == NSNotFound) continue;
-        v |= (uint64_t)(k + 1) << (4 * slot++);
+        if (n++ < part * 12) continue;
+        if (slot >= 12) break;
+        v |= (uint64_t)(k + 1) << (5 * slot++);
     }
     return v;
 }
-static inline NSArray<NSString *> *MVDecodeKeyBarOrder(uint64_t v) {
+static inline NSArray<NSString *> *MVDecodeKeyBarOrder(uint64_t v, uint64_t v2) {
     NSArray *all = MVKeyBarAllButtons(); NSMutableArray *o = [NSMutableArray array];
-    for (int s = 0; s < 15; s++) { NSUInteger k = (v >> (4 * s)) & 0xF; if (!k) break; if (k <= all.count) [o addObject:all[k - 1][2]]; }
+    for (int part = 0; part < 2; part++) {
+        uint64_t x = part ? v2 : v;
+        for (int s = 0; s < 12; s++) { NSUInteger k = (x >> (5 * s)) & 0x1F; if (!k) return o; if (k <= all.count) [o addObject:all[k - 1][2]]; }
+    }
     return o;
 }
 static inline NSArray<NSString *> *MVKeyBarDefaultOrder(void) { return @[@"ls", @"yt", @"kho", @"cc", @"nc", @"paste", @"all", @"copy", @"clear", @"hide"]; }

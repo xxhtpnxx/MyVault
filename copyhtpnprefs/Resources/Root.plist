@@ -5127,6 +5127,80 @@
 			<true/>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Đăng liền nhiều bài · số căn mặc định</string>
+			<key>footerText</key><string>Cây đũa → 🚀 Đăng liền nhiều bài. FBMagic dán sẵn từng căn, tích nhóm, bấm Lưu; bạn tự bấm Đăng.</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmBatchCount</string>
+			<key>default</key><real>3</real>
+			<key>min</key><real>2</real>
+			<key>max</key><real>5</real>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>3</integer>
+			<key>showValue</key><true/>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Nghỉ giữa 2 bài · ít nhất (giây)</string>
+			<key>footerText</key><string>Mỗi lần nghỉ lấy ngẫu nhiên giữa ít nhất và nhiều nhất.</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmBatchWaitMin</string>
+			<key>default</key><real>30</real>
+			<key>min</key><real>10</real>
+			<key>max</key><real>120</real>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>11</integer>
+			<key>showValue</key><true/>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Nghỉ giữa 2 bài · nhiều nhất (giây)</string>
+			<key>footerText</key><string></string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>key</key><string>fbmBatchWaitMax</string>
+			<key>default</key><real>90</real>
+			<key>min</key><real>20</real>
+			<key>max</key><real>300</real>
+			<key>isSegmented</key><true/>
+			<key>segmentCount</key><integer>28</integer>
+			<key>showValue</key><true/>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Giờ nhắc đăng</string>
+			<key>footerText</key><string>Vd: 7:30, 11:30, 20:00. Đến giờ có thông báo (máy không tự mở). Mở Facebook trong 30 phút sau đó sẽ hỏi bắt đầu lượt. Để trống = không nhắc.</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSEditTextCell</string>
+			<key>label</key><string>Giờ nhắc</string>
+			<key>key</key><string>fbmBatchTimes</string>
+			<key>default</key><string></string>
+			<key>placeholder</key><string>7:30, 11:30, 20:00</string>
+			<key>noAutoCorrect</key><true/>
+			<key>PostNotification</key><string>com.htpn.copyhtpn/prefs</string>
+			<key>defaults</key><string>com.htpn.copyhtpn</string>
+			<key>page</key><string>facebook</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>

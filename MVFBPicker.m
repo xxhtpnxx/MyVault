@@ -1259,6 +1259,9 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"⚡  Auto · bấm thư mục là dán căn lâu chưa đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         gAutoMode = YES; [self _next:^{ [self _enterFolders]; }];
     }])];
+    [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"🚀  Đăng liền nhiều bài · chọn 2–5 căn, bạn bấm Đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        [self _next:^{ [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchRequest" object:nil]; }];   // MVFBBatch.m
+    }])];
     [sheet addAction:[UIAlertAction actionWithTitle:@"📒 Nhật ký đăng" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [self _next:^{ [self _showLog]; }];
     }]];

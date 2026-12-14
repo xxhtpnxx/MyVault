@@ -763,6 +763,7 @@ static BOOL MVTapSearchPlaceholder(void) {
     return NO;
 }
 
+static BOOL gWandZalo = NO;   // TẮT hẳn cây đũa FBMagic trong Zalo (màn Chia sẻ Zalo do Gửi HD lo)
 static void MVZaloExtensionStart(void) {
     __block int tries = 0;
     __block NSString *name = nil;
@@ -1647,7 +1648,7 @@ static NSString *MVResponderText(UIResponder *r) {
 }
 
 + (void)_sendOne:(NSDictionary *)L {
-    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) [self _next:^{ [self _zaloShare:L]; }];
+    if (gWandZalo && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) [self _next:^{ [self _zaloShare:L]; }];
     else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];      // bản gốc, không tính lượt đăng
 }
 
@@ -1900,6 +1901,7 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     }
     if (!zaloExt && ![bid isEqualToString:kZaloApp])
         dispatch_async(dispatch_get_main_queue(), ^{ MVShareSheetListen(); });
+    if (zaloExt && !gWandZalo) return;                                   // đã bỏ: luồng tự động của cây đũa trong Zalo
     if (zaloExt) {
         // Tiện ích hay được dùng lại cho lần chia sẻ sau (không nạp lại): chạy lại mỗi khi màn Chia sẻ hiện ra
         void (^kick)(void) = ^{
@@ -1987,7 +1989,7 @@ void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *er
 // Gửi nhiều căn từ Sổ khách: trong Zalo / Messenger dán lời chào rồi lần lượt từng căn (chữ + ảnh)
 BOOL MVFBSendItemsHere(NSArray<MVItem *> *texts, NSString *greeting) {
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
-    if (![bid isEqualToString:kZaloApp] && ![bid isEqualToString:@"com.facebook.Messenger"]) return NO;
+    if (![bid isEqualToString:@"com.facebook.Messenger"]) return NO;   // đã bỏ Zalo
     MVStore *st = [MVStore shared];
     NSMutableArray *Ls = [NSMutableArray array];
     if (greeting.length) {

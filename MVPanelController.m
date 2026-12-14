@@ -431,6 +431,8 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
                                                  name:MVStoreDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_openTabNow)
                                                  name:@"MVOpenTabNow" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_startSearchNow)
+                                                 name:@"MVPanelStartSearch" object:nil];   // icon "Mở bảng ở ô tìm" khi bảng đang mở
     [self _applyMode];
 }
 
@@ -1039,6 +1041,12 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
             });
         }
     }
+}
+
+- (void)_startSearchNow {
+    if (!self.view.window) return;
+    [self _setSearchMode:YES];
+    [_searchBar becomeFirstResponder];
 }
 
 #pragma mark - Actions

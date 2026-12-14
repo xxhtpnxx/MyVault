@@ -912,6 +912,7 @@ static BOOL MVLongPressDictation(void) {
 + (instancetype)shared { static id s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [self new]; }); return s; }
 
 - (void)_openPanel {
+    if ([MVAppHost isShowing]) return;                       // bảng đang mở trong app: không mở chồng (tránh văng app)
     gPendingPaste = CFAbsoluteTimeGetCurrent();
     // Fast path: show the panel right away from this app's last snapshot,
     // SpringBoard refreshes it in the background
@@ -1751,6 +1752,10 @@ static BOOL MVFBScan(UIView *v, int depth) {
         [MVKeyBar start];
         MVKeyBar.openTab = ^(NSInteger tab) {
             [MVPanelController requestOpenTab:tab folderName:nil];
+            if ([MVAppHost isShowing]) {                         // bảng đang mở: chỉ chuyển tab, không mở chồng
+                [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+                return;
+            }
             gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;
             MVOpenPanelFromKeyboard();
             void (^again)(void) = ^{   // bảng SpringBoard dùng lại: chuyển đúng tab

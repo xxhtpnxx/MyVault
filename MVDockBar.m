@@ -626,6 +626,15 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
     if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare", @"send"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
+    if ([MVAppHost isShowing] && [@[@"panel", @"search", @"ls", @"yt", @"kho"] containsObject:a]) {
+        // bảng đang mở (bàn phím của ô tìm trong bảng): không mở bảng chồng lên nữa
+        if ([a isEqualToString:@"search"]) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVPanelStartSearch" object:nil];
+        else if (![a isEqualToString:@"panel"]) {
+            [MVPanelController requestOpenTab:[a isEqualToString:@"kho"] ? 2 : [a isEqualToString:@"yt"] ? 1 : 0 folderName:nil];
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+        }
+        return;
+    }
     if ([a isEqualToString:@"panel"]) { if (gOpenPanel) gOpenPanel(); else [MVKeyBar performAction:@"ls"]; return; }
     if ([a isEqualToString:@"emoji"]) { MVDockEmoji(); return; }
     if ([a isEqualToString:@"again"]) { [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil]; return; }

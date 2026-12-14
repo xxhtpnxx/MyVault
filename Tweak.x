@@ -251,7 +251,8 @@ static void MVLoadPrefs(void) {
         if (dc && dmode == 0) dmode = 8;
         notify_set_state(ts, MVEncodeDockStyle(dhex, dmode, [MVPref(@"dockIconSet", @0) integerValue],
                                                [MVPref(@"dockArrange", @0) integerValue], [MVPref(@"dockRowGap", @6) doubleValue], [MVPref(@"dockOffsetX", @0) doubleValue],
-                                               [MVPref(@"dockRoundD", @0) doubleValue], [MVPref(@"dockRadius", @0) doubleValue]));
+                                               [MVPref(@"dockRoundD", @0) doubleValue], [MVPref(@"dockRadius", @0) doubleValue],
+                                               [MVPref(@"dockGroupStyle", @0) integerValue]));
         static int tl;
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_set_state(tl, MVEncodeDockLayout([MVPref(@"dockIconPt", @18) doubleValue], [MVPref(@"dockIconGap", @0) doubleValue], [MVPref(@"dockOffsetY", @0) doubleValue],

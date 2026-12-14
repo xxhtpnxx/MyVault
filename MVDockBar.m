@@ -23,6 +23,8 @@ static uint32_t gColorHex = 0;
 static CGFloat gRowGap = 6, gDX = 0;          // cách 2 dòng · trái / phải
 static CGFloat gRoundD = 0;                   // đường kính nút tròn (0 = tự động)
 static CGFloat gRadius = 0;                   // bo góc nút chữ nhật 3D (0 = theo phím 3D)
+static NSInteger gGroupStyle = 0;             // 0 vạch ngăn mảnh · 1 vạch ngăn 3D nổi · 2 nút có cả chữ
+static const void *kDiv3DKey = &kDiv3DKey;
 static __weak UIView *gActiveRow;              // hàng icon đang hiện (để giành điểm chạm trước mọi lớp)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
@@ -59,6 +61,16 @@ static UIColor *MVDockColor(NSString *a, UIColor *tint) {
                    @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB };
     NSNumber *n = c[a];
     return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
+}
+
+// chữ ngắn trên nút (kiểu "nút có cả chữ")
+static NSString *MVDockShort(NSString *a) {
+    static NSDictionary *d;
+    if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
+                   @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
+                   @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"all": @"All", @"copyall": @"Chép",
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn" };
+    return d[a] ?: @"";
 }
 
 // hình icon theo bộ: đặc (.fill nếu có) hoặc nét mảnh (bỏ .fill)
@@ -131,8 +143,9 @@ static void MVDockPaste(MVItem *it) {
     uint32_t hex = (uint32_t)(v & 0xFFFFFF);
     NSInteger cm = (NSInteger)((v >> 25) & 0xF), set = (NSInteger)((v >> 29) & 7), ar = (NSInteger)((v >> 32) & 3);
     CGFloat rg = (v >> 34) & 0x1F, dx = (CGFloat)((NSInteger)((v >> 39) & 0x7F) - 64), rd = (v >> 47) & 0x3F, ra = (v >> 53) & 0x3F;
-    if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX && rd == gRoundD && ra == gRadius) return;
-    gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx; gRoundD = rd; gRadius = ra;
+    NSInteger gs = (NSInteger)((v >> 59) & 3);
+    if (hex == gColorHex && cm == gColorMode && set == gSet && ar == gArrange && rg == gRowGap && dx == gDX && rd == gRoundD && ra == gRadius && gs == gGroupStyle) return;
+    gColorHex = hex; gColorMode = cm; gSet = set; gArrange = ar; gRowGap = rg; gDX = dx; gRoundD = rd; gRadius = ra; gGroupStyle = gs;
     gVersion++;
 }
 
@@ -144,7 +157,7 @@ static void MVDockPaste(MVItem *it) {
     if (!CGRectContainsPoint(CGRectInset(row.bounds, -4, -8), q)) return nil;
     UIView *best = nil; CGFloat bestD = CGFLOAT_MAX;
     for (UIView *b in row.subviews) {
-        if (![b isKindOfClass:UIButton.class] || b.hidden) continue;
+        if (![b isKindOfClass:UIButton.class] || b.hidden || b.tag == 7799) continue;   // 7799 = vạch ngăn 3D
         CGRect r = CGRectInset(b.frame, -4, -6);
         if (!CGRectContainsPoint(r, q)) continue;
         CGFloat dx = q.x - CGRectGetMidX(b.frame), dy = q.y - CGRectGetMidY(b.frame), d = dx * dx + dy * dy;
@@ -166,6 +179,7 @@ static void MVDockPaste(MVItem *it) {
 
 + (void)_buildIn:(UIView *)row {
     for (UIView *v in [row.subviews copy]) [v removeFromSuperview];
+    objc_setAssociatedObject(row, kDiv3DKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL line = gSet == 1 || gSet == 2 || gSet == 3;
     CGFloat pt = gPt;                                   // cỡ icon riêng, cỡ nút tròn riêng (icon luôn nằm giữa nút)
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold];
@@ -182,6 +196,14 @@ static void MVDockPaste(MVItem *it) {
             iv.userInteractionEnabled = NO;
             iv.tag = 7701;
             [b addSubview:iv];
+            if (gGroupStyle == 2 && gSet == 7) {      // nút chữ nhật 3D có cả chữ, như thanh nút phía trên
+                UILabel *lb = [UILabel new];
+                lb.tag = 7702;
+                lb.text = MVDockShort(a);
+                lb.font = [UIFont systemFontOfSize:MAX(9, gPt * 0.62) weight:UIFontWeightSemibold];
+                lb.userInteractionEnabled = NO;
+                [b addSubview:lb];
+            }
         } else {
             [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
         }
@@ -211,7 +233,7 @@ static void MVDockPaste(MVItem *it) {
     }
     if ([objc_getAssociatedObject(row, kVerKey) unsignedIntegerValue] != gVersion) [self _buildIn:row];
     NSMutableArray<UIButton *> *btns = [NSMutableArray array];
-    for (UIView *v in row.subviews) if ([v isKindOfClass:UIButton.class]) [btns addObject:(UIButton *)v];
+    for (UIView *v in row.subviews) if ([v isKindOfClass:UIButton.class] && v.tag != 7799) [btns addObject:(UIButton *)v];
     NSUInteger n = btns.count;
     if (!n) { row.hidden = YES; return; }
 
@@ -220,6 +242,7 @@ static void MVDockPaste(MVItem *it) {
     CGFloat depth = k3d ? [MVKeyBar depth3D] : 0;
     CGFloat cellH = round ? (gRoundD > 0 ? gRoundD : MAX(gPt + 10, 20))
                           : (gBoxH > 0 ? gBoxH : MAX(gPt + (framed || rect3d ? 14 : 10), 16));
+    BOOL labeled = rect3d && gGroupStyle == 2;
     NSUInteger rows0 = (gTwoRows && n > 1) ? 2 : 1;
     // vùng được dùng: từ mép trên khung chân bàn phím (ngay dưới hàng phím) xuống tới trên vạch Home
     // (đo theo màn hình: cửa sổ bàn phím không cao bằng màn hình)
@@ -232,7 +255,7 @@ static void MVDockPaste(MVItem *it) {
         CGFloat maxCell = (limit - padY - (rows0 - 1) * gRowGap) / rows0 - dep;
         if (maxCell > 8 && cellH > maxCell) cellH = maxCell;
     }
-    CGFloat cellW = round ? cellH : (gBoxW > 0 ? gBoxW : (rect3d ? floor(cellH * 1.6) : (framed || gArrange == 1 ? cellH + 8 : 0)));   // 0 = cả phần chia
+    CGFloat cellW = round ? cellH : (gBoxW > 0 ? gBoxW : (rect3d ? floor(cellH * (labeled ? 2.4 : 1.6)) : (framed || gArrange == 1 ? cellH + 8 : 0)));   // 0 = cả phần chia
     CGFloat bh = cellH + depth;                                // nút 3D: thêm thân phím phía dưới
     NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1;
     CGFloat blockH = rows * bh + (rows - 1) * gRowGap;
@@ -297,9 +320,23 @@ static void MVDockPaste(MVItem *it) {
         tray.backgroundColor = [ink colorWithAlphaComponent:0.07].CGColor;
         tray.borderWidth = 1; tray.borderColor = [ink colorWithAlphaComponent:0.22].CGColor;
     }
-    div.hidden = divX < 0;
-    if (!div.hidden) { div.frame = CGRectMake(divX, pad + 2, 1, blockH - 4); div.backgroundColor = [ink colorWithAlphaComponent:0.3].CGColor; }
+    div.hidden = divX < 0 || gGroupStyle == 1;
+    if (!div.hidden) { div.frame = CGRectMake(divX, pad + 2, 1.5, blockH - 4); div.backgroundColor = [ink colorWithAlphaComponent:0.35].CGColor; }
     [CATransaction commit];
+    // vạch ngăn 3D nổi: một phím 3D hẹp (cùng chất liệu nút thanh trên), không nhận chạm
+    UIButton *d3 = objc_getAssociatedObject(row, kDiv3DKey);
+    if (divX >= 0 && gGroupStyle == 1) {
+        if (!d3) {
+            d3 = [MVKeyBar make3DButton];
+            d3.userInteractionEnabled = NO;
+            d3.tag = 7799;
+            [row insertSubview:d3 atIndex:0];
+            objc_setAssociatedObject(row, kDiv3DKey, d3, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        d3.hidden = NO;
+        d3.frame = CGRectMake(divX - 4, pad, 8, blockH);
+        [MVKeyBar set3DButton:d3 corner:4];
+    } else d3.hidden = YES;
 
     // ---- màu + kiểu từng nút ----
     for (NSUInteger i = 0; i < n && i < 16; i++) {
@@ -309,10 +346,21 @@ static void MVDockPaste(MVItem *it) {
         b.tintColor = c;
         b.layer.borderWidth = 0; b.backgroundColor = nil; b.layer.cornerRadius = 0;
         UIImageView *iv = [b viewWithTag:7701];
+        UILabel *lb = [b viewWithTag:7702];
         if (iv) {   // icon giữa mặt nút: cỡ theo "cỡ icon", không quá ~70% mặt nút
             CGFloat fw = b.bounds.size.width, fh = b.bounds.size.height - (k3d ? depth : 0);   // nút 3D: thân phím nằm dưới mặt
             CGFloat sz = MIN(gPt, MIN(fw, fh) * 0.7);
-            iv.frame = CGRectMake((fw - sz) / 2, (fh - sz) / 2, sz, sz);
+            if (lb) {   // icon + chữ, cả cặp căn giữa
+                sz = MIN(sz, fh * 0.6);
+                lb.textColor = c;
+                CGFloat lw = MIN([lb sizeThatFits:CGSizeMake(200, fh)].width, fw - sz - 9);
+                CGFloat sx = (fw - sz - 3 - lw) / 2;
+                iv.frame = CGRectMake(sx, (fh - sz) / 2, sz, sz);
+                lb.frame = CGRectMake(sx + sz + 3, 0, lw, fh);
+                [b bringSubviewToFront:lb];
+            } else {
+                iv.frame = CGRectMake((fw - sz) / 2, (fh - sz) / 2, sz, sz);
+            }
             [b bringSubviewToFront:iv];
         }
         // nút 3D: tròn luôn tròn; chữ nhật theo "bo góc" (0 = theo cài đặt phím 3D)

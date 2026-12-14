@@ -199,6 +199,15 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CALayer *_decoL;
 }
 #define kDepth MIN(MVKB3DNum(@"kb3dDepth", 3), round(gBtnH * 0.16))   // thân phím không quá 16% chiều cao nút
+// mặc định bo góc theo cài đặt 3D (nút thanh trên giữ nguyên như cũ)
+- (instancetype)initWithFrame:(CGRect)f {
+    if ((self = [super initWithFrame:f])) _cornerOverride = -1;
+    return self;
+}
+- (instancetype)initWithCoder:(NSCoder *)c {
+    if ((self = [super initWithCoder:c])) _cornerOverride = -1;
+    return self;
+}
 #define kRing MVKB3DNum(@"kb3dRing", 2)
 #define kPress MIN(MVKB3DNum(@"kb3dPress", 2.5), kDepth)
 - (void)_ensure {

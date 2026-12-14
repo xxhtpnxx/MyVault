@@ -50,6 +50,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyDebugExport     "com.htpn.copyhtpn/debug-export"
 #define kMVNotifyDebugExportDone "com.htpn.copyhtpn/debug-export-done"
 #define kMVNotifyDebugClear      "com.htpn.copyhtpn/debug-clear"   // xoá nhật ký lỗi (SB + mọi app)
+#define kMVNotifyTapAt           "com.htpn.copyhtpn/tap-at"        // SpringBoard giả 1 cú chạm: state = x*10 << 32 | y*10 (pt màn hình)
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
 #define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)

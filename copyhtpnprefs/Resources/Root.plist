@@ -4328,6 +4328,74 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Gửi HD: sau khi bảng chia sẻ của iOS hiện ra, tweak tự chạm vào ô Zalo theo vị trí này. Mẹo: trong bảng chia sẻ kéo hàng app sang cuối → Thêm → đưa Zalo lên Mục ưa thích để Zalo luôn đứng ô đầu, rồi chọn ô 1.</string>
+			<key>label</key>
+			<string>Gửi HD · Zalo ở ô thứ mấy trong bảng chia sẻ</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>4</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>zaloShareSlot</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+				<string>5</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Gửi HD · chỉnh điểm chạm lên / xuống (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>zaloShareDY</string>
+			<key>max</key>
+			<real>80.0</real>
+			<key>min</key>
+			<real>-80.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Nút CopyHTPN nằm ở thanh dưới cùng của bàn phím (iPhone Face ID). Chạm để mở lịch sử; chọn một mục sẽ tự dán vào ô đang nhập. Nhấn giữ nút để dùng đọc chính tả như cũ.</string>
 			<key>label</key>
 			<string>Bàn phím</string>

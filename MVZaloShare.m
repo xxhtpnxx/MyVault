@@ -380,7 +380,24 @@ static BOOL MVTapShareApp(NSString *name) {
     sh.popoverPresentationController.sourceView = vc.view;
     sh.popoverPresentationController.sourceRect = vc.view.bounds;
     [MVStore log:@"Gửi HD: bảng chia sẻ iOS cho \"%@\" (%lu ảnh), tự chạm Zalo", chat, (unsigned long)files.count];
-    [vc presentViewController:sh animated:YES completion:^{ notify_post(kMVNotifyAutoPick); }];
+    [vc presentViewController:sh animated:YES completion:^{
+        // bảng chia sẻ của iOS là tiến trình khác: nhờ SpringBoard chạm thật vào ô Zalo (ô thứ N trong hàng app)
+        NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
+        NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
+        NSInteger slot = MAX(1, MIN(5, [pr[@"zaloShareSlot"] ?: @4 integerValue]));
+        CGFloat dy = [pr[@"zaloShareDY"] ?: @0 doubleValue];
+        CGSize scr = UIScreen.mainScreen.bounds.size;
+        // đo trên iPhone 14 Pro Max (396×859pt): ô 1–4 ở x ≈ 47 · 137 · 226 · 316, hàng app ở y ≈ 515
+        CGFloat x = scr.width * (140.0 + 270.0 * (slot - 1)) / 1188.0;
+        CGFloat y = scr.height * 515.0 / 859.0 + dy;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            int tok = 0;
+            notify_register_check("com.htpn.copyhtpn/tap-at", &tok);
+            notify_set_state(tok, ((uint64_t)lround(x * 10) << 32) | (uint64_t)lround(y * 10));
+            notify_post("com.htpn.copyhtpn/tap-at");
+            [MVStore log:@"Gửi HD: nhờ chạm ô Zalo thứ %ld tại (%.0f, %.0f)", (long)slot, x, y];
+        });
+    }];
 }
 
 + (void)startInShareExtensionIfNeeded {

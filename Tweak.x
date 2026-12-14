@@ -29,6 +29,7 @@
 #import "MVCopyVault.h"
 #import "MVScriptRunner.h"
 #import <dlfcn.h>
+#import <mach/mach_time.h>
 
 @interface SpringBoard : UIApplication
 @end
@@ -549,6 +550,50 @@ static void MVRunRestore(void) {
     });
 }
 
+// ---- Giả 1 cú chạm thật (cấp hệ thống) tại toạ độ màn hình: chạm được cả bảng chia sẻ của iOS (tiến trình khác) ----
+typedef struct __IOHIDEvent *MVHIDEventRef;
+typedef struct __IOHIDEventSystemClient *MVHIDClientRef;
+static void MVDispatchTouch(CGPoint p, BOOL down) {
+    static void *iokit;
+    static MVHIDClientRef client;
+    static MVHIDClientRef (*createClient)(CFAllocatorRef);
+    static void (*dispatch)(MVHIDClientRef, MVHIDEventRef);
+    static MVHIDEventRef (*hand)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t);
+    static MVHIDEventRef (*finger)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t);
+    static void (*append)(MVHIDEventRef, MVHIDEventRef, uint32_t);
+    static void (*setSender)(MVHIDEventRef, uint64_t);
+    static void (*setInt)(MVHIDEventRef, uint32_t, int);
+    if (!iokit) {
+        iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW);
+        createClient = dlsym(iokit, "IOHIDEventSystemClientCreate");
+        dispatch = dlsym(iokit, "IOHIDEventSystemClientDispatchEvent");
+        hand = dlsym(iokit, "IOHIDEventCreateDigitizerEvent");
+        finger = dlsym(iokit, "IOHIDEventCreateDigitizerFingerEvent");
+        append = dlsym(iokit, "IOHIDEventAppendEvent");
+        setSender = dlsym(iokit, "IOHIDEventSetSenderID");
+        setInt = dlsym(iokit, "IOHIDEventSetIntegerValue");
+    }
+    if (!createClient || !dispatch || !hand || !finger || !append) { [MVStore log:@"tap: thiếu hàm IOHID"]; return; }
+    if (!client) client = createClient(kCFAllocatorDefault);
+    CGSize sz = UIScreen.mainScreen.bounds.size;
+    double x = p.x / sz.width, y = p.y / sz.height;          // toạ độ chuẩn hoá 0–1
+    uint64_t t = mach_absolute_time();
+    uint32_t mask = 0x1 | 0x2;                               // range + touch đổi trạng thái
+    MVHIDEventRef parent = hand(kCFAllocatorDefault, t, 3 /* tay */, 0, 0, mask, 0, x, y, 0, 0, 0, down, down, 0);
+    MVHIDEventRef f = finger(kCFAllocatorDefault, t, 1, 2, mask, x, y, 0, down ? 1.0 : 0, 0, down, down, 0);
+    if (setInt) setInt(parent, (11 << 16) | 25, 1);          // kIOHIDEventFieldDigitizerIsDisplayIntegrated
+    append(parent, f, 0);
+    if (setSender) setSender(parent, 0xDEFACEDBEEFFECE5ULL);
+    dispatch(client, parent);
+    CFRelease(f); CFRelease(parent);
+}
+
+static void MVTapScreenAt(CGPoint p) {
+    [MVStore log:@"tap: chạm tại (%.0f, %.0f)", p.x, p.y];
+    MVDispatchTouch(p, YES);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.06 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVDispatchTouch(p, NO); });
+}
+
 static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     NSString *n = (__bridge NSString *)name;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -625,6 +670,12 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"debugLogText", [NSString stringWithFormat:@"%@\n%@", info, t]);
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyDebugExportDone);
+        } else if ([n isEqualToString:@kMVNotifyTapAt]) {
+            static int tt; uint64_t v = 0;
+            if (!tt) notify_register_check(kMVNotifyTapAt, &tt);
+            notify_get_state(tt, &v);
+            CGPoint p = CGPointMake((double)(v >> 32) / 10.0, (double)(v & 0xFFFFFFFF) / 10.0);
+            if (p.x > 0 && p.y > 0) MVTapScreenAt(p);
         } else if ([n isEqualToString:@kMVNotifyDebugClear]) {
             [MVSnapshot collectAllAppLogs];   // gom luôn nhật ký đang chờ của các app (xoá file của app) rồi xoá hết
             [[NSFileManager defaultManager] removeItemAtPath:[[MVStore dataDirectory] stringByAppendingPathComponent:@"debug.log"] error:nil];
@@ -1648,5 +1699,6 @@ static BOOL MVFBScan(UIView *v, int depth) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugClear), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyTapAt), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

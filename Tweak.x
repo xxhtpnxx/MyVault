@@ -610,7 +610,7 @@ static BOOL MVFindZaloIcon(CGPoint *out) {
         CGFloat cx = scr.width * (140.0 + 270.0 * slot) / 1188.0;
         for (CGFloat cy = scr.height * 0.40; cy < scr.height * 0.92; cy += 4) {
             int hit = 0, tot = 0;
-            for (CGFloat dy = -22; dy <= 22; dy += 2) for (CGFloat dx = -22; dx <= 22; dx += 2) {
+            for (CGFloat dy = -27; dy <= 27; dy += 3) for (CGFloat dx = -27; dx <= 27; dx += 3) {   // cả ô icon (~59pt): huy hiệu Zalo nhỏ trên ảnh đại diện chỉ chiếm ~10%
                 long x = lround((cx + dx) * sc), y = lround((cy + dy) * sc);
                 if (x < 0 || y < 0 || x >= (long)W || y >= (long)H) continue;
                 uint8_t *p = px + (y * W + x) * 4;
@@ -623,7 +623,7 @@ static BOOL MVFindZaloIcon(CGPoint *out) {
     }
     free(px);
     [MVStore log:@"tap: dò icon Zalo: %.0f%% xanh tại (%.0f, %.0f)", best * 100, bp.x, bp.y];
-    if (best < 0.18) return NO;
+    if (best < 0.25) return NO;
     *out = bp;
     return YES;
 }

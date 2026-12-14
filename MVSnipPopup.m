@@ -35,10 +35,20 @@ static uint32_t const kMVSPNeon[] = { 0x7F77DD, 0x1D9E75, 0xD85A30, 0xD4537E, 0x
 
 static __weak UIView *gMVSPBackdrop;
 static BOOL gSPAdding;   // đang hiện hộp Thêm: bàn phím ẩn/hiện không đóng bảng
+static NSString *gSPKey, *gSPTitle;
+static NSMutableArray<NSString *> *gSPList;
+static __weak UIView *gSPAnchor;
+static BOOL gSPSorting;
+static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
+static NSInteger gSPEdit = -2;  // ô nhập trong bảng: -2 không · -1 thêm câu mới · ≥0 sửa câu số i
+static NSString *gSPEditText;
+static __weak UIResponder *gSPPrevResponder;   // ô đang gõ trước khi mở ô nhập
+static __weak UITextView *gSPEditView;
 
 @implementation MVSnipPopup
 
 + (void)dismiss {
+    if (gSPEdit != -2) { gSPEdit = -2; gSPEditText = nil; gSPAdding = NO; [gSPPrevResponder becomeFirstResponder]; }
     if (gSPSorting) { gSPSorting = NO; [MVKeyBar saveSnippets:gSPList forKey:gSPKey]; }
     UIView *b = gMVSPBackdrop;
     if (!b) return;
@@ -75,11 +85,6 @@ static BOOL gSPAdding;   // đang hiện hộp Thêm: bàn phím ẩn/hiện kh�
 }
 
 // ---- trạng thái bảng đang mở (để dựng lại khi Thêm / Sắp xếp) ----
-static NSString *gSPKey, *gSPTitle;
-static NSMutableArray<NSString *> *gSPList;
-static __weak UIView *gSPAnchor;
-static BOOL gSPSorting;
-static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
 
 + (void)showKey:(NSString *)key title:(NSString *)title fromView:(UIView *)anchor {
     gSPKey = key ?: @"keyBarSnippets";
@@ -88,6 +93,7 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
     gSPAnchor = anchor;
     gSPSorting = NO;
     gSPSel = -1;
+    gSPEdit = -2;
     [self _build:YES];
 }
 
@@ -203,6 +209,43 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
         headH = 40;
     }
 
+    if (gSPEdit != -2) {   // ---- ô nhập ngay trong bảng (Thêm / Sửa): bàn phím chuyển sang ô này, không đóng/mở lại ----
+        for (UIView *v in panel.subviews) if ([v isKindOfClass:UIButton.class]) v.hidden = YES;   // ẩn Thêm / Sắp xếp / Đóng
+        cnt.hidden = YES;
+        NSMutableAttributedString *et = [[NSMutableAttributedString alloc] initWithString:(gSPEdit == -1 ? [@"Thêm vào " stringByAppendingString:title] : [NSString stringWithFormat:@"Sửa câu %ld", (long)gSPEdit + 1])
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: MVSPHex(0xAFA9EC) }];
+        hd.attributedText = et;
+        hd.frame = CGRectMake(pad + 2, 8, PW - 2 * pad, 24);
+        UITextView *tv = [[UITextView alloc] initWithFrame:CGRectMake(pad, 40, PW - 2 * pad, 104)];
+        tv.text = gSPEditText ?: @"";
+        tv.font = [UIFont systemFontOfSize:15];
+        tv.textColor = MVSPHex(lum > 0.6 ? 0x1c1c1e : 0xf2f2f2);
+        tv.backgroundColor = MVSPHex(bubbleC);
+        tv.tintColor = MVSPHex(0xAFA9EC);
+        tv.keyboardAppearance = UIKeyboardAppearanceDark;
+        tv.layer.cornerRadius = 12;
+        tv.layer.borderWidth = 1.5;
+        tv.layer.borderColor = MVSPHex(0x7F77DD).CGColor;
+        tv.textContainerInset = UIEdgeInsetsMake(8, 6, 8, 6);
+        [panel addSubview:tv];
+        gSPEditView = tv;
+        CGFloat bw = floor((PW - 2 * pad - gap) / 2), by = 40 + 104 + 8;
+        UIButton *cancel = [self _headBtn:@"xmark" text:@"Huỷ" color:0xF09595 edge:0xA32D2D action:@selector(_editCancel)];
+        cancel.frame = CGRectMake(pad, by, bw, 38);
+        UIButton *ok = [self _headBtn:@"checkmark" text:@"Lưu" color:0x97C459 edge:0x3B6D11 action:@selector(_editSave)];
+        ok.frame = CGRectMake(pad + bw + gap, by, bw, 38);
+        cancel.layer.cornerRadius = ok.layer.cornerRadius = 12;
+        [panel addSubview:cancel];
+        [panel addSubview:ok];
+        CGFloat ph = by + 38 + pad;
+        CGFloat bottom = kbTop - 6;
+        panel.frame = CGRectMake(side, MAX(win.safeAreaInsets.top + 6, bottom - ph), PW, ph);
+        [back addSubview:panel];
+        [win addSubview:back];
+        gMVSPBackdrop = back;
+        [tv becomeFirstResponder];
+        return;
+    }
     UIScrollView *sv = [UIScrollView new];
     sv.showsVerticalScrollIndicator = NO;
     [panel addSubview:sv];
@@ -372,43 +415,36 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
     [self _build:NO];
 }
 
-// Hộp nhập câu (Thêm / Sửa). Trả bàn phím khỏi ô đang gõ trước, rồi đưa vào ô của hộp nhập
-// (không thì bàn phím vẫn gắn ô cũ: chạm hộp nhập chỉ hiện nút Dán).
-+ (void)_prompt:(NSString *)title text:(NSString *)pre done:(void (^)(NSString *v))done {
-    UIView *anchor = gSPAnchor;
-    UIWindow *win = anchor ? [self _hostWindowFor:anchor] : nil;
-    UIViewController *top = win.rootViewController;
-    while (top.presentedViewController) top = top.presentedViewController;
-    if (!top) return;
-    UIResponder *r = [MVKeyBar currentResponder];
-    gSPAdding = YES;
-    gMVSPBackdrop.hidden = YES;
-    [r resignFirstResponder];
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.text = pre;
-        tf.placeholder = @"Nhập câu mẫu";
-        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
-        tf.autocapitalizationType = UITextAutocapitalizationTypeSentences;
-    }];
-    void (^finish)(void) = ^{
+// ---- Thêm / Sửa: ô nhập ngay trong bảng ----
++ (void)_openEditor:(NSInteger)idx text:(NSString *)text {
+    gSPPrevResponder = [MVKeyBar currentResponder];
+    gSPEdit = idx;
+    gSPEditText = text ?: @"";
+    gSPAdding = YES;   // bàn phím chuyển ô: không đóng bảng
+    [self _build:NO];
+}
+
++ (void)_closeEditor {
+    gSPEdit = -2;
+    gSPEditText = nil;
+    UIResponder *r = gSPPrevResponder;
+    [r becomeFirstResponder];   // bàn phím về lại ô đang gõ
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         gSPAdding = NO;
-        [r becomeFirstResponder];   // trả bàn phím về ô đang gõ
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVSnipPopup _build:NO]; });
-    };
-    [ac addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) { finish(); }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *v = [ac.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (v.length) done(v);
-        finish();
-    }]];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [top presentViewController:ac animated:YES completion:^{
-            UITextField *tf = ac.textFields.firstObject;
-            [tf becomeFirstResponder];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (!tf.isFirstResponder) [tf becomeFirstResponder]; });
-        }];
+        [MVSnipPopup _build:NO];
     });
+}
+
++ (void)_editCancel { [self _closeEditor]; }
+
++ (void)_editSave {
+    NSString *v = [gSPEditView.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (v.length) {
+        if (gSPEdit >= 0 && gSPEdit < (NSInteger)gSPList.count) gSPList[gSPEdit] = v;
+        else { [gSPList addObject:v]; if (gSPSorting) gSPSel = gSPList.count - 1; }
+        [self _save];
+    }
+    [self _closeEditor];
 }
 
 // Thêm: điền sẵn chữ đang bôi đen / chữ trong ô gõ (ngắn) để lưu nhanh câu vừa viết
@@ -422,21 +458,13 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
         NSString *t = rg ? [ti textInRange:rg] : nil;
         if (t.length && t.length < 400) pre = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     }
-    [self _prompt:[@"Thêm vào " stringByAppendingString:gSPTitle] text:pre done:^(NSString *v) {
-        [gSPList addObject:v];
-        if (gSPSorting) gSPSel = gSPList.count - 1;
-        [MVSnipPopup _save];
-    }];
+    [self _openEditor:-1 text:pre];
 }
 
 // Sửa câu đang chọn (chế độ Sắp xếp)
 + (void)_selEdit {
-    NSInteger i = gSPSel;
-    if (i < 0 || i >= (NSInteger)gSPList.count) return;
-    [self _prompt:[NSString stringWithFormat:@"Sửa câu %ld", (long)i + 1] text:gSPList[i] done:^(NSString *v) {
-        if (i < (NSInteger)gSPList.count) gSPList[i] = v;
-        [MVSnipPopup _save];
-    }];
+    if (gSPSel < 0 || gSPSel >= (NSInteger)gSPList.count) return;
+    [self _openEditor:gSPSel text:gSPList[gSPSel]];
 }
 
 @end

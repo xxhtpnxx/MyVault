@@ -26,6 +26,7 @@ static CGFloat gRadius = 0;                   // bo góc nút chữ nhật 3D (0
 static NSInteger gGroupStyle = 0;             // 0 vạch ngăn mảnh · 1 vạch ngăn 3D nổi · 2 nút có cả chữ
 static const void *kDiv3DKey = &kDiv3DKey;
 static const void *kWellKey = &kWellKey;
+static CGFloat gWellDepth = 0, gWellRadius = 12, gWellMargin = 4;   // hốc lõm (0 = tắt)
 static __weak UIView *gActiveRow;              // hàng icon đang hiện (để giành điểm chạm trước mọi lớp)
 static const void *kRowKey = &kRowKey;
 static const void *kVerKey = &kVerKey;
@@ -134,8 +135,15 @@ static void MVDockPaste(MVItem *it) {
     CGFloat pt = v & 0x3F, gap = (v >> 6) & 0x3F, dy = (CGFloat)((NSInteger)((v >> 12) & 0x3F) - 32);
     BOOL fr = (v >> 21) & 1, two = (v >> 22) & 1;
     CGFloat bw = (v >> 23) & 0x7F, bh = (v >> 30) & 0x7F;
-    if (pt == gPt && gap == gGap && dy == gDY && fr == gFrame && two == gTwoRows && bw == gBoxW && bh == gBoxH) return;
+    CGFloat wd = gWellDepth, wr = gWellRadius, wm = gWellMargin;
+    if ((v >> 44) & 1) {   // bản mới: lên xuống rộng hơn + hốc lõm
+        dy = (CGFloat)((NSInteger)((v >> 37) & 0x7F) - 64);
+        wd = (v >> 45) & 0x7F; wr = (v >> 52) & 0x1F; wm = (v >> 57) & 0xF;
+    }
+    if (pt == gPt && gap == gGap && dy == gDY && fr == gFrame && two == gTwoRows && bw == gBoxW && bh == gBoxH
+        && wd == gWellDepth && wr == gWellRadius && wm == gWellMargin) return;
     gPt = pt; gGap = gap; gDY = dy; gFrame = fr; gTwoRows = two; gBoxW = bw; gBoxH = bh;
+    gWellDepth = wd; gWellRadius = wr; gWellMargin = wm;
     gVersion++;
 }
 
@@ -208,7 +216,7 @@ static void MVDockPaste(MVItem *it) {
         } else {
             [b setImage:MVDockSymbol(d[1], line, cfg) forState:UIControlStateNormal];
         }
-        if ([@[@"fav", @"snip", @"gom", @"pfolder"] containsObject:a]) {
+        if ([@[@"fav", @"snip", @"gom", @"pfolder", @"merge"] containsObject:a]) {
             b.showsMenuAsPrimaryAction = YES;     // chạm là hiện menu (thư mục / câu mẫu)
             b.menu = [self _menuFor:a];
         } else if ([a isEqualToString:@"cursor"]) {
@@ -249,8 +257,8 @@ static void MVDockPaste(MVItem *it) {
     // (đo theo màn hình: cửa sổ bàn phím không cao bằng màn hình)
     CGFloat limit = dock.bounds.size.height;
     UIScreen *scr = dock.window.screen ?: UIScreen.mainScreen;
-    CGPoint sb = [dock convertPoint:CGPointMake(0, scr.bounds.size.height - 13) fromCoordinateSpace:scr.coordinateSpace];
-    if (sb.y > 20) limit = MIN(limit, sb.y);
+    CGPoint sb = [dock convertPoint:CGPointMake(0, scr.bounds.size.height - 3) fromCoordinateSpace:scr.coordinateSpace];   // xuống sát mép màn hình
+    if (sb.y > 20) limit = sb.y;   // tới sát mép màn hình (ngoài khung chân bàn phím vẫn chạm được nhờ hitTest)
     {   // to quá không vừa: thu nhỏ ô cho vừa vùng đó
         CGFloat dep = k3d ? [MVKeyBar depth3D] : 0, padY = gArrange == 2 ? 10 : 0;
         CGFloat maxCell = (limit - padY - (rows0 - 1) * gRowGap) / rows0 - dep;
@@ -327,7 +335,7 @@ static void MVDockPaste(MVItem *it) {
     div.hidden = divX < 0 || gGroupStyle == 1;
     if (!div.hidden) {   // rãnh lõm: đường tối + đường sáng sát bên
         div.frame = CGRectMake(divX - 1, pad + 2, 2.5, blockH - 4);
-        div.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+        div.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35 + 0.5 * gWellDepth / 100.0].CGColor;
         div.cornerRadius = 1.2;
         div.borderWidth = 0;
         div.shadowColor = UIColor.whiteColor.CGColor; div.shadowOpacity = 0.18; div.shadowRadius = 0; div.shadowOffset = CGSizeMake(1, 0);
@@ -354,16 +362,18 @@ static void MVDockPaste(MVItem *it) {
     CGRect gr[2] = { groupL, groupR };
     for (int k = 0; k < 2; k++) {
         CALayer *well = wells[k];
-        well.hidden = CGRectIsNull(gr[k]) || divX < 0;
+        well.hidden = CGRectIsNull(gr[k]) || divX < 0 || gWellDepth <= 0;
         if (well.hidden) continue;
-        CGRect f = CGRectInset(gr[k], -4, -4);
+        CGFloat dd = gWellDepth / 100.0;
+        CGRect f = CGRectInset(gr[k], -gWellMargin, -gWellMargin);
         well.frame = f;
-        CGFloat cr = MIN(12, f.size.height / 2);
+        CGFloat cr = MIN(gWellRadius, f.size.height / 2);
         well.cornerRadius = cr;
-        well.backgroundColor = [UIColor colorWithWhite:0 alpha:0.38].CGColor;
+        well.backgroundColor = [UIColor colorWithWhite:0 alpha:0.10 + 0.55 * dd].CGColor;
         well.borderWidth = 0.75;
-        well.borderColor = [UIColor colorWithWhite:1 alpha:0.07].CGColor;      // mép dưới sáng nhẹ
+        well.borderColor = [UIColor colorWithWhite:1 alpha:0.03 + 0.12 * dd].CGColor;      // mép sáng nhẹ
         CAShapeLayer *inner = well.sublayers.firstObject;
+        inner.shadowOpacity = 0.3 + 0.65 * dd; inner.shadowRadius = 1.5 + 5 * dd; inner.shadowOffset = CGSizeMake(0, 1 + 3.5 * dd);
         CGRect b0 = CGRectMake(0, 0, f.size.width, f.size.height);
         UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectInset(b0, -20, -20)];
         [path appendPath:[UIBezierPath bezierPathWithRoundedRect:b0 cornerRadius:cr]];
@@ -496,6 +506,30 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
             else [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning];
         });
         return @[[UIMenu menuWithTitle:@"Dán tin mới nhất của thư mục" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:tree]];
+    }
+    if ([a isEqualToString:@"merge"]) {   // gộp tin chữ mới nhất + ảnh mới nhất, rồi lưu luôn vào thư mục
+        MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && !x.isBundle && x.text.length; });
+        MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
+        if (!t || !im) return @[MVDockInfo(!t ? @"Chưa có tin chữ để gộp" : @"Chưa có tin ảnh để gộp")];
+        void (^done)(MVFolder *) = ^(MVFolder *f) {
+            [st attachImagesOf:im toItem:t];
+            if (f) [MVAutoSort moveItem:t toFolder:f];
+            [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        };
+        NSMutableArray *top = [NSMutableArray array];
+        for (NSDictionary *g in [MVAutoSort suggestionsFor:t limit:3]) {
+            MVFolder *f = g[@"folder"];
+            if (![f isKindOfClass:MVFolder.class]) continue;
+            [top addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"✨ %@  ·  %@%%", f.name, g[@"score"]] image:nil identifier:nil handler:^(__kindof UIAction *x) { done(f); }]];
+        }
+        if (!top.count) {
+            MVFolder *sug = [st suggestedFolderForItem:t];
+            if (sug) [top addObject:[UIAction actionWithTitle:[@"✨ Gợi ý: " stringByAppendingString:sug.name] image:nil identifier:nil handler:^(__kindof UIAction *x) { done(sug); }]];
+        }
+        [top addObject:[UIAction actionWithTitle:@"Chỉ gộp, không lưu vào thư mục" image:[UIImage systemImageNamed:@"link"] identifier:nil handler:^(__kindof UIAction *x) { done(nil); }]];
+        NSString *title = [NSString stringWithFormat:@"Gộp %@ + ảnh → lưu vào…", MVDockHead(t)];
+        return @[[UIMenu menuWithTitle:title image:nil identifier:nil options:UIMenuOptionsDisplayInline children:top],
+                 [UIMenu menuWithTitle:@"Thư mục khác" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:MVDockFolderTree(st, done)]];
     }
     BOOL gom = [a isEqualToString:@"gom"];
     MVItem *it = gom ? MVDockNewest(^BOOL(MVItem *x) { return x.isBundle; }) : MVDockNewest(^BOOL(MVItem *x) { return YES; });

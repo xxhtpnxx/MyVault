@@ -257,7 +257,8 @@ static void MVLoadPrefs(void) {
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_set_state(tl, MVEncodeDockLayout([MVPref(@"dockIconPt", @18) doubleValue], [MVPref(@"dockIconGap", @0) doubleValue], [MVPref(@"dockOffsetY", @0) doubleValue],
                                                [MVPref(@"dockFrame", @NO) boolValue], [MVPref(@"dockRows", @1) integerValue] == 2,
-                                               [MVPref(@"dockBoxW", @0) doubleValue], [MVPref(@"dockBoxH", @0) doubleValue]));
+                                               [MVPref(@"dockBoxW", @0) doubleValue], [MVPref(@"dockBoxH", @0) doubleValue],
+                                               [MVPref(@"dockWellDepth", @0) doubleValue], [MVPref(@"dockWellRadius", @12) doubleValue], [MVPref(@"dockWellMargin", @4) doubleValue]));
     }
     // màn hình chính (ô Tìm kiếm) cũng có thanh nút
     [MVKeyBar setEnabled:[MVPref(@"keyBar", @YES) boolValue] && enabled && usable];

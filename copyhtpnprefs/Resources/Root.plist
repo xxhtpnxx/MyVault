@@ -3871,6 +3871,90 @@
 			</array>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · độ lõm hốc 2 nhóm — 0 = tắt</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockWellDepth</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · bo góc hốc (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>12.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockWellRadius</string>
+			<key>max</key>
+			<real>24.0</real>
+			<key>min</key>
+			<real>4.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Icon chân bàn phím · lề hốc (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>4.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>dockWellMargin</string>
+			<key>max</key>
+			<real>12.0</real>
+			<key>min</key>
+			<real>2.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
@@ -4150,7 +4234,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Icon chân bàn phím · lên / xuống (pt) — âm = lên, chỉ trong khoảng dưới hàng phím đến đáy màn hình</string>
+			<string>Icon chân bàn phím · lên / xuống (pt) — âm = lên, dương = xuống (tới sát mép màn hình)</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>
@@ -4166,9 +4250,9 @@
 			<key>key</key>
 			<string>dockOffsetY</string>
 			<key>max</key>
-			<real>20.0</real>
+			<real>60.0</real>
 			<key>min</key>
-			<real>-20.0</real>
+			<real>-60.0</real>
 			<key>page</key>
 			<string>keybar</string>
 			<key>showValue</key>

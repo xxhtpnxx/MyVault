@@ -451,10 +451,15 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20
 // … | khung quanh icon << 21 | 2 dòng << 22 | bề ngang ô << 23 (7 bit, 0 = tự động) | chiều cao ô << 30 (7 bit)
-static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, BOOL frame, BOOL twoRows, CGFloat boxW, CGFloat boxH) {
+// … | lên xuống rộng (+64, 7 bit) << 37 | 1 << 44 | độ lõm (0–100) << 45 | bo hốc << 52 (5 bit) | lề hốc << 57 (4 bit)
+static inline uint64_t MVEncodeDockLayout(CGFloat pt, CGFloat gap, CGFloat dy, BOOL frame, BOOL twoRows, CGFloat boxW, CGFloat boxH,
+                                          CGFloat wellDepth, CGFloat wellRadius, CGFloat wellMargin) {
     uint64_t p = (uint64_t)MAX(2, MIN(63, lround(pt))), g = (uint64_t)MAX(0, MIN(63, lround(gap))), y = (uint64_t)MAX(0, MIN(63, lround(dy) + 32));
     uint64_t w = (uint64_t)MAX(0, MIN(127, lround(boxW))), h = (uint64_t)MAX(0, MIN(127, lround(boxH)));
-    return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22) | (w << 23) | (h << 30);
+    uint64_t y2 = (uint64_t)MAX(0, MIN(127, lround(dy) + 64));
+    uint64_t wd = (uint64_t)MAX(0, MIN(100, lround(wellDepth))), wr = (uint64_t)MAX(0, MIN(31, lround(wellRadius))), wm = (uint64_t)MAX(0, MIN(15, lround(wellMargin)));
+    return p | (g << 6) | (y << 12) | (1ULL << 20) | ((uint64_t)(frame ? 1 : 0) << 21) | ((uint64_t)(twoRows ? 1 : 0) << 22) | (w << 23) | (h << 30)
+             | (y2 << 37) | (1ULL << 44) | (wd << 45) | (wr << 52) | (wm << 57);
 }
 #define kMVNotifyDockStyle "com.htpn.copyhtpn/dockstyle"   // màu 24 bit | chế độ màu << 25 | kiểu nút << 29 | kiểu xếp << 32 | cách 2 dòng << 34 | trái/phải+64 << 39 | 1 << 46
 static inline uint64_t MVEncodeDockStyle(uint32_t hex, NSInteger colorMode, NSInteger set, NSInteger arrange, CGFloat rowGap, CGFloat dx, CGFloat roundD, CGFloat radius, NSInteger groupStyle) {

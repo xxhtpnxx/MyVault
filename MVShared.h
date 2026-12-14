@@ -482,7 +482,9 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Dán tin kế tiếp trong Thích", @"forward.end.fill", @"next"],
              @[@"Xoá dòng trống trong ô", @"line.3.horizontal.decrease", @"clean"],
              @[@"Xuống dòng (không gửi)", @"return", @"newline"],
-             @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"]];
+             @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"],
+             @[@"Mở bảng CopyHTPN", @"doc.on.clipboard.fill", @"panel"],
+             @[@"Emoji (bàn phím biểu tượng)", @"face.smiling", @"emoji"]];
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20
@@ -523,6 +525,24 @@ static inline uint64_t MVEncodeDock(NSArray *ids, NSInteger size, BOOL on) {
     v |= (uint64_t)(MAX(0, MIN(7, size)) & 7) << 50;
     if (!on) v |= 1ULL << 53;
     return v;
+}
+#define kMVNotifyDockOrder2 "com.htpn.copyhtpn/dockorder2"   // state: ô 11–14 × 5 bit | trải hết chân bàn phím << 20 | 1 << 21
+static inline uint64_t MVEncodeDock2(NSArray *ids, BOOL full) {
+    NSArray *all = MVDockAllButtons(); uint64_t v = 0; int slot = 0, n = 0;
+    for (NSString *x in ids) {
+        NSUInteger k = NSNotFound;
+        for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
+        if (k == NSNotFound) continue;
+        if (n++ < 10) continue;
+        if (slot >= 4) break;
+        v |= (uint64_t)(k + 1) << (5 * slot++);
+    }
+    return v | ((uint64_t)(full ? 1 : 0) << 20) | (1ULL << 21);
+}
+static inline NSArray<NSString *> *MVDecodeDock2(uint64_t v) {
+    NSArray *all = MVDockAllButtons(); NSMutableArray *o = [NSMutableArray array];
+    for (int s = 0; s < 4; s++) { NSUInteger k = (v >> (5 * s)) & 0x1F; if (!k) break; if (k <= all.count) [o addObject:all[k - 1][2]]; }
+    return o;
 }
 static inline NSArray<NSString *> *MVDecodeDock(uint64_t v) {
     NSArray *all = MVDockAllButtons(); NSMutableArray *o = [NSMutableArray array];

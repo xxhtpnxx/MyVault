@@ -248,6 +248,9 @@ static void MVLoadPrefs(void) {
         if (!td) notify_register_check(kMVNotifyDockOrder, &td);
         NSArray *dk = MVPref(@"dockIcons", MVDockDefaultOrder());
         if (![dk isKindOfClass:NSArray.class] || dk.count < 1) dk = MVDockDefaultOrder();
+        static int td2;
+        if (!td2) notify_register_check(kMVNotifyDockOrder2, &td2);
+        notify_set_state(td2, MVEncodeDock2(dk, [MVPref(@"dockFull", @NO) boolValue]));   // icon 11–14 + trải hết chân bàn phím
         notify_set_state(td, MVEncodeDock(dk, 1, [MVPref(@"dockBar", @YES) boolValue]));
         static int ts;
         if (!ts) notify_register_check(kMVNotifyDockStyle, &ts);
@@ -827,6 +830,7 @@ static int            gKBToken = 0;
 static CFAbsoluteTime gMultiPasteUntil = 0;   // nút "Dán căn": dán mọi lần SpringBoard báo trong 20 giây
 static CFAbsoluteTime gPendingPaste = 0;   // set when THIS process asked SpringBoard to open the panel
 static const void    *kMVButtonKey = &kMVButtonKey;
+static const void    *kMVFullHidKey = &kMVFullHidKey;   // nút 😊 / micro bị ẩn vì dàn icon trải hết
 static const void    *kMVMicKey    = &kMVMicKey;
 static const void    *kMVSwipeKey  = &kMVSwipeKey;
 
@@ -844,9 +848,11 @@ static void MVReadKBState(void) {
         if (ov) [MVKeyBar setOrder:MVDecodeKeyBarOrder(ov, ov2)];
     }
     {   // dải icon chân bàn phím
-        static int td; uint64_t dv = 0;
+        static int td, td2; uint64_t dv = 0, dv2 = 0;
         if (!td) notify_register_check(kMVNotifyDockOrder, &td);
+        if (!td2) notify_register_check(kMVNotifyDockOrder2, &td2);
         notify_get_state(td, &dv);
+        notify_get_state(td2, &dv2);
         static int tl; uint64_t lv = 0;
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_get_state(tl, &lv);
@@ -855,7 +861,7 @@ static void MVReadKBState(void) {
         if (!ts) notify_register_check(kMVNotifyDockStyle, &ts);
         notify_get_state(ts, &sv);
         [MVDockBar setStyle:sv];
-        [MVDockBar setState:dv];
+        [MVDockBar setState:dv extra:dv2];
     }
     [MVKeyBar setButtonWidth:(int)((gKBState >> 60) & 7)];
     {
@@ -1224,6 +1230,26 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
     if (mic && mode != MVKeyboardModeReplaceMic) { mic.alpha = 1; mic.userInteractionEnabled = YES; }
 
     CGRect leftF = left ? [left convertRect:left.bounds toView:self] : CGRectZero;
+    [MVDockBar setEmojiButton:left];
+    [MVDockBar setOpenPanel:^{ [[MVKeyboardTarget shared] _openPanel]; }];
+    if ([MVDockBar fullWidth] && (left || mic)) {
+        // Dàn icon trải hết chân bàn phím: ẩn nút 😊, micro và nút CopyHTPN (icon "Emoji" / "Mở bảng" thay)
+        CGRect ref = left ? leftF : [mic convertRect:mic.bounds toView:self];
+        for (UIView *b in @[ left ?: NSNull.null, mic ?: NSNull.null ]) {
+            if (![b isKindOfClass:UIView.class]) continue;
+            b.alpha = 0; b.userInteractionEnabled = NO;
+            objc_setAssociatedObject(b, kMVFullHidKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        mine.hidden = YES;
+        CGFloat edge = 4;
+        [MVDockBar layoutInDock:self left:CGRectMake(edge - 7, ref.origin.y, 1, ref.size.height) rightX:self.bounds.size.width - edge tint:left.tintColor ?: mic.tintColor];
+        return;
+    }
+    for (UIView *b in @[ left ?: NSNull.null, mic ?: NSNull.null ]) {   // vừa tắt chế độ trải hết: hiện lại nút gốc
+        if (![b isKindOfClass:UIView.class] || !objc_getAssociatedObject(b, kMVFullHidKey)) continue;
+        objc_setAssociatedObject(b, kMVFullHidKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        b.alpha = 1; b.userInteractionEnabled = YES;
+    }
     if (mode == MVKeyboardModeOff) {
         mine.hidden = YES;
         if (left) [MVDockBar layoutInDock:self left:leftF rightX:(mic ? [mic convertRect:mic.bounds toView:self].origin.x : self.bounds.size.width - CGRectGetMaxX(leftF)) tint:left.tintColor];

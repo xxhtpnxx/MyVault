@@ -700,9 +700,9 @@ static NSArray *MVKBDefIn(NSArray *all, NSString *x) { for (NSArray *d in all) i
 + (NSArray *)_def { return MVDockDefaultOrder(); }
 + (NSString *)_key { return @"dockIcons"; }
 + (NSUInteger)_min { return 2; }
-+ (NSUInteger)_max { return 10; }
++ (NSUInteger)_max { return 14; }
 + (NSString *)_title { return @"Icon chân bàn phím"; }
-+ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Đang hiện %lu icon (2–10), chia đều giữa nút 😊 và nút CopyHTPN. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)n]; }
++ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Đang hiện %lu icon (2–14), chia đều giữa nút 😊 và nút CopyHTPN (hoặc cả chân bàn phím nếu bật Trải hết). Nên chọn tối đa 7 icon / hàng. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)n]; }
 @end
 
 @interface MVSnippetsController : PSViewController <UITableViewDataSource, UITableViewDelegate>

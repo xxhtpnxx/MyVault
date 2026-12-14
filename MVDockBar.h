@@ -3,7 +3,10 @@
 // Dải icon chân bàn phím: nằm giữa nút 😊 (trái) và nút CopyHTPN / micro (phải), chỉ có hình.
 // 2–10 icon chọn trong Cài đặt, căn giữa đều hai bên. Chạy trong app (bàn phím của app).
 @interface MVDockBar : NSObject
-+ (void)setState:(uint64_t)v;   // MVEncodeDock(...)
++ (void)setState:(uint64_t)v extra:(uint64_t)v2;   // MVEncodeDock(...) + MVEncodeDock2(...)
++ (BOOL)fullWidth;                                   // bỏ nút 😊 + nút CopyHTPN, dàn icon trải hết chân bàn phím
++ (void)setOpenPanel:(void (^)(void))open;           // icon "Mở bảng CopyHTPN"
++ (void)setEmojiButton:(UIView *)b;                  // nút 😊 gốc (ẩn khi trải hết) để icon "Emoji" bấm hộ
 + (void)setLayout:(uint64_t)v;  // MVEncodeDockLayout(...)
 + (void)setStyle:(uint64_t)v;   // MVEncodeDockStyle(...)
 // dock: UIKeyboardDockView · left: khung nút trái · rightX: mép trái của nút bên phải · tint: màu phím

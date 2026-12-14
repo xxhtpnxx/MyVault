@@ -186,7 +186,7 @@ static NSSet<NSString *> *MVPrivateKeys(void) {
 - (NSArray *)_all { return self.dock ? MVDockAllButtons() : MVKeyBarAllButtons(); }
 - (NSArray *)_def { return self.dock ? MVDockDefaultOrder() : MVKeyBarDefaultOrder(); }
 - (NSUInteger)_min { return self.dock ? 2 : 1; }
-- (NSUInteger)_max { return self.dock ? 10 : 15; }
+- (NSUInteger)_max { return self.dock ? 14 : 15; }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = self.dock ? @"Icon chân bàn phím" : @"Sắp xếp nút";
@@ -212,7 +212,7 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in [MVKeyBarAllButtons() 
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s != 0) return nil;
-    if (self.dock) return [NSString stringWithFormat:@"Đang hiện %lu icon (2–10), chia đều giữa nút 😊 và nút CopyHTPN. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)_on.count];
+    if (self.dock) return [NSString stringWithFormat:@"Đang hiện %lu icon (2–14), chia đều giữa nút 😊 và nút CopyHTPN (hoặc cả chân bàn phím nếu bật Trải hết). Nên chọn tối đa 7 icon / hàng. Kéo ≡ để đổi thứ tự, chạm ⊖ để bỏ, ＋ để thêm.", (unsigned long)_on.count];
     return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)_on.count, (unsigned long)((_on.count + 1) / 2)];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {

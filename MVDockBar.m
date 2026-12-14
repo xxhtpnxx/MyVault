@@ -6,6 +6,7 @@
 #import "MVPanelController.h"
 #import "MVAutoSort.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
 
@@ -122,12 +123,33 @@ static void MVDockPaste(MVItem *it) {
 
 @implementation MVDockBar
 
-+ (void)setState:(uint64_t)v {
-    NSArray *ids = MVDecodeDock(v);
-    BOOL on = !((v >> 53) & 1);
-    if ([ids isEqualToArray:gIDs] && on == gOn) return;
-    gIDs = ids; gOn = on;
+static BOOL gFull = NO;
+static void (^gOpenPanel)(void);
+static __weak UIView *gEmojiBtn;
++ (BOOL)fullWidth { return gFull && gOn; }
++ (void)setOpenPanel:(void (^)(void))open { gOpenPanel = [open copy]; }
++ (void)setEmojiButton:(UIView *)b { if (b) gEmojiBtn = b; }
+
++ (void)setState:(uint64_t)v extra:(uint64_t)v2 {
+    NSMutableArray *ids = [MVDecodeDock(v) mutableCopy];
+    if ((v2 >> 21) & 1) [ids addObjectsFromArray:MVDecodeDock2(v2)];
+    BOOL on = !((v >> 53) & 1), full = (v2 >> 21) & 1 ? (v2 >> 20) & 1 : NO;
+    if ([ids isEqualToArray:gIDs] && on == gOn && full == gFull) return;
+    gIDs = ids; gOn = on; gFull = full;
     gVersion++;
+}
+
+// Icon "Emoji": bấm hộ nút 😊 gốc (đang ẩn); không có thì đổi thẳng sang bàn phím emoji
+static void MVDockEmoji(void) {
+    UIView *b = gEmojiBtn;
+    UIControl *c = [b isKindOfClass:UIControl.class] ? (UIControl *)b : nil;
+    if (!c) for (UIView *s in b.subviews) if ([s isKindOfClass:UIControl.class]) { c = (UIControl *)s; break; }
+    if (c) { [c sendActionsForControlEvents:UIControlEventTouchDown]; [c sendActionsForControlEvents:UIControlEventTouchUpInside]; return; }
+    Class K = NSClassFromString(@"UIKeyboardImpl");
+    SEL sa = NSSelectorFromString(@"activeInstance");
+    id impl = [K respondsToSelector:sa] ? ((id (*)(id, SEL))objc_msgSend)(K, sa) : nil;
+    SEL sm = NSSelectorFromString(@"setInputMode:");
+    if ([impl respondsToSelector:sm]) ((void (*)(id, SEL, id))objc_msgSend)(impl, sm, @"emoji@sw=Emoji");
 }
 
 + (void)setLayout:(uint64_t)v {
@@ -280,7 +302,7 @@ static void MVDockPaste(MVItem *it) {
     CGFloat W = row.bounds.size.width - 2 * pad;
 
     // ---- khung từng nút theo kiểu xếp ----
-    CGRect frames[16];
+    CGRect frames[20];
     CGRect *fp = frames;                                       // khối (block) không dùng thẳng mảng C được
     CGFloat divX = -1;
     CGRect groupL = CGRectNull, groupR = CGRectNull;
@@ -564,6 +586,8 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
     if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
+    if ([a isEqualToString:@"panel"]) { if (gOpenPanel) gOpenPanel(); else [MVKeyBar performAction:@"ls"]; return; }
+    if ([a isEqualToString:@"emoji"]) { MVDockEmoji(); return; }
     if ([a isEqualToString:@"again"]) { [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil]; return; }
     if ([a isEqualToString:@"myphone"]) { [MVKeyBar insertText:MVDockMyPhone()]; return; }
     if ([a isEqualToString:@"newline"]) { [MVKeyBar insertText:@"\n"]; return; }

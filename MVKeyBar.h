@@ -34,6 +34,7 @@
 // dải icon chân bàn phím dùng chung các thao tác của thanh nút
 + (void)performAction:(NSString *)act;     // ls yt kho paste all copy cc nc hide clear tag ai can undo redo left right top
 + (NSArray<NSString *> *)snippets;
++ (NSArray<NSString *> *)snippetsForKey:(NSString *)key;   // keyBarSnippets / keyBarSnippets2–4
 + (void)insertText:(NSString *)text;
 + (UIResponder *)currentResponder;
 + (void)clearField;

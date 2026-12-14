@@ -9,6 +9,9 @@
 #import "MVAITemplates.h"
 #import "MVZaloShare.h"
 #import "MVPanelController.h"
+#import "MVSnippetPanel.h"
+#import <objc/runtime.h>
+static char kMVSnipKey;
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
@@ -546,23 +549,10 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         btn.layer.cornerRadius = 8;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = MVKBHex(0x3a3a3c, 1).CGColor;
-        if ([b[2] hasPrefix:@"snip"]) {       // Mẫu / Mẫu 2–4: bấm là hiện danh sách câu mẫu (không làm mất ô gõ)
+        if ([b[2] hasPrefix:@"snip"]) {       // Mẫu / Mẫu 2–4: bấm là hiện bảng câu mẫu 2 khung (không làm mất ô gõ)
             NSString *num = [b[2] substringFromIndex:4];                    // "" / "2" / "3" / "4"
-            NSString *sk = [@"keyBarSnippets" stringByAppendingString:num];
-            if (@available(iOS 15.0, *)) {
-                btn.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
-                    NSMutableArray *acts = [NSMutableArray array];
-                    for (NSString *sn in [MVKeyBar _snippetsFor:sk])
-                        [acts addObject:[UIAction actionWithTitle:sn image:nil identifier:nil handler:^(id _) { [MVKeyBar _insert:sn]; }]];
-                    if (!acts.count) {
-                        UIAction *e = [UIAction actionWithTitle:[NSString stringWithFormat:@"Chưa có câu · thêm ở Cài đặt › Câu mẫu %@", num] image:nil identifier:nil handler:^(id _) {}];
-                        e.attributes = UIMenuElementAttributesDisabled;
-                        [acts addObject:e];
-                    }
-                    done(acts);
-                }]]];
-                btn.showsMenuAsPrimaryAction = YES;
-            }
+            objc_setAssociatedObject(btn, &kMVSnipKey, [@"keyBarSnippets" stringByAppendingString:num], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [btn addTarget:self action:@selector(_snipTap:) forControlEvents:UIControlEventTouchUpInside];
         } else if ([b[2] isEqualToString:@"ai"] && ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
             // AI: bấm là hiện danh sách mẫu bài, chọn mẫu nào AI viết theo khung đó
             if (@available(iOS 15.0, *)) {
@@ -937,6 +927,14 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
     }
     return o;
 }
+
++ (void)_snipTap:(UIButton *)btn {
+    NSString *sk = objc_getAssociatedObject(btn, &kMVSnipKey);
+    NSString *num = [sk substringFromIndex:@"keyBarSnippets".length];
+    [MVSnippetPanel showSnippets:[self _snippetsFor:sk] title:num.length ? [@"Mẫu câu " stringByAppendingString:num] : @"Mẫu câu" fromView:btn];
+}
+
++ (NSArray<NSString *> *)snippetsForKey:(NSString *)key { return [self _snippetsFor:key]; }
 
 + (void)_insert:(NSString *)text {
     UIResponder *r = [self _responder];

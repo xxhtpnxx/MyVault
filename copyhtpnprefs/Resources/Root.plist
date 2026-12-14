@@ -4368,7 +4368,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Gửi HD · chỉnh điểm chạm lên / xuống (pt)</string>
+			<string>Gửi HD · lệch icon Zalo lên / xuống (pt)</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>
@@ -4383,6 +4383,62 @@
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
 			<string>zaloShareDY</string>
+			<key>max</key>
+			<real>80.0</real>
+			<key>min</key>
+			<real>-80.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Gửi HD · lệch ô Tìm kiếm lên / xuống (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>zaloSearchDY</string>
+			<key>max</key>
+			<real>80.0</real>
+			<key>min</key>
+			<real>-80.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Gửi HD · lệch dòng kết quả để tick lên / xuống (pt)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>zaloResultDY</string>
 			<key>max</key>
 			<real>80.0</real>
 			<key>min</key>

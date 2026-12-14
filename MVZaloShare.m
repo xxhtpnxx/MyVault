@@ -44,7 +44,10 @@ static NSArray<NSURL *> *MVGroupDirs(void) {
 
 + (void)rememberChat:(NSString *)chat {
     if (!chat.length) return;
-    NSDictionary *d = @{ @"chat": chat, @"at": @(CFAbsoluteTimeGetCurrent()) };
+    NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
+    NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
+    NSDictionary *d = @{ @"chat": chat, @"at": @(CFAbsoluteTimeGetCurrent()),
+                         @"sdy": pr[@"zaloSearchDY"] ?: @0, @"rdy": pr[@"zaloResultDY"] ?: @0 };
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:kChatFile];
         [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -57,19 +60,20 @@ forPasteboardType:@"com.htpn.copyhtpn.chat"];
 }
 
 // tên người nhận vừa ghi (trong 2 phút); xoá sau khi đọc để không gõ nhầm lần sau
+static double gSearchDY, gResultDY;
 static NSString *MVTakeChat(void) {
     NSString *chat = nil; double at = 0;
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:kChatFile];
         NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
-        if ([d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; }
+        if ([d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; gSearchDY = [d[@"sdy"] doubleValue]; gResultDY = [d[@"rdy"] doubleValue]; }
         [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
     }
     UIPasteboard *pb = [UIPasteboard pasteboardWithName:kChatBoard create:NO];
     NSData *data = [pb dataForPasteboardType:@"com.htpn.copyhtpn.chat"];
     if (data.length) {
         NSDictionary *d = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil];
-        if ([d isKindOfClass:NSDictionary.class] && [d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; }
+        if ([d isKindOfClass:NSDictionary.class] && [d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; gSearchDY = [d[@"sdy"] doubleValue]; gResultDY = [d[@"rdy"] doubleValue]; }
         [pb setData:[NSData data] forPasteboardType:@"com.htpn.copyhtpn.chat"];
     }
     if (!chat.length || CFAbsoluteTimeGetCurrent() - at > 120) return nil;
@@ -404,16 +408,6 @@ static UIView *MVSearchInput(NSMutableString *dump) {
     return best;
 }
 
-// dòng chữ gợi ý "Tìm kiếm" (khi ô tự vẽ không nhận gõ trực tiếp: chạm thật vào đó)
-static UIView *MVSearchHint(void) {
-    __block UIView *hit = nil;
-    for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
-        if (hit || !MVVisible(v)) return;
-        NSString *t = MVFold(MVViewText(v) ?: @"");
-        if ([t hasPrefix:@"tim kiem"] || [t isEqualToString:@"search"] || [t hasPrefix:@"tim nhom"] || [t hasPrefix:@"tim ban"]) hit = v;
-    });
-    return hit;
-}
 
 static void MVSBTap(CGPoint p) {
     int tok = 0;
@@ -433,14 +427,6 @@ static UIResponder *MVFirstResponder(void) {
     return nil;
 }
 
-static BOOL MVTypeInto(UIView *v, NSString *text) {
-    if (![v conformsToProtocol:@protocol(UIKeyInput)]) return NO;
-    [v becomeFirstResponder];
-    if ([v isKindOfClass:UITextField.class] && ((UITextField *)v).text.length) ((UITextField *)v).text = @"";
-    [(id<UIKeyInput>)v insertText:text];
-    if ([v isKindOfClass:UITextField.class]) [(UITextField *)v sendActionsForControlEvents:UIControlEventEditingChanged];
-    return YES;
-}
 
 // tick: chạm thật vào dòng có đúng tên (nằm dưới ô tìm kiếm)
 static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
@@ -465,77 +451,107 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
 // Luồng tự tìm + tick người nhận của Gửi HD (cây đũa FBMagic trong Zalo đã bỏ hẳn)
 static BOOL gOwnExtFlow = YES;
 
-+ (void)startInShareExtensionIfNeeded {
-    if (!gOwnExtFlow) return;
-    NSBundle *b = NSBundle.mainBundle;
-    if (![b.bundlePath hasSuffix:@".appex"]) return;
-    if (![b.infoDictionary[@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"]) return;
-    MVExtLog(@"màn chia sẻ mở (%@), nhóm: %lu thư mục", b.bundleIdentifier, (unsigned long)MVGroupDirs().count);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        NSString *chat = MVTakeChat();
-        if (!chat) { MVExtLog(@"không có tên người nhận (không phải lượt Gửi HD, hoặc không truyền sang được)"); return; }
-        MVExtLog(@"bắt đầu, người nhận \"%@\" (%@)", chat, NSBundle.mainBundle.bundleIdentifier);
-        __block int tries = 0;
-        __block void (^step)(void);
-        __block __weak void (^weakStep)(void);
-        step = ^{
-            // tên đã có sẵn trong danh sách (Trò chuyện gần đây…): chạm thật vào dòng đó, khỏi gõ
-            if (tries >= 2 && MVSBTickChat(chat, 0)) { MVExtLog(@"thấy sẵn tên trong danh sách, chạm luôn"); return; }
-            NSMutableString *dump = tries == 0 || tries == 20 ? [NSMutableString string] : nil;
-            UIView *f = MVSearchInput(dump);
-            if (dump) {
-                NSMutableString *tx = [NSMutableString string];
-                for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
-                    NSString *t = MVViewText(v);
-                    if (t.length && t.length < 40 && tx.length < 600 && MVVisible(v)) [tx appendFormat:@" [%@:%@]", NSStringFromClass(v.class), t];
-                });
-                MVExtLog(@"ô nhập thấy được:%@ · chữ:%@", dump.length ? dump : @" (không có)", tx.length ? tx : @" (không có)");
-            }
-            UIView *hint = f ? nil : MVSearchHint();
-            if (!f && !hint && ++tries < 40) {   // màn Chia sẻ còn đang dựng (~12 giây)
-                void (^again)(void) = weakStep;
+// Gõ chữ qua bàn phím hệ thống của tiến trình (đúng với mọi kiểu giao diện: UIKit, Texture, vẽ tay…)
+static BOOL MVKeyboardType(NSString *text) {
+    Class K = NSClassFromString(@"UIKeyboardImpl");
+    id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? [K performSelector:NSSelectorFromString(@"activeInstance")] : nil;
+    id del = [kb respondsToSelector:NSSelectorFromString(@"inputDelegate")] ? [kb valueForKey:@"inputDelegate"] : nil;
+    if (kb && del) {
+        if ([kb respondsToSelector:@selector(insertText:)]) { [kb performSelector:@selector(insertText:) withObject:text]; MVExtLog(@"gõ qua bàn phím (%@)", NSStringFromClass([del class])); return YES; }
+        if ([kb respondsToSelector:NSSelectorFromString(@"addInputString:")]) { [kb performSelector:NSSelectorFromString(@"addInputString:") withObject:text]; MVExtLog(@"gõ qua bàn phím (addInputString)"); return YES; }
+    }
+    UIResponder *fr = MVFirstResponder();
+    if ([fr conformsToProtocol:@protocol(UIKeyInput)]) { [(id<UIKeyInput>)fr insertText:text]; MVExtLog(@"gõ vào ô đang nhận chữ %@", NSStringFromClass(fr.class)); return YES; }
+    MVExtLog(@"KHÔNG gõ được: bàn phím %@, ô nhận chữ %@", kb ? @"có (chưa gắn ô)" : @"không có", fr ? NSStringFromClass(fr.class) : @"không có");
+    return NO;
+}
+
+// cây view (để biết màn Chia sẻ của Zalo dựng bằng gì)
+static void MVDumpTree(void) {
+    NSMutableString *o = [NSMutableString string];
+    __block void (^walk)(UIView *, int);
+    __block __weak void (^ww)(UIView *, int);
+    walk = ^(UIView *v, int d) {
+        if (d > 7 || o.length > 1500) return;
+        CGRect r = MVScreenRect(v);
+        if (d >= 2) [o appendFormat:@" %d:%@(%.0f,%.0f %.0fx%.0f)", d, NSStringFromClass(v.class), r.origin.x, r.origin.y, r.size.width, r.size.height];
+        for (UIView *c in v.subviews) ww(c, d + 1);
+    };
+    ww = walk;
+    for (UIWindow *w in MVAllWindows()) walk(w, 0);
+    MVExtLog(@"cây view:%@", o);
+}
+
+static void MVExtRun(void) {
+    NSString *chat = MVTakeChat();
+    if (!chat) return;
+    MVExtLog(@"bắt đầu, người nhận \"%@\" (lệch ô tìm %.0f, lệch kết quả %.0f)", chat, gSearchDY, gResultDY);
+    CGSize scr = UIScreen.mainScreen.bounds.size;
+    // ô "Tìm kiếm" ngay dưới tiêu đề "Chia sẻ" (đo trên 14 Pro Max: ~15.3% chiều cao)
+    CGPoint searchPt = CGPointMake(scr.width * 0.42, scr.height * 0.153 + gSearchDY);
+    __block int tries = 0;
+    __block void (^step)(void);
+    __block __weak void (^weakStep)(void);
+    step = ^{
+        if (tries == 2) MVDumpTree();
+        // 1. tên có sẵn trong "Trò chuyện gần đây": chạm luôn
+        if (tries >= 2 && MVSBTickChat(chat, 0)) { MVExtLog(@"thấy sẵn tên trong danh sách, chạm luôn"); return; }
+        UIView *f = MVSearchInput(nil);
+        if (!f && ++tries < 8) {    // chờ màn dựng xong (~2.4 giây)
+            void (^again)(void) = weakStep;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+            return;
+        }
+        // 2. chạm THẬT vào ô tìm kiếm (SpringBoard) → bàn phím hiện → gõ tên qua bàn phím
+        CGPoint p = f ? CGPointMake(CGRectGetMidX(MVScreenRect(f)), CGRectGetMidY(MVScreenRect(f))) : searchPt;
+        MVExtLog(@"nhờ chạm ô tìm kiếm tại (%.0f, %.0f)%@", p.x, p.y, f ? @" (thấy ô)" : @" (theo toạ độ)");
+        MVSBTap(p);
+        __block int k = 0;
+        __block void (^typeStep)(void);
+        __block __weak void (^weakType)(void);
+        typeStep = ^{
+            Class K = NSClassFromString(@"UIKeyboardImpl");
+            id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? [K performSelector:NSSelectorFromString(@"activeInstance")] : nil;
+            BOOL ready = (kb && [kb valueForKey:@"inputDelegate"]) || [MVFirstResponder() conformsToProtocol:@protocol(UIKeyInput)];
+            if (!ready && ++k < 10) {
+                if (k == 5) MVSBTap(p);   // chạm lại 1 lần
+                void (^again)(void) = weakType;
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
                 return;
             }
-            __block CGFloat searchBottom = 0;
-            void (^afterTyped)(void) = ^{
-                __block int tick = 0;
-                __block void (^tickStep)(void);
-                __block __weak void (^weakTick)(void);
-                tickStep = ^{
-                    if (MVSBTickChat(chat, searchBottom)) return;   // chạm thật vào dòng trùng tên (đúng với mọi kiểu giao diện)
-                    if (++tick >= 12) { MVExtLog(@"KHÔNG thấy dòng trùng tên để tick"); return; }
-                    void (^again)(void) = weakTick;
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
-                };
-                weakTick = tickStep;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), tickStep);
-            };
-            if (f) {
-                searchBottom = CGRectGetMaxY(MVScreenRect(f));
-                MVExtLog(@"gõ vào ô %@", NSStringFromClass(f.class));
-                MVTypeInto(f, chat);
-                afterTyped();
-                return;
-            }
-            if (hint) {   // chạm thật vào chữ "Tìm kiếm" để mở ô, rồi gõ vào ô đang nhận chữ
-                CGRect r = MVScreenRect(hint);
-                searchBottom = CGRectGetMaxY(r);
-                MVExtLog(@"nhờ chạm chữ \"%@\" tại (%.0f, %.0f)", MVViewText(hint), CGRectGetMidX(r), CGRectGetMidY(r));
-                MVSBTap(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    UIResponder *fr = MVFirstResponder();
-                    UIView *g = MVSearchInput(nil);
-                    UIView *target = [fr isKindOfClass:UIView.class] && [fr conformsToProtocol:@protocol(UIKeyInput)] ? (UIView *)fr : g;
-                    MVExtLog(@"ô đang nhận chữ: %@", target ? NSStringFromClass(target.class) : @"KHÔNG có");
-                    if (target && MVTypeInto(target, chat)) afterTyped();
-                });
-                return;
-            }
-            MVExtLog(@"KHÔNG thấy ô tìm kiếm lẫn chữ \"Tìm kiếm\" sau %d lần (%lu cửa sổ)", tries, (unsigned long)MVAllWindows().count);
+            if (!MVKeyboardType(chat)) return;
+            // 3. tick dòng kết quả: theo chữ nếu đọc được, không thì chạm dòng đầu tiên dưới ô tìm kiếm
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (MVSBTickChat(chat, p.y + 15)) return;
+                CGPoint r = CGPointMake(scr.width * 0.5, p.y + 95 + gResultDY);
+                MVExtLog(@"chạm dòng kết quả đầu tiên tại (%.0f, %.0f)", r.x, r.y);
+                MVSBTap(r);
+            });
         };
-        weakStep = step;
-        step();
+        weakType = typeStep;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), typeStep);
+    };
+    weakStep = step;
+    step();
+}
+
++ (void)startInShareExtensionIfNeeded {
+    NSBundle *b = NSBundle.mainBundle;
+    if (![b.bundlePath hasSuffix:@".appex"]) return;
+    if (![b.infoDictionary[@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"]) return;
+    MVExtLog(@"màn chia sẻ nạp (%@)", b.bundleIdentifier);
+    // tiện ích hay được giữ lại cho lần chia sẻ sau (không nạp lại): chạy mỗi khi màn Chia sẻ hiện ra
+    void (^kick)(void) = ^{
+        static CFAbsoluteTime last;
+        if (CFAbsoluteTimeGetCurrent() - last < 4) return;
+        last = CFAbsoluteTimeGetCurrent();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ @try { MVExtRun(); } @catch (__unused id e) {} });
+    };
+    dispatch_async(dispatch_get_main_queue(), ^{
+        kick();
+        for (NSString *n in @[ @"NSExtensionHostDidBecomeActiveNotification", @"NSExtensionHostWillEnterForegroundNotification",
+                               UIWindowDidBecomeVisibleNotification, UIApplicationDidBecomeActiveNotification ])
+            [NSNotificationCenter.defaultCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *x) { kick(); }];
     });
 }
 

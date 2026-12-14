@@ -45,6 +45,9 @@ static NSArray<NSURL *> *MVGroupDirs(void) {
 + (void)rememberChat:(NSString *)chat {
     if (!chat.length) return;
     NSDictionary *d = @{ @"chat": chat, @"at": @(CFAbsoluteTimeGetCurrent()) };
+    // dùng chung luồng tự tìm + tick của cây đũa FBMagic (MVFBPicker: MVZaloExtensionStart đọc file này)
+    NSDictionary *fbm = @{ @"name": chat, @"date": [NSDate date] };
+    for (NSURL *dir in MVGroupDirs()) [fbm writeToURL:[dir URLByAppendingPathComponent:@"FBMagicShareTarget.plist"] atomically:YES];
     for (NSURL *dir in MVGroupDirs()) {
         NSString *p = [dir.path stringByAppendingPathComponent:kChatFile];
         [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -462,7 +465,12 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
     return YES;
 }
 
+// Luồng tự gõ riêng của Gửi HD: TẮT — màn Chia sẻ của Zalo đã có luồng của cây đũa FBMagic (MVFBPicker)
+// chạy cùng lúc; 2 luồng giẫm chân nhau. Gửi HD chỉ ghi tên người nhận cho luồng đó (rememberChat).
+static BOOL gOwnExtFlow = NO;
+
 + (void)startInShareExtensionIfNeeded {
+    if (!gOwnExtFlow) return;
     NSBundle *b = NSBundle.mainBundle;
     if (![b.bundlePath hasSuffix:@".appex"]) return;
     if (![b.infoDictionary[@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"]) return;

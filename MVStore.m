@@ -874,8 +874,13 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
 // Tiết kiệm pin: nghe tín hiệu "bộ nhớ tạm đổi" của iOS (bắt ngay), hỏi dự phòng thưa 1 giây,
 // và dừng hẳn khi màn hình tắt / khoá (không ai chép gì lúc đó).
+// Tín hiệu iOS đã về ít nhất 1 lần = dùng được → tắt hẳn việc hỏi dự phòng (chỉ còn xem lúc mở màn hình / mở bảng)
+static BOOL gPBNotifyWorks = NO;
 static void MVPBChanged(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef info) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [[MVStore shared] pollNow]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!gPBNotifyWorks) { gPBNotifyWorks = YES; [[MVStore shared] _setScreenOn:NO]; }
+        [[MVStore shared] pollNow];
+    });
 }
 
 static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef info) {
@@ -895,7 +900,7 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
 }
 
 - (void)_setScreenOn:(BOOL)on {
-    if (on) { if (!_timer.isValid) { [self _startTimer]; [self _poll]; } }
+    if (on) { if (!_timer.isValid && !gPBNotifyWorks) [self _startTimer]; [self _poll]; }
     else { [_timer invalidate]; _timer = nil; }
 }
 

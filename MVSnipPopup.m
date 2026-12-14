@@ -79,6 +79,7 @@ static NSString *gSPKey, *gSPTitle;
 static NSMutableArray<NSString *> *gSPList;
 static __weak UIView *gSPAnchor;
 static BOOL gSPSorting;
+static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
 
 + (void)showKey:(NSString *)key title:(NSString *)title fromView:(UIView *)anchor {
     gSPKey = key ?: @"keyBarSnippets";
@@ -86,6 +87,7 @@ static BOOL gSPSorting;
     gSPList = [[MVKeyBar snippetsForKey:gSPKey] mutableCopy] ?: [NSMutableArray array];
     gSPAnchor = anchor;
     gSPSorting = NO;
+    gSPSel = -1;
     [self _build:YES];
 }
 
@@ -102,17 +104,6 @@ static BOOL gSPSorting;
     b.layer.cornerRadius = 10;
     b.layer.borderWidth = 1;
     b.layer.borderColor = MVSPHex(e).CGColor;
-    [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-    return b;
-}
-
-+ (UIButton *)_miniBtn:(NSString *)sym color:(uint32_t)c tag:(NSInteger)tag action:(SEL)sel {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
-    b.tintColor = MVSPHex(c);
-    b.backgroundColor = MVSPHex(0x333333);
-    b.layer.cornerRadius = 6;
-    b.tag = tag;
     [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     return b;
 }
@@ -262,15 +253,10 @@ static BOOL gSPSorting;
         [b addSubview:num];
 
         CGFloat rightPad = left ? 8 : 10;
-        if (sorting) {   // ▲ ▼ ✕ ở mép trong
-            CGFloat mx = colW - rightPad - 20;
-            [b addSubview:[self _miniBtn:@"chevron.up" color:0xCECBF6 tag:i action:@selector(_up:)]];
-            [b addSubview:[self _miniBtn:@"chevron.down" color:0xCECBF6 tag:i action:@selector(_down:)]];
-            [b addSubview:[self _miniBtn:@"xmark" color:0xF09595 tag:i action:@selector(_del:)]];
-            NSArray *mb = [b.subviews subarrayWithRange:NSMakeRange(b.subviews.count - 3, 3)];
-            CGFloat mh = (bubbleH - 8 - 4) / 3;
-            for (NSUInteger k = 0; k < 3; k++) ((UIView *)mb[k]).frame = CGRectMake(mx, 4 + k * (mh + 2), 20, mh);
-            rightPad += 24;
+        if (sorting && (NSInteger)i == gSPSel) {   // ô đang chọn: sáng viền tím
+            b.backgroundColor = MVSPHex(0x2e2a45);
+            b.layer.borderColor = MVSPHex(0xAFA9EC).CGColor;
+            b.layer.borderWidth = 1.5;
         }
 
         UILabel *t = [UILabel new];
@@ -289,18 +275,41 @@ static BOOL gSPSorting;
         t.userInteractionEnabled = NO;
         [b addSubview:t];
 
-        if (!sorting) [b addTarget:self action:@selector(_pick:) forControlEvents:UIControlEventTouchUpInside];
+        b.tag = i;
+        [b addTarget:self action:(sorting ? @selector(_select:) : @selector(_pick:)) forControlEvents:UIControlEventTouchUpInside];
         [sv addSubview:b];
         ys[c] += bubbleH + 8;
     }
     CGFloat contentH = MAX(ys[0], ys[1]) - (n ? 8 : 0);
     sv.contentSize = CGSizeMake(PW, contentH + pad);
 
+    CGFloat footH = sorting ? 52 : 0;   // Sắp xếp: hàng nút lớn ▲ Lên · ▼ Xuống · Xoá
     CGFloat bottom = kbTop - 6;
     CGFloat topLimit = win.safeAreaInsets.top + 6;
-    CGFloat ph = MIN(headH + contentH + pad, bottom - topLimit);
+    CGFloat ph = MIN(headH + contentH + pad + footH, bottom - topLimit);
     panel.frame = CGRectMake(side, bottom - ph, PW, ph);
-    sv.frame = CGRectMake(0, headH, PW, ph - headH);
+    sv.frame = CGRectMake(0, headH, PW, ph - headH - footH);
+    if (sorting) {
+        BOOL has = gSPSel >= 0 && gSPSel < (NSInteger)n;
+        NSArray *fd = @[ @[ @"chevron.up", @"Lên", @0xCECBF6, @0x48484a, NSStringFromSelector(@selector(_selUp)) ],
+                         @[ @"chevron.down", @"Xuống", @0xCECBF6, @0x48484a, NSStringFromSelector(@selector(_selDown)) ],
+                         @[ @"trash", @"Xoá", @0xF09595, @0xA32D2D, NSStringFromSelector(@selector(_selDel)) ] ];
+        CGFloat fw = floor((PW - 2 * pad - 2 * gap) / 3), fx = pad;
+        for (NSArray *d in fd) {
+            UIButton *fb = [self _headBtn:d[0] text:d[1] color:[d[2] unsignedIntValue] edge:[d[3] unsignedIntValue] action:NSSelectorFromString(d[4])];
+            fb.frame = CGRectMake(fx, ph - footH + 6, fw, 38);
+            fb.layer.cornerRadius = 12;
+            fb.alpha = has ? 1 : 0.4;
+            fb.enabled = has;
+            [panel addSubview:fb];
+            fx += fw + gap;
+        }
+        if (has) {   // giữ ô đang chọn trong tầm nhìn
+            UIView *selV = nil;
+            for (UIView *v in sv.subviews) if ([v isKindOfClass:MVSnipBubble.class] && v.tag == gSPSel) selV = v;
+            if (selV) [sv scrollRectToVisible:CGRectInset(selV.frame, 0, -8) animated:NO];
+        }
+    }
     [back addSubview:panel];
 
     [win addSubview:back];
@@ -332,22 +341,31 @@ static BOOL gSPSorting;
 + (void)_toggleSort {
     if (gSPSorting) [self _save];
     gSPSorting = !gSPSorting;
+    gSPSel = -1;
     [[UISelectionFeedbackGenerator new] selectionChanged];
     [self _build:NO];
 }
 
-+ (void)_move:(NSInteger)i by:(NSInteger)d {
-    NSInteger j = i + d;
-    if (i < 0 || j < 0 || j >= (NSInteger)gSPList.count) return;
-    [gSPList exchangeObjectAtIndex:i withObjectAtIndex:j];
++ (void)_select:(MVSnipBubble *)b {
+    gSPSel = (gSPSel == b.tag) ? -1 : b.tag;
     [[UISelectionFeedbackGenerator new] selectionChanged];
     [self _build:NO];
 }
-+ (void)_up:(UIButton *)b { [self _move:b.tag by:-1]; }
-+ (void)_down:(UIButton *)b { [self _move:b.tag by:1]; }
-+ (void)_del:(UIButton *)b {
-    if (b.tag < 0 || b.tag >= (NSInteger)gSPList.count) return;
-    [gSPList removeObjectAtIndex:b.tag];
+
++ (void)_moveSel:(NSInteger)d {
+    NSInteger i = gSPSel, j = i + d;
+    if (i < 0 || j < 0 || j >= (NSInteger)gSPList.count) return;
+    [gSPList exchangeObjectAtIndex:i withObjectAtIndex:j];
+    gSPSel = j;   // ô đi theo câu vừa chuyển
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _build:NO];
+}
++ (void)_selUp { [self _moveSel:-1]; }
++ (void)_selDown { [self _moveSel:1]; }
++ (void)_selDel {
+    if (gSPSel < 0 || gSPSel >= (NSInteger)gSPList.count) return;
+    [gSPList removeObjectAtIndex:gSPSel];
+    gSPSel = -1;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
     [self _save];
     [self _build:NO];

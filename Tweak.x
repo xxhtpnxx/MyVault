@@ -625,6 +625,12 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"debugLogText", [NSString stringWithFormat:@"%@\n%@", info, t]);
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyDebugExportDone);
+        } else if ([n isEqualToString:@kMVNotifyDebugClear]) {
+            [MVSnapshot collectAllAppLogs];   // gom luôn nhật ký đang chờ của các app (xoá file của app) rồi xoá hết
+            [[NSFileManager defaultManager] removeItemAtPath:[[MVStore dataDirectory] stringByAppendingPathComponent:@"debug.log"] error:nil];
+            MVSetPref(@"debugLogText", @"");
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            [MVStore log:@"Đã xoá nhật ký lỗi"];
         } else if ([n isEqualToString:@kMVNotifyICloud]) {
             MVRunICloudBackup(YES);
         } else if ([n isEqualToString:@kMVNotifyShowAck]) {
@@ -1536,9 +1542,13 @@ static BOOL MVFBScan(UIView *v, int depth) {
     BOOL isSB  = [main.bundleIdentifier isEqualToString:@"com.apple.springboard"];
     BOOL isApp = [main.bundlePath hasSuffix:@".app"];
     if (!isSB && !isApp) {   // daemons / extensions: chỉ màn Chia sẻ (Gửi HD) cần tweak
-        if ([main.bundlePath hasSuffix:@".appex"]) [MVZaloShare startInShareExtensionIfNeeded];
+        if ([main.bundlePath hasSuffix:@".appex"]) {
+            [MVZaloShare startInShareExtensionIfNeeded];
+            [MVZaloShare installAutoPick];   // bảng chia sẻ của iOS chạy ở tiến trình riêng: tự chạm Zalo
+        }
         return;
     }
+    if (!isSB) [MVZaloShare installAutoPick];
 
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
 
@@ -1637,5 +1647,6 @@ static BOOL MVFBScan(UIView *v, int depth) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugClear), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

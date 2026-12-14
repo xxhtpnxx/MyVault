@@ -379,6 +379,20 @@ static id MVPrefValue(NSString *key) {
     notify_post(kMVNotifyDebugExport);
 }
 
+// "Xoá nhật ký lỗi": xoá nhật ký của SpringBoard và mọi app cho gọn
+- (void)clearDebugLog:(PSSpecifier *)spec {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá nhật ký lỗi?" message:@"Nhật ký cũ sẽ bị xoá, lần gửi sau chỉ còn các dòng mới."
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        notify_post(kMVNotifyDebugClear);
+        UIAlertController *ok = [UIAlertController alertControllerWithTitle:@"🗑 Đã xoá nhật ký lỗi" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [ok addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:ok animated:YES completion:nil];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // "Thêm script (.js)…"
 - (void)importScript:(PSSpecifier *)spec {
     _pickingScript = YES;

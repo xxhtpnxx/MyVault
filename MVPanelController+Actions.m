@@ -416,16 +416,8 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                             if (!x.hidden && x.windowLevel == UIWindowLevelNormal && ![NSStringFromClass(x.class) hasPrefix:@"MV"] && (x.isKeyWindow || !w)) w = x;
                     UIViewController *top = w.rootViewController ?: host;
                     while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
-                    if ([MVZaloShare presentText:joined files:fs toChat:chat from:top]) return;
-                    // không mở thẳng được: bảng chia sẻ thường, phần tự gõ tên vẫn chạy khi chọn app
-                    [MVZaloShare rememberChat:chat];
-                    NSMutableArray *th = [NSMutableArray array];
-                    if (joined.length) [th addObject:joined];
-                    [th addObjectsFromArray:fs];
-                    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:th applicationActivities:nil];
-                    sh.popoverPresentationController.sourceView = top.view;
-                    sh.popoverPresentationController.sourceRect = top.view.bounds;
-                    [top presentViewController:sh animated:YES completion:nil];
+                    // bảng chia sẻ của iOS, tự chạm Zalo, rồi màn Chia sẻ của Zalo tự gõ tên + tick
+                    [MVZaloShare presentShareSheetText:joined files:fs toChat:chat from:top];
                 });
                 return;
             }

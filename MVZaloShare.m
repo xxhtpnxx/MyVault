@@ -2,6 +2,7 @@
 #import "MVStore.h"
 #import <dlfcn.h>
 #import <objc/message.h>
+#import <notify.h>
 
 // "Gửi HD" – mở thẳng màn Chia sẻ của app đang dùng (Zalo…) với ảnh gốc + chữ, rồi trong màn đó
 // tự gõ tên cuộc trò chuyện vào ô Tìm kiếm và tick đúng người. Nút Gửi để người dùng tự bấm.
@@ -312,6 +313,74 @@ static BOOL MVTickChat(NSString *chat) {
         }
     }
     return NO;
+}
+
+#pragma mark - Bảng chia sẻ của iOS: tự chạm icon có chữ "Zalo" (đúng icon dù thứ tự thay đổi)
+
+#define kMVNotifyAutoPick "com.htpn.copyhtpn/autopick-zalo"
+
+static BOOL MVInShareUI(UIView *v) {
+    for (UIView *p = v; p; p = p.superview) {
+        NSString *cn = NSStringFromClass(p.class);
+        if ([cn containsString:@"Activity"] || [cn containsString:@"ShareSheet"] || [cn hasPrefix:@"SH"] || [cn containsString:@"Sharing"]) return YES;
+    }
+    return NO;
+}
+
+static BOOL MVTapShareApp(NSString *name) {
+    NSString *want = MVFold(name);
+    for (UIWindow *w in MVAllWindows()) {
+        NSMutableArray *ls = [NSMutableArray array];
+        MVFindLabels(w, want, ls);
+        for (UILabel *l in ls) {
+            if (!MVInShareUI(l)) continue;
+            for (UIView *p = l.superview; p; p = p.superview) {
+                if ([p isKindOfClass:UICollectionViewCell.class]) {
+                    UICollectionView *cv = nil;
+                    for (UIView *q = p.superview; q; q = q.superview) if ([q isKindOfClass:UICollectionView.class]) { cv = (UICollectionView *)q; break; }
+                    NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)p];
+                    if (!cv || !ip) break;
+                    if ([cv.delegate respondsToSelector:@selector(collectionView:shouldSelectItemAtIndexPath:)] && ![cv.delegate collectionView:cv shouldSelectItemAtIndexPath:ip]) break;
+                    [cv selectItemAtIndexPath:ip animated:NO scrollPosition:UICollectionViewScrollPositionNone];
+                    if ([cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+                    return YES;
+                }
+                if ([p isKindOfClass:UIControl.class]) { [(UIControl *)p sendActionsForControlEvents:UIControlEventTouchUpInside]; return YES; }
+            }
+        }
+    }
+    return NO;
+}
+
+// mọi tiến trình có giao diện: bảng chia sẻ có thể chạy trong app hoặc trong tiến trình riêng của iOS
++ (void)installAutoPick {
+    static int tok;
+    if (tok) return;
+    notify_register_dispatch(kMVNotifyAutoPick, &tok, dispatch_get_main_queue(), ^(__unused int t) {
+        __block int tries = 0;
+        __block void (^step)(void);
+        __block __weak void (^weakStep)(void);
+        step = ^{
+            if (MVTapShareApp(@"Zalo")) return;
+            if (++tries >= 28) return;   // ~7 giây
+            void (^again)(void) = weakStep;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+        };
+        weakStep = step;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), step);
+    });
+}
+
++ (void)presentShareSheetText:(NSString *)text files:(NSArray<NSURL *> *)files toChat:(NSString *)chat from:(UIViewController *)vc {
+    [self rememberChat:chat];
+    NSMutableArray *th = [NSMutableArray array];
+    if (text.length) [th addObject:text];
+    [th addObjectsFromArray:files];
+    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:th applicationActivities:nil];
+    sh.popoverPresentationController.sourceView = vc.view;
+    sh.popoverPresentationController.sourceRect = vc.view.bounds;
+    [MVStore log:@"Gửi HD: bảng chia sẻ iOS cho \"%@\" (%lu ảnh), tự chạm Zalo", chat, (unsigned long)files.count];
+    [vc presentViewController:sh animated:YES completion:^{ notify_post(kMVNotifyAutoPick); }];
 }
 
 + (void)startInShareExtensionIfNeeded {

@@ -1,3 +1,4 @@
+#import <notify.h>
 #import "MVColorSheet.h"
 #import "MVAITemplates.h"
 #import "MVSettingsController.h"
@@ -12,7 +13,7 @@
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
     return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
-                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:", @"manageScripts:",
+                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"clearDebugLog:", @"importScript:", @"manageScripts:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
 // Read-only rows: getter → preference holding the value
@@ -850,6 +851,16 @@ static NSString *MVSliderText(double v) {
                 : status)];
         }];
 
+    } else if ([a isEqualToString:@"clearDebugLog:"]) {
+        UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Xoá nhật ký lỗi?" message:@"Nhật ký cũ sẽ bị xoá, lần gửi sau chỉ còn các dòng mới."
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [al addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        [al addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+            NSString *mine = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN"] stringByAppendingPathComponent:@"client.log"];
+            [[NSFileManager defaultManager] removeItemAtPath:mine error:nil];
+            notify_post(kMVNotifyDebugClear);
+        }]];
+        [self presentViewController:al animated:YES completion:nil];
     } else if ([a isEqualToString:@"shareDebugLog:"]) {
         [self _run:@"debugLog" args:nil title:@"Đang lấy nhật ký" then:^(NSDictionary *r) {
             NSString *t = [r[@"text"] length] ? r[@"text"] : (r[@"error"] ?: @"(trống)");

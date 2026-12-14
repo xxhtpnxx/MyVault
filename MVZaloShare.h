@@ -11,6 +11,10 @@
 + (BOOL)presentText:(NSString *)text files:(NSArray<NSURL *> *)files toChat:(NSString *)chat from:(UIViewController *)vc;
 // ghi tên người nhận (dùng khi phải mở bảng chia sẻ thường của iOS)
 + (void)rememberChat:(NSString *)chat;
+// bảng chia sẻ của iOS + tự chạm Zalo + ghi tên người nhận cho phần tự gõ
++ (void)presentShareSheetText:(NSString *)text files:(NSArray<NSURL *> *)files toChat:(NSString *)chat from:(UIViewController *)vc;
+// lắng nghe lệnh "tự chạm Zalo" (gọi ở mọi tiến trình có giao diện)
++ (void)installAutoPick;
 // chạy trong tiến trình màn Chia sẻ của Zalo (share extension): tự gõ tên + tick
 + (void)startInShareExtensionIfNeeded;
 // chuyển nhật ký của màn Chia sẻ vào nhật ký chung (app gọi khi trở lại)

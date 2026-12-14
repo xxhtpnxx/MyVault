@@ -1983,11 +1983,20 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
+// cây đũa → "🚀 Nhiều bài": chọn 2–5 căn, FBMagic dán lần lượt, bạn tự bấm Đăng (MVFBBatch.m)
+- (void)_batch {
+    [self.navigationController dismissViewControllerAnimated:YES completion:^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchRequest" object:nil];
+    }];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"FBMagic";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"📒 Nhật ký" style:UIBarButtonItemStylePlain target:self action:@selector(_log)];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithTitle:@"📒 Nhật ký" style:UIBarButtonItemStylePlain target:self action:@selector(_log)],
+        [[UIBarButtonItem alloc] initWithTitle:@"🚀 Nhiều bài" style:UIBarButtonItemStylePlain target:self action:@selector(_batch)]];
     _open = [NSMutableSet set];
     _stats = [NSMutableDictionary dictionary];
     _stars = MVFBStarIDs();

@@ -22,6 +22,8 @@ extern CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef ent
 static NSString *const kChatFile = @"Library/Caches/CopyHTPN-sharechat.plist";
 static NSString *const kChatBoard = @"com.htpn.copyhtpn.sharechat";
 
+@implementation MVZaloShare
+
 #pragma mark - Chuyển tên người nhận giữa app và màn Chia sẻ
 
 static NSArray<NSURL *> *MVGroupDirs(void) {

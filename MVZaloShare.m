@@ -522,7 +522,8 @@ static void MVExtRun(void) {
             // 3. tick dòng kết quả: theo chữ nếu đọc được, không thì chạm dòng đầu tiên dưới ô tìm kiếm
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (MVSBTickChat(chat, p.y + 15)) return;
-                CGPoint r = CGPointMake(scr.width * 0.5, p.y + 95 + gResultDY);
+                // dòng kết quả đầu tiên: tâm cách ô tìm ~52pt; chạm vào vòng tròn tick bên trái
+                CGPoint r = CGPointMake(scr.width * 0.065, p.y + 52 + gResultDY);
                 MVExtLog(@"chạm dòng kết quả đầu tiên tại (%.0f, %.0f)", r.x, r.y);
                 MVSBTap(r);
             });

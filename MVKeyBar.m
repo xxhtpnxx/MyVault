@@ -1013,6 +1013,15 @@ static NSString *gSnippetsSB;
     UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
     if (all) [ti replaceRange:all withText:@""];
 }
++ (NSString *)scriptNameForText:(NSString *)t {
+    [MVAppHost prepareScripts];
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bcc\\b|studio|duplex|penthouse|officetel"
+                                                             options:NSRegularExpressionCaseInsensitive error:nil];
+    BOOL cc = t.length && [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)] != nil;
+    return cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]] : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]];
+}
+
 // script chống trùng: tin chung cư / căn hộ → script CC, còn lại → NC
 + (void)runScriptAuto {
     NSString *t = [self _fieldText:NULL input:NULL];

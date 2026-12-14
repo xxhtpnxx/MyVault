@@ -1,5 +1,7 @@
 // Gom (ô tick cạnh cột giờ), chọn nhiều tin / thư mục, sắp xếp tin
 #import "MVPanelController+Private.h"
+#import "MVKeyBar.h"
+#import "MVToast.h"
 
 @implementation MVPanelController (Select)
 
@@ -27,7 +29,16 @@
         b.titleLabel.minimumScaleFactor = 0.7;
         b.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 10);
     }
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, merge, share, paste]];
+    _gatherScriptBtn = MVTileButton(@"wand.and.stars", @"Script", kTintGold);   // tick 1 chữ + 1 ảnh: dán chữ đã chạy script + ảnh
+    [_gatherScriptBtn addTarget:self action:@selector(_pasteScriptTapped) forControlEvents:UIControlEventTouchUpInside];
+    _gatherScriptBtn.hidden = YES;
+    for (UIButton *b in @[_gatherScriptBtn]) {
+        b.layer.cornerRadius = 9;
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES;
+        b.titleLabel.minimumScaleFactor = 0.7;
+    }
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_gatherButton, merge, share, paste, _gatherScriptBtn]];
     row.translatesAutoresizingMaskIntoConstraints = NO;
     row.distribution = UIStackViewDistributionFillEqually;  // 3 nút rộng bằng nhau
     row.spacing = 6;
@@ -67,6 +78,7 @@
     _gatherBar.hidden = !show;
     if (show) {
         [_gatherButton setTitle:[NSString stringWithFormat:@"Gom (%lu)", (unsigned long)_gatherUIDs.count] forState:UIControlStateNormal];
+        _gatherScriptBtn.hidden = ![self _gatherScriptPair:NULL image:NULL];
         [self.view bringSubviewToFront:_gatherBar];
         [self.view bringSubviewToFront:_gatherBar];
     }
@@ -101,6 +113,48 @@
     if (!ordered.count) return;
     _pasteMulti = ordered;
     [_gatherUIDs removeAllObjects];
+    [self _updateGatherBar];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [self _closePasting:YES];
+}
+
+// Tick đúng 1 tin chữ + 1 tin ảnh → nút "Script": chữ chạy script chống trùng rồi dán, sau đó dán ảnh
+- (BOOL)_gatherScriptPair:(MVItem **)text image:(MVItem **)img {
+    if (_gatherUIDs.count != 2) return NO;
+    MVStore *store = [MVStore shared];
+    MVItem *t = nil, *p = nil;
+    for (NSString *uid in _gatherUIDs) {
+        MVItem *i = [store itemWithUID:uid];
+        NSInteger role = [_gatherRole[uid] integerValue];            // tin gộp: 1 = chỉ phần chữ, 2 = chỉ phần ảnh
+        if (!i) return NO;
+        if (i.type == MVItemTypeImage) { if (p) return NO; p = i; }
+        else if (role == 2) return NO;                                    // chỉ tick phần ảnh của tin gộp: dùng Dán thường
+        else if (i.text.length) { if (t) return NO; t = i; }
+        else return NO;
+    }
+    if (!t || !p) return NO;
+    if (text) *text = t;
+    if (img) *img = p;
+    return YES;
+}
+
+- (void)_pasteScriptTapped {
+    MVItem *t = nil, *p = nil;
+    if (![self _gatherScriptPair:&t image:&p]) return;
+    NSString *name = [MVScriptRunner scriptForItem:t] ?: [MVKeyBar scriptNameForText:t.text];   // script của thư mục, không có thì CC / NC
+    NSString *err = nil;
+    NSString *out = name ? [MVScriptRunner run:name input:t.text error:&err] : nil;
+    if (!out.length) {
+        [MVToast showCopyText:name ? (err.length ? err : @"Script không trả về nội dung") : @"Chưa có script CC / NC" images:0];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeError];
+        return;
+    }
+    MVItem *txt = [MVItem new];                                         // chữ mới (cùng uid để cập nhật "lúc dán")
+    txt.uid = t.uid; txt.type = MVItemTypeText; txt.text = out;
+    txt.folderID = t.folderID; txt.sourceApp = t.sourceApp; txt.date = t.date;
+    _pasteMulti = @[ txt, p ];
+    [_gatherUIDs removeAllObjects];
+    [_gatherRole removeAllObjects];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self _closePasting:YES];

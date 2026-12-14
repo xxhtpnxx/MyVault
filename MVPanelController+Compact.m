@@ -934,10 +934,10 @@ static MVItem *MVTextOnly(MVItem *text) {
     bar.layer.shadowRadius = 12;
     bar.layer.shadowOffset = CGSizeMake(0, 8);
     NSMutableArray *bs = [NSMutableArray array];
-    for (NSInteger k = 0; k < 8; k++) [bs addObject:[self _compactBarButton:k]];
+    for (NSInteger k = 0; k < 9; k++) [bs addObject:[self _compactBarButton:k]];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[bs subarrayWithRange:NSMakeRange(0, 4)]];
     row.spacing = 7;
-    UIStackView *row2 = [[UIStackView alloc] initWithArrangedSubviews:@[ bs[7], bs[6], bs[5], bs[4] ]];   // Tải về · Tách · Xoá · ✕ Bỏ
+    UIStackView *row2 = [[UIStackView alloc] initWithArrangedSubviews:@[ bs[8], bs[7], bs[6], bs[5], bs[4] ]];   // Script (1 chữ + 1 ảnh) ·   // Tải về · Tách · Xoá · ✕ Bỏ
     row2.spacing = 7;
     UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ row, row2 ]];
     col.axis = UILayoutConstraintAxisVertical;
@@ -970,6 +970,19 @@ static MVItem *MVTextOnly(MVItem *text) {
     }
     _floatBtns[6].hidden = !hasBundle;
     _floatBtns[7].hidden = !hasPhoto;   // ⬇︎ Tải về: có tin ảnh / tin gộp đang tick
+    BOOL pair = [self _gatherScriptPair:NULL image:NULL];
+    _floatBtns[8].hidden = !pair;       // ✨ Script: đúng 1 tin chữ + 1 tin ảnh
+    if (pair) _floatBtns[7].hidden = YES;   // hàng dưới đủ chỗ
+    {
+        UIButton *b = _floatBtns[8];
+        UIColor *f = MVColorBarPaste, *fg = MVOnColor(MVColorBarPaste);
+        [b setTitle:@"Script" forState:UIControlStateNormal];
+        [b setTitleColor:fg forState:UIControlStateNormal];
+        [b setImage:[UIImage systemImageNamed:@"wand.and.stars" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        b.tintColor = fg; b.backgroundColor = f;
+        b.layer.cornerRadius = MAX(4, MIN(gMVRadius + 1, 8));
+        b.layer.borderWidth = 1; b.layer.borderColor = f.CGColor;
+    }
     for (NSInteger k = 0; k < 8; k++) {
         UIButton *b = _floatBtns[k];
         UIColor *f = fills[k];
@@ -1016,6 +1029,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         case 1: [self _mergeGathered]; break;
         case 2: [self _gatherTapped]; break;
         case 3: [self _pasteGatherTapped]; break;
+        case 8: [self _pasteScriptTapped]; return;
         case 5: [self _compactDeleteGathered]; return;
         case 6: [self _compactSplitGathered]; return;
         case 7: [self _compactSaveGatheredPhotos]; return;

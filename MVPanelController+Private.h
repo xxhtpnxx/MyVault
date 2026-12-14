@@ -131,6 +131,7 @@ NSString *MVStripFolderPrefix(NSString *name);
     UITapGestureRecognizer *_navCloseTap;       // chạm nền thanh tiêu đề để đóng bảng
     NSString *_autoMergedFolder;                // tự gộp khi mở thư mục: thư mục đã gộp lần này
     UIView *_floatBar;                          // thanh nút nổi khi tick (Chia sẻ · Gộp · Gom · Dán · ✕)
+    UIButton *_gatherScriptBtn;          // tick 1 chữ + 1 ảnh: Dán chữ qua script + ảnh
     NSArray<UIButton *> *_floatBtns;   // uid -> 1 phần chữ · 2 phần ảnh (Gộp)
 }
 - (void)_shapeSidebar;
@@ -173,6 +174,8 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_toggleGather:(MVItem *)i;
 - (void)_clearGather;
 - (void)_pasteGatherTapped;
+- (BOOL)_gatherScriptPair:(MVItem **)text image:(MVItem **)img;   // tick đúng 1 chữ + 1 ảnh
+- (void)_pasteScriptTapped;
 - (void)_shareGatherTapped;
 - (NSArray<MVItem *> *)_gatherOrdered;
 - (void)_gatherTapped;

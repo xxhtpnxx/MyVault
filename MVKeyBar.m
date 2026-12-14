@@ -9,7 +9,7 @@
 #import "MVAITemplates.h"
 #import "MVZaloShare.h"
 #import "MVPanelController.h"
-#import "MVSnippetPanel.h"
+#import "MVSnipPopup.h"
 #import <objc/runtime.h>
 static char kMVSnipKey;
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
@@ -931,7 +931,7 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 + (void)_snipTap:(UIButton *)btn {
     NSString *sk = objc_getAssociatedObject(btn, &kMVSnipKey);
     NSString *num = [sk substringFromIndex:@"keyBarSnippets".length];
-    [MVSnippetPanel showSnippets:[self _snippetsFor:sk] title:num.length ? [@"Mẫu câu " stringByAppendingString:num] : @"Mẫu câu" fromView:btn];
+    [MVSnipPopup showSnippets:[self _snippetsFor:sk] title:num.length ? [@"Mẫu câu " stringByAppendingString:num] : @"Mẫu câu" fromView:btn];
 }
 
 + (NSArray<NSString *> *)snippetsForKey:(NSString *)key { return [self _snippetsFor:key]; }

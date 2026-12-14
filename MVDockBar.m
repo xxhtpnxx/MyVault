@@ -7,7 +7,7 @@
 #import "MVAutoSort.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
-#import "MVSnippetPanel.h"
+#import "MVSnipPopup.h"
 
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
 
@@ -513,7 +513,7 @@ static void MVDockEmoji(void) {
 #pragma mark - Menu (Lưu vào Thích, Câu mẫu)
 
 + (void)_snipTap:(UIButton *)b {
-    [MVSnippetPanel showSnippets:[MVKeyBar snippets] title:@"Mẫu câu" fromView:b];
+    [MVSnipPopup showSnippets:[MVKeyBar snippets] title:@"Mẫu câu" fromView:b];
 }
 
 + (UIMenu *)_menuFor:(NSString *)a {

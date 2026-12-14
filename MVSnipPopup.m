@@ -1,4 +1,4 @@
-#import "MVSnippetPanel.h"
+#import "MVSnipPopup.h"
 #import "MVKeyBar.h"
 #import "MVShared.h"
 #import "MVSettingsController.h"
@@ -35,7 +35,7 @@ static uint32_t const kMVSPNeon[] = { 0x7F77DD, 0x1D9E75, 0xD85A30, 0xD4537E, 0x
 
 static __weak UIView *gMVSPBackdrop;
 
-@implementation MVSnippetPanel
+@implementation MVSnipPopup
 
 + (void)dismiss {
     UIView *b = gMVSPBackdrop;
@@ -96,7 +96,7 @@ static __weak UIView *gMVSPBackdrop;
     // viền ô: sáng hơn nền ô một chút
     uint32_t edgeC = 0;
     for (int sh = 0; sh < 24; sh += 8) edgeC |= (uint32_t)MIN(255, ((bubbleC >> sh) & 0xFF) + 0x18) << sh;
-    UIView *panel = [[MVSnippetPanel alloc] initWithFrame:CGRectZero];
+    UIView *panel = [[MVSnipPopup alloc] initWithFrame:CGRectZero];
     panel.backgroundColor = MVSPHex(panelC);
     panel.layer.cornerRadius = 18;
     panel.layer.borderWidth = 1;
@@ -222,7 +222,7 @@ static __weak UIView *gMVSPBackdrop;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification object:nil queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *x) { [MVSnippetPanel dismiss]; }];
+                                                    usingBlock:^(__unused NSNotification *x) { [MVSnipPopup dismiss]; }];
     });
 }
 

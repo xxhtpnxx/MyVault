@@ -931,10 +931,22 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 + (void)_snipTap:(UIButton *)btn {
     NSString *sk = objc_getAssociatedObject(btn, &kMVSnipKey);
     NSString *num = [sk substringFromIndex:@"keyBarSnippets".length];
-    [MVSnipPopup showSnippets:[self _snippetsFor:sk] title:num.length ? [@"Mẫu câu " stringByAppendingString:num] : @"Mẫu câu" fromView:btn];
+    [MVSnipPopup showKey:sk title:num.length ? [@"Mẫu câu " stringByAppendingString:num] : @"Mẫu câu" fromView:btn];
 }
 
 + (NSArray<NSString *> *)snippetsForKey:(NSString *)key { return [self _snippetsFor:key]; }
++ (void)saveSnippets:(NSArray<NSString *> *)list forKey:(NSString *)key {
+    NSMutableArray *clean = [NSMutableArray array];
+    for (NSString *x in list) {   // mỗi câu 1 dòng (dấu | và xuống dòng là ký tự tách câu)
+        NSString *t = [[[x stringByReplacingOccurrencesOfString:@"|" withString:@"/"] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
+        t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (t.length) [clean addObject:t];
+    }
+    NSString *raw = [clean componentsJoinedByString:@"\n"];
+    if (!raw.length && [key isEqualToString:@"keyBarSnippets"]) raw = @" ";   // rỗng thật sẽ quay về câu mặc định
+    [self setSnippets:raw forKey:key];             // dùng ngay trong tiến trình này
+    [[MVStore shared] setSharedPref:key value:raw]; // lưu lâu dài (app → SpringBoard)
+}
 
 + (void)_insert:(NSString *)text {
     UIResponder *r = [self _responder];

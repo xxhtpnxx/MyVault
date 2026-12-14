@@ -35,6 +35,7 @@
 + (void)performAction:(NSString *)act;     // ls yt kho paste all copy cc nc hide clear tag ai can undo redo left right top
 + (NSArray<NSString *> *)snippets;
 + (NSArray<NSString *> *)snippetsForKey:(NSString *)key;   // keyBarSnippets / keyBarSnippets2–4
++ (void)saveSnippets:(NSArray<NSString *> *)list forKey:(NSString *)key;   // lưu (SpringBoard ghi cài đặt; trong app gửi lệnh)
 + (void)insertText:(NSString *)text;
 + (UIResponder *)currentResponder;
 + (void)clearField;

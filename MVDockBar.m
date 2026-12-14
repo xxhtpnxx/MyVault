@@ -479,7 +479,7 @@ static void MVDockEmoji(void) {
 #pragma mark - Menu (Lưu vào Thích, Câu mẫu)
 
 + (void)_snipTap:(UIButton *)b {
-    [MVSnipPopup showSnippets:[MVKeyBar snippets] title:@"Mẫu câu" fromView:b];
+    [MVSnipPopup showKey:@"keyBarSnippets" title:@"Mẫu câu" fromView:b];
 }
 
 + (UIMenu *)_menuFor:(NSString *)a {

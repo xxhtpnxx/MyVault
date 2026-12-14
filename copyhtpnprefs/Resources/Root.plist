@@ -4133,6 +4133,34 @@
 			<string>keybar</string>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>snipButtonsStyle</string>
+			<key>label</key>
+			<string>Nút Thêm / Sắp xếp / Đóng</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>validTitles</key>
+			<array>
+				<string>Cách 1 · 3 icon giữa dòng tiêu đề</string>
+				<string>Cách 2 · hàng nút có chữ dưới tiêu đề</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
 			<key>action</key>
 			<string>pickColor:</string>
 			<key>cell</key>

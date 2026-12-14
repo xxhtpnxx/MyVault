@@ -1,8 +1,9 @@
 #import <UIKit/UIKit.h>
 
 // Bảng câu mẫu 2 khung (kiểu bong bóng · vạch neon, nền #222222).
-// Hiện phía trên nút vừa bấm; chạm 1 câu là chèn vào ô đang gõ rồi đóng.
+// Hiện phía trên bàn phím; chạm 1 câu là chèn vào ô đang gõ rồi đóng.
+// Nút Thêm / Sắp xếp / Đóng: kiểu 0 = 3 icon giữa dòng tiêu đề, kiểu 1 = hàng nút có chữ dưới tiêu đề (cài đặt snipButtonsStyle).
 @interface MVSnipPopup : UIView
-+ (void)showSnippets:(NSArray<NSString *> *)snippets title:(NSString *)title fromView:(UIView *)anchor;
++ (void)showKey:(NSString *)key title:(NSString *)title fromView:(UIView *)anchor;   // key: keyBarSnippets / keyBarSnippets2–4
 + (void)dismiss;
 @end

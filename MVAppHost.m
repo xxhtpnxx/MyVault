@@ -140,7 +140,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
 
 + (void)reapplySettings { [self _applySettings]; }
 
-+ (NSString *)_root { return [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName]; }
++ (NSString *)_root { return [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName]; }
 
 + (void)_applySettings {
     NSDictionary *s = [NSDictionary dictionaryWithContentsOfFile:[[self _root] stringByAppendingPathComponent:@"settings.plist"]];

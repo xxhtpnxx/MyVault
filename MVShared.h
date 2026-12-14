@@ -19,6 +19,26 @@
 #define kMVNotifyOpenInApp  "com.htpn.copyhtpn/open-inapp" // app opened its panel from its own snapshot (App -> SpringBoard)
 #define kMVNotifyRefreshedPrefix "com.htpn.copyhtpn/refreshed" // + "/<bundle id>": fresh snapshot written (SpringBoard -> app)
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
+// Thư mục "nhà" của app mà SpringBoard ghi bảng vào (<container>/tmp/CopyHTPN).
+// App chạy trong Crane (nhiều nick) bị đổi NSHomeDirectory sang thư mục khác → tìm ngược lên
+// thư mục cha đang có tmp/CopyHTPN/settings.plist (SpringBoard luôn ghi vào container gốc).
+static inline NSString *MVClientHome(void) {
+    static NSString *found;
+    if (found) return found;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableArray<NSString *> *starts = [NSMutableArray arrayWithObject:NSHomeDirectory()];
+    NSDictionary *env = NSProcessInfo.processInfo.environment;
+    for (NSString *k in @[ @"HOME", @"CFFIXED_USER_HOME" ]) if ([env[k] length]) [starts addObject:env[k]];
+    [starts addObject:NSTemporaryDirectory().stringByStandardizingPath.stringByDeletingLastPathComponent];
+    for (NSString *start in starts) {
+        NSString *d = start.stringByStandardizingPath;
+        for (int up = 0; up < 8 && d.pathComponents.count > 3; up++, d = d.stringByDeletingLastPathComponent) {
+            NSString *probe = [d stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+            if ([fm fileExistsAtPath:probe]) { found = d; return found; }
+        }
+    }
+    return NSHomeDirectory();      // chưa có (chưa mở bảng lần nào): dùng thư mục thường, lần sau tìm lại
+}
 
 // Backup / restore (Settings <-> SpringBoard); results travel in preferences
 #define kMVNotifyBackup      "com.htpn.copyhtpn/backup"

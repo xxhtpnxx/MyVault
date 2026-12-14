@@ -10,7 +10,7 @@
 #pragma mark - Cài đặt + Claude
 
 static id MVHDPref(NSString *k) {
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
     id v = [NSDictionary dictionaryWithContentsOfFile:p][k];                   // trong app: bản SpringBoard chép sang
     if (v) return v;
     CFPropertyListRef r = CFPreferencesCopyAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)kMVPrefsDomain);
@@ -294,7 +294,7 @@ static NSMutableArray<NSDictionary *> *MVHDLog(void) {
     if (!gHDLog) {
         id raw = MVHDPref(@"hopDongLog");
         if (!raw) {
-            NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
+            NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
             raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"hopDongLog"];
         }
         gHDLog = [NSMutableArray array];

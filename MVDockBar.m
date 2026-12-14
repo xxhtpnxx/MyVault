@@ -106,7 +106,7 @@ static MVItem *MVDockNewest(BOOL (^ok)(MVItem *)) {
 }
 
 static NSString *MVDockMyPhone(void) {
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
     id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"myPhone"];
     NSString *s = [v isKindOfClass:NSString.class] ? [v stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
     return s.length ? s : @"0977003393";

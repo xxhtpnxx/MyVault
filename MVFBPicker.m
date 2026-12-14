@@ -23,7 +23,7 @@ static NSString *const kLogKey    = @"FBMagicLog";      // nhật ký: [{date, t
 #define UD NSUserDefaults.standardUserDefaults
 
 static NSDictionary *MVFBSettings(void) {
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
     return [NSDictionary dictionaryWithContentsOfFile:p] ?: @{};
 }
 static NSInteger MVFBInt(NSString *k, NSInteger def) { id v = MVFBSettings()[k]; return v ? [v integerValue] : def; }
@@ -1083,7 +1083,7 @@ static void MVAskSBTap(CGPoint p) {
 
 @implementation MVFBPicker
 
-+ (NSString *)_root { return [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName]; }
++ (NSString *)_root { return [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName]; }
 
 + (UIViewController *)_topVC {
     UIWindow *key = nil;
@@ -2018,7 +2018,7 @@ extern NSArray<NSString *> *MVFBRecentIDs(void);
 extern NSString *MVFBLastUsedID(void);
 
 static NSSet<NSString *> *MVFBStarIDs(void) {
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
     id raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"starFolders"];
     return [raw isKindOfClass:NSArray.class] ? [NSSet setWithArray:raw] : [NSSet set];
 }

@@ -1233,7 +1233,7 @@ static BOOL MVFBHideOn(void) {
     static CFAbsoluteTime last; static BOOL on = YES;
     if (CFAbsoluteTimeGetCurrent() - last > 5) {
         last = CFAbsoluteTimeGetCurrent();
-        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        NSString *path = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
         NSNumber *v = [NSDictionary dictionaryWithContentsOfFile:path][@"fbHideApproval"];
         on = v ? v.boolValue : YES;
     }

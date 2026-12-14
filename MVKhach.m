@@ -299,7 +299,7 @@ static void KHOpenURL(NSString *u) {
 
 + (NSArray<NSMutableDictionary *> *)book {
     if (!gBook) {   // trong app: đọc settings.plist (SpringBoard ghi khi mở bảng)
-        NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
         [self setBook:[NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"khachBook"]];
     }
     return gBook;

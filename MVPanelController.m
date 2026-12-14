@@ -30,7 +30,7 @@ static NSMutableOrderedSet<NSString *> *MVStars(void) {
         if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"])
             raw = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("starFolders"), (__bridge CFStringRef)kMVPrefsDomain));
         else {
-            NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+            NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
             raw = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"starFolders"];
         }
         gStars = [NSMutableOrderedSet orderedSet];

@@ -907,7 +907,7 @@ static NSString *gSnippetsSB;
 + (NSArray<NSString *> *)_snippets {
     NSString *raw = gSnippetsSB;
     if (!raw) {   // trong app: lấy từ settings.plist (SpringBoard ghi khi mở bảng)
-        NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
         id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"keyBarSnippets"];
         raw = [v isKindOfClass:NSString.class] ? v : nil;
     }
@@ -947,7 +947,7 @@ static NSString *gSnippetsSB;
 + (void)_ai { [self _aiWith:nil]; }
 
 + (NSArray<NSDictionary *> *)_aiTemplates {
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
     return MVAITemplatesFrom([NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"aiTemplates"]);
 }
 

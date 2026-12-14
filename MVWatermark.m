@@ -13,7 +13,7 @@ static BOOL WMIsSB(void) { return [NSBundle.mainBundle.bundleIdentifier isEqualT
 static id WMPref(NSString *key) {
     if (gWMLocal[key]) return gWMLocal[key];
     if (WMIsSB()) return CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)kMVPrefsDomain));
-    NSString *p = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
     return [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][key];
 }
 

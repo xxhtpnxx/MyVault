@@ -418,7 +418,8 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
              @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mẫu", @"text.bubble", @"snip"], @[@"AI", @"sparkles", @"ai"],
-             @[@"Hashtag", @"number", @"tag"], @[@"Dán căn", @"photo.on.rectangle.angled", @"can"]];
+             @[@"Hashtag", @"number", @"tag"], @[@"Dán căn", @"photo.on.rectangle.angled", @"can"],
+             @[@"Gửi HD", @"paperplane.fill", @"zshare"]];   // tối đa 15 loại nút (4 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";
@@ -449,6 +450,7 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Gộp tin chữ mới nhất + ảnh mới nhất", @"link", @"merge"],
              @[@"Gom tin gộp mới nhất vào thư mục (có gợi ý)", @"tray.and.arrow.down.fill", @"gom"],
              @[@"Dán tin mới nhất của 1 thư mục", @"folder.fill", @"pfolder"],
+             @[@"Gửi HD (chia sẻ thẳng vào cuộc trò chuyện đang mở)", @"paperplane.fill", @"zshare"],
              @[@"Dán lại (bộ nhớ tạm)", @"arrow.triangle.2.circlepath", @"again"],
              @[@"Dán SĐT của mình", @"phone.fill", @"myphone"],
              @[@"Script chống trùng (tự chọn CC / NC)", @"dice.fill", @"scr"],

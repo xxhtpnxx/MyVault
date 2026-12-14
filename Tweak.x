@@ -17,6 +17,7 @@
 #import "MVKhach.h"
 #import "MVKeyBar.h"
 #import "MVDockBar.h"
+#import "MVZaloShare.h"
 #import "MVToast.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
@@ -1534,7 +1535,10 @@ static BOOL MVFBScan(UIView *v, int depth) {
     NSBundle *main = NSBundle.mainBundle;
     BOOL isSB  = [main.bundleIdentifier isEqualToString:@"com.apple.springboard"];
     BOOL isApp = [main.bundlePath hasSuffix:@".app"];
-    if (!isSB && !isApp) return; // skip daemons and extensions
+    if (!isSB && !isApp) {   // daemons / extensions: chỉ màn Chia sẻ (Gửi HD) cần tweak
+        if ([main.bundlePath hasSuffix:@".appex"]) [MVZaloShare startInShareExtensionIfNeeded];
+        return;
+    }
 
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
 

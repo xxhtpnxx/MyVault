@@ -563,7 +563,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     NSString *a = b.accessibilityIdentifier;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
-    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
+    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
     if ([a isEqualToString:@"again"]) { [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil]; return; }
     if ([a isEqualToString:@"myphone"]) { [MVKeyBar insertText:MVDockMyPhone()]; return; }
     if ([a isEqualToString:@"newline"]) { [MVKeyBar insertText:@"\n"]; return; }

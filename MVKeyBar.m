@@ -7,6 +7,8 @@
 #import "MVAutoSort.h"
 #import "MVStore.h"
 #import "MVAITemplates.h"
+#import "MVZaloShare.h"
+#import "MVPanelController.h"
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
 
 static BOOL gOn = NO, gStarted = NO;
@@ -1048,6 +1050,14 @@ static NSString *gSnippetsSB;
     else if ([act isEqualToString:@"ai"]) [self _ai];
     else if ([act isEqualToString:@"can"]) [self _can];
     else if ([act isEqualToString:@"clear"]) [self clearField];
+    else if ([act isEqualToString:@"zshare"]) {   // Gửi HD: chọn tin → màn Chia sẻ của app, tự gõ tên cuộc trò chuyện đang mở
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Gửi HD dùng trong app (Zalo…)"]; return; }
+        NSString *chat = [MVZaloShare currentChatTitle];
+        if (!chat.length) { [self _flash:@"Không đọc được tên cuộc trò chuyện"]; return; }
+        [MVPanelController requestShareToChat:chat];
+        [self _flash:[@"Chọn tin để gửi cho: " stringByAppendingString:chat]];
+        if (self.openTab) self.openTab(1);
+    }
     else {
         UIResponder *r = [self _responder];
         if ([act isEqualToString:@"undo"]) { [r.undoManager undo]; return; }

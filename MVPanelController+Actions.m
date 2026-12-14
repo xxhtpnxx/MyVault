@@ -1,4 +1,5 @@
 // Đóng / dán, chọn thư mục để lưu, chia sẻ, thư mục khoá, mẫu / ghi chú, chuyển tin giữa thư mục
+#import "MVZaloShare.h"
 #import "MVPanelController+Private.h"
 #import "MVToast.h"
 
@@ -352,7 +353,10 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
 - (void)_shareItem:(MVItem *)item fromView:(UIView *)source { [self _shareItems:@[ item ] fromView:source]; }
 
 // Chia sẻ 1 hoặc nhiều tin: chữ (tin chữ / tin gộp) nối lại, rồi ảnh của tất cả theo thứ tự
-- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source {
+- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source { [self _shareItems:items fromView:source toChat:nil]; }
+
+// toChat: "Gửi HD" — mở thẳng màn Chia sẻ của app (Zalo…), tự gõ tên cuộc trò chuyện
+- (void)_shareItems:(NSArray<MVItem *> *)items fromView:(UIView *)source toChat:(NSString *)chat {
     MVStore *store = [MVStore shared];
     for (MVItem *i in items) if (i.imageCount) [store requestFullImagesForItem:i];
     UIAlertController *wait = nil;
@@ -398,6 +402,31 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                                                                     preferredStyle:UIAlertControllerStyleAlert];
                 [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
                 [s presentViewController:a animated:YES completion:nil];
+                return;
+            }
+            if (chat) {   // Gửi HD: đóng bảng, mở thẳng màn Chia sẻ của app trên màn hình chat
+                NSString *joined = [texts componentsJoinedByString:@"\n\n"];
+                NSArray *fs = [files copy];
+                UIViewController *host = s.view.window.rootViewController ?: s;
+                [s closePanel];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    UIWindow *w = nil;
+                    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+                        if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *x in ((UIWindowScene *)sc).windows)
+                            if (!x.hidden && x.windowLevel == UIWindowLevelNormal && ![NSStringFromClass(x.class) hasPrefix:@"MV"] && (x.isKeyWindow || !w)) w = x;
+                    UIViewController *top = w.rootViewController ?: host;
+                    while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
+                    if ([MVZaloShare presentText:joined files:fs toChat:chat from:top]) return;
+                    // không mở thẳng được: bảng chia sẻ thường, phần tự gõ tên vẫn chạy khi chọn app
+                    [MVZaloShare rememberChat:chat];
+                    NSMutableArray *th = [NSMutableArray array];
+                    if (joined.length) [th addObject:joined];
+                    [th addObjectsFromArray:fs];
+                    UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:th applicationActivities:nil];
+                    sh.popoverPresentationController.sourceView = top.view;
+                    sh.popoverPresentationController.sourceRect = top.view.bounds;
+                    [top presentViewController:sh animated:YES completion:nil];
+                });
                 return;
             }
             NSMutableArray *things = [NSMutableArray array];

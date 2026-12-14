@@ -340,7 +340,10 @@
     [self _usePicked:picked text:nil];
 }
 
+extern NSString *MVTakeShareChat(void);
 - (void)_usePicked:(MVItem *)picked text:(NSString *)text {
+    NSString *chat = MVTakeShareChat();   // "Gửi HD": chia sẻ thẳng tin này cho cuộc trò chuyện đang mở
+    if (chat) { [self _shareItems:@[ picked ] fromView:nil toChat:chat]; return; }
     // "Script khi dán": a new random version of the post every time
     if (!text && [MVScriptRunner scriptForItem:picked]) {
         NSString *err = nil;

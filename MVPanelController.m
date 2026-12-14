@@ -966,6 +966,15 @@ static NSString *MVOTFold(NSString *s) {
     [m replaceOccurrencesOfString:@"đ" withString:@"d" options:0 range:NSMakeRange(0, m.length)];
     return [[m stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 }
+static NSString *gShareChat;
+static CFAbsoluteTime gShareChatAt;
++ (void)requestShareToChat:(NSString *)chat { gShareChat = chat; gShareChatAt = CFAbsoluteTimeGetCurrent(); }
+NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
+    NSString *c = gShareChat;
+    gShareChat = nil;
+    return (c && CFAbsoluteTimeGetCurrent() - gShareChatAt < 120) ? c : nil;
+}
+
 + (void)requestOpenTab:(NSInteger)tab folderName:(NSString *)name {
     gForceTab = tab; gForceFolder = name; gForceAt = CFAbsoluteTimeGetCurrent();
     [self _applyRequestedTab:tab folderName:name];

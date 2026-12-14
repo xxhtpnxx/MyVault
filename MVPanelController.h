@@ -13,7 +13,8 @@
 + (void)setPairAllFolders:(BOOL)all picked:(NSArray<NSString *> *)ids;
 + (void)setSearchKeyboard:(NSInteger)k;
 + (void)setSearchHandoff:(BOOL (^)(NSInteger tab, NSString *folderID))handoff;   // SpringBoard: mở tìm kiếm trong app
-+ (void)requestOpenTab:(NSInteger)tab folderName:(NSString *)name;   // 0 Lịch sử · 1 Yêu thích · 2 Kho (nút script SquidExtender)
++ (void)requestOpenTab:(NSInteger)tab folderName:(NSString *)name;
++ (void)requestShareToChat:(NSString *)chat;   // Gửi HD: tin chọn tiếp theo (trong 2 phút) được chia sẻ thẳng cho cuộc trò chuyện này   // 0 Lịch sử · 1 Yêu thích · 2 Kho (nút script SquidExtender)
 + (void)requestStartSearchTab:(NSInteger)tab folder:(NSString *)folderID;        // app: mở bảng là vào tìm kiếm ngay            // 0 bàn phím máy, 1 bàn phím CopyHTPN                  // Settings: "Ghép cặp tin + ảnh tự động"
 + (void)setHideFavoritesInHistory:(BOOL)hide;  // Settings: "Ẩn mục đã lưu Yêu thích khỏi Lịch sử"
 - (void)closePanel;   // same as tapping Xong // opened from the keyboard: picking an item also pastes it

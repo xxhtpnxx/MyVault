@@ -1,0 +1,292 @@
+#import "MVZaloShare.h"
+#import "MVStore.h"
+#import <dlfcn.h>
+#import <objc/message.h>
+
+// "Gửi HD" – mở thẳng màn Chia sẻ của app đang dùng (Zalo…) với ảnh gốc + chữ, rồi trong màn đó
+// tự gõ tên cuộc trò chuyện vào ô Tìm kiếm và tick đúng người. Nút Gửi để người dùng tự bấm.
+//
+// App và màn Chia sẻ (share extension) là 2 tiến trình khác nhau, cùng 1 nhà phát triển, nên tên người nhận
+// được chuyển qua thư mục nhóm (app group) của app, kèm pasteboard riêng của nhà phát triển phòng hờ.
+
+typedef struct __SecTask *SecTaskRef;
+extern SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
+@protocol MVSLCompose <NSObject>
++ (id)composeViewControllerForServiceType:(NSString *)type;
+- (BOOL)setInitialText:(NSString *)text;
+- (BOOL)addImage:(UIImage *)image;
+@end
+
+static NSString *const kChatFile = @"Library/Caches/CopyHTPN-sharechat.plist";
+static NSString *const kChatBoard = @"com.htpn.copyhtpn.sharechat";
+
+#pragma mark - Chuyển tên người nhận giữa app và màn Chia sẻ
+
+static NSArray<NSURL *> *MVGroupDirs(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    SecTaskRef t = SecTaskCreateFromSelf(NULL);
+    if (!t) return out;
+    CFTypeRef v = SecTaskCopyValueForEntitlement(t, CFSTR("com.apple.security.application-groups"), NULL);
+    CFRelease(t);
+    NSArray *groups = (__bridge_transfer id)v;
+    if (![groups isKindOfClass:NSArray.class]) return out;
+    for (NSString *g in groups) {
+        NSURL *u = [[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:g];
+        if (u) [out addObject:u];
+    }
+    return out;
+}
+
++ (void)rememberChat:(NSString *)chat {
+    if (!chat.length) return;
+    NSDictionary *d = @{ @"chat": chat, @"at": @(CFAbsoluteTimeGetCurrent()) };
+    for (NSURL *dir in MVGroupDirs()) {
+        NSString *p = [dir.path stringByAppendingPathComponent:kChatFile];
+        [[NSFileManager defaultManager] createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        [d writeToFile:p atomically:YES];
+    }
+    UIPasteboard *pb = [UIPasteboard pasteboardWithName:kChatBoard create:YES];
+    [pb setData:[NSPropertyListSerialization dataWithPropertyList:d format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] ?: [NSData data]
+forPasteboardType:@"com.htpn.copyhtpn.chat"];
+}
+
+// tên người nhận vừa ghi (trong 2 phút); xoá sau khi đọc để không gõ nhầm lần sau
+static NSString *MVTakeChat(void) {
+    NSString *chat = nil; double at = 0;
+    for (NSURL *dir in MVGroupDirs()) {
+        NSString *p = [dir.path stringByAppendingPathComponent:kChatFile];
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
+        if ([d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; }
+        [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+    }
+    UIPasteboard *pb = [UIPasteboard pasteboardWithName:kChatBoard create:NO];
+    NSData *data = [pb dataForPasteboardType:@"com.htpn.copyhtpn.chat"];
+    if (data.length) {
+        NSDictionary *d = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil];
+        if ([d isKindOfClass:NSDictionary.class] && [d[@"at"] doubleValue] > at) { at = [d[@"at"] doubleValue]; chat = d[@"chat"]; }
+        [pb setData:[NSData data] forPasteboardType:@"com.htpn.copyhtpn.chat"];
+    }
+    if (!chat.length || CFAbsoluteTimeGetCurrent() - at > 120) return nil;
+    return chat;
+}
+
+#pragma mark - Trong app: đọc tên cuộc trò chuyện
+
+static UIWindow *MVAppWindow(void) {
+    UIWindow *best = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) {
+            if (w.hidden || w.alpha < 0.01 || w.windowLevel != UIWindowLevelNormal) continue;
+            NSString *cn = NSStringFromClass(w.class);
+            if ([cn hasPrefix:@"MV"] || [cn containsString:@"Keyboard"] || [cn containsString:@"TextEffects"]) continue;
+            if (w.isKeyWindow) return w;
+            if (!best) best = w;
+        }
+    }
+    return best;
+}
+
+static UIViewController *MVTopVC(UIViewController *vc) {
+    while (vc) {
+        if (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
+        else if ([vc isKindOfClass:UINavigationController.class] && ((UINavigationController *)vc).visibleViewController) vc = ((UINavigationController *)vc).visibleViewController;
+        else if ([vc isKindOfClass:UITabBarController.class] && ((UITabBarController *)vc).selectedViewController) vc = ((UITabBarController *)vc).selectedViewController;
+        else break;
+    }
+    return vc;
+}
+
+static void MVCollectLabels(UIView *v, UIWindow *w, NSMutableArray *out) {
+    if (v.hidden || v.alpha < 0.01) return;
+    if ([v isKindOfClass:UILabel.class]) {
+        UILabel *l = (UILabel *)v;
+        NSString *t = [l.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length >= 2) {
+            CGRect r = [l convertRect:l.bounds toView:w];
+            if (CGRectGetMinY(r) > 20 && CGRectGetMaxY(r) < 150 && r.size.width > 20) [out addObject:l];
+        }
+    }
+    for (UIView *s in v.subviews) MVCollectLabels(s, w, out);
+}
+
++ (NSString *)currentChatTitle {
+    UIWindow *w = MVAppWindow();
+    if (!w) return nil;
+    // tiêu đề trên cùng màn hình: chữ to nhất trong ~150pt phía trên (Zalo tự vẽ thanh tiêu đề)
+    NSMutableArray<UILabel *> *ls = [NSMutableArray array];
+    MVCollectLabels(w, w, ls);
+    UILabel *best = nil;
+    for (UILabel *l in ls) {
+        CGFloat a = l.font.pointSize, b = best.font.pointSize;
+        if (!best || a > b + 0.5 || (fabs(a - b) <= 0.5 && [l convertRect:l.bounds toView:w].origin.y < [best convertRect:best.bounds toView:w].origin.y)) best = l;
+    }
+    NSString *t = [best.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (t.length) return t;
+    UIViewController *top = MVTopVC(w.rootViewController);
+    NSString *nt = top.navigationItem.title ?: top.title;
+    return nt.length ? nt : nil;
+}
+
+#pragma mark - Trong app: mở thẳng màn Chia sẻ
+
+static NSString *MVShareExtID(void) {
+    static NSString *cached;
+    static BOOL done;
+    if (done) return cached;
+    done = YES;
+    NSString *dir = NSBundle.mainBundle.builtInPlugInsPath;
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
+        if (![f hasSuffix:@".appex"]) continue;
+        NSBundle *b = [NSBundle bundleWithPath:[dir stringByAppendingPathComponent:f]];
+        NSDictionary *ext = b.infoDictionary[@"NSExtension"];
+        if ([ext[@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"] && b.bundleIdentifier.length) { cached = b.bundleIdentifier; break; }
+    }
+    return cached;
+}
+
++ (BOOL)available { return MVShareExtID() != nil; }
+
++ (BOOL)presentText:(NSString *)text files:(NSArray<NSURL *> *)files toChat:(NSString *)chat from:(UIViewController *)vc {
+    NSString *eid = MVShareExtID();
+    if (!eid) return NO;
+    dlopen("/System/Library/Frameworks/Social.framework/Social", RTLD_LAZY);
+    Class SL = NSClassFromString(@"SLComposeViewController");
+    if (!SL) return NO;
+    UIViewController<MVSLCompose> *c = [(id<MVSLCompose>)SL composeViewControllerForServiceType:eid];
+    if (!c) return NO;
+    [self rememberChat:chat];
+    if (text.length) [c setInitialText:text];
+    for (NSURL *u in files) @autoreleasepool {
+        UIImage *img = [UIImage imageWithContentsOfFile:u.path];
+        if (img) [c addImage:img];
+    }
+    [MVStore log:@"Gửi HD: mở màn chia sẻ %@ cho \"%@\" (%lu ảnh)", eid, chat, (unsigned long)files.count];
+    [vc presentViewController:c animated:YES completion:nil];
+    return YES;
+}
+
+#pragma mark - Trong màn Chia sẻ: tự gõ tên + tick
+
+// mọi cửa sổ đang hiện (trong share extension có thể không có UIApplication đầy đủ)
+static NSArray<UIWindow *> *MVAllWindows(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    UIApplication *app = [UIApplication respondsToSelector:@selector(sharedApplication)] ? [UIApplication performSelector:@selector(sharedApplication)] : nil;
+    for (UIScene *sc in app.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)sc).windows) if (!w.hidden) [out addObject:w];
+    if (!out.count && [UIWindow respondsToSelector:NSSelectorFromString(@"allWindowsIncludingInternalWindows:onlyVisibleWindows:")]) {
+        NSArray *ws = ((NSArray *(*)(id, SEL, BOOL, BOOL))objc_msgSend)(UIWindow.class, NSSelectorFromString(@"allWindowsIncludingInternalWindows:onlyVisibleWindows:"), NO, YES);
+        for (UIWindow *w in ws) if (!w.hidden) [out addObject:w];
+    }
+    return out;
+}
+
+static void MVFindFields(UIView *v, NSMutableArray *out) {
+    if (v.hidden || v.alpha < 0.01) return;
+    if ([v isKindOfClass:UITextField.class]) [out addObject:v];
+    for (UIView *s in v.subviews) MVFindFields(s, out);
+}
+
+static NSString *MVFold(NSString *s) {
+    return [[s stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+}
+
+// ô tìm kiếm: ô trong UISearchBar, hoặc ô có chữ gợi ý "Tìm…/Search…"
+static UITextField *MVSearchField(void) {
+    UITextField *fallback = nil;
+    for (UIWindow *w in MVAllWindows()) {
+        NSMutableArray *fs = [NSMutableArray array];
+        MVFindFields(w, fs);
+        for (UITextField *f in fs) {
+            NSString *ph = MVFold(f.placeholder ?: f.attributedPlaceholder.string ?: @"");
+            BOOL inBar = NO;
+            for (UIView *p = f.superview; p; p = p.superview) if ([p isKindOfClass:UISearchBar.class]) { inBar = YES; break; }
+            if (inBar || [ph containsString:@"tim"] || [ph containsString:@"search"]) return f;
+            if (!fallback && !f.secureTextEntry) fallback = f;
+        }
+    }
+    return fallback;
+}
+
+static void MVFindLabels(UIView *v, NSString *want, NSMutableArray *out) {
+    if (v.hidden || v.alpha < 0.01) return;
+    if ([v isKindOfClass:UILabel.class] && [MVFold(((UILabel *)v).text ?: @"") isEqualToString:want]) [out addObject:v];
+    for (UIView *s in v.subviews) MVFindLabels(s, want, out);
+}
+
+// tick đúng cuộc trò chuyện: ô (cell) có nhãn trùng tên → gọi như người chạm
+static BOOL MVTickChat(NSString *chat) {
+    NSString *want = MVFold(chat);
+    for (UIWindow *w in MVAllWindows()) {
+        NSMutableArray *ls = [NSMutableArray array];
+        MVFindLabels(w, want, ls);
+        for (UILabel *l in ls) {
+            for (UIView *p = l.superview; p; p = p.superview) {
+                if ([p isKindOfClass:UITableViewCell.class]) {
+                    UITableView *tv = nil;
+                    for (UIView *q = p.superview; q; q = q.superview) if ([q isKindOfClass:UITableView.class]) { tv = (UITableView *)q; break; }
+                    NSIndexPath *ip = [tv indexPathForCell:(UITableViewCell *)p];
+                    if (!tv || !ip) break;
+                    if ([tv.delegate respondsToSelector:@selector(tableView:willSelectRowAtIndexPath:)]) ip = [tv.delegate tableView:tv willSelectRowAtIndexPath:ip] ?: ip;
+                    [tv selectRowAtIndexPath:ip animated:YES scrollPosition:UITableViewScrollPositionNone];
+                    if ([tv.delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) [tv.delegate tableView:tv didSelectRowAtIndexPath:ip];
+                    return YES;
+                }
+                if ([p isKindOfClass:UICollectionViewCell.class]) {
+                    UICollectionView *cv = nil;
+                    for (UIView *q = p.superview; q; q = q.superview) if ([q isKindOfClass:UICollectionView.class]) { cv = (UICollectionView *)q; break; }
+                    NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)p];
+                    if (!cv || !ip) break;
+                    [cv selectItemAtIndexPath:ip animated:YES scrollPosition:UICollectionViewScrollPositionNone];
+                    if ([cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
+                    return YES;
+                }
+                if ([p isKindOfClass:UIControl.class]) { [(UIControl *)p sendActionsForControlEvents:UIControlEventTouchUpInside]; return YES; }
+            }
+        }
+    }
+    return NO;
+}
+
++ (void)startInShareExtensionIfNeeded {
+    NSBundle *b = NSBundle.mainBundle;
+    if (![b.bundlePath hasSuffix:@".appex"]) return;
+    if (![b.infoDictionary[@"NSExtension"][@"NSExtensionPointIdentifier"] isEqual:@"com.apple.share-services"]) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSString *chat = MVTakeChat();
+        if (!chat) return;   // không phải lượt "Gửi HD": để yên màn Chia sẻ
+        __block int tries = 0;
+        __block void (^step)(void);
+        __block __weak void (^weakStep)(void);
+        step = ^{
+            UITextField *f = MVSearchField();
+            if (!f && ++tries < 40) {   // màn Chia sẻ còn đang dựng (~12 giây)
+                void (^again)(void) = weakStep;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+                return;
+            }
+            if (!f) return;
+            [f becomeFirstResponder];
+            if (f.text.length) f.text = @"";
+            [f insertText:chat];                    // gõ như bàn phím: ô tìm kiếm lọc danh sách như khi tự gõ
+            [f sendActionsForControlEvents:UIControlEventEditingChanged];
+            __block int tick = 0;
+            __block void (^tickStep)(void);
+            __block __weak void (^weakTick)(void);
+            tickStep = ^{
+                if (MVTickChat(chat) || ++tick >= 12) return;
+                void (^again)(void) = weakTick;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+            };
+            weakTick = tickStep;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), tickStep);
+        };
+        weakStep = step;
+        step();
+    });
+}
+
+@end

@@ -588,6 +588,46 @@ static void MVDispatchTouch(CGPoint p, BOOL down) {
     CFRelease(f); CFRelease(parent);
 }
 
+// Dò icon Zalo (nền xanh #0068FF) trong bảng chia sẻ: chụp màn hình, chấm điểm từng ô app theo tỉ lệ điểm ảnh xanh Zalo
+static BOOL MVFindZaloIcon(CGPoint *out) {
+    UIImage *(*shot)(void) = (UIImage *(*)(void))dlsym(RTLD_DEFAULT, "_UICreateScreenUIImage");
+    if (!shot) return NO;
+    UIImage *img = shot();
+    CGImageRef cg = img.CGImage;
+    if (!cg) return NO;
+    size_t W = CGImageGetWidth(cg), H = CGImageGetHeight(cg);
+    CGSize scr = UIScreen.mainScreen.bounds.size;
+    CGFloat sc = (CGFloat)W / scr.width;
+    uint8_t *px = calloc(W * H, 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(px, W, H, 8, W * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(cs);
+    if (!ctx) { free(px); return NO; }
+    CGContextDrawImage(ctx, CGRectMake(0, 0, W, H), cg);
+    CGContextRelease(ctx);
+    double best = 0; CGPoint bp = CGPointZero;
+    for (int slot = 0; slot < 4; slot++) {
+        CGFloat cx = scr.width * (140.0 + 270.0 * slot) / 1188.0;
+        for (CGFloat cy = scr.height * 0.40; cy < scr.height * 0.92; cy += 4) {
+            int hit = 0, tot = 0;
+            for (CGFloat dy = -22; dy <= 22; dy += 2) for (CGFloat dx = -22; dx <= 22; dx += 2) {
+                long x = lround((cx + dx) * sc), y = lround((cy + dy) * sc);
+                if (x < 0 || y < 0 || x >= (long)W || y >= (long)H) continue;
+                uint8_t *p = px + (y * W + x) * 4;
+                tot++;
+                if (p[0] < 60 && p[1] > 70 && p[1] < 135 && p[2] > 200) hit++;   // xanh Zalo; Telegram / Filza / Messenger xanh nhạt hơn
+            }
+            double f = tot ? (double)hit / tot : 0;
+            if (f > best) { best = f; bp = CGPointMake(cx, cy); }
+        }
+    }
+    free(px);
+    [MVStore log:@"tap: dò icon Zalo: %.0f%% xanh tại (%.0f, %.0f)", best * 100, bp.x, bp.y];
+    if (best < 0.18) return NO;
+    *out = bp;
+    return YES;
+}
+
 static void MVTapScreenAt(CGPoint p) {
     [MVStore log:@"tap: chạm tại (%.0f, %.0f)", p.x, p.y];
     MVDispatchTouch(p, YES);
@@ -682,6 +722,14 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"debugLogText", [NSString stringWithFormat:@"%@\n%@", info, t]);
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyDebugExportDone);
+        } else if ([n isEqualToString:@kMVNotifyTapZalo]) {
+            static int tz; uint64_t v = 0;
+            if (!tz) notify_register_check(kMVNotifyTapZalo, &tz);
+            notify_get_state(tz, &v);
+            CGPoint p = CGPointMake((double)(v >> 32) / 10.0, (double)(v & 0xFFFFFFFF) / 10.0);
+            CGPoint found;
+            if (MVFindZaloIcon(&found)) p = found;          // thấy icon Zalo: chạm đúng nó, dù hàng gợi ý có hiện hay không
+            if (p.x > 0 && p.y > 0) MVTapScreenAt(p);
         } else if ([n isEqualToString:@kMVNotifyTapAt]) {
             static int tt; uint64_t v = 0;
             if (!tt) notify_register_check(kMVNotifyTapAt, &tt);
@@ -1713,5 +1761,6 @@ static BOOL MVFBScan(UIView *v, int depth) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugClear), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyTapAt), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyTapZalo), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

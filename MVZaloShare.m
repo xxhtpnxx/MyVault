@@ -386,10 +386,10 @@ static BOOL MVTapShareApp(NSString *name) {
         CGFloat y = scr.height * 515.0 / 859.0 + dy;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             int tok = 0;
-            notify_register_check("com.htpn.copyhtpn/tap-at", &tok);
+            notify_register_check("com.htpn.copyhtpn/tap-zalo", &tok);   // SB dò icon Zalo; không thấy thì chạm điểm dự phòng này
             notify_set_state(tok, ((uint64_t)lround(x * 10) << 32) | (uint64_t)lround(y * 10));
-            notify_post("com.htpn.copyhtpn/tap-at");
-            [MVStore log:@"Gửi HD: nhờ chạm ô Zalo thứ %ld tại (%.0f, %.0f)", (long)slot, x, y];
+            notify_post("com.htpn.copyhtpn/tap-zalo");
+            [MVStore log:@"Gửi HD: nhờ dò + chạm icon Zalo (dự phòng ô %ld tại %.0f, %.0f)", (long)slot, x, y];
         });
     }];
 }

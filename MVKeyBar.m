@@ -900,7 +900,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     NSString *err = nil;
     NSString *out = [MVScriptRunner run:name input:input error:&err];
     if (!out.length) { [self _flash:err.length ? err : @"Script không trả về nội dung"]; return; }
-    if (ti && all) [ti replaceRange:all withText:out];
+    if (ti && all) { [ti replaceRange:all withText:out]; [self _flash:[NSString stringWithFormat:@"%@ · %@", cc ? @"CC" : @"NC", name]]; }
     else { [UIPasteboard generalPasteboard].string = out; [self _flash:@"Đã chép bài viết lại vào bộ nhớ tạm"]; }
 }
 

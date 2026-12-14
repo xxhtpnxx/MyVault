@@ -10,5 +10,6 @@
 + (NSString *)exportForBundleID:(NSString *)bundleID settings:(NSDictionary *)settings;
 // Applies and deletes pending command files from the last exported app.
 + (void)processCommands;
++ (void)syncScriptsToAllApps;  // thêm / xoá script: chép ngay sang mọi app đã mở bảng (không cần mở lại bảng)
 + (void)collectAllAppLogs;   // pull in app logs (and pending changes) from every app seen so far
 @end

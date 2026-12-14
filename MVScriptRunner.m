@@ -1,6 +1,7 @@
 #import "MVScriptRunner.h"
 #import "MVStore.h"
 #import "MVShared.h"
+#import "MVSnapshot.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 
@@ -181,6 +182,7 @@ static NSString *MVHash(NSString *s) {
     if ([MVStore shared].isClient) return;
     CFPreferencesSetAppValue(CFSTR("scriptList"), (__bridge CFArrayRef)[self availableScripts], (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    [MVSnapshot syncScriptsToAllApps];          // app đang mở (Facebook…) có ngay script mới, script đã xoá mất luôn
 }
 
 + (BOOL)deleteScript:(NSString *)name {

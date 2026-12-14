@@ -130,6 +130,14 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     return root;
 }
 
++ (void)syncScriptsToAllApps {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *home in MVHomes().allValues) {
+        NSString *root = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName];
+        if ([fm fileExistsAtPath:[root stringByAppendingPathComponent:@"scripts"]]) [MVScriptRunner exportToClientRoot:root];
+    }
+}
+
 + (void)collectAllAppLogs {
     for (NSString *home in MVHomes().allValues)
         [self _processIn:[home stringByAppendingPathComponent:@"tmp/" kMVClientDirName]];

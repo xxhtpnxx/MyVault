@@ -1026,6 +1026,18 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
         gStartSearch = NO;
         [self _setSearchMode:YES];
         [_searchBar becomeFirstResponder];
+        // mở từ icon chân bàn phím: bàn phím cũ vừa đóng nên ô tìm có con trỏ mà không có bàn phím → gọi lại sau khi xong hiệu ứng
+        __weak typeof(self) ws = self;
+        for (NSNumber *d in @[ @0.45, @1.0 ]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                typeof(self) ss = ws;
+                if (!ss || !ss.view.window) return;
+                UITextField *tf = ss->_searchBar.searchTextField;
+                [tf resignFirstResponder];
+                [tf becomeFirstResponder];
+                [tf reloadInputViews];
+            });
+        }
     }
 }
 

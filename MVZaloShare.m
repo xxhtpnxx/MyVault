@@ -410,7 +410,7 @@ static CGRect MVScreenRect(UIView *v) {
 
 // ô nhập chữ phía trên màn hình (ô tìm kiếm), bỏ qua ô chú thích tin ở dưới
 static UIView *MVSearchInput(NSMutableString *dump) {
-    UIView *best = nil; CGFloat bestY = CGFLOAT_MAX;
+    __block UIView *best = nil; __block CGFloat bestY = CGFLOAT_MAX;
     CGFloat half = UIScreen.mainScreen.bounds.size.height * 0.45;
     for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
         if (![v conformsToProtocol:@protocol(UIKeyInput)] || [v isKindOfClass:UIWindow.class] || !MVVisible(v)) return;

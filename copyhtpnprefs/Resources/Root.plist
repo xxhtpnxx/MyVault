@@ -5112,7 +5112,7 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Script đã thêm · xem / xoá…</string>
+			<string>Script đã thêm · nút CC / NC · xoá…</string>
 			<key>page</key>
 			<string>tools</string>
 		</dict>

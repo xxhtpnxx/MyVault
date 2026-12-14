@@ -53,6 +53,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyTapAt           "com.htpn.copyhtpn/tap-at"        // SpringBoard giả 1 cú chạm: state = x*10 << 32 | y*10 (pt màn hình)
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
+#define kMVNotifyScriptAssign     "com.htpn.copyhtpn/script-assign"      // Settings: gắn script cho nút CC / NC (pref scriptAssign = "cc:<tên>" / "nc:<tên>")
 #define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)
 #define kMVNotifyCopyVault        "com.htpn.copyhtpn/copyvault-import"      // "Nhập từ CopyVault" (Settings -> SpringBoard)
 #define kMVNotifyCopyVaultDone    "com.htpn.copyhtpn/copyvault-import-done"

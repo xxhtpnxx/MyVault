@@ -25,5 +25,8 @@
 + (void)exportToClientRoot:(NSString *)root;
 // SpringBoard: xoá 1 script (bỏ luôn khỏi thư mục đang dùng nó), rồi ghi danh sách vào pref "scriptList"
 + (BOOL)deleteScript:(NSString *)name;
+// Nút CC / NC trên bàn phím: script được chọn riêng (lưu ở Scripts/_nut.plist, chép theo sang app). nil = chưa chọn
++ (NSString *)buttonScript:(BOOL)cc;
++ (void)setButtonScript:(NSString *)name cc:(BOOL)cc;
 + (void)publishList;
 @end

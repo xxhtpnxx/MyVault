@@ -733,21 +733,36 @@ static NSString *MVSliderText(double v) {
     MVStore *store = [MVStore shared];
     __weak typeof(self) ws = self;
 
-    if ([a isEqualToString:@"manageScripts:"]) {                          // Script đã thêm · xem / xoá
+    if ([a isEqualToString:@"manageScripts:"]) {                          // Script đã thêm · nút CC / NC · xoá
         NSArray<NSString *> *list = [MVScriptRunner availableScripts];
+        NSString *ccS = [MVScriptRunner buttonScript:YES], *ncS = [MVScriptRunner buttonScript:NO];
         UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Script đã thêm"
-            message:list.count ? [NSString stringWithFormat:@"%lu script · chạm 1 script để xoá", (unsigned long)list.count] : @"Chưa có script nào."
+            message:list.count ? [NSString stringWithFormat:@"Nút CC: %@\nNút NC: %@\n\nChạm 1 script để gắn cho nút CC / NC hoặc xoá",
+                                  ccS ?: @"(tự đoán theo tên)", ncS ?: @"(tự đoán theo tên)"] : @"Chưa có script nào."
             preferredStyle:UIAlertControllerStyleActionSheet];
         for (NSString *name in list) {
-            [sh addAction:[UIAlertAction actionWithTitle:[@"🗑  " stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(id _) {
-                [ws _confirm:[NSString stringWithFormat:@"Xoá %@?", name] text:@"Thư mục đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được."
-                      button:@"Xoá" destructive:YES then:^{
-                    if (store.isClient) {
-                        [store sendCommand:@{ @"op": @"deleteScript", @"name": name }];   // SpringBoard xoá bản gốc
-                        [[NSFileManager defaultManager] removeItemAtPath:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name] error:nil];
-                    } else [MVScriptRunner deleteScript:name];
-                    [ws _message:@"Script" text:[@"🗑 Đã xoá " stringByAppendingString:name]];
-                }];
+            NSString *tag = [ccS isEqual:name] ? @"  · nút CC" : [ncS isEqual:name] ? @"  · nút NC" : @"";
+            [sh addAction:[UIAlertAction actionWithTitle:[name stringByAppendingString:tag] style:UIAlertActionStyleDefault handler:^(id _) {
+                UIAlertController *c = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+                [c addAction:[UIAlertAction actionWithTitle:@"🏢  Dùng cho nút CC" style:UIAlertActionStyleDefault handler:^(id _) {
+                    [MVScriptRunner setButtonScript:name cc:YES]; [ws _message:@"Script" text:[@"🔘 Nút CC dùng " stringByAppendingString:name]];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"🏠  Dùng cho nút NC" style:UIAlertActionStyleDefault handler:^(id _) {
+                    [MVScriptRunner setButtonScript:name cc:NO]; [ws _message:@"Script" text:[@"🔘 Nút NC dùng " stringByAppendingString:name]];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá script" style:UIAlertActionStyleDestructive handler:^(id _) {
+                    [ws _confirm:[NSString stringWithFormat:@"Xoá %@?", name] text:@"Thư mục / nút đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được."
+                          button:@"Xoá" destructive:YES then:^{
+                        if (store.isClient) {
+                            [store sendCommand:@{ @"op": @"deleteScript", @"name": name }];   // SpringBoard xoá bản gốc
+                            [[NSFileManager defaultManager] removeItemAtPath:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name] error:nil];
+                        } else [MVScriptRunner deleteScript:name];
+                        [ws _message:@"Script" text:[@"🗑 Đã xoá " stringByAppendingString:name]];
+                    }];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+                c.popoverPresentationController.sourceView = source ?: ws.view;
+                [ws presentViewController:c animated:YES completion:nil];
             }]];
         }
         [sh addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];

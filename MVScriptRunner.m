@@ -178,9 +178,30 @@ static NSString *MVHash(NSString *s) {
     return [self importScriptText:text name:name ?: path.lastPathComponent error:error];
 }
 
+static NSString *MVNutPath(void) { return [[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:@"_nut.plist"]; }
+
++ (NSString *)buttonScript:(BOOL)cc {
+    NSString *n = [NSDictionary dictionaryWithContentsOfFile:MVNutPath()][cc ? @"cc" : @"nc"];
+    if (![n isKindOfClass:NSString.class] || !n.length) return nil;
+    return [[NSFileManager defaultManager] fileExistsAtPath:[[self scriptsDirectory] stringByAppendingPathComponent:n]] ? n : nil;
+}
+
++ (void)setButtonScript:(NSString *)name cc:(BOOL)cc {
+    NSMutableDictionary *d = [[NSDictionary dictionaryWithContentsOfFile:MVNutPath()] mutableCopy] ?: [NSMutableDictionary dictionary];
+    NSString *k = cc ? @"cc" : @"nc", *other = cc ? @"nc" : @"cc";
+    if (name.length) { d[k] = name; if ([d[other] isEqual:name]) [d removeObjectForKey:other]; }   // 1 script chỉ cho 1 nút
+    else [d removeObjectForKey:k];
+    [[NSFileManager defaultManager] createDirectoryAtPath:[self scriptsDirectory] withIntermediateDirectories:YES attributes:nil error:nil];
+    [d writeToFile:MVNutPath() atomically:YES];
+    if ([MVStore shared].isClient) [[MVStore shared] sendCommand:@{ @"op": @"setButtonScript", @"name": name ?: @"", @"cc": @(cc) }];
+    else [self publishList];
+}
+
 + (void)publishList {
     if ([MVStore shared].isClient) return;
     CFPreferencesSetAppValue(CFSTR("scriptList"), (__bridge CFArrayRef)[self availableScripts], (__bridge CFStringRef)kMVPrefsDomain);
+    NSDictionary *nut = @{ @"cc": [self buttonScript:YES] ?: @"", @"nc": [self buttonScript:NO] ?: @"" };
+    CFPreferencesSetAppValue(CFSTR("scriptButtons"), (__bridge CFDictionaryRef)nut, (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     [MVSnapshot syncScriptsToAllApps];          // app đang mở (Facebook…) có ngay script mới, script đã xoá mất luôn
 }
@@ -192,6 +213,10 @@ static NSString *MVHash(NSString *s) {
     [MVContexts() removeObjectForKey:name];
     MVStore *st = [MVStore shared];
     for (MVFolder *f in [st.folders copy]) if ([f.scriptName isEqualToString:name]) [st setScript:nil forFolder:f];
+    for (NSNumber *cc in @[@YES, @NO]) {
+        NSString *n = [NSDictionary dictionaryWithContentsOfFile:MVNutPath()][cc.boolValue ? @"cc" : @"nc"];
+        if ([n isEqual:name]) [self setButtonScript:nil cc:cc.boolValue];
+    }
     [self publishList];
     return ok;
 }

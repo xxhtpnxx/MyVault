@@ -407,22 +407,41 @@ static id MVPrefValue(NSString *key) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     id v = MVPrefValue(@"scriptList");
     NSArray *list = [v isKindOfClass:NSArray.class] ? v : @[];
+    id bv = MVPrefValue(@"scriptButtons");
+    NSDictionary *nut = [bv isKindOfClass:NSDictionary.class] ? bv : @{};
+    NSString *ccN = [nut[@"cc"] length] ? nut[@"cc"] : @"(tự đoán theo tên)", *ncN = [nut[@"nc"] length] ? nut[@"nc"] : @"(tự đoán theo tên)";
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Script đã thêm"
-        message:list.count ? [NSString stringWithFormat:@"%lu script · chạm 1 script để xoá", (unsigned long)list.count] : @"Chưa có script nào (hoặc respring để cập nhật danh sách)."
+        message:list.count ? [NSString stringWithFormat:@"Nút CC: %@\nNút NC: %@\n\nChạm 1 script để gắn cho nút CC / NC hoặc xoá", ccN, ncN]
+                           : @"Chưa có script nào (hoặc respring để cập nhật danh sách)."
         preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
     for (NSString *name in list) {
         if (![name isKindOfClass:NSString.class]) continue;
-        [a addAction:[UIAlertAction actionWithTitle:[@"🗑  " stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(id _) {
-            UIAlertController *c = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %@?", name]
-                message:@"Thư mục đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được." preferredStyle:UIAlertControllerStyleAlert];
-            [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-            [c addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
-                CFPreferencesSetAppValue(CFSTR("scriptDeleteName"), (__bridge CFStringRef)name, (__bridge CFStringRef)kMVPrefsDomain);
+        NSString *tag = [nut[@"cc"] isEqual:name] ? @"  · nút CC" : [nut[@"nc"] isEqual:name] ? @"  · nút NC" : @"";
+        [a addAction:[UIAlertAction actionWithTitle:[name stringByAppendingString:tag] style:UIAlertActionStyleDefault handler:^(id _) {
+            UIAlertController *c = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+            void (^assign)(NSString *) = ^(NSString *val) {
+                CFPreferencesSetAppValue(CFSTR("scriptAssign"), (__bridge CFStringRef)val, (__bridge CFStringRef)kMVPrefsDomain);
                 CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
-                [ws _showProgress:@"Đang xoá script"];
-                notify_post(kMVNotifyScriptDelete);
+                [ws _showProgress:@"Đang lưu"];
+                notify_post(kMVNotifyScriptAssign);
+            };
+            [c addAction:[UIAlertAction actionWithTitle:@"🏢  Dùng cho nút CC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"cc:" stringByAppendingString:name]); }]];
+            [c addAction:[UIAlertAction actionWithTitle:@"🏠  Dùng cho nút NC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"nc:" stringByAppendingString:name]); }]];
+            [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá script" style:UIAlertActionStyleDestructive handler:^(id _) {
+                UIAlertController *d = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %@?", name]
+                    message:@"Thư mục / nút đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được." preferredStyle:UIAlertControllerStyleAlert];
+                [d addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+                [d addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+                    CFPreferencesSetAppValue(CFSTR("scriptDeleteName"), (__bridge CFStringRef)name, (__bridge CFStringRef)kMVPrefsDomain);
+                    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                    [ws _showProgress:@"Đang xoá script"];
+                    notify_post(kMVNotifyScriptDelete);
+                }]];
+                [ws presentViewController:d animated:YES completion:nil];
             }]];
+            [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+            c.popoverPresentationController.sourceView = ws.view;
             [ws presentViewController:c animated:YES completion:nil];
         }]];
     }

@@ -877,18 +877,21 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
 
 + (NSString *)_scriptLike:(NSArray<NSString *> *)keys {
     NSArray *all = [MVScriptRunner availableScripts];
-    for (NSString *k in keys) for (NSString *s in all) {
-        NSString *f = [[s.lowercaseString stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
-        NSString *base = f.stringByDeletingPathExtension;
-        if ([base isEqualToString:k] || [base hasPrefix:[k stringByAppendingString:@" "]] || [base hasPrefix:k] || [f containsString:k]) return s;
-    }
+    for (int pass = 0; pass < 2; pass++)                               // lượt 1: đúng từ (cc, "chung cu"…); lượt 2: chứa chữ
+        for (NSString *k in keys) for (NSString *s in all) {
+            NSString *f = [[s.lowercaseString stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+            NSString *base = f.stringByDeletingPathExtension;
+            NSString *pad = [NSString stringWithFormat:@" %@ ", [[base componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@" "]];
+            if (pass == 0 ? [pad containsString:[NSString stringWithFormat:@" %@ ", k]] : [base containsString:k]) return s;
+        }
     return nil;
 }
 
 + (void)_runScript:(BOOL)cc {
     [MVAppHost prepareScripts];
-    NSString *name = cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]]
-                        : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]];
+    NSString *name = [MVScriptRunner buttonScript:cc] ?:                // chọn riêng trong Cài đặt › Script đã thêm
+                     (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]]
+                         : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
     if (!name) { [self _flash:@"Chưa có script — mở bảng CopyHTPN 1 lần trong app này"]; return; }
     UIResponder *r = [self _responder];
     id<UITextInput> ti = [r conformsToProtocol:@protocol(UITextInput)] ? (id<UITextInput>)r : nil;
@@ -1021,7 +1024,7 @@ static NSString *gSnippetsSB;
     if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bcc\\b|studio|duplex|penthouse|officetel"
                                                              options:NSRegularExpressionCaseInsensitive error:nil];
     BOOL cc = t.length && [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)] != nil;
-    return cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]] : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]];
+    return [MVScriptRunner buttonScript:cc] ?: (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]] : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
 }
 
 // script chống trùng: tin chung cư / căn hộ → script CC, còn lại → NC

@@ -652,6 +652,18 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             [MVScriptRunner publishList];
             notify_post(kMVNotifyScriptImportDone);
+        } else if ([n isEqualToString:@kMVNotifyScriptAssign]) {          // Cài đặt › Script đã thêm › Dùng cho nút CC / NC
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *v = MVPref(@"scriptAssign", @"");
+            if (v.length > 3) {
+                BOOL cc = [v hasPrefix:@"cc:"];
+                NSString *name = [v substringFromIndex:3];
+                [MVScriptRunner setButtonScript:name cc:cc];
+                MVSetPref(@"scriptImportResult", [NSString stringWithFormat:@"🔘 Nút %@ dùng %@", cc ? @"CC" : @"NC", name]);
+            }
+            MVSetPref(@"scriptAssign", @"");
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyScriptImportDone);
         } else if ([n isEqualToString:@kMVNotifyScriptDelete]) {          // Cài đặt › Script đã thêm › Xoá
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             NSString *name = MVPref(@"scriptDeleteName", @"");
@@ -1697,6 +1709,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptAssign), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugClear), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyTapAt), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

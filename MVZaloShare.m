@@ -265,45 +265,25 @@ static NSString *MVFold(NSString *s) {
             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
 }
 
+// chữ hiển thị của 1 view: UILabel, hoặc nhãn trợ năng (Zalo dùng Texture: chữ vẽ thẳng, không có UILabel)
+static NSString *MVViewText(UIView *v) {
+    if ([v isKindOfClass:UILabel.class]) return ((UILabel *)v).text ?: ((UILabel *)v).attributedText.string;
+    NSString *a = v.accessibilityLabel;
+    if (a.length) return a;
+    if ([v respondsToSelector:@selector(attributedText)]) {
+        id at = [v valueForKey:@"attributedText"];
+        if ([at isKindOfClass:NSAttributedString.class]) return ((NSAttributedString *)at).string;
+    }
+    return nil;
+}
+
 static void MVFindLabels(UIView *v, NSString *want, NSMutableArray *out) {
-    if (v.hidden || v.alpha < 0.01) return;
-    if ([v isKindOfClass:UILabel.class] && [MVFold(((UILabel *)v).text ?: @"") isEqualToString:want]) [out addObject:v];
+    if (v.hidden) return;
+    NSString *t = MVViewText(v);
+    if (t.length && [MVFold(t) isEqualToString:want]) [out addObject:v];
     for (UIView *s in v.subviews) MVFindLabels(s, want, out);
 }
 
-// tick đúng cuộc trò chuyện: ô (cell) có nhãn trùng tên → gọi như người chạm
-static BOOL MVTickChat(NSString *chat) {
-    NSString *want = MVFold(chat);
-    for (UIWindow *w in MVAllWindows()) {
-        NSMutableArray *ls = [NSMutableArray array];
-        MVFindLabels(w, want, ls);
-        for (UILabel *l in ls) {
-            for (UIView *p = l.superview; p; p = p.superview) {
-                if ([p isKindOfClass:UITableViewCell.class]) {
-                    UITableView *tv = nil;
-                    for (UIView *q = p.superview; q; q = q.superview) if ([q isKindOfClass:UITableView.class]) { tv = (UITableView *)q; break; }
-                    NSIndexPath *ip = [tv indexPathForCell:(UITableViewCell *)p];
-                    if (!tv || !ip) break;
-                    if ([tv.delegate respondsToSelector:@selector(tableView:willSelectRowAtIndexPath:)]) ip = [tv.delegate tableView:tv willSelectRowAtIndexPath:ip] ?: ip;
-                    [tv selectRowAtIndexPath:ip animated:YES scrollPosition:UITableViewScrollPositionNone];
-                    if ([tv.delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) [tv.delegate tableView:tv didSelectRowAtIndexPath:ip];
-                    return YES;
-                }
-                if ([p isKindOfClass:UICollectionViewCell.class]) {
-                    UICollectionView *cv = nil;
-                    for (UIView *q = p.superview; q; q = q.superview) if ([q isKindOfClass:UICollectionView.class]) { cv = (UICollectionView *)q; break; }
-                    NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)p];
-                    if (!cv || !ip) break;
-                    [cv selectItemAtIndexPath:ip animated:YES scrollPosition:UICollectionViewScrollPositionNone];
-                    if ([cv.delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) [cv.delegate collectionView:cv didSelectItemAtIndexPath:ip];
-                    return YES;
-                }
-                if ([p isKindOfClass:UIControl.class]) { [(UIControl *)p sendActionsForControlEvents:UIControlEventTouchUpInside]; return YES; }
-            }
-        }
-    }
-    return NO;
-}
 
 #pragma mark - Bảng chia sẻ của iOS: tự chạm icon có chữ "Zalo" (đúng icon dù thứ tự thay đổi)
 
@@ -428,8 +408,8 @@ static UIView *MVSearchInput(NSMutableString *dump) {
 static UIView *MVSearchHint(void) {
     __block UIView *hit = nil;
     for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
-        if (hit || ![v isKindOfClass:UILabel.class] || !MVVisible(v)) return;
-        NSString *t = MVFold(((UILabel *)v).text ?: @"");
+        if (hit || !MVVisible(v)) return;
+        NSString *t = MVFold(MVViewText(v) ?: @"");
         if ([t hasPrefix:@"tim kiem"] || [t isEqualToString:@"search"] || [t hasPrefix:@"tim nhom"] || [t hasPrefix:@"tim ban"]) hit = v;
     });
     return hit;
@@ -495,9 +475,18 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
         __block void (^step)(void);
         __block __weak void (^weakStep)(void);
         step = ^{
+            // tên đã có sẵn trong danh sách (Trò chuyện gần đây…): chạm thật vào dòng đó, khỏi gõ
+            if (tries >= 2 && MVSBTickChat(chat, 0)) { MVExtLog(@"thấy sẵn tên trong danh sách, chạm luôn"); return; }
             NSMutableString *dump = tries == 0 || tries == 20 ? [NSMutableString string] : nil;
             UIView *f = MVSearchInput(dump);
-            if (dump) MVExtLog(@"ô nhập thấy được:%@", dump.length ? dump : @" (không có)");
+            if (dump) {
+                NSMutableString *tx = [NSMutableString string];
+                for (UIWindow *w in MVAllWindows()) MVWalk(w, ^(UIView *v) {
+                    NSString *t = MVViewText(v);
+                    if (t.length && t.length < 40 && tx.length < 600 && MVVisible(v)) [tx appendFormat:@" [%@:%@]", NSStringFromClass(v.class), t];
+                });
+                MVExtLog(@"ô nhập thấy được:%@ · chữ:%@", dump.length ? dump : @" (không có)", tx.length ? tx : @" (không có)");
+            }
             UIView *hint = f ? nil : MVSearchHint();
             if (!f && !hint && ++tries < 40) {   // màn Chia sẻ còn đang dựng (~12 giây)
                 void (^again)(void) = weakStep;
@@ -510,8 +499,7 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
                 __block void (^tickStep)(void);
                 __block __weak void (^weakTick)(void);
                 tickStep = ^{
-                    if (MVTickChat(chat)) { MVExtLog(@"đã tick đúng cuộc trò chuyện"); return; }
-                    if (tick == 4 && MVSBTickChat(chat, searchBottom)) return;   // chạm thường không ăn: chạm thật
+                    if (MVSBTickChat(chat, searchBottom)) return;   // chạm thật vào dòng trùng tên (đúng với mọi kiểu giao diện)
                     if (++tick >= 12) { MVExtLog(@"KHÔNG thấy dòng trùng tên để tick"); return; }
                     void (^again)(void) = weakTick;
                     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
@@ -529,7 +517,7 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
             if (hint) {   // chạm thật vào chữ "Tìm kiếm" để mở ô, rồi gõ vào ô đang nhận chữ
                 CGRect r = MVScreenRect(hint);
                 searchBottom = CGRectGetMaxY(r);
-                MVExtLog(@"nhờ chạm chữ \"%@\" tại (%.0f, %.0f)", ((UILabel *)hint).text, CGRectGetMidX(r), CGRectGetMidY(r));
+                MVExtLog(@"nhờ chạm chữ \"%@\" tại (%.0f, %.0f)", MVViewText(hint), CGRectGetMidX(r), CGRectGetMidY(r));
                 MVSBTap(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     UIResponder *fr = MVFirstResponder();

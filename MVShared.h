@@ -51,6 +51,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyDebugExportDone "com.htpn.copyhtpn/debug-export-done"
 #define kMVNotifyDebugClear      "com.htpn.copyhtpn/debug-clear"   // xoá nhật ký lỗi (SB + mọi app)
 #define kMVNotifyTapAt           "com.htpn.copyhtpn/tap-at"        // SpringBoard giả 1 cú chạm: state = x*10 << 32 | y*10 (pt màn hình)
+#define kMVNotifyFBMApps         "com.htpn.fbmagic/apps"           // FBMagic: bit0 tắt Facebook · bit1 tắt Messenger · bit2 tắt Zalo · bit8 đã có cài đặt
 #define kMVNotifyTapZalo         "com.htpn.copyhtpn/tap-zalo"      // SB dò icon Zalo trên màn hình rồi chạm; state = điểm dự phòng như tap-at
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"

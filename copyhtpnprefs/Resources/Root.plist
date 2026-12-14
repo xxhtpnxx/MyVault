@@ -5178,6 +5178,64 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Tắt app nào thì FBMagic không chạy trong app đó (không nút đũa, không tự tích nhóm, không thông báo). Có hiệu lực từ lần mở app tiếp theo — vuốt tắt app rồi mở lại.</string>
+			<key>label</key>
+			<string>FBMagic · Bật trong ứng dụng</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAppFacebook</string>
+			<key>label</key>
+			<string>Facebook</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAppMessenger</string>
+			<key>label</key>
+			<string>Messenger</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAppZalo</string>
+			<key>label</key>
+			<string>Zalo</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Nút đũa hiện phía trên bàn phím trong Facebook. Cài đặt có hiệu lực từ lần mở Facebook tiếp theo.</string>
 			<key>label</key>
 			<string>FBMagic · Đăng tin Facebook</string>

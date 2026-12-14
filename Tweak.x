@@ -255,6 +255,15 @@ static void MVLoadPrefs(void) {
                                                [MVPref(@"dockArrange", @0) integerValue], [MVPref(@"dockRowGap", @6) doubleValue], [MVPref(@"dockOffsetX", @0) doubleValue],
                                                [MVPref(@"dockRoundD", @0) doubleValue], [MVPref(@"dockRadius", @0) doubleValue],
                                                [MVPref(@"dockGroupStyle", @0) integerValue]));
+        {   // FBMagic: bật / tắt theo từng app (FBMagic đọc lúc app khởi động)
+            static int tf;
+            if (!tf) notify_register_check(kMVNotifyFBMApps, &tf);
+            uint64_t fv = 1ULL << 8;
+            if (![MVPref(@"fbmAppFacebook", @YES) boolValue])  fv |= 1;
+            if (![MVPref(@"fbmAppMessenger", @YES) boolValue]) fv |= 2;
+            if (![MVPref(@"fbmAppZalo", @YES) boolValue])      fv |= 4;
+            notify_set_state(tf, fv);
+        }
         static int tl;
         if (!tl) notify_register_check(kMVNotifyDockLayout, &tl);
         notify_set_state(tl, MVEncodeDockLayout([MVPref(@"dockIconPt", @18) doubleValue], [MVPref(@"dockIconGap", @0) doubleValue], [MVPref(@"dockOffsetY", @0) doubleValue],

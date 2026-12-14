@@ -48,6 +48,20 @@ static NSString *MVFBAgo(NSDate *d) {
 
 static __weak UIResponder *gFBResponder;
 static NSString *gFBReturnFID;   // Quay lại: mở bảng thư mục, xổ sẵn nhóm của thư mục vừa xem
+static BOOL gBatchOpening = NO;
+static BOOL gBatchPick = NO;                        // 🚀 Nhiều bài: chọn căn giống Tự chọn, tích nhiều căn
+static NSMutableArray<NSDictionary *> *gBatchSel;   // [{L, folder, title, fname, uid}] theo thứ tự tích
+static const NSUInteger kBatchMax = 5;
+static NSUInteger MVFBBatchIndex(NSDictionary *L) {
+    NSString *k = MVFBKey(L);
+    for (NSUInteger i = 0; i < gBatchSel.count; i++) if ([gBatchSel[i][@"uid"] isEqualToString:k]) return i;
+    return NSNotFound;
+}
+static void MVFBBatchStart(void) {
+    NSArray *items = [gBatchSel copy];
+    gBatchPick = NO; gBatchSel = nil;
+    if (items.count) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchStart" object:nil userInfo:@{ @"items": items }];
+}
 static BOOL gSendMode = NO;   // Messenger / Zalo: chỉ dán chữ + ảnh của căn để gửi khách, không tích nhóm
 static CFAbsoluteTime gMultiUntil = 0;   // Zalo: lần dán ảnh tới sẽ dán từng ảnh một
 
@@ -98,6 +112,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (void)_showLog;
 + (void)_showFolderSheet;
 + (void)_backToFolders:(MVFolder *)parent;
++ (void)_showBatchSheet;
++ (NSString *)_firstLine:(MVItem *)i;
 @end
 
 // ---- Gửi khách (Messenger / Zalo): tích nhiều căn rồi bấm Gửi ----
@@ -190,7 +206,19 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 104;
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
+    if (gBatchPick) [self _batchButton];
+    else self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
+}
+
+- (void)_batchButton {
+    UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"Bắt đầu (%lu)", (unsigned long)gBatchSel.count]
+                                                          style:UIBarButtonItemStyleDone target:self action:@selector(_batchGo)];
+    b.enabled = gBatchSel.count > 0;
+    self.navigationItem.rightBarButtonItem = b;
+}
+
+- (void)_batchGo {
+    [self dismissViewControllerAnimated:YES completion:^{ MVFBBatchStart(); }];
 }
 
 - (void)_back {
@@ -215,6 +243,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.listings.count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    if (gBatchPick && self.listings.count)
+        return [NSString stringWithFormat:@"🚀 Tích tối đa %lu căn (chọn được ở nhiều thư mục) · đã chọn %lu", (unsigned long)kBatchMax, (unsigned long)gBatchSel.count];
     return self.listings.count ? @"Chạm căn để FBMagic dán chữ + ảnh và tự tích nhóm · số lớn = mới hơn" : @"Thư mục này chưa có tin";
 }
 
@@ -273,6 +303,12 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     BOOL recent = when && -when.timeIntervalSinceNow < days * 86400.0;
     state.text = when ? [@"✓ đã đăng " stringByAppendingString:MVFBAgo(when)] : @"chưa đăng";
     state.textColor = recent ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
+    NSUInteger pick = gBatchPick ? MVFBBatchIndex(L) : NSNotFound;
+    if (pick != NSNotFound) {
+        state.text = [NSString stringWithFormat:@"🚀 bài %lu · %@", (unsigned long)pick + 1, state.text];
+        state.textColor = UIColor.systemBlueColor;
+    }
+    c.accessoryType = pick != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
 
     NSString *key = photo.uid;
     UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
@@ -313,6 +349,22 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [tv deselectRowAtIndexPath:ip animated:YES];
     NSDictionary *L = self.listings[ip.row];
     MVFolder *f = self.folder;
+    if (gBatchPick) {                                               // 🚀 Nhiều bài: tích / bỏ tích
+        NSUInteger k = MVFBBatchIndex(L);
+        if (k != NSNotFound) [gBatchSel removeObjectAtIndex:k];
+        else if (gBatchSel.count >= kBatchMax) { [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
+        else {
+            MVItem *t = L[@"text"];
+            MVFolder *par = f.parentID ? [[MVStore shared] folderWithID:f.parentID] : nil;
+            [gBatchSel addObject:@{ @"L": L, @"folder": f, @"uid": MVFBKey(L),
+                                    @"title": t ? [MVFBPicker _firstLine:t] : @"(chỉ có ảnh)",
+                                    @"fname": par ? [NSString stringWithFormat:@"%@ › %@", par.name, f.name] : (f.name ?: @"") }];
+        }
+        [[UISelectionFeedbackGenerator new] selectionChanged];
+        [tv reloadData];
+        [self _batchButton];
+        return;
+    }
     [self dismissViewControllerAnimated:YES completion:^{
         [MVFBPicker _guard:L then:^{ [MVFBPicker _pasteListing:L folder:f]; }];
     }];
@@ -1116,6 +1168,8 @@ static void MVAskSBTap(CGPoint p) {
 }
 
 + (void)show {
+    if (!gBatchOpening) { gBatchPick = NO; gBatchSel = nil; }       // vuốt đóng bảng lúc trước: bấm cây đũa lại là chế độ thường
+    gBatchOpening = NO;
     MVStore *store = [MVStore shared];
     if (!store.isClient) {
         if (![[NSFileManager defaultManager] fileExistsAtPath:[[self _root] stringByAppendingPathComponent:@"snapshot.plist"]]) {
@@ -1235,7 +1289,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
 
 // Bấm thư mục: dán nhanh căn tiếp theo, hoặc mở danh sách căn / thư mục con
 + (void)_openFolder:(MVFolder *)f {
-    if ([self _childrenOf:f].count || ![self _quick] || gSendMode) { [self _showFolder:f]; return; }
+    if ([self _childrenOf:f].count || ![self _quick] || gSendMode || gBatchPick) { [self _showFolder:f]; return; }
     NSDictionary *L = [self _nextListingIn:f];
     if (!L) { [self _showFolder:f]; return; }
     [self _guard:L then:^{ [self _pasteListing:L folder:f]; }];
@@ -1395,7 +1449,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     // Số lớn = lưu sau = căn mới hơn: hiện từ cao xuống thấp (số thứ tự giữ nguyên như CopyHTPN)
     NSArray<NSDictionary *> *listings = [self _listingsIn:folder].reverseObjectEnumerator.allObjects;
     MVFolder *parent = folder.parentID ? [[MVStore shared] folderWithID:folder.parentID] : nil;
-    if (!gSendMode && !gAutoMode) {                                  // Tự chọn: danh sách có ảnh + tiêu đề đầy đủ
+    if (!gSendMode && (!gAutoMode || gBatchPick)) {                 // Tự chọn / 🚀 Nhiều bài: danh sách có ảnh + tiêu đề đầy đủ
         MVFBListingPickController *vc = [MVFBListingPickController new];
         vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
@@ -1985,16 +2039,24 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 
 // cây đũa → "🚀 Nhiều bài": chọn 2–5 căn, FBMagic dán lần lượt, bạn tự bấm Đăng (MVFBBatch.m)
 - (void)_batch {
-    [self.navigationController dismissViewControllerAnimated:YES completion:^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchRequest" object:nil];
-    }];
+    [self.navigationController dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showBatchSheet]; }];
+}
+- (void)_batchGo { [self dismissViewControllerAnimated:YES completion:^{ MVFBBatchStart(); }]; }
+- (void)_batchExit {
+    gBatchPick = NO; gBatchSel = nil;
+    [self.navigationController dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showFolderSheet]; }];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"FBMagic";
+    self.title = gBatchPick ? @"🚀 Nhiều bài" : @"FBMagic";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
-    self.navigationItem.rightBarButtonItems = @[
+    if (gBatchPick) {
+        UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"Bắt đầu (%lu)", (unsigned long)gBatchSel.count]
+                                                               style:UIBarButtonItemStyleDone target:self action:@selector(_batchGo)];
+        go.enabled = gBatchSel.count > 0;
+        self.navigationItem.rightBarButtonItems = @[ go, [[UIBarButtonItem alloc] initWithTitle:@"‹ 1 bài" style:UIBarButtonItemStylePlain target:self action:@selector(_batchExit)] ];
+    } else self.navigationItem.rightBarButtonItems = @[
         [[UIBarButtonItem alloc] initWithTitle:@"📒 Nhật ký" style:UIBarButtonItemStylePlain target:self action:@selector(_log)],
         [[UIBarButtonItem alloc] initWithTitle:@"🚀 Nhiều bài" style:UIBarButtonItemStylePlain target:self action:@selector(_batch)]];
     _open = [NSMutableSet set];
@@ -2010,7 +2072,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     [self _rebuild];
 }
 
-- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_cancel { gBatchPick = NO; gBatchSel = nil; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)_log { [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _showLog]; }]; }
 
 - (NSDictionary *)_st:(MVFolder *)f {
@@ -2063,7 +2125,14 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     [self _updateHint];
 }
 
-- (void)_updateHint { _hint.text = MVFBAutoMode() ? @"Bấm thư mục là dán luôn căn lâu chưa đăng nhất" : @"Chọn thư mục để xem ảnh + tiêu đề từng căn"; }
+- (void)_updateHint {
+    _seg.enabled = !gBatchPick; _seg.alpha = gBatchPick ? 0.35 : 1;
+    if (gBatchPick) {
+        NSMutableString *t = [NSMutableString stringWithFormat:@"Mở thư mục, tích căn muốn đăng · đã chọn %lu/%lu", (unsigned long)gBatchSel.count, (unsigned long)kBatchMax];
+        _hint.text = t; _hint.textColor = UIColor.systemBlueColor;
+        return;
+    }
+    _hint.text = MVFBAutoMode() ? @"Bấm thư mục là dán luôn căn lâu chưa đăng nhất" : @"Chọn thư mục để xem ảnh + tiêu đề từng căn"; }
 - (void)_mode { MVFBSetAutoMode(_seg.selectedSegmentIndex == 1); [self _updateHint]; }
 
 - (void)_rebuild {
@@ -2188,6 +2257,13 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     if (gSendMode) { [self _showFolder:parent]; return; }
     [self _showFolderSheet];
 }
+// 🚀 Nhiều bài: bảng thư mục như Tự chọn, mở thư mục thấy ảnh + tiêu đề, tích nhiều căn
++ (void)_showBatchSheet {
+    gBatchPick = YES; gBatchOpening = YES;
+    gBatchSel = [NSMutableArray array];
+    [self show];
+}
+
 + (void)_showFolderSheet {
     MVFBFolderSheet *s = [MVFBFolderSheet new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:s];

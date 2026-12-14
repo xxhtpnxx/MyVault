@@ -1234,16 +1234,22 @@ static UIImage *MVKeyboardIcon(CGFloat d, int style) {
     [MVDockBar setEmojiButton:left];
     [MVDockBar setOpenPanel:^{ [[MVKeyboardTarget shared] _openPanel]; }];
     if ([MVDockBar fullWidth] && (left || mic)) {
-        // Dàn icon trải hết chân bàn phím: ẩn nút 😊, micro và nút CopyHTPN (icon "Emoji" / "Mở bảng" thay)
+        // Dàn icon trải hết chân bàn phím: giữ nút 😊 của iOS (đổi bàn phím emoji chỉ nút gốc làm được),
+        // ẩn micro + nút CopyHTPN (icon "Mở bảng" thay), dàn icon chạy từ sau nút 😊 tới sát mép phải
         CGRect ref = left ? leftF : [mic convertRect:mic.bounds toView:self];
-        for (UIView *b in @[ left ?: NSNull.null, mic ?: NSNull.null ]) {
+        if (left && objc_getAssociatedObject(left, kMVFullHidKey)) {   // bản trước ẩn cả 😊: hiện lại
+            objc_setAssociatedObject(left, kMVFullHidKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            left.alpha = 1; left.userInteractionEnabled = YES;
+        }
+        for (UIView *b in @[ mic ?: NSNull.null ]) {
             if (![b isKindOfClass:UIView.class]) continue;
             b.alpha = 0; b.userInteractionEnabled = NO;
             objc_setAssociatedObject(b, kMVFullHidKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         mine.hidden = YES;
         CGFloat edge = 4;
-        [MVDockBar layoutInDock:self left:CGRectMake(edge - 7, ref.origin.y, 1, ref.size.height) rightX:self.bounds.size.width - edge tint:left.tintColor ?: mic.tintColor];
+        CGRect lref = left ? leftF : CGRectMake(edge - 7, ref.origin.y, 1, ref.size.height);
+        [MVDockBar layoutInDock:self left:lref rightX:self.bounds.size.width - edge tint:left.tintColor ?: mic.tintColor];
         return;
     }
     for (UIView *b in @[ left ?: NSNull.null, mic ?: NSNull.null ]) {   // vừa tắt chế độ trải hết: hiện lại nút gốc

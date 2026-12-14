@@ -3840,7 +3840,7 @@
 			<key>key</key>
 			<string>dockFull</string>
 			<key>label</key>
-			<string>Trải hết chân bàn phím (bỏ nút 😊 và nút CopyHTPN)</string>
+			<string>Trải hết chân bàn phím (bỏ nút CopyHTPN, giữ 😊)</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>

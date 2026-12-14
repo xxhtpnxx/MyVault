@@ -141,48 +141,14 @@ static __weak UIView *gEmojiBtn;
 }
 
 // Icon "Emoji": bấm hộ nút 😊 gốc (đang ẩn); không có thì đổi thẳng sang bàn phím emoji
-static NSString *MVDockInputModeID(void) {
-    Class C = NSClassFromString(@"UIKeyboardInputModeController");
-    SEL ss = NSSelectorFromString(@"sharedInputModeController"), sc = NSSelectorFromString(@"currentInputMode");
-    id ctl = [C respondsToSelector:ss] ? ((id (*)(id, SEL))objc_msgSend)(C, ss) : nil;
-    id m = [ctl respondsToSelector:sc] ? ((id (*)(id, SEL))objc_msgSend)(ctl, sc) : nil;
-    SEL si = NSSelectorFromString(@"identifier");
-    return [m respondsToSelector:si] ? ((id (*)(id, SEL))objc_msgSend)(m, si) : nil;
-}
+// Icon "Emoji": bấm hộ nút 😊 gốc (không gọi API ẩn đổi bàn phím: làm văng app)
 static void MVDockEmoji(void) {
-    NSString *before = MVDockInputModeID();
-    BOOL toEmoji = ![before hasPrefix:@"emoji"];                      // đang ở emoji: bấm lại là về bàn phím chữ
-    Class K = NSClassFromString(@"UIKeyboardImpl");
-    SEL sa = NSSelectorFromString(@"activeInstance");
-    id impl = [K respondsToSelector:sa] ? ((id (*)(id, SEL))objc_msgSend)(K, sa) : nil;
-    if (toEmoji) {
-        // 1) đổi thẳng sang chế độ nhập emoji
-        Class M = NSClassFromString(@"UIKeyboardInputMode");
-        SEL sk = NSSelectorFromString(@"keyboardInputModeWithIdentifier:");
-        id mode = [M respondsToSelector:sk] ? ((id (*)(id, SEL, id))objc_msgSend)(M, sk, @"emoji@sw=Emoji") : nil;
-        SEL s1 = NSSelectorFromString(@"setKeyboardInputMode:userInitiated:");
-        if (mode && [impl respondsToSelector:s1]) ((void (*)(id, SEL, id, BOOL))objc_msgSend)(impl, s1, mode, YES);
-        else {
-            SEL s2 = NSSelectorFromString(@"setInputMode:userInitiated:"), s3 = NSSelectorFromString(@"setInputMode:");
-            if ([impl respondsToSelector:s2]) ((void (*)(id, SEL, id, BOOL))objc_msgSend)(impl, s2, @"emoji@sw=Emoji", YES);
-            else if ([impl respondsToSelector:s3]) ((void (*)(id, SEL, id))objc_msgSend)(impl, s3, @"emoji@sw=Emoji");
-        }
-    } else {
-        SEL sp = NSSelectorFromString(@"setInputModeToPreviousInPreferredList"), sn = NSSelectorFromString(@"setInputModeToNextInPreferredList");
-        if ([impl respondsToSelector:sp]) ((void (*)(id, SEL))objc_msgSend)(impl, sp);
-        else if ([impl respondsToSelector:sn]) ((void (*)(id, SEL))objc_msgSend)(impl, sn);
-    }
-    NSString *after = MVDockInputModeID();
-    if (after && ![after isEqualToString:before]) return;
-    // 2) không đổi được: bấm hộ nút 😊 gốc (đang ẩn)
     UIView *b = gEmojiBtn;
     UIControl *c = [b isKindOfClass:UIControl.class] ? (UIControl *)b : nil;
     if (!c) for (UIView *s in b.subviews) if ([s isKindOfClass:UIControl.class]) { c = (UIControl *)s; break; }
     if (c) {
-        BOOL ui = c.userInteractionEnabled; c.userInteractionEnabled = YES;
         [c sendActionsForControlEvents:UIControlEventTouchDown];
         [c sendActionsForControlEvents:UIControlEventTouchUpInside];
-        c.userInteractionEnabled = ui;
     }
 }
 

@@ -454,11 +454,11 @@ static BOOL gOwnExtFlow = YES;
 // Gõ chữ qua bàn phím hệ thống của tiến trình (đúng với mọi kiểu giao diện: UIKit, Texture, vẽ tay…)
 static BOOL MVKeyboardType(NSString *text) {
     Class K = NSClassFromString(@"UIKeyboardImpl");
-    id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? [K performSelector:NSSelectorFromString(@"activeInstance")] : nil;
+    id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? ((id (*)(id, SEL))objc_msgSend)(K, NSSelectorFromString(@"activeInstance")) : nil;
     id del = [kb respondsToSelector:NSSelectorFromString(@"inputDelegate")] ? [kb valueForKey:@"inputDelegate"] : nil;
     if (kb && del) {
         if ([kb respondsToSelector:@selector(insertText:)]) { [kb performSelector:@selector(insertText:) withObject:text]; MVExtLog(@"gõ qua bàn phím (%@)", NSStringFromClass([del class])); return YES; }
-        if ([kb respondsToSelector:NSSelectorFromString(@"addInputString:")]) { [kb performSelector:NSSelectorFromString(@"addInputString:") withObject:text]; MVExtLog(@"gõ qua bàn phím (addInputString)"); return YES; }
+        if ([kb respondsToSelector:NSSelectorFromString(@"addInputString:")]) { ((void (*)(id, SEL, id))objc_msgSend)(kb, NSSelectorFromString(@"addInputString:"), text); MVExtLog(@"gõ qua bàn phím (addInputString)"); return YES; }
     }
     UIResponder *fr = MVFirstResponder();
     if ([fr conformsToProtocol:@protocol(UIKeyInput)]) { [(id<UIKeyInput>)fr insertText:text]; MVExtLog(@"gõ vào ô đang nhận chữ %@", NSStringFromClass(fr.class)); return YES; }
@@ -511,7 +511,7 @@ static void MVExtRun(void) {
         __block __weak void (^weakType)(void);
         typeStep = ^{
             Class K = NSClassFromString(@"UIKeyboardImpl");
-            id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? [K performSelector:NSSelectorFromString(@"activeInstance")] : nil;
+            id kb = [K respondsToSelector:NSSelectorFromString(@"activeInstance")] ? ((id (*)(id, SEL))objc_msgSend)(K, NSSelectorFromString(@"activeInstance")) : nil;
             BOOL ready = (kb && [kb valueForKey:@"inputDelegate"]) || [MVFirstResponder() conformsToProtocol:@protocol(UIKeyInput)];
             if (!ready && ++k < 10) {
                 if (k == 5) MVSBTap(p);   // chạm lại 1 lần

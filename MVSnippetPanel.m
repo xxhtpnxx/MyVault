@@ -1,5 +1,22 @@
 #import "MVSnippetPanel.h"
 #import "MVKeyBar.h"
+#import "MVShared.h"
+#import "MVSettingsController.h"
+
+// cài đặt: trong app đọc settings.plist (SpringBoard chép sang), trong SpringBoard đọc thẳng
+static id MVSPPref(NSString *key) {
+    NSDictionary *all = nil;
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) all = [MVSettingsController currentPrefs];
+    else {
+        NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        all = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"];
+    }
+    return [all isKindOfClass:NSDictionary.class] ? all[key] : nil;
+}
+static uint32_t MVSPColor(NSString *key, uint32_t def) {
+    uint32_t c = MVParseHexColor(MVSPPref(key));
+    return c ? (c & 0xFFFFFF) : def;
+}
 
 // Bảng câu mẫu 2 khung: đổ dọc (nửa đầu khung trái, phần còn lại khung phải),
 // mỗi câu 1 bong bóng nền #222222, vạch neon ở mép ngoài, số thứ tự tròn cùng màu.
@@ -73,8 +90,14 @@ static __weak UIView *gMVSPBackdrop;
     UIFont *numFont = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
     CGFloat bubbleH = ceil(font.lineHeight * 2) + 16;
 
+    uint32_t panelC = MVSPColor(@"snipPanelColor", 0x222222), bubbleC = MVSPColor(@"snipBubbleColor", 0x222222);
+    BOOL oneColor = [MVSPPref(@"snipAccentMode") integerValue] == 1;
+    uint32_t accentC = MVSPColor(@"snipAccentColor", 0x7F77DD);
+    // viền ô: sáng hơn nền ô một chút
+    uint32_t edgeC = 0;
+    for (int sh = 0; sh < 24; sh += 8) edgeC |= (uint32_t)MIN(255, ((bubbleC >> sh) & 0xFF) + 0x18) << sh;
     UIView *panel = [[MVSnippetPanel alloc] initWithFrame:CGRectZero];
-    panel.backgroundColor = MVSPHex(0x222222);
+    panel.backgroundColor = MVSPHex(panelC);
     panel.layer.cornerRadius = 18;
     panel.layer.borderWidth = 1;
     panel.layer.borderColor = MVSPHex(0x3a3a3a).CGColor;
@@ -125,13 +148,13 @@ static __weak UIView *gMVSPBackdrop;
     for (NSUInteger i = 0; i < n; i++) {
         BOOL left = i < half;
         int c = left ? 0 : 1;
-        UIColor *neon = MVSPHex(kMVSPNeon[i % (sizeof(kMVSPNeon) / sizeof(kMVSPNeon[0]))]);
+        UIColor *neon = MVSPHex(oneColor ? accentC : kMVSPNeon[i % (sizeof(kMVSPNeon) / sizeof(kMVSPNeon[0]))]);
         MVSnipBubble *b = [[MVSnipBubble alloc] initWithFrame:CGRectMake(pad + c * (colW + gap), ys[c], colW, bubbleH)];
         b.snippet = snippets[i];
-        b.backgroundColor = MVSPHex(0x222222);
+        b.backgroundColor = MVSPHex(bubbleC);
         b.layer.cornerRadius = 15;
         b.layer.borderWidth = 1;
-        b.layer.borderColor = MVSPHex(0x3a3a3a).CGColor;
+        b.layer.borderColor = MVSPHex(edgeC).CGColor;
         // góc nhọn kiểu bong bóng chat: trái nhọn dưới-trái, phải nhọn dưới-phải
         b.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | (left ? kCALayerMaxXMaxYCorner : kCALayerMinXMaxYCorner);
         b.clipsToBounds = YES;
@@ -165,7 +188,8 @@ static __weak UIView *gMVSPBackdrop;
         }
         t.text = [keep componentsJoinedByString:@" "];
         t.font = font;
-        t.textColor = MVSPHex(0xf2f2f2);
+        CGFloat lum = (0.299 * ((bubbleC >> 16) & 0xFF) + 0.587 * ((bubbleC >> 8) & 0xFF) + 0.114 * (bubbleC & 0xFF)) / 255.0;
+        t.textColor = MVSPHex(lum > 0.6 ? 0x1c1c1e : 0xf2f2f2);
         t.numberOfLines = 2;
         t.lineBreakMode = NSLineBreakByTruncatingTail;
         CGFloat tx = x0 + 18 + 7;

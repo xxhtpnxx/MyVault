@@ -4124,6 +4124,80 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Bảng câu mẫu (Mẫu, Mẫu 2–4)</string>
+			<key>footerText</key>
+			<string>Màu icon áp dụng cùng lúc cho số thứ tự và vạch neon của mọi ô câu mẫu.</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>snipPanelColor</string>
+			<key>label</key>
+			<string>Màu nền bảng (mặc định 222222)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>snipBubbleColor</string>
+			<key>label</key>
+			<string>Màu nền các ô (mặc định 222222)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>snipAccentMode</string>
+			<key>label</key>
+			<string>Màu icon các ô</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>validTitles</key>
+			<array>
+				<string>Nhiều màu</string>
+				<string>Một màu (màu bên dưới)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>pickColor:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>colorKey</key>
+			<string>snipAccentColor</string>
+			<key>label</key>
+			<string>Màu icon các ô (khi chọn Một màu)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>customController</key>
 			<string>MVDockOrderController</string>

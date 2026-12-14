@@ -449,7 +449,6 @@ static BOOL MVSBTickChat(NSString *chat, CGFloat belowY) {
 }
 
 // Luồng tự tìm + tick người nhận của Gửi HD (cây đũa FBMagic trong Zalo đã bỏ hẳn)
-static BOOL gOwnExtFlow = YES;
 
 // Gõ chữ qua bàn phím hệ thống của tiến trình (đúng với mọi kiểu giao diện: UIKit, Texture, vẽ tay…)
 static BOOL MVKeyboardType(NSString *text) {

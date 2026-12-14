@@ -946,7 +946,7 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
         t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         if (t.length) [clean addObject:t];
     }
-    NSString *raw = [clean componentsJoinedByString:@"\n"];
+    NSString *raw = [clean componentsJoinedByString:@" | "];   // cùng dạng với Cài đặt
     if (!raw.length && [key isEqualToString:@"keyBarSnippets"]) raw = @" ";   // rỗng thật sẽ quay về câu mặc định
     [self setSnippets:raw forKey:key];             // dùng ngay trong tiến trình này
     [[MVStore shared] setSharedPref:key value:raw]; // lưu lâu dài (app → SpringBoard)

@@ -293,8 +293,9 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
         BOOL has = gSPSel >= 0 && gSPSel < (NSInteger)n;
         NSArray *fd = @[ @[ @"chevron.up", @"Lên", @0xCECBF6, @0x48484a, NSStringFromSelector(@selector(_selUp)) ],
                          @[ @"chevron.down", @"Xuống", @0xCECBF6, @0x48484a, NSStringFromSelector(@selector(_selDown)) ],
+                         @[ @"pencil", @"Sửa", @0x5AA6F0, @0x185FA5, NSStringFromSelector(@selector(_selEdit)) ],
                          @[ @"trash", @"Xoá", @0xF09595, @0xA32D2D, NSStringFromSelector(@selector(_selDel)) ] ];
-        CGFloat fw = floor((PW - 2 * pad - 2 * gap) / 3), fx = pad;
+        CGFloat fw = floor((PW - 2 * pad - 3 * gap) / 4), fx = pad;
         for (NSArray *d in fd) {
             UIButton *fb = [self _headBtn:d[0] text:d[1] color:[d[2] unsignedIntValue] edge:[d[3] unsignedIntValue] action:NSSelectorFromString(d[4])];
             fb.frame = CGRectMake(fx, ph - footH + 6, fw, 38);
@@ -371,13 +372,47 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
     [self _build:NO];
 }
 
-// Thêm: hộp nhập (điền sẵn chữ đang có trong ô gõ để lưu nhanh câu vừa viết)
-+ (void)_add {
+// Hộp nhập câu (Thêm / Sửa). Trả bàn phím khỏi ô đang gõ trước, rồi đưa vào ô của hộp nhập
+// (không thì bàn phím vẫn gắn ô cũ: chạm hộp nhập chỉ hiện nút Dán).
++ (void)_prompt:(NSString *)title text:(NSString *)pre done:(void (^)(NSString *v))done {
     UIView *anchor = gSPAnchor;
     UIWindow *win = anchor ? [self _hostWindowFor:anchor] : nil;
     UIViewController *top = win.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;
     if (!top) return;
+    UIResponder *r = [MVKeyBar currentResponder];
+    gSPAdding = YES;
+    gMVSPBackdrop.hidden = YES;
+    [r resignFirstResponder];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.text = pre;
+        tf.placeholder = @"Nhập câu mẫu";
+        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+        tf.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    void (^finish)(void) = ^{
+        gSPAdding = NO;
+        [r becomeFirstResponder];   // trả bàn phím về ô đang gõ
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVSnipPopup _build:NO]; });
+    };
+    [ac addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) { finish(); }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *v = [ac.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (v.length) done(v);
+        finish();
+    }]];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [top presentViewController:ac animated:YES completion:^{
+            UITextField *tf = ac.textFields.firstObject;
+            [tf becomeFirstResponder];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (!tf.isFirstResponder) [tf becomeFirstResponder]; });
+        }];
+    });
+}
+
+// Thêm: điền sẵn chữ đang bôi đen / chữ trong ô gõ (ngắn) để lưu nhanh câu vừa viết
++ (void)_add {
     NSString *pre = @"";
     UIResponder *r = [MVKeyBar currentResponder];
     if ([r conformsToProtocol:@protocol(UITextInput)]) {
@@ -387,24 +422,21 @@ static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
         NSString *t = rg ? [ti textInRange:rg] : nil;
         if (t.length && t.length < 400) pre = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     }
-    gSPAdding = YES;
-    UIView *bk = gMVSPBackdrop;
-    bk.hidden = YES;
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:[@"Thêm vào " stringByAppendingString:gSPTitle]
-                                                                 message:@"Mỗi câu 1 dòng. Xuống dòng sẽ được nối thành 1 câu." preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.text = pre; tf.placeholder = @"Nhập câu mẫu mới"; tf.clearButtonMode = UITextFieldViewModeWhileEditing; }];
-    void (^finish)(void) = ^{
-        gSPAdding = NO;
-        [r becomeFirstResponder];   // trả bàn phím về ô đang gõ
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVSnipPopup _build:NO]; });
-    };
-    [ac addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) { finish(); }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *v = [ac.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (v.length) { [gSPList addObject:v]; [MVSnipPopup _save]; }
-        finish();
-    }]];
-    [top presentViewController:ac animated:YES completion:nil];
+    [self _prompt:[@"Thêm vào " stringByAppendingString:gSPTitle] text:pre done:^(NSString *v) {
+        [gSPList addObject:v];
+        if (gSPSorting) gSPSel = gSPList.count - 1;
+        [MVSnipPopup _save];
+    }];
+}
+
+// Sửa câu đang chọn (chế độ Sắp xếp)
++ (void)_selEdit {
+    NSInteger i = gSPSel;
+    if (i < 0 || i >= (NSInteger)gSPList.count) return;
+    [self _prompt:[NSString stringWithFormat:@"Sửa câu %ld", (long)i + 1] text:gSPList[i] done:^(NSString *v) {
+        if (i < (NSInteger)gSPList.count) gSPList[i] = v;
+        [MVSnipPopup _save];
+    }];
 }
 
 @end

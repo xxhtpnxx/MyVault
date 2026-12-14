@@ -119,7 +119,7 @@ static NSSet<NSString *> *MVPrivateKeys(void) {
 - (void)setRaw:(NSString *)raw {
     _raw = [raw copy];
     [_list removeAllObjects];
-        for (NSString *x in [raw ?: @"" componentsSeparatedByString:@"|"]) {
+        for (NSString *x in [raw ?: @"" componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"|\n"]]) {   // câu mẫu cách nhau | (bản cũ lưu xuống dòng)
             NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (t.length) [_list addObject:t];
         }

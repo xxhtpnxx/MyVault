@@ -719,7 +719,7 @@ static NSArray *MVKBDefIn(NSArray *all, NSString *x) { for (NSArray *d in all) i
     _list = [NSMutableArray array];
     id raw = MVPrefValue([self _skey]);
     if (![raw isKindOfClass:NSString.class] || ![raw length]) raw = [[self _skey] isEqualToString:@"keyBarSnippets"] ? MVKeyBarDefaultSnippets() : @"";
-        for (NSString *x in [raw componentsSeparatedByString:@"|"]) {
+        for (NSString *x in [raw componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"|\n"]]) {   // câu mẫu cách nhau | (bản cũ lưu xuống dòng)
             NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (t.length) [_list addObject:t];
         }

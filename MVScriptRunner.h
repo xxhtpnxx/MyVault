@@ -23,4 +23,7 @@
 + (NSString *)importScriptText:(NSString *)text name:(NSString *)name error:(NSString **)error;
 // SpringBoard: mirror Scripts into an app's panel folder
 + (void)exportToClientRoot:(NSString *)root;
+// SpringBoard: xoá 1 script (bỏ luôn khỏi thư mục đang dùng nó), rồi ghi danh sách vào pref "scriptList"
++ (BOOL)deleteScript:(NSString *)name;
++ (void)publishList;
 @end

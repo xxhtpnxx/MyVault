@@ -51,6 +51,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyDebugExportDone "com.htpn.copyhtpn/debug-export-done"
 #define kMVNotifyScriptImport     "com.htpn.copyhtpn/script-import"      // Settings picked a .js (path in prefs)
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
+#define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)
 #define kMVNotifyCopyVault        "com.htpn.copyhtpn/copyvault-import"      // "Nhập từ CopyVault" (Settings -> SpringBoard)
 #define kMVNotifyCopyVaultDone    "com.htpn.copyhtpn/copyvault-import-done"
 #define kMVNotifyCopyVaultList    "com.htpn.copyhtpn/copyvault-list"        // list CopyVault's groups (result in prefs)

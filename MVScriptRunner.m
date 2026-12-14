@@ -1,5 +1,6 @@
 #import "MVScriptRunner.h"
 #import "MVStore.h"
+#import "MVShared.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 
@@ -174,6 +175,23 @@ static NSString *MVHash(NSString *s) {
     NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     if (!text) { if (error) *error = @"Không đọc được file (cần file văn bản UTF-8)."; return nil; }
     return [self importScriptText:text name:name ?: path.lastPathComponent error:error];
+}
+
++ (void)publishList {
+    if ([MVStore shared].isClient) return;
+    CFPreferencesSetAppValue(CFSTR("scriptList"), (__bridge CFArrayRef)[self availableScripts], (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+}
+
++ (BOOL)deleteScript:(NSString *)name {
+    if (!name.length || [name containsString:@"/"] || [name hasPrefix:@"."] || [MVStore shared].isClient) return NO;
+    NSString *path = [[self scriptsDirectory] stringByAppendingPathComponent:name];
+    BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    [MVContexts() removeObjectForKey:name];
+    MVStore *st = [MVStore shared];
+    for (MVFolder *f in [st.folders copy]) if ([f.scriptName isEqualToString:name]) [st setScript:nil forFolder:f];
+    [self publishList];
+    return ok;
 }
 
 + (void)exportToClientRoot:(NSString *)root {

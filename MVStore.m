@@ -542,10 +542,12 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"folderColor"]) { if (folder) [self setColorIndex:[c[@"value"] integerValue] forFolder:folder]; }
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
     else if ([op isEqualToString:@"scriptUsed"])  { [MVScriptRunner recordOutput:c[@"text"] forItemUID:c[@"uid"]]; }
+    else if ([op isEqualToString:@"deleteScript"]) { [MVScriptRunner deleteScript:c[@"name"]]; }
     else if ([op isEqualToString:@"importScript"]) {
         NSString *err = nil;
         NSString *name = [MVScriptRunner importScriptText:c[@"text"] name:c[@"name"] error:&err];
         if (name && folder) [self setScript:name forFolder:folder];
+        [MVScriptRunner publishList];
     }
     else if ([op isEqualToString:@"purge"])       { [self _purge:[c[@"fav"] boolValue] days:[c[@"days"] integerValue]]; }
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }

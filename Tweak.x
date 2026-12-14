@@ -604,6 +604,15 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
                                                   : [@"❌ " stringByAppendingString:err ?: @"Không đọc được file."]);
             MVSetPref(@"scriptImportPath", @"");
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            [MVScriptRunner publishList];
+            notify_post(kMVNotifyScriptImportDone);
+        } else if ([n isEqualToString:@kMVNotifyScriptDelete]) {          // Cài đặt › Script đã thêm › Xoá
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *name = MVPref(@"scriptDeleteName", @"");
+            BOOL ok = [MVScriptRunner deleteScript:name];
+            MVSetPref(@"scriptDeleteName", @"");
+            MVSetPref(@"scriptImportResult", ok ? [@"🗑 Đã xoá " stringByAppendingString:name] : [@"❌ Không xoá được " stringByAppendingString:name]);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyScriptImportDone);
         } else if ([n isEqualToString:@kMVNotifyDebugExport]) {
             [MVSnapshot collectAllAppLogs];
@@ -651,6 +660,7 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
     [[NSNotificationCenter defaultCenter] addObserverForName:@"SBFrontmostDisplayChangedNotification" object:nil queue:nil
                                                   usingBlock:^(NSNotification *n) { MVScheduleSnapshot(); }];
     [[MVStore shared] startMonitoring];
+    [MVScriptRunner publishList];                  // Cài đặt hiện danh sách script đã thêm
     [[MVStore shared] mergeDuplicatesInBackground]; // tidy up duplicates saved by older versions
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [MVBubbleWindow shared].canOpen = ^BOOL { return MVCheckUsable(); };
@@ -1621,6 +1631,7 @@ static BOOL MVFBScan(UIView *v, int depth) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVaultList), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

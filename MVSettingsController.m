@@ -6,12 +6,13 @@
 #import "MVTextPrompt.h"
 #import "MVCompactPreview.h"
 #import "MVCopyVaultUI.h"
+#import "MVScriptRunner.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
     return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
-                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:",
+                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"importScript:", @"manageScripts:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
 // Read-only rows: getter → preference holding the value
@@ -730,6 +731,29 @@ static NSString *MVSliderText(double v) {
     NSString *a = it[@"action"];
     MVStore *store = [MVStore shared];
     __weak typeof(self) ws = self;
+
+    if ([a isEqualToString:@"manageScripts:"]) {                          // Script đã thêm · xem / xoá
+        NSArray<NSString *> *list = [MVScriptRunner availableScripts];
+        UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Script đã thêm"
+            message:list.count ? [NSString stringWithFormat:@"%lu script · chạm 1 script để xoá", (unsigned long)list.count] : @"Chưa có script nào."
+            preferredStyle:UIAlertControllerStyleActionSheet];
+        for (NSString *name in list) {
+            [sh addAction:[UIAlertAction actionWithTitle:[@"🗑  " stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(id _) {
+                [ws _confirm:[NSString stringWithFormat:@"Xoá %@?", name] text:@"Thư mục đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được."
+                      button:@"Xoá" destructive:YES then:^{
+                    if (store.isClient) {
+                        [store sendCommand:@{ @"op": @"deleteScript", @"name": name }];   // SpringBoard xoá bản gốc
+                        [[NSFileManager defaultManager] removeItemAtPath:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name] error:nil];
+                    } else [MVScriptRunner deleteScript:name];
+                    [ws _message:@"Script" text:[@"🗑 Đã xoá " stringByAppendingString:name]];
+                }];
+            }]];
+        }
+        [sh addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+        sh.popoverPresentationController.sourceView = source ?: self.view;
+        [self presentViewController:sh animated:YES completion:nil];
+        return;
+    }
 
     if ([a isEqualToString:@"copyDeviceCode:"]) {
         NSString *code = [_values[@"deviceCode"] isKindOfClass:NSString.class] ? _values[@"deviceCode"] : nil;

@@ -388,6 +388,36 @@ static id MVPrefValue(NSString *key) {
     [self presentViewController:p animated:YES completion:nil];
 }
 
+// "Script đã thêm · xem / xoá…": danh sách do SpringBoard ghi vào pref scriptList
+- (void)manageScripts:(PSSpecifier *)spec {
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    id v = MVPrefValue(@"scriptList");
+    NSArray *list = [v isKindOfClass:NSArray.class] ? v : @[];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Script đã thêm"
+        message:list.count ? [NSString stringWithFormat:@"%lu script · chạm 1 script để xoá", (unsigned long)list.count] : @"Chưa có script nào (hoặc respring để cập nhật danh sách)."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    for (NSString *name in list) {
+        if (![name isKindOfClass:NSString.class]) continue;
+        [a addAction:[UIAlertAction actionWithTitle:[@"🗑  " stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(id _) {
+            UIAlertController *c = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %@?", name]
+                message:@"Thư mục đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được." preferredStyle:UIAlertControllerStyleAlert];
+            [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+            [c addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+                CFPreferencesSetAppValue(CFSTR("scriptDeleteName"), (__bridge CFStringRef)name, (__bridge CFStringRef)kMVPrefsDomain);
+                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                [ws _showProgress:@"Đang xoá script"];
+                notify_post(kMVNotifyScriptDelete);
+            }]];
+            [ws presentViewController:c animated:YES completion:nil];
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // "Khôi phục từ file…"
 - (void)restoreFromFile:(PSSpecifier *)spec {
     _pickingScript = NO;
@@ -456,7 +486,7 @@ static id MVPrefValue(NSString *key) {
     if ([name isEqualToString:@kMVNotifyScriptImportDone]) {
         NSString *r = MVPrefValue(@"scriptImportResult") ?: @"Xong.";
         [self _hideProgressThen:^{
-            [self _toast:@"Script" message:[r hasPrefix:@"✅"]
+            [self _toast:@"Script" message:[r hasPrefix:@"✅"] && ![r hasPrefix:@"🗑"]
                 ? [r stringByAppendingString:@"\n\nGiờ mở bảng CopyHTPN → nhấn giữ thư mục (VD: NGUYÊN CĂN) → Script khi dán → chọn script này."] : r];
         }];
         return;

@@ -5029,6 +5029,16 @@
 			<string>tools</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>manageScripts:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Script đã thêm · xem / xoá…</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>

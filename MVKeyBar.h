@@ -4,7 +4,8 @@
 // Chạy trong app (không chạy trong SpringBoard).
 @interface MVKeyBar : NSObject
 + (void)start;
-+ (NSString *)scriptNameForText:(NSString *)t;           // script CC (chung cư / căn hộ) hoặc NC, nil = chưa có                                         // gọi 1 lần trong %ctor của app
++ (NSString *)scriptNameForText:(NSString *)t;
++ (BOOL)textLooksCC:(NSString *)t folder:(MVFolder *)f;    // tin chung cư? (theo tên thư mục trước, rồi theo chữ)           // script CC (chung cư / căn hộ) hoặc NC, nil = chưa có                                         // gọi 1 lần trong %ctor của app
 + (void)setEnabled:(BOOL)on;
 + (BOOL)isActive;                                     // đang chạy trong app này + đang bật
 + (CGFloat)barHeight;

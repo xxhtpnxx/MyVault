@@ -115,6 +115,7 @@
     [_gatherUIDs removeAllObjects];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [MVToast showCopyText:[NSString stringWithFormat:@"✨ %@ · %@", cc ? @"CC" : @"NC", name] images:0];   // biết chắc script nào vừa chạy
     [self _closePasting:YES];
 }
 
@@ -141,7 +142,13 @@
 - (void)_pasteScriptTapped {
     MVItem *t = nil, *p = nil;
     if (![self _gatherScriptPair:&t image:&p]) return;
-    NSString *name = [MVScriptRunner scriptForItem:t] ?: [MVKeyBar scriptNameForText:t.text];   // script của thư mục, không có thì CC / NC
+    NSString *name = [MVScriptRunner scriptForItem:t];              // script gắn cho thư mục của tin
+    BOOL cc = NO;
+    if (!name) {                                                   // không có: nút CC / NC, đoán theo thư mục rồi theo chữ
+        [MVAppHost prepareScripts];
+        cc = [MVKeyBar textLooksCC:t.text folder:t.folderID ? [[MVStore shared] folderWithID:t.folderID] : nil];
+        name = [MVScriptRunner buttonScript:cc] ?: [MVKeyBar scriptNameForText:t.text];
+    }
     NSString *err = nil;
     NSString *out = name ? [MVScriptRunner run:name input:t.text error:&err] : nil;
     if (!out.length) {

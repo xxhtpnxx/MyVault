@@ -1018,12 +1018,32 @@ static NSString *gSnippetsSB;
     UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
     if (all) [ti replaceRange:all withText:@""];
 }
+static NSString *MVFold(NSString *s) {
+    s = [s.precomposedStringWithCanonicalMapping.lowercaseString stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil];
+    return [s stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+}
+
++ (BOOL)textLooksCC:(NSString *)t folder:(MVFolder *)folder {
+    // 1) Thư mục (và thư mục cha) tên "Chung cư" / "CC…" hay "Nguyên căn" / "NC…" → theo thư mục
+    MVStore *st = [MVStore shared];
+    for (MVFolder *f = folder; f; f = f.parentID ? [st folderWithID:f.parentID] : nil) {
+        NSString *n = [NSString stringWithFormat:@" %@ ", [[MVFold(f.name ?: @"") componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@" "]];
+        if ([n containsString:@"chung cu"] || [n containsString:@" cc "] || [n containsString:@" ccmn "] || [n containsString:@"can ho"]) return YES;
+        if ([n containsString:@"nguyen can"] || [n containsString:@" nc "]) return NO;
+        if (!f.parentID) break;
+    }
+    // 2) Theo chữ trong tin (đã bỏ dấu): chung cư, căn hộ, toà, tower, mã căn kiểu 22.x / 34.18C …
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:
+        @"chung\\s*cu|can\\s*ho|chcc|\\bcc\\b|ccmn|studio|duplex|penthouse|officetel|\\bto[a]\\s|tower|complex|residence|(^|\\s)\\d{1,2}\\.(x|\\d{1,2}[a-z]?)\\b"
+                                                             options:NSRegularExpressionCaseInsensitive error:nil];
+    NSString *f = MVFold(t ?: @"");
+    return f.length && [re firstMatchInString:f options:0 range:NSMakeRange(0, f.length)] != nil;
+}
+
 + (NSString *)scriptNameForText:(NSString *)t {
     [MVAppHost prepareScripts];
-    static NSRegularExpression *re;
-    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bcc\\b|studio|duplex|penthouse|officetel"
-                                                             options:NSRegularExpressionCaseInsensitive error:nil];
-    BOOL cc = t.length && [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)] != nil;
+    BOOL cc = [self textLooksCC:t folder:nil];
     return [MVScriptRunner buttonScript:cc] ?: (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]] : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
 }
 
@@ -1031,11 +1051,7 @@ static NSString *gSnippetsSB;
 + (void)runScriptAuto {
     NSString *t = [self _fieldText:NULL input:NULL];
     if (![t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) t = [UIPasteboard generalPasteboard].string ?: @"";
-    static NSRegularExpression *re;
-    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"chung\\s*c[ưu]|căn\\s*hộ|can\\s*ho|chcc|\\bcc\\b|studio|duplex|penthouse|officetel"
-                                                             options:NSRegularExpressionCaseInsensitive error:nil];
-    BOOL cc = t.length && [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)] != nil;
-    [self _runScript:cc];
+    [self _runScript:[self textLooksCC:t folder:nil]];
 }
 
 + (void)performAction:(NSString *)act {

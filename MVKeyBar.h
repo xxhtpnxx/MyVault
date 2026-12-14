@@ -2,6 +2,7 @@
 
 // Thanh nút nằm ngay trên bàn phím (thay SquidExtender): Lịch sử, Thích, Kho, Dán, All, S.Chép, CC, NC, Ẩn.
 // Chạy trong app (không chạy trong SpringBoard).
+@class MVFolder;
 @interface MVKeyBar : NSObject
 + (void)start;
 + (NSString *)scriptNameForText:(NSString *)t;

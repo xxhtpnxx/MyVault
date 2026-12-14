@@ -72,7 +72,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD" };
     return d[a] ?: @"";
 }
 

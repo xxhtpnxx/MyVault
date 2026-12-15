@@ -130,6 +130,15 @@ static NSMutableDictionary<NSString *, NSArray *> *MVExported(void) {
     return root;
 }
 
++ (void)dropClientThumbsForUID:(NSString *)uid count:(NSUInteger)n {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *home in MVHomes().allValues) {
+        NSString *td = [home stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/thumbs"];
+        for (NSUInteger k = 0; k < MAX((NSUInteger)1, n); k++)
+            [fm removeItemAtPath:[td stringByAppendingPathComponent:k ? [NSString stringWithFormat:@"%@-%lu.jpg", uid, (unsigned long)k] : [uid stringByAppendingString:@".jpg"]] error:nil];
+    }
+}
+
 + (void)syncScriptsToAllApps {
     NSFileManager *fm = [NSFileManager defaultManager];
     for (NSString *home in MVHomes().allValues) {

@@ -127,6 +127,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 + (NSString *)clientRoot;
 + (void)log:(NSString *)format, ... NS_FORMAT_FUNCTION(1,2);   // debug log (SpringBoard: data folder, app: its tmp)
 - (void)sendStateSync;                                       // app: full folder list + where each favourite is                                    // app side: <tmp>/CopyHTPN
+- (void)touchItemsForRefresh;                                // lưu + báo bảng vẽ lại (ảnh trong tin vừa đổi)
 - (void)sendCommand:(NSDictionary *)cmd;                     // app side: queue a command for SpringBoard
 - (void)setScript:(NSString *)name forFolder:(MVFolder *)folder; // nil = none
 - (void)setColorIndex:(NSInteger)idx forFolder:(MVFolder *)folder;  // -1 = automatic

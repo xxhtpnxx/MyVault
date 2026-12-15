@@ -1,6 +1,7 @@
 // Menu nhấn giữ, preview tối, kéo thả tin vào thư mục
 #import "MVCompactCard.h"
 #import "MVPanelController+Private.h"
+#import "MVPhotoEnhance.h"
 #import "MVHopDong.h"
 
 @implementation MVPanelController (Menus)
@@ -268,6 +269,13 @@
             [children addObject:[UIMenu menuWithTitle:@"Thêm" image:[UIImage systemImageNamed:@"ellipsis.circle"]
                                            identifier:nil options:0 children:more]];
             if (item.imageCount) {
+                [children addObject:[UIMenu menuWithTitle:@"✨ Làm sáng ảnh" image:nil identifier:nil options:0 children:@[
+                    [UIAction actionWithTitle:@"✨ Làm sáng (xem trước)…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentForItems:@[ item ] from:ws]; }],
+                    [UIAction actionWithTitle:@"↩ Lấy lại ảnh gốc" image:nil identifier:nil handler:^(id _) {
+                        MVStore *st = [MVStore shared];
+                        if (st.isClient) [st sendCommand:@{ @"op": @"unenhance", @"uid": item.uid }];
+                        else [MVPhotoEnhance restoreItemUID:item.uid];
+                    }]]]];
                 [children addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"Tải %lu ảnh về máy", (unsigned long)item.imageCount]
                     image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil
                     handler:^(id _) { [[MVStore shared] savePhotosOfItems:@[ item ] indexes:@[ NSNull.null ]]; }]];

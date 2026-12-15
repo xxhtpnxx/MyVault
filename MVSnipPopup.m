@@ -2,6 +2,7 @@
 #import "MVKeyBar.h"
 #import "MVShared.h"
 #import "MVSettingsController.h"
+#import "MVStore.h"
 
 // cài đặt: trong app đọc settings.plist (SpringBoard chép sang), trong SpringBoard đọc thẳng
 static id MVSPPref(NSString *key) {
@@ -48,6 +49,7 @@ static __weak UITextView *gSPEditView;
 @implementation MVSnipPopup
 
 + (void)dismiss {
+    [MVStore log:@"[câu mẫu] đóng bảng (đang sửa=%d)", (int)(gSPEdit != -2)];
     if (gSPEdit != -2) { gSPEdit = -2; gSPEditText = nil; gSPAdding = NO; [gSPPrevResponder becomeFirstResponder]; }
     if (gSPSorting) { gSPSorting = NO; [MVKeyBar saveSnippets:gSPList forKey:gSPKey]; }
     UIView *b = gMVSPBackdrop;
@@ -369,6 +371,18 @@ static __weak UITextView *gSPEditView;
     dispatch_once(&once, ^{
         [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *x) { if (!gSPAdding) [MVSnipPopup dismiss]; }];
+        // giữ chữ đang gõ trong ô Thêm / Sửa (để dựng lại được)
+        [NSNotificationCenter.defaultCenter addObserverForName:UITextViewTextDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(NSNotification *x) { if (x.object && x.object == gSPEditView) gSPEditText = gSPEditView.text; }];
+        // mở L.Sử / Thích khi đang ở ô Thêm / Sửa: bảng CopyHTPN đóng thì gắn bàn phím lại vào ô này để dán vào
+        [NSNotificationCenter.defaultCenter addObserverForName:@"MVAppHostDidClose" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *x) {
+            if (gSPEdit == -2) return;
+            UITextView *tv = gSPEditView;
+            [MVStore log:@"[câu mẫu] bảng CopyHTPN đóng, ô sửa %@", tv ? @"còn" : @"mất → dựng lại"];
+            if (!tv || !gMVSPBackdrop) { [MVSnipPopup _build:NO]; return; }
+            gMVSPBackdrop.hidden = NO;
+            if (!tv.isFirstResponder) [tv becomeFirstResponder];
+        }];
     });
 }
 

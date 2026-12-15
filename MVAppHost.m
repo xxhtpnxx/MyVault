@@ -339,6 +339,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     UIResponder *r = gSavedResponder;
     if (r && !r.isFirstResponder && [r canBecomeFirstResponder]) [r becomeFirstResponder];
     notify_post(kMVNotifyClosed);
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"MVAppHostDidClose" object:nil];   // bảng câu mẫu đang sửa: gắn lại bàn phím
 }
 
 @end

@@ -5,7 +5,8 @@ static NSString *const kSendScriptKey = @"MVSendScript";
 
 BOOL MVSendScriptApp(void) {
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
-    return [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"];
+    return [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"]
+        || [bid isEqualToString:@"com.facebook.Facebook"];
 }
 
 BOOL MVSendScriptOn(void) {
@@ -60,7 +61,7 @@ static void MVSendToast(NSString *msg) {
 }
 
 void MVSendScriptToggle(void) {
-    if (!MVSendScriptApp()) { MVSendToast(@"Script khi gửi chỉ dùng trong Messenger / Zalo"); return; }
+    if (!MVSendScriptApp()) { MVSendToast(@"Script khi gửi chỉ dùng trong Messenger / Zalo / Facebook"); return; }
     BOOL on = !MVSendScriptOn();
     [NSUserDefaults.standardUserDefaults setBool:on forKey:kSendScriptKey];
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];

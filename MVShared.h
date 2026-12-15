@@ -419,7 +419,8 @@ static inline UIImage *MVSwatch(NSString *hex) {
 // "Gửi căn": nhấn giữ để bật chạy script khi gửi (MVSendScript.m, Messenger / Zalo nhớ riêng) -> icon cuộn giấy
 static inline NSString *MVSendIcon(void) {
     NSString *bid = NSBundle.mainBundle.bundleIdentifier;
-    BOOL app = [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"];
+    BOOL app = [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"]
+            || [bid isEqualToString:@"com.facebook.Facebook"];
     if (app && [NSUserDefaults.standardUserDefaults boolForKey:@"MVSendScript"])
         return [UIImage systemImageNamed:@"scroll.fill"] ? @"scroll.fill" : @"wand.and.stars";
     return @"paperplane.circle.fill";

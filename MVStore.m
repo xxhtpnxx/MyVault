@@ -552,14 +552,14 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         [MVScriptRunner publishList];
     }
     else if ([op isEqualToString:@"purge"])       { [self _purge:[c[@"fav"] boolValue] days:[c[@"days"] integerValue]]; }
-    else if ([op isEqualToString:@"enhance"])     {   // ✨ Làm sáng ảnh (MVPhotoEnhance.m)
+    else if ([op isEqualToString:@"enhance"])     {   // ✨ Làm sáng / làm nét / chuẩn Facebook (MVPhotoEnhance.m)
         NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : @[];
-        [MVPhotoEnhance enhanceItemUIDs:uids level:[c[@"level"] integerValue] only:c[@"idx"] done:^(NSUInteger n) {
-            [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n]];
-        }];
+        NSDictionary *o = [c[@"opts"] isKindOfClass:NSDictionary.class] ? c[@"opts"] : MVPEOptionsFromLevel([c[@"level"] integerValue]);
+        [MVPhotoEnhance enhanceItemUIDs:uids options:o only:c[@"idx"] done:^(NSUInteger n) { MVPEReportDone(o, n); }];
     }
-    else if ([op isEqualToString:@"enhanceAllFav"]) {   // ✨ tất cả Yêu thích, bỏ qua tin đã làm sáng
-        [MVPhotoEnhance enhanceAllFavoritesLevel:[c[@"level"] integerValue] done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
+    else if ([op isEqualToString:@"enhanceAllFav"]) {   // ✨ tất cả Yêu thích, bỏ qua tin đã làm
+        NSDictionary *o = [c[@"opts"] isKindOfClass:NSDictionary.class] ? c[@"opts"] : MVPEOptionsFromLevel([c[@"level"] integerValue]);
+        [MVPhotoEnhance enhanceAllFavoritesOptions:o done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
     }
     else if ([op isEqualToString:@"unenhanceAll"]) {    // ↩ lấy lại ảnh gốc tất cả
         [MVPhotoEnhance restoreAllDone:^(NSUInteger n, NSUInteger it) { MVPEReportRestore(n, it); }];

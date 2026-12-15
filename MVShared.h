@@ -422,7 +422,10 @@ static inline NSString *MVSendIcon(void) {
     BOOL app = [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"]
             || [bid isEqualToString:@"com.facebook.Facebook"];
     if (app && [NSUserDefaults.standardUserDefaults boolForKey:@"MVSendScript"])
-        return [UIImage systemImageNamed:@"scroll.fill"] ? @"scroll.fill" : @"wand.and.stars";
+    {   // KHÔNG gọi UIKit ở đây: hàm này chạy cả lúc dyld nạp tweak (đọc thứ tự nút) -> app treo lúc mở (0x8BADF00D)
+        if (@available(iOS 15.0, *)) return @"scroll.fill";
+        return @"wand.and.stars";
+    }
     return @"paperplane.circle.fill";
 }
 // Thanh nút trên bàn phím: mọi nút có thể chọn (tên, biểu tượng, mã). Thứ tự & số nút: cài đặt "keyBarOrder"

@@ -4,6 +4,19 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Sửa Facebook / app treo lúc mở (v1.0.0 beta 317)
+- Icon nút "Gửi căn" (beta 311) gọi UIKit ngay lúc dyld nạp tweak (khi đọc thứ tự nút bàn phím) -> app treo ở màn hình chờ (0x8BADF00D). Giờ chỉ đọc tên icon, không đụng UIKit
+
+### ✨ Làm nét ảnh (v1.0.0 beta 317)
+- Bảng ✨ (nhấn giữ tin ảnh › Làm sáng, nút ✨ trên thẻ, ☰ Thích › làm cả thư mục) thêm: **Làm sáng** Tắt / Nhẹ / Vừa / Mạnh · công tắc **Làm nét** (Nhẹ / Vừa / Mạnh) · **Khử nhiễu trước khi làm nét** · **Chuẩn đăng Facebook**; xem trước Trước / Sau ngay khi đổi, nhớ lựa chọn lần trước
+- Làm nét chỉ trên độ sáng (CISharpenLuminance) nên viền không lem màu; chạy trên máy, gần như tức thì
+- Khử nhiễu (CINoiseReduction) chạy trước khi làm nét, cho ảnh phòng tối / vừa làm sáng bị nổi hạt
+- Chuẩn Facebook: ảnh lớn hơn 2048px thu về đúng 2048px (Lanczos) rồi làm nét nhẹ sau khi thu, để FB không nén lại làm mờ
+- Thứ tự: làm sáng → khử nhiễu → thu 2048px → làm nét. Ảnh gốc vẫn giữ 30 ngày (↩ Lấy lại ảnh gốc); làm lại luôn làm từ ảnh gốc
+
+### Gửi căn: báo rõ khi không chạy được script (v1.0.0 beta 317)
+- Công tắc script đang bật mà căn không chạy được script: hiện câu báo lý do (thư mục chưa gắn script, không thấy file script trong app, script lỗi) rồi gửi bản gốc; ghi vào nhật ký lỗi để dò
+
 ### Gửi căn: công tắc chạy script, thông báo hiện đúng câu (v1.0.0 beta 314)
 - Nút **Gửi căn** trên bàn phím (thanh trên và chân bàn phím): **nhấn giữ** để bật / tắt chạy "Script khi dán" của thư mục khi gửi. Chạm thường vẫn mở bảng chọn căn
 - Bật: icon đổi thành cuộn giấy, mỗi căn gửi đi là một bản random mới từ script của thư mục căn đó (thư mục chưa gắn script hoặc script lỗi thì gửi bản gốc). Tắt: icon máy bay giấy, gửi bản gốc như cũ

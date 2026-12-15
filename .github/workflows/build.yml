@@ -46,6 +46,13 @@ jobs:
         run: |
           DEB=$(ls packages/*.deb | tail -1)
           VER=$(grep '^Version:' control | cut -d' ' -f2)
+          # nhánh thử (không phải main): đưa lên bản "thu-nghiem", không ghi đè bản "latest" đang dùng
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then
+            gh release delete thu-nghiem --yes --cleanup-tag || true
+            gh release create thu-nghiem "$DEB#CopyHTPN-thu-nghiem.deb" --title "CopyHTPN $VER (thử nghiệm · ${GITHUB_REF_NAME})" \
+              --notes "Bản thử từ nhánh ${GITHUB_REF_NAME}, chưa gộp vào main." --prerelease --target "${GITHUB_SHA}"
+            exit 0
+          fi
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest "$DEB#CopyHTPN-latest.deb" --title "CopyHTPN $VER (bản mới nhất)" \
             --notes "Tải file .deb bên dưới, mở bằng Sileo / Filza để cài." --latest

@@ -749,7 +749,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
         b.tag = k;
         if (k >= 4) {                                           // ⬇︎ Tải về · ✨ Làm sáng: ô vuông chỉ có icon
             [b.widthAnchor constraintEqualToAnchor:b.heightAnchor multiplier:1.15].active = YES;
-            b.accessibilityLabel = k == 4 ? @"Tải ảnh về máy" : @"Làm sáng ảnh";
+            b.accessibilityLabel = k == 4 ? @"Tải ảnh về máy" : @"Làm sáng / làm nét ảnh";
         }
         NSLayoutConstraint *h = [b.heightAnchor constraintEqualToConstant:gCCAct];
         h.active = YES;

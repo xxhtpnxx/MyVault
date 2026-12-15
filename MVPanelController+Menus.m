@@ -269,8 +269,8 @@
             [children addObject:[UIMenu menuWithTitle:@"Thêm" image:[UIImage systemImageNamed:@"ellipsis.circle"]
                                            identifier:nil options:0 children:more]];
             if (item.imageCount) {
-                [children addObject:[UIMenu menuWithTitle:@"✨ Làm sáng ảnh" image:nil identifier:nil options:0 children:@[
-                    [UIAction actionWithTitle:@"✨ Làm sáng (xem trước)…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentForItems:@[ item ] from:ws]; }],
+                [children addObject:[UIMenu menuWithTitle:@"✨ Làm sáng / làm nét" image:nil identifier:nil options:0 children:@[
+                    [UIAction actionWithTitle:@"✨ Làm sáng / làm nét (xem trước)…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentForItems:@[ item ] from:ws]; }],
                     [UIAction actionWithTitle:@"↩ Lấy lại ảnh gốc" image:nil identifier:nil handler:^(id _) {
                         MVStore *st = [MVStore shared];
                         if (st.isClient) [st sendCommand:@{ @"op": @"unenhance", @"uid": item.uid }];

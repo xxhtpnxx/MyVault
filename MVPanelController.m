@@ -784,8 +784,8 @@ NSMutableSet<NSString *> *MVExpanded(void) {
     return [UIMenu menuWithTitle:@"" children:@[[UIMenu menuWithTitle:@"" image:nil identifier:nil
                 options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems,
                     [UIAction actionWithTitle:@"⚡ Gộp tất cả ngay (báo chỗ lỗi)" image:nil identifier:nil handler:^(id _) { [ws _compactMergeAllNow]; }],
-                    [UIAction actionWithTitle:@"✨ Làm sáng ảnh cả thư mục…" image:nil identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; if (s) [MVPhotoEnhance presentForItems:s->_data from:s]; }],
-                    [UIAction actionWithTitle:@"✨ Làm sáng ảnh tất cả Yêu thích…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentAllFavoritesFrom:ws]; }],
+                    [UIAction actionWithTitle:@"✨ Làm sáng / làm nét cả thư mục…" image:nil identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; if (s) [MVPhotoEnhance presentForItems:s->_data from:s]; }],
+                    [UIAction actionWithTitle:@"✨ Làm sáng / làm nét tất cả Yêu thích…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentAllFavoritesFrom:ws]; }],
                     [UIAction actionWithTitle:@"↩ Lấy lại ảnh gốc tất cả (đã làm sáng)…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance confirmRestoreAllFrom:ws]; }],
                     [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh (xem trước)…" image:nil identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }],
                     pairs,

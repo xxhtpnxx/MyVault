@@ -758,6 +758,13 @@ static MVItem *MVTextOnly(MVItem *text) {
     c.onAction = ^(MVCompactAction act, UIView *src) {
         __strong typeof(ws) s = ws;
         if (!s) return;
+        if (act == MVCompactActionDownload && (mode == 3 || mode == 4)) {   // ⬇︎ khi đang xem tin / phần chữ: tải hết ảnh của căn
+            MVItem *pi = photos.imageCount ? photos : (i.imageCount ? i : nil);
+            if (!pi) { [MVToast showCopyText:@"Tin này không có ảnh để tải" images:0]; return; }
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [[MVStore shared] savePhotosOfItems:@[ pi ] indexes:@[ NSNull.null ]];
+            return;
+        }
         if (mode == 4) {                                   // xem toàn bộ: Dán tin · Sao chép · Sửa · Thu gọn
             [s _compactViewAction:act item:i key:key from:src];
             return;

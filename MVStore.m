@@ -304,13 +304,22 @@ void MVSmartPaste(NSString *text) {
     [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
 }
 
+// Chép chữ vào bộ nhớ tạm. Trong Facebook kèm bản RTF (có định dạng, như chép từ Ghi chú):
+// ô viết bài FB bản mới đang kẹt chữ đậm chỉ nhận chữ có định dạng
+static void MVSetPasteboardText(NSString *t) {
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) { pb.string = t; return; }
+    NSAttributedString *as = [[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:17] }];
+    NSData *rtf = [as dataFromRange:NSMakeRange(0, as.length) documentAttributes:@{ NSDocumentTypeDocumentAttribute: NSRTFTextDocumentType } error:nil];
+    pb.items = rtf ? @[ @{ @"public.utf8-plain-text": t, @"public.rtf": rtf } ] : @[ @{ @"public.utf8-plain-text": t } ];
+}
+
 - (void)pasteLocally:(MVItem *)item text:(NSString *)text {
     if (!gClient || !item) return;
     NSString *t = text ?: item.text ?: @"";
     // tell SpringBoard first, so it doesn't record this clipboard change as a new copy
     [self _send:@{ @"op": @"selfCopy", @"uid": item.uid, @"text": t }];
-    UIPasteboard *pb = [UIPasteboard generalPasteboard];
-    pb.string = t;
+    MVSetPasteboardText(t);
     item.date = [NSDate date];
     dispatch_async(dispatch_get_main_queue(), ^{ MVSmartPaste(t); });
 }
@@ -1309,6 +1318,15 @@ static NSData *MVFreshJPEG(NSData *src) {
 
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override {
     if (gClient) {
+        // Facebook: tin chữ thì chép ngay trong app (kèm bản có định dạng), báo SpringBoard đừng ghi lại
+        if (!item.isBundle && item.type != MVItemTypeImage && (override ?: item.text).length
+            && [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) {
+            NSString *t = override ?: item.text;
+            [self _send:@{ @"op": @"selfCopy", @"uid": item.uid, @"text": t }];
+            MVSetPasteboardText(t);
+            item.date = [NSDate date];
+            return;
+        }
         NSMutableDictionary *c = [@{ @"op": @"copy", @"uid": item.uid } mutableCopy];
         if (override) c[@"text"] = override;
         [self _send:c]; return;

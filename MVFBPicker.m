@@ -1697,13 +1697,34 @@ static NSString *MVResponderText(UIResponder *r) {
     if (!gSendFromKey) return nil;
     // công tắc đang bật mà không chạy được script: báo rõ lý do (gửi bản gốc)
     if (!f) { [MVToast showMessage:@"Căn này không nằm trong thư mục nào → gửi bản gốc"]; return nil; }
-    if (!name) { [MVToast showMessage:[NSString stringWithFormat:@"Thư mục “%@” chưa gắn Script khi dán → gửi bản gốc", f.name]]; return nil; }
+    NSString *err = nil, *out = nil;
+    if (!name) {
+        // thư mục (và nhóm cha) chưa gắn script: dùng script của nút CC / NC trên bàn phím theo tên thư mục
+        // ("CC - …" / nhóm CHUNG CƯ → nút CC · "NC - …" / nhóm NGUYÊN CĂN → nút NC)
+        int kind = 0;   // 1 CC · 2 NC
+        for (MVFolder *x = f; x && !kind; x = x.parentID ? [st folderWithID:x.parentID] : nil) {
+            NSString *n = [[x.name stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSCaseInsensitiveSearch locale:nil]
+                           stringByReplacingOccurrencesOfString:@"đ" withString:@"d"].uppercaseString;
+            n = [n stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if ([n hasPrefix:@"CC"] || [n containsString:@"CHUNG CU"]) kind = 1;
+            else if ([n hasPrefix:@"NC"] || [n containsString:@"NGUYEN CAN"]) kind = 2;
+        }
+        NSString *btn = kind ? [MVScriptRunner buttonScript:kind == 1] : nil;
+        [MVStore log:@"gửi căn + script: thư mục chưa gắn script, nút %@ = %@", kind == 1 ? @"CC" : kind == 2 ? @"NC" : @"-", btn ?: @"-"];
+        if (!btn) {
+            [MVToast showMessage:[NSString stringWithFormat:@"Thư mục “%@” chưa gắn Script khi dán (nút %@ cũng chưa chọn script) → gửi bản gốc",
+                                  f.name, kind == 1 ? @"CC" : kind == 2 ? @"NC" : @"CC / NC"]];
+            return nil;
+        }
+        out = [MVScriptRunner run:btn input:text.text error:&err];
+        if (!out.length) { [MVToast showMessage:[@"Script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]]; return nil; }
+        return out;
+    }
     if (![MVScriptRunner scriptForItem:text]) {
         [MVToast showMessage:[NSString stringWithFormat:@"Không thấy file script “%@” trong app này. Mở bảng CopyHTPN 1 lần rồi thử lại", name]];
         return nil;
     }
-    NSString *err = nil;
-    NSString *out = [MVScriptRunner freshOutputForItem:text error:&err];
+    out = [MVScriptRunner freshOutputForItem:text error:&err];
     if (!out.length) { [MVToast showMessage:[@"Script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]]; return nil; }
     [MVScriptRunner recordOutput:out forItemUID:text.uid];   // căn sau / lần sau ra bản khác
     return out;

@@ -4,6 +4,9 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Gửi căn + script: dùng script nút CC / NC (v1.0.0 beta 318)
+- Công tắc script bật mà thư mục (và nhóm cha) chưa gắn "Script khi dán": tự dùng script của nút **CC** / **NC** trên bàn phím theo tên thư mục ("CC - …" / nhóm CHUNG CƯ → CC · "NC - …" / nhóm NGUYÊN CĂN → NC). Chưa chọn script cho nút đó thì báo rồi gửi bản gốc
+
 ### Sửa Facebook / app treo lúc mở (v1.0.0 beta 317)
 - Icon nút "Gửi căn" (beta 311) gọi UIKit ngay lúc dyld nạp tweak (khi đọc thứ tự nút bàn phím) -> app treo ở màn hình chờ (0x8BADF00D). Giờ chỉ đọc tên icon, không đụng UIKit
 

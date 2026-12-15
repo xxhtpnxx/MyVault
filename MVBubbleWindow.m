@@ -71,6 +71,7 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     [_bubble setImage:[UIImage systemImageNamed:@"doc.on.clipboard"] forState:UIControlStateNormal];
     [_bubble addTarget:self action:@selector(showPanel) forControlEvents:UIControlEventTouchUpInside];
     [_bubble addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_drag:)]];
+    _bubble.hidden = YES;   // chờ đọc cài đặt "Hiện bong bóng nổi" rồi mới hiện (tránh hiện thoáng qua sau respring)
     [root.view addSubview:_bubble];
 
     self.hidden = NO;

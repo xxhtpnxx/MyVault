@@ -1,5 +1,6 @@
 #import "MVPhotoEnhance.h"
 #import <CoreImage/CoreImage.h>
+#import <ImageIO/ImageIO.h>
 #import "MVStore.h"
 #import "MVSnapshot.h"
 #import "MVToast.h"
@@ -20,7 +21,8 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
         if (f.outputImage) ci = f.outputImage;
     }
     // 2) thêm theo mức: sáng hơn, kéo vùng tối, màu tươi (ảnh nhà / phòng thường chụp thiếu sáng)
-    double ev[] = { 0, 0.12, 0.25, 0.4 }, sh[] = { 0, 0.25, 0.4, 0.6 }, vib[] = { 0, 0.12, 0.22, 0.32 };
+    // mức nhẹ tay hơn: kéo vùng tối mạnh làm nổi hạt / nhoè ảnh
+    double ev[] = { 0, 0.08, 0.18, 0.3 }, sh[] = { 0, 0.12, 0.22, 0.35 }, vib[] = { 0, 0.10, 0.18, 0.26 };
     CIFilter *e = [CIFilter filterWithName:@"CIExposureAdjust"];
     [e setValue:ci forKey:kCIInputImageKey]; [e setValue:@(ev[level]) forKey:kCIInputEVKey];
     if (e.outputImage) ci = e.outputImage;
@@ -52,12 +54,19 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
     CIImage *ci = [CIImage imageWithContentsOfURL:[NSURL fileURLWithPath:path] options:@{ kCIImageApplyOrientationProperty: @YES }];
     if (!ci) return nil;
     CGRect ext = ci.extent;
-    CIImage *out = MVPEApply(ci, level);
-    CGImageRef cg = [MVPECtx() createCGImage:out fromRect:ext];
-    if (!cg) return nil;
-    NSData *jpg = UIImageJPEGRepresentation([UIImage imageWithCGImage:cg], 0.9);
-    CGImageRelease(cg);
-    return jpg;
+    CIImage *out = [MVPEApply(ci, level) imageByCroppingToRect:ext];
+    // giữ đúng không gian màu của ảnh gốc (P3 của iPhone) — không bị nhạt / bệt màu
+    CGColorSpaceRef cs = ci.colorSpace ?: CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    BOOL own = ci.colorSpace == NULL;
+    NSData *data = nil;
+    if ([path.pathExtension.lowercaseString isEqualToString:@"png"]) {   // ảnh chụp màn hình: không nén mất chất lượng
+        data = [MVPECtx() PNGRepresentationOfImage:out format:kCIFormatRGBA8 colorSpace:cs options:@{}];
+    } else {
+        data = [MVPECtx() JPEGRepresentationOfImage:out colorSpace:cs
+            options:@{ (__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @0.97 }];
+    }
+    if (own) CGColorSpaceRelease(cs);
+    return data;
 }
 
 static NSString *MVPEImageDir(void)  { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"images"]; }
@@ -162,6 +171,28 @@ static void MVPEDropThumbs(MVItem *item) {
     return n;
 }
 
++ (void)restoreAllDone:(void (^)(NSUInteger, NSUInteger))done {
+    NSUInteger photos = 0, items = 0;
+    for (MVItem *i in [MVStore shared].items) {
+        if (!i.imageCount || !MVPEHasBackup(i)) continue;
+        NSUInteger n = [self restoreItemUID:i.uid];
+        if (n) { photos += n; items++; }
+    }
+    if (done) done(photos, items);
+}
+
++ (void)confirmRestoreAllFrom:(UIViewController *)host {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"↩ Lấy lại ảnh gốc tất cả"
+        message:@"Mọi tin đã làm sáng trong 7 ngày qua sẽ trở về ảnh gốc như lúc chép." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lấy lại" style:UIAlertActionStyleDestructive handler:^(id _) {
+        MVStore *st = [MVStore shared];
+        if (st.isClient) [st sendCommand:@{ @"op": @"unenhanceAll" }];
+        else [MVPhotoEnhance restoreAllDone:^(NSUInteger n, NSUInteger it) { MVPEReportRestore(n, it); }];
+    }]];
+    [host presentViewController:a animated:YES completion:nil];
+}
+
 + (void)enhanceAllFavoritesLevel:(NSInteger)level done:(void (^)(NSUInteger, NSUInteger, NSUInteger))done {
     NSMutableArray *uids = [NSMutableArray array];
     NSUInteger skipped = 0;
@@ -179,6 +210,11 @@ void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
                               skipped ? [NSString stringWithFormat:@" · bỏ qua %lu tin đã làm", (unsigned long)skipped] : @""]
                         : [NSString stringWithFormat:@"✨ Tất cả %lu tin ảnh Yêu thích đã được làm sáng rồi", (unsigned long)skipped];
     [MVToast showCopyText:t images:0];
+}
+
+void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
+    [MVToast showCopyText:photos ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc (%lu tin)", (unsigned long)photos, (unsigned long)items]
+                                 : @"Không còn ảnh gốc nào để lấy lại (quá 7 ngày hoặc chưa làm sáng)" images:0];
 }
 
 #pragma mark - Xem trước (bảng)

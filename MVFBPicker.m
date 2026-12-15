@@ -49,6 +49,7 @@ static NSString *MVFBAgo(NSDate *d) {
 }
 
 static __weak UIResponder *gFBResponder;
+static NSString *MVResponderText(UIResponder *r);
 static NSString *gFBReturnFID;   // Quay lại: mở bảng thư mục, xổ sẵn nhóm của thư mục vừa xem
 static BOOL gBatchOpening = NO;
 static BOOL gBatchPick = NO;                        // 🚀 Nhiều bài: chọn căn giống Tự chọn, tích nhiều căn
@@ -112,6 +113,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (void)_showFolder:(MVFolder *)folder;
 + (void)_guard:(NSDictionary *)L then:(void (^)(void))ok;
 + (void)_pasteListing:(NSDictionary *)L folder:(MVFolder *)folder;
++ (void)_pasteText:(NSString *)t item:(MVItem *)item then:(void (^)(void))next;
 + (void)_showRentedIn:(MVFolder *)folder mark:(BOOL)mark;
 + (NSArray<NSDictionary *> *)_allListingsIn:(MVFolder *)folder;
 + (UIViewController *)_topVC;
@@ -1625,28 +1627,70 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     [self _doPaste:text image:img output:out];
 }
 
+// Dán chữ rồi đợi chữ thật sự vào ô gõ (tối đa ~5 giây, chưa thấy thì dán lại 1 lần), xong mới gọi next.
+// Không đọc được nội dung ô (ô lạ) thì đợi cố định 1,5 giây như trước.
++ (void)_pasteText:(NSString *)t item:(MVItem *)item then:(void (^)(void))next {
+    UIResponder *r = gFBResponder;
+    NSUInteger before = MVResponderText(r).length;
+    BOOL readable = MVResponderText(r) != nil;
+    [[MVStore shared] pasteLocally:item text:t];
+    if (!readable) {
+        [MVStore log:@"[FBMagic] ô gõ không đọc được, đợi 1,5s rồi dán ảnh"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), next);
+        return;
+    }
+    NSUInteger want = MIN((NSUInteger)8, MAX((NSUInteger)1, t.length / 2));
+    __block int ticks = 0;
+    __block BOOL retried = NO;
+    [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *timer) {
+        ticks++;
+        NSUInteger now = MVResponderText(gFBResponder ?: r).length;
+        BOOL landed = now >= before + want;
+        if (!landed && !retried && ticks == 12) {                 // 2,4 giây chưa thấy chữ: dán lại
+            retried = YES;
+            [MVStore log:@"[FBMagic] chữ chưa vào ô sau 2,4s → dán lại"];
+            [gFBResponder becomeFirstResponder];
+            [[MVStore shared] pasteLocally:item text:t];
+            return;
+        }
+        if (!landed && ticks < 26) return;
+        [timer invalidate];
+        [MVStore log:@"[FBMagic] chữ %@ sau %.1fs → dán ảnh", landed ? @"đã vào ô" : @"VẪN chưa vào ô", ticks * 0.2];
+        // chữ vừa vào: cho FB xử lý xong rồi mới thay bộ nhớ tạm bằng ảnh
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), next);
+    }];
+}
+
 // Dán chữ trước (ngay trong app), rồi ảnh (SpringBoard chép ảnh -> báo app dán)
 + (void)_doPaste:(MVItem *)text image:(MVItem *)img output:(NSString *)out {
+    // ô gõ cũ (bài vừa đăng) đã biến mất: lấy lại ô đang gõ hiện tại
+    UIResponder *cur = gFBResponder;
+    if (!cur || ([cur isKindOfClass:UIView.class] && !((UIView *)cur).window)) {
+        gFBResponder = nil;
+        [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
+        [MVStore log:@"[FBMagic] ô gõ cũ đã mất → lấy lại: %@", NSStringFromClass([gFBResponder class])];
+    }
     [gFBResponder becomeFirstResponder];
     MVStore *store = [MVStore shared];
     [self _next:^{
         if (!gSendMode) notify_post("com.htpn.fbmagic/picked");     // FBMagic: chờ dán xong rồi tích nhóm
         if (text && img) {
-            [store pasteLocally:text text:out ?: text.text];          // chỉ phần chữ (ảnh lấy từ tin ảnh)
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            // chữ trước; CHỜ chữ vào ô rồi mới đưa ảnh vào bộ nhớ tạm (FB bản mới đọc bộ nhớ tạm chậm khi
+            // vừa đăng bài trước còn đang tải lên → ảnh ghi đè lên chữ trước khi FB kịp đọc → mất chữ)
+            NSString *t = out ?: text.text;
+            [self _pasteText:t item:text then:^{
                 if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
                 [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
                 [store pasteItem:img text:nil];
-            });
+            }];
         } else if (text && text.isBundle && text.imageCount) {
-            [store pasteLocally:text text:out ?: text.text];
             NSMutableArray *idx = [NSMutableArray array];
             for (NSUInteger k = 0; k < text.imageCount; k++) [idx addObject:@(k)];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self _pasteText:(out ?: text.text) item:text then:^{
                 if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"]) gMultiUntil = CFAbsoluteTimeGetCurrent() + 60;
                 [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
                 [store pasteItem:text imageIndexes:idx];               // chỉ phần ảnh của tin gộp
-            });
+            }];
         } else if (text && !text.isBundle) {
             [store pasteLocally:text text:out];
         } else {

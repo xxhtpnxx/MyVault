@@ -11,6 +11,7 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
     MVCompactActionShare,        // Chia sẻ ảnh
     MVCompactActionStamp,        // Đóng dấu
     MVCompactActionPickOrDelete, // mode 1: "Chọn ảnh…" · mode 2: "Xoá k"
+    MVCompactActionDownload,     // ⬇︎ tải ảnh (cả / đã tick) về Thư viện Ảnh
 };
 // mode 3 (chữ): 0 Dán chữ · 1 Sao chép · 2 Sửa · 3 Chia sẻ
 // mode 4 (chạm tin = xem toàn bộ nội dung): 0 Dán tin · 1 Sao chép · 2 Sửa · 3 Thu gọn

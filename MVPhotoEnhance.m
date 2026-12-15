@@ -63,6 +63,32 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
 static NSString *MVPEImageDir(void)  { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"images"]; }
 static NSString *MVPEBackupDir(void) { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"images-goc"]; }
 
+// tin đã làm sáng (giữ mãi, kể cả khi ảnh gốc đã xoá sau 7 ngày) — chỉ SpringBoard ghi
+static NSString *MVPEDonePath(void) { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"enhanced.plist"]; }
+static NSMutableSet<NSString *> *MVPEDone(void) {
+    static NSMutableSet *s;
+    if (!s) { NSArray *a = [NSArray arrayWithContentsOfFile:MVPEDonePath()]; s = [NSMutableSet setWithArray:[a isKindOfClass:NSArray.class] ? a : @[]]; }
+    return s;
+}
+static void MVPEDoneSave(void) { [MVPEDone().allObjects writeToFile:MVPEDonePath() atomically:YES]; }
+static BOOL MVPEHasBackup(MVItem *item) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *name in item.imageNames ?: (item.imageName ? @[ item.imageName ] : @[]))
+        if ([fm fileExistsAtPath:[MVPEBackupDir() stringByAppendingPathComponent:name]]) return YES;
+    return NO;
+}
+static NSArray<MVItem *> *MVPEFavoritePhotoItems(void) {
+    MVStore *st = [MVStore shared];
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVItem *i in st.items) {
+        if (!i.folderID || !i.imageCount) continue;
+        MVFolder *f = [st folderWithID:i.folderID];
+        if (!f || [st isFolderLocked:f]) continue;
+        [out addObject:i];
+    }
+    return out;
+}
+
 static void MVPEPurgeOld(void) {                 // ảnh gốc giữ 7 ngày
     NSFileManager *fm = [NSFileManager defaultManager];
     NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-7 * 86400];
@@ -111,6 +137,8 @@ static void MVPEDropThumbs(MVItem *item) {
             MVPEDropThumbs(item);
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            for (MVItem *i in items) [MVPEDone() addObject:i.uid];
+            MVPEDoneSave();
             [st touchItemsForRefresh];
             if (done) done(n);
         });
@@ -130,12 +158,38 @@ static void MVPEDropThumbs(MVItem *item) {
         if ([fm moveItemAtPath:bak toPath:p error:nil]) n++;
     }
     if (n) { MVPEDropThumbs(item); [[MVStore shared] touchItemsForRefresh]; }
+    if (n && [MVPEDone() containsObject:uid]) { [MVPEDone() removeObject:uid]; MVPEDoneSave(); }
     return n;
+}
+
++ (void)enhanceAllFavoritesLevel:(NSInteger)level done:(void (^)(NSUInteger, NSUInteger, NSUInteger))done {
+    NSMutableArray *uids = [NSMutableArray array];
+    NSUInteger skipped = 0;
+    for (MVItem *i in MVPEFavoritePhotoItems()) {
+        if ([MVPEDone() containsObject:i.uid] || MVPEHasBackup(i)) { skipped++; continue; }
+        [uids addObject:i.uid];
+    }
+    if (!uids.count) { if (done) done(0, 0, skipped); return; }
+    NSUInteger count = uids.count;
+    [self enhanceItemUIDs:uids level:level done:^(NSUInteger n) { if (done) done(n, count, skipped); }];
+}
+
+void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
+    NSString *t = items ? [NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh (%lu tin)%@", (unsigned long)photos, (unsigned long)items,
+                              skipped ? [NSString stringWithFormat:@" · bỏ qua %lu tin đã làm", (unsigned long)skipped] : @""]
+                        : [NSString stringWithFormat:@"✨ Tất cả %lu tin ảnh Yêu thích đã được làm sáng rồi", (unsigned long)skipped];
+    [MVToast showCopyText:t images:0];
 }
 
 #pragma mark - Xem trước (bảng)
 
-+ (void)presentForItems:(NSArray *)items from:(UIViewController *)host {
++ (void)presentAllFavoritesFrom:(UIViewController *)host {
+    [self _present:MVPEFavoritePhotoItems() from:host all:YES];
+}
+
++ (void)presentForItems:(NSArray *)items from:(UIViewController *)host { [self _present:items from:host all:NO]; }
+
++ (void)_present:(NSArray *)items from:(UIViewController *)host all:(BOOL)all {
     NSMutableArray<MVItem *> *list = [NSMutableArray array];
     NSUInteger photos = 0;
     for (MVItem *i in items) if ([i isKindOfClass:MVItem.class] && i.imageCount) { [list addObject:i]; photos += i.imageCount; }
@@ -147,7 +201,8 @@ static void MVPEDropThumbs(MVItem *item) {
     }
     UIViewController *vc = [UIViewController new];
     vc.view.backgroundColor = UIColor.systemBackgroundColor;
-    vc.title = list.count == 1 ? @"✨ Làm sáng ảnh" : [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh · %lu tin", (unsigned long)photos, (unsigned long)list.count];
+    vc.title = all ? [NSString stringWithFormat:@"✨ Tất cả Yêu thích · %lu tin", (unsigned long)list.count]
+             : list.count == 1 ? @"✨ Làm sáng ảnh" : [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh · %lu tin", (unsigned long)photos, (unsigned long)list.count];
     MVStore *st0 = [MVStore shared];
     UIImage *thumb = st0.isClient ? [list.firstObject imageAtIndex:0]                     // trong app: ảnh nhỏ
                                   : [UIImage imageWithContentsOfFile:[st0 thumbnailPathForItem:list.firstObject]];
@@ -166,10 +221,11 @@ static void MVPEDropThumbs(MVItem *item) {
 
     UILabel *note = [UILabel new];
     note.numberOfLines = 0; note.font = [UIFont systemFontOfSize:12]; note.textColor = UIColor.secondaryLabelColor;
-    note.text = @"Ảnh trong tin được thay bằng ảnh đã làm sáng (ảnh trong app Ảnh không đổi). Ảnh gốc giữ 7 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.";
+    note.text = all ? [NSString stringWithFormat:@"Làm sáng ảnh của %lu tin trong mọi thư mục Yêu thích. Tin đã làm sáng trước đó tự bỏ qua, thư mục có khoá PIN không đụng tới. Chạy ngầm, xong sẽ báo.\nẢnh gốc giữ 7 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.", (unsigned long)list.count]
+                    : @"Ảnh trong tin được thay bằng ảnh đã làm sáng (ảnh trong app Ảnh không đổi). Ảnh gốc giữ 7 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.";
 
     UIButton *go = [UIButton buttonWithType:UIButtonTypeSystem];
-    [go setTitle:@"✨ Làm sáng" forState:UIControlStateNormal];
+    [go setTitle:(all ? @"✨ Làm sáng (bỏ qua tin đã làm)" : @"✨ Làm sáng") forState:UIControlStateNormal];
     go.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
     go.backgroundColor = UIColor.systemBlueColor; [go setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     go.layer.cornerRadius = 12;
@@ -179,6 +235,13 @@ static void MVPEDropThumbs(MVItem *item) {
         NSMutableArray *uids = [NSMutableArray array];
         for (MVItem *i in list) [uids addObject:i.uid];
         MVStore *st = [MVStore shared];
+        if (all) {
+            if (st.isClient) [st sendCommand:@{ @"op": @"enhanceAllFav", @"level": @(level) }];
+            else [MVPhotoEnhance enhanceAllFavoritesLevel:level done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
+            [MVToast showCopyText:@"✨ Đang làm sáng ảnh Yêu thích… xong sẽ báo" images:0];
+            [wvc dismissViewControllerAnimated:YES completion:nil];
+            return;
+        }
         if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level) }];
         else [MVPhotoEnhance enhanceItemUIDs:uids level:level done:^(NSUInteger n) {
             [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];

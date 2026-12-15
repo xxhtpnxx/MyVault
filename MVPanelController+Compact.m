@@ -777,6 +777,11 @@ static MVItem *MVTextOnly(MVItem *text) {
                 if (mode == 2) [s _compactSharePhotos:photos indexes:use from:src];
                 else [s _shareItem:photos fromView:src];
                 break;
+            case MVCompactActionDownload:                      // ⬇︎ tải về Thư viện Ảnh (đang chọn ảnh: chỉ ảnh đã chọn)
+                if (!use.count) break;
+                [[UIImpactFeedbackGenerator new] impactOccurred];
+                [[MVStore shared] savePhotosOfItems:@[ photos ] indexes:@[ mode == 2 ? use : NSNull.null ]];
+                break;
             case MVCompactActionStamp:
                 [MVWatermarkController presentForItem:photos from:s];
                 break;

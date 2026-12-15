@@ -11,6 +11,7 @@
                folder:(NSString *)folderName number:(NSInteger)number;
 @property (nonatomic, strong) UIColor *accentColor;
 @property (nonatomic, copy) void (^onShare)(UIView *sourceView);
+@property (nonatomic, copy) void (^onDownload)(void);   // ⬇︎ tải ảnh của thẻ về máy
 @property (nonatomic, copy) void (^onCheck)(void);
 @property (nonatomic, copy) void (^onMove)(NSInteger dir);
 @property (nonatomic, copy) void (^onPhotoTap)(void);   // bấm vùng ảnh = chọn mục ảnh của cặp

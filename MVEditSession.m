@@ -3,6 +3,7 @@
 #import "MVTextPrompt.h"
 #import "MVStore.h"
 #import "MVShared.h"
+#import "MVPanelController.h"
 #import <notify.h>
 
 static MVItem *gItem;            // item being edited in an app
@@ -17,6 +18,31 @@ static BOOL gAcked;
     NSString *bid = [MVStore frontmostBundleID];
 
     // In-app panel, or home screen: the keyboard works here, edit in place
+    // Bảng trong app (Facebook, Zalo…): đóng bảng, mở ô sửa ở cửa sổ riêng — đang sửa vẫn bấm L.Sử / Thích
+    // trên thanh nút được (bảng mở đè lên, chọn tin là dán vào chỗ con trỏ, đóng bảng quay lại ô sửa)
+    if (store.isClient && ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+        NSString *text = item.text ?: @"";
+        __block BOOL shown = NO;
+        __block id obs = nil;
+        void (^open)(void) = ^{
+            if (shown) return;
+            shown = YES;
+            if (obs) { [[NSNotificationCenter defaultCenter] removeObserver:obs]; obs = nil; }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [MVEditorController presentInOwnWindowWithText:text
+                    onSave:^(NSString *t) { [[MVStore shared] updateItem:item text:t]; }
+                    onCancel:nil];
+            });
+        };
+        obs = [[NSNotificationCenter defaultCenter] addObserverForName:@"MVAppHostDidClose" object:nil
+                                                                queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n) { open(); }];
+        UIViewController *root = [presenter isKindOfClass:UINavigationController.class]
+            ? ((UINavigationController *)presenter).viewControllers.firstObject : presenter;
+        if ([root isKindOfClass:MVPanelController.class]) [(MVPanelController *)root closePanel];
+        else open();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), open);   // phòng hờ
+        return;
+    }
     if (store.isClient || !bid || [bid isEqualToString:@"com.apple.springboard"]) {
         MVEditorController *ed = [[MVEditorController alloc] initWithText:item.text];
         ed.onSave = ^(NSString *t) { [store updateItem:item text:t]; };

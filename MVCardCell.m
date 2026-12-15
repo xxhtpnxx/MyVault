@@ -90,7 +90,7 @@ static NSArray<NSString *> *MVCardSpecs(NSString *text) {
     UIView *_thumbBox, *_grid;
     UIImageView *_thumb, *_ph, *_g0, *_g1, *_g2, *_srcIcon;
     UILabel *_count, *_gMore, *_title, *_specLine, *_body, *_folder, *_time, *_cTime;
-    UIButton *_more, *_num, *_check, *_share, *_up, *_down;
+    UIButton *_more, *_num, *_check, *_share, *_dl, *_up, *_down;
     NSLayoutConstraint *_thumbW, *_thumbH, *_g0Part, *_g0Full;
     UITapGestureRecognizer *_tapThumb, *_tapGrid;
     NSString *_uid, *_photoUID;
@@ -274,6 +274,9 @@ static UILabel *MVCardL(CGFloat size, UIFontWeight w, UIColor *c) {
     [_check addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
     _share = MVCardBtn(0x185FA5, 0x85B7EB, 0x071D36, @"square.and.arrow.up");
     [_share addTarget:self action:@selector(_shareTapped) forControlEvents:UIControlEventTouchUpInside];
+    _dl = MVCardBtn(0x0F6E56, 0x5DCAA5, 0x062A22, @"square.and.arrow.down");
+    _dl.accessibilityLabel = @"Tải ảnh về máy";
+    [_dl addTarget:self action:@selector(_dlTapped) forControlEvents:UIControlEventTouchUpInside];
     _up = MVCardBtn(0x534AB7, 0xCECBF6, 0x1A1640, @"chevron.up");
     [_up addTarget:self action:@selector(_upTapped) forControlEvents:UIControlEventTouchUpInside];
     _down = MVCardBtn(0x534AB7, 0xCECBF6, 0x1A1640, @"chevron.down");
@@ -284,7 +287,7 @@ static UILabel *MVCardL(CGFloat size, UIFontWeight w, UIColor *c) {
     _cTime.textAlignment = NSTextAlignmentCenter;
     [_cTime setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [_cTime setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    _actions = [[UIStackView alloc] initWithArrangedSubviews:@[ _num, _check, _share, _cTime, _up, _down ]];
+    _actions = [[UIStackView alloc] initWithArrangedSubviews:@[ _num, _check, _share, _dl, _cTime, _up, _down ]];
     _actions.spacing = 5;
     _actions.alignment = UIStackViewAlignmentCenter;
     [_actions setCustomSpacing:6 afterView:_cTime];
@@ -329,6 +332,7 @@ static UILabel *MVCardL(CGFloat size, UIFontWeight w, UIColor *c) {
 - (void)_photoTapped { if (self.onPhotoTap) self.onPhotoTap(); }
 - (void)_checkTapped { if (self.onCheck) self.onCheck(); }
 - (void)_shareTapped { if (self.onShare) self.onShare(_share); }
+- (void)_dlTapped { if (self.onDownload) self.onDownload(); }
 - (void)_upTapped { if (self.onMove) self.onMove(-1); }
 - (void)_downTapped { if (self.onMove) self.onMove(1); }
 - (void)_moreTapped {
@@ -361,7 +365,7 @@ static UILabel *MVCardL(CGFloat size, UIFontWeight w, UIColor *c) {
 - (void)prepareForReuse {
     [super prepareForReuse];
     _thumb.image = _g0.image = _g1.image = _g2.image = nil;
-    self.onShare = nil; self.onCheck = nil; self.onMove = nil; self.onPhotoTap = nil; self.onMore = nil;
+    self.onShare = nil; self.onDownload = nil; self.onCheck = nil; self.onMove = nil; self.onPhotoTap = nil; self.onMore = nil;
 }
 
 - (UILabel *)_chip:(NSString *)s {
@@ -481,6 +485,7 @@ static UILabel *MVCardL(CGFloat size, UIFontWeight w, UIColor *c) {
     _num.hidden = !showNum;
     [_num setTitle:[NSString stringWithFormat:@"%ld", (long)number] forState:UIControlStateNormal];
     _share.hidden = !(n || text.text.length);
+    _dl.hidden = n == 0;
     [_vstack setCustomSpacing:(big ? 8 : 6) afterView:_grid];
 }
 @end

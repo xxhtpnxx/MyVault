@@ -785,6 +785,7 @@ NSMutableSet<NSString *> *MVExpanded(void) {
                 options:UIMenuOptionsDisplayInline children:@[toggle, sort, sortItems,
                     [UIAction actionWithTitle:@"⚡ Gộp tất cả ngay (báo chỗ lỗi)" image:nil identifier:nil handler:^(id _) { [ws _compactMergeAllNow]; }],
                     [UIAction actionWithTitle:@"✨ Làm sáng ảnh cả thư mục…" image:nil identifier:nil handler:^(id _) { __strong typeof(ws) s = ws; if (s) [MVPhotoEnhance presentForItems:s->_data from:s]; }],
+                    [UIAction actionWithTitle:@"✨ Làm sáng ảnh tất cả Yêu thích…" image:nil identifier:nil handler:^(id _) { [MVPhotoEnhance presentAllFavoritesFrom:ws]; }],
                     [UIAction actionWithTitle:@"🧩 Tự gộp chữ + ảnh (xem trước)…" image:nil identifier:nil handler:^(id _) { [ws _compactAutoMerge]; }],
                     pairs,
                     [UIAction actionWithTitle:@"🗂 Tự xếp vào thư mục…" image:nil identifier:nil handler:^(id _) { [ws _showAutoSort]; }],

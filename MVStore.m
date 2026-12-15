@@ -558,6 +558,9 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];
         }];
     }
+    else if ([op isEqualToString:@"enhanceAllFav"]) {   // ✨ tất cả Yêu thích, bỏ qua tin đã làm sáng
+        [MVPhotoEnhance enhanceAllFavoritesLevel:[c[@"level"] integerValue] done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
+    }
     else if ([op isEqualToString:@"unenhance"])   {
         NSUInteger n = [MVPhotoEnhance restoreItemUID:c[@"uid"]];
         [MVToast showCopyText:n ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc", (unsigned long)n] : @"Không còn ảnh gốc (quá 7 ngày hoặc chưa làm sáng)" images:0];

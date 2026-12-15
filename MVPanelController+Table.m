@@ -79,6 +79,10 @@
         __weak typeof(self) ws = self;
         c.onShare = (i.imageCount || i.text.length) ? ^(UIView *src) { [ws _shareItem:i fromView:src]; } : nil;
         c.accentColor = [[MVStore shared] colorForFolderID:i.folderID];
+        c.onDownload = photos.imageCount ? ^{
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [[MVStore shared] savePhotosOfItems:@[ photos ] indexes:@[ NSNull.null ]];
+        } : nil;
         c.onPhotoTap = photoRow != NSNotFound ? ^{
             __strong typeof(ws) s = ws;
             if (!s || photoRow >= (NSInteger)s->_data.count) return;

@@ -10,4 +10,11 @@
 + (NSUInteger)restoreItemUID:(NSString *)uid;                       // lấy lại ảnh gốc, trả về số ảnh
 // Bảng trong app: xem trước (ảnh nhỏ) rồi gửi lệnh cho SpringBoard
 + (void)presentForItems:(NSArray *)items from:(UIViewController *)host;
+// ✨ Làm sáng ảnh tất cả thư mục Yêu thích, bỏ qua tin đã làm sáng (thư mục có khoá PIN không đụng tới)
++ (void)presentAllFavoritesFrom:(UIViewController *)host;
+// SpringBoard: làm hết, xong báo số ảnh / số tin / số tin bỏ qua
++ (void)enhanceAllFavoritesLevel:(NSInteger)level done:(void (^)(NSUInteger photos, NSUInteger items, NSUInteger skipped))done;
 @end
+
+// báo kết quả "làm sáng tất cả Yêu thích" (toast)
+FOUNDATION_EXPORT void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped);

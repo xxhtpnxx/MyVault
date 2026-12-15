@@ -229,7 +229,8 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     navTitle.text = @"CopyHTPN";
     navTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     navTitle.textColor = [UIColor colorWithWhite:0.85 alpha:1];
-    self.navigationItem.titleView = gMVCompactUI ? [self _compactFolderButton] : navTitle;
+    BOOL head2 = gMVCompactUI && gMVHeader2;   // đầu bảng 2 hàng: 3 tab nằm giữa thanh trên, tên thư mục + số tin ở chip
+    self.navigationItem.titleView = head2 ? _tabBar : (gMVCompactUI ? [self _compactFolderButton] : navTitle);
     if (gMVCompactUI) gSidebarHidden = YES;   // cây thư mục mở khi chạm tên thư mục
     [self _updateTabButtons];
 
@@ -248,6 +249,14 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     [gearTile addTarget:self action:@selector(_showSettings) forControlEvents:UIControlEventTouchUpInside];
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithCustomView:doneTile];
     UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithCustomView:gearTile];
+    UIButton *findTile = nil;
+    if (head2) {
+        findTile = MVTileButton(@"magnifyingglass", nil, kTintBlue);
+        [findTile.widthAnchor constraintEqualToConstant:30].active = YES;
+        [findTile.heightAnchor constraintEqualToConstant:30].active = YES;
+        [findTile addTarget:self action:@selector(_compactSearchTapped) forControlEvents:UIControlEventTouchUpInside];
+        self.navigationItem.rightBarButtonItems = @[done, gear, [[UIBarButtonItem alloc] initWithCustomView:findTile]];
+    } else
     self.navigationItem.rightBarButtonItems = @[done, gear];   // first = rightmost
     if (gMVCompactUI) {
         [self _compactStyleTile:menuTile color:MVColorBtnMenu filled:NO];
@@ -255,7 +264,8 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
         [self _compactStyleTile:doneTile color:MVColorBtnDone filled:YES];
         doneTile.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
         doneTile.contentEdgeInsets = UIEdgeInsetsMake(0, 9, 0, 9);
-        for (UIButton *t in @[menuTile, gearTile]) {
+        if (findTile) [self _compactStyleTile:findTile color:MVColorBtnMenu filled:NO];
+        for (UIButton *t in (findTile ? @[menuTile, gearTile, findTile] : @[menuTile, gearTile])) {
             UIImage *im = [t imageForState:UIControlStateNormal];
             [t setImage:[im imageWithConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
         }
@@ -289,7 +299,9 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     _cancelSearch.hidden = YES;
     __weak typeof(self) wsSearch = self;
     [_cancelSearch addAction:[UIAction actionWithHandler:^(UIAction *a) { [wsSearch _setSearchMode:NO]; }] forControlEvents:UIControlEventTouchUpInside];
-    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[_tabBar, _searchBar, _cancelSearch] : @[_searchBar, _cancelSearch])];
+    UIStackView *searchRow = [[UIStackView alloc] initWithArrangedSubviews:((gMVCompactUI && !head2) ? @[_tabBar, _searchBar, _cancelSearch] : @[_searchBar, _cancelSearch])];
+    _searchRow = searchRow;
+    if (head2) searchRow.hidden = YES;   // bấm 🔍 mới hiện
     searchRow.spacing = gMVCompactUI ? 4 : 0;
     searchRow.alignment = gMVCompactUI ? UIStackViewAlignmentCenter : UIStackViewAlignmentFill;
     if (gMVCompactUI) [_tabBar.heightAnchor constraintEqualToConstant:30].active = YES;

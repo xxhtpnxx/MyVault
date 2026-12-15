@@ -79,6 +79,8 @@ static NSMutableDictionary<NSString *, NSValue *> *gTabScroll;
 - (void)_tabTapped:(UIButton *)b {
     NSInteger t = b.tag;
     BOOL wasKho = [self _inKho];
+    // đầu bảng 2 hàng (không còn nút tên thư mục): bấm lại "★ Thích" đang chọn = mở cây thư mục
+    if (gMVCompactUI && gMVHeader2 && t == 1 && [self _isFavorites] && !wasKho) { [self _compactToggleDropdown]; return; }
     if (!gTabScroll) gTabScroll = [NSMutableDictionary dictionary];
     gTabScroll[[self _tabScrollKey]] = [NSValue valueWithCGPoint:_list.contentOffset];
     if (t == 2) {

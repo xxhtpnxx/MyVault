@@ -249,8 +249,22 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [self _compactUpdateFolderButton];
 }
 
+// đầu bảng 2 hàng: 🔍 = hiện ô tìm + bàn phím
+- (void)_compactSearchTapped {
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    if (_searchMode) { [self _setSearchMode:NO]; return; }
+    [self _setSearchMode:YES];
+    [_searchBar becomeFirstResponder];
+}
+
 - (void)_compactSearchMode:(BOOL)on {
     if (!gMVCompactUI) return;
+    if (gMVHeader2) {
+        _searchRow.hidden = !on;
+        _pinsRow.hidden = on;
+        _titleRow.hidden = !on;
+        return;
+    }
     _tabBar.hidden = on;
     _pinsRow.hidden = on;
     _titleRow.hidden = !on;
@@ -438,12 +452,29 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     }
     // mỗi ô (NC, CC…) chứa luôn danh sách thư mục con: chạm ô = chọn thư mục con trong menu
     UIButton *selected = nil;
+    BOOL head2 = gMVHeader2;   // đầu bảng 2 hàng: tên thư mục + số tin nằm ở chip (không còn nút tên thư mục)
+    NSInteger curCount = cur ? ([self _folderNeedsPIN:cur] ? 0 : [store countInFolder:cur]) : (NSInteger)_favCount;
+    BOOL curInPins = NO;
+    for (MVFolder *f in pins) if (cur && (cur == f || [cur.parentID isEqualToString:f.uid])) curInPins = YES;
+    if (head2 && [self _isFavorites] && !curInPins) {
+        // đang xem thư mục ngoài 3 chip (hoặc Tất cả): thêm 1 chip đầu hàng, chạm = mở cây thư mục
+        NSString *t = cur ? MVShortName(cur.name) : @"Tất cả";
+        if (curCount) t = [t stringByAppendingFormat:@" %ld", (long)curCount];
+        UIButton *b = [self _compactChip:[t stringByAppendingString:@" ▾"] count:0 color:MVColorAccent filled:NO outline:YES folder:cur];
+        [b removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
+        [b addTarget:self action:@selector(_compactToggleDropdown) forControlEvents:UIControlEventTouchUpInside];
+        b.layer.borderWidth = gMVBorderW + 1;
+        b.backgroundColor = [MVColorAccent colorWithAlphaComponent:0.28];
+        [_pinsStack addArrangedSubview:b];
+        selected = b;
+    }
     for (NSUInteger k = 0; k < pins.count; k++) {
         MVFolder *f = pins[k];
         UIColor *pc = MVColorPin(k);
         BOOL on = cur && (cur == f || [cur.parentID isEqualToString:f.uid]);
         NSString *title = MVShortName(f.name);
         if (on && cur != f) title = [NSString stringWithFormat:@"%@ › %@", title, MVChildName(cur.name)];
+        if (on && head2 && curCount) title = [title stringByAppendingFormat:@" %ld", (long)curCount];
         NSArray<MVFolder *> *kids = [store childrenOfFolder:f];
         if (kids.count) title = [title stringByAppendingString:@" ▾"];
         UIButton *b = [self _compactChip:title count:0 color:pc filled:NO outline:YES folder:f];

@@ -2329,6 +2329,38 @@
 			<string>panel</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccCardLayout</string>
+			<key>label</key>
+			<string>Thẻ tin: ▲ 👁 ▼ nằm dưới ảnh (tắt = cột bên phải)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccHeader2</string>
+			<key>label</key>
+			<string>Đầu bảng gọn 2 hàng (tab lên trên, 🔍 thành nút)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>

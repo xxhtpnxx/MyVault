@@ -630,7 +630,10 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_mergeBtn setImage:[UIImage systemImageNamed:@"link" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
     _mergeBtn.hidden = YES;
-    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _countBtn, _linesBtn, rowGap, _seg, _more ]];
+    // kiểu A (gMVCardLayout = 1): ▲ 👁 ▼ nằm ngang dưới ảnh, nút chia sẻ ra cuối hàng nút
+    BOOL layoutA = gMVCardLayout == 1;
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:(layoutA ? @[ _countBtn, _linesBtn, rowGap, _seg, _more, _share ]
+                                                                                    : @[ _countBtn, _linesBtn, rowGap, _seg, _more ])];
     metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ · [🔗 Gộp] nhỏ sát nút ▲
@@ -673,10 +676,18 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIView *colGap2 = [UIView new];                        // khoảng dưới = khoảng trên → ▲ 👁 ▼ nằm giữa đầu thẻ và nút ⇪
     [colGap2 setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
     [colGap2 setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisVertical];
-    _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ colGap, _up, _view, _down, colGap2, _share ]];
-    [colGap.heightAnchor constraintEqualToAnchor:colGap2.heightAnchor].active = YES;
-    _moveCol.axis = UILayoutConstraintAxisVertical;
-    _moveCol.spacing = 5;
+    if (layoutA) {
+        _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _up, _view, _down ]];
+        _moveCol.axis = UILayoutConstraintAxisHorizontal;
+        _moveCol.distribution = UIStackViewDistributionEqualSpacing;
+        _moveCol.alignment = UIStackViewAlignmentCenter;
+        _moveCol.spacing = 3;
+    } else {
+        _moveCol = [[UIStackView alloc] initWithArrangedSubviews:@[ colGap, _up, _view, _down, colGap2, _share ]];
+        [colGap.heightAnchor constraintEqualToAnchor:colGap2.heightAnchor].active = YES;
+        _moveCol.axis = UILayoutConstraintAxisVertical;
+        _moveCol.spacing = 5;
+    }
     // cột ảnh: ảnh · (khoảng trống) · #số thứ tự sát đáy
     _numBox = [UILabel new];
     _numBox.textAlignment = NSTextAlignmentCenter;
@@ -700,7 +711,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
         _numWrapH, [_numBox.centerYAnchor constraintEqualToAnchor:numWrap.centerYAnchor],
         [_numBox.leadingAnchor constraintEqualToAnchor:numWrap.leadingAnchor], [_numBox.trailingAnchor constraintEqualToAnchor:numWrap.trailingAnchor],
     ]];
-    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:@[ _thumbBox, thumbGap, numWrap ]];
+    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:(layoutA ? @[ _thumbBox, _moveCol, thumbGap, numWrap ]
+                                                                                     : @[ _thumbBox, thumbGap, numWrap ])];
     // vùng chạm to dưới ảnh (cả khoảng trống + ô số thứ tự): chạm = tick cả tin
     UIButton *numTap = [UIButton buttonWithType:UIButtonTypeCustom];
     numTap.translatesAutoresizingMaskIntoConstraints = NO;
@@ -708,7 +720,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [numTap addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
     [thumbCol addSubview:numTap];
     [NSLayoutConstraint activateConstraints:@[
-        [numTap.topAnchor constraintEqualToAnchor:_thumbBox.bottomAnchor],
+        [numTap.topAnchor constraintEqualToAnchor:(layoutA ? _moveCol.bottomAnchor : _thumbBox.bottomAnchor)],
         [numTap.bottomAnchor constraintEqualToAnchor:thumbCol.bottomAnchor constant:6],
         [numTap.leadingAnchor constraintEqualToAnchor:thumbCol.leadingAnchor constant:-6],
         [numTap.trailingAnchor constraintEqualToAnchor:thumbCol.trailingAnchor constant:4],
@@ -716,7 +728,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     thumbCol.axis = UILayoutConstraintAxisVertical;
     thumbCol.spacing = 6;
     thumbCol.alignment = UIStackViewAlignmentFill;
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[ thumbCol, right, _moveCol ]];
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:(layoutA ? @[ thumbCol, right ] : @[ thumbCol, right, _moveCol ])];
     top.spacing = 8;
     top.alignment = UIStackViewAlignmentFill;
 

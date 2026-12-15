@@ -31,6 +31,8 @@ CGFloat gMVTickSize = 22, gMVExtraFont = 12;
 NSInteger gMVChipStyle = 2;
 BOOL gMVAutoMergeOpen = NO;
 BOOL gMVJumpBtns = YES;
+NSInteger gMVCardLayout = 1;
+BOOL gMVHeader2 = YES;
 BOOL gMVGomMergePairs = YES;
 NSInteger gMVBorderMask = MVBorderCount | MVBorderSeg | MVBorderMove | MVBorderMore | MVBorderShare;
 CGFloat gMVSegW = 30, gMVSegH = 26, gMVNumFont = 12;

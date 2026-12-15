@@ -228,7 +228,9 @@ extern NSInteger gMVChipStyle;
 enum { MVBorderNum = 1, MVBorderCount = 2, MVBorderSeg = 4, MVBorderMove = 8, MVBorderMore = 16, MVBorderShare = 32 };
 extern NSInteger gMVBorderMask;
 extern BOOL gMVGomMergePairs;   // Gom vào Yêu thích: tự gộp theo cặp tick 1-2, 3-4… ("ccGomMergePairs")
-extern BOOL gMVJumpBtns;   // 3 nút ⤒ ½ ⤓ cuối hàng thư mục ("ccJumpBtns")
+extern BOOL gMVJumpBtns;
+extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
+extern BOOL gMVHeader2;          // đầu bảng gọn 2 hàng: tab lên thanh trên, 🔍 thành nút ("ccHeader2")   // 3 nút ⤒ ½ ⤓ cuối hàng thư mục ("ccJumpBtns")
 extern BOOL gMVAutoMergeOpen;   // Yêu thích: mở thư mục là tự gộp các cặp chữ + ảnh ("ccAutoMergeOpen")
 extern CGFloat gMVSegW, gMVSegH, gMVNumFont;   // khối tick: ngang mỗi nấc, cao · cỡ chữ số thứ tự  // ô thông số giá / m² / tầng ("ccChipStyle"): 0 nền + viền · 1 chỉ viền · 2 chỉ chữ màu (mặc định)
 extern CGFloat gMVTickSize;     // cỡ ô tick chọn chữ / ảnh ("ccTickSize", 16–34)
@@ -265,6 +267,8 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVBorderMask = bm;
     gMVAutoMergeOpen = num(@"ccAutoMergeOpen", 0, 0, 1) > 0.5;
     gMVJumpBtns = num(@"ccJumpBtns", 1, 0, 1) > 0.5;
+    gMVCardLayout = (NSInteger)lround(num(@"ccCardLayout", 1, 0, 1));
+    gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;
     gMVSegW = num(@"ccSegW", 30, 20, 48);
     gMVSegH = num(@"ccSegH", 26, 18, 40);

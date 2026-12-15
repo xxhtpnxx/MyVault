@@ -709,7 +709,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         __strong typeof(ws) s = ws;
         if (!s) return;
         [[UIImpactFeedbackGenerator new] impactOccurred];
-        if ([s _compactMergeText:text images:mergeImgs]) { [s _reload]; [MVToast showCopyText:@"Đã gộp chữ + ảnh thành 1 tin" images:0]; }
+        if ([s _compactMergeText:text images:mergeImgs]) { [s _reload]; [MVToast showMessage:@"Đã gộp chữ + ảnh thành 1 tin"]; }
     } : nil;
     BOOL canMove = [self _canReorderList] && !_selectItems && !_selectFolders;
     NSRange unit = [self _unitAt:ip.row];
@@ -760,7 +760,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         if (!s) return;
         if (act == MVCompactActionDownload && (mode == 3 || mode == 4)) {   // ⬇︎ khi đang xem tin / phần chữ: tải hết ảnh của căn
             MVItem *pi = photos.imageCount ? photos : (i.imageCount ? i : nil);
-            if (!pi) { [MVToast showCopyText:@"Tin này không có ảnh để tải" images:0]; return; }
+            if (!pi) { [MVToast showMessage:@"Tin này không có ảnh để tải"]; return; }
             [[UIImpactFeedbackGenerator new] impactOccurred];
             [[MVStore shared] savePhotosOfItems:@[ pi ] indexes:@[ NSNull.null ]];
             return;
@@ -1062,7 +1062,7 @@ static MVItem *MVTextOnly(MVItem *text) {
         [its addObject:i];
         [ix addObject:NSNull.null];
     }
-    if (!its.count) { [MVToast showCopyText:@"Chưa tick phần ảnh nào" images:0]; return; }
+    if (!its.count) { [MVToast showMessage:@"Chưa tick phần ảnh nào"]; return; }
     [store savePhotosOfItems:its indexes:ix];
     [[UIImpactFeedbackGenerator new] impactOccurred];
 }
@@ -1081,7 +1081,7 @@ static MVItem *MVTextOnly(MVItem *text) {
     [self _updateGatherBar];
     [self _reload];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    if (n) [MVToast showCopyText:[NSString stringWithFormat:@"Đã tách %lu tin thành chữ + ảnh riêng", (unsigned long)n] images:0];
+    if (n) [MVToast showMessage:[NSString stringWithFormat:@"Đã tách %lu tin thành chữ + ảnh riêng", (unsigned long)n]];
 }
 
 // Xoá các tin đang tick (vào Thùng rác 7 ngày), hỏi lại trước
@@ -1402,7 +1402,7 @@ static const NSTimeInterval kMVMergeGap = 180;
         __strong typeof(ws) s = ws;
         if (!s) return;
         NSUInteger n = [s _compactApplyMerge:plan autoSort:NO moved:NULL];
-        if (n) { [s _reload]; [MVToast showCopyText:[NSString stringWithFormat:@"Đã tự gộp %lu tin chữ + ảnh", (unsigned long)n] images:0]; }
+        if (n) { [s _reload]; [MVToast showMessage:[NSString stringWithFormat:@"Đã tự gộp %lu tin chữ + ảnh", (unsigned long)n]]; }
     });
 }
 

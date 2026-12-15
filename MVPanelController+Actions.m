@@ -236,7 +236,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
                 }
                 list = keep;
             }
-            if (merged) [MVToast showCopyText:[NSString stringWithFormat:@"🧩 Đã gộp %lu cặp chữ + ảnh", (unsigned long)merged] images:0];
+            if (merged) [MVToast showMessage:[NSString stringWithFormat:@"🧩 Đã gộp %lu cặp chữ + ảnh", (unsigned long)merged]];
         }
         NSTimeInterval t = floor([NSDate date].timeIntervalSinceReferenceDate);
         [list enumerateObjectsUsingBlock:^(MVItem *i, NSUInteger k, BOOL *stop) {

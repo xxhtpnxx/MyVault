@@ -163,4 +163,38 @@ static CFAbsoluteTime gMuteUntil;
     gLastPaste = CFAbsoluteTimeGetCurrent();
     [self _show:@"Đã dán" symbol:@"arrow.down.doc.fill" color:[UIColor colorWithRed:0.18 green:0.44 blue:0.88 alpha:1]];
 }
++ (void)showMessage:(NSString *)text {
+    if (!text.length) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *w = nil;
+        for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+            if (![sc isKindOfClass:UIWindowScene.class] || sc.activationState != UISceneActivationStateForegroundActive) continue;
+            for (UIWindow *x in ((UIWindowScene *)sc).windows) if (x.isKeyWindow) { w = x; break; }
+            if (!w) for (UIWindow *x in ((UIWindowScene *)sc).windows) if (!x.hidden && x.bounds.size.height > 300) w = x;   // lấy cửa sổ trên cùng
+            if (w) break;
+        }
+        if (!w) return;
+        static __weak UILabel *last;
+        [last removeFromSuperview];
+        UILabel *l = [UILabel new];
+        l.text = text;
+        l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        l.textColor = UIColor.whiteColor;
+        l.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.9];
+        l.textAlignment = NSTextAlignmentCenter;
+        l.numberOfLines = 3;
+        l.layer.cornerRadius = 12;
+        l.clipsToBounds = YES;
+        l.layer.zPosition = 10000;
+        CGFloat lw = MIN(w.bounds.size.width - 32, 340);
+        CGSize fit = [l sizeThatFits:CGSizeMake(lw - 20, 200)];
+        l.frame = CGRectMake((w.bounds.size.width - lw) / 2, w.safeAreaInsets.top + 8, lw, MAX(36, fit.height + 16));
+        [w addSubview:l];
+        last = l;
+        l.alpha = 0;
+        [UIView animateWithDuration:0.2 animations:^{ l.alpha = 1; }];
+        [UIView animateWithDuration:0.3 delay:2.6 options:UIViewAnimationOptionAllowUserInteraction animations:^{ l.alpha = 0; }
+                         completion:^(__unused BOOL f) { [l removeFromSuperview]; }];
+    });
+}
 @end

@@ -377,10 +377,10 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 // (thiếu mô tả quyền trong Info.plist → iOS tắt SpringBoard → Safe Mode).
 - (void)savePhotosOfItems:(NSArray<MVItem *> *)items indexes:(NSArray *)idxs {
     if (!items.count) return;
-    if (!gClient) { [MVToast showCopyText:@"Tải ảnh chỉ dùng được khi mở bảng trong app (Facebook, Zalo…)" images:0]; return; }
+    if (!gClient) { [MVToast showMessage:@"Tải ảnh chỉ dùng được khi mở bảng trong app (Facebook, Zalo…)"]; return; }
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     if (!info[@"NSPhotoLibraryAddUsageDescription"] && !info[@"NSPhotoLibraryUsageDescription"]) {
-        [MVToast showCopyText:@"App này không có quyền lưu ảnh. Mở bảng trong Facebook / Zalo để tải" images:0]; return;
+        [MVToast showMessage:@"App này không có quyền lưu ảnh. Mở bảng trong Facebook / Zalo để tải"]; return;
     }
     // từng tin một (SpringBoard chỉ giữ ảnh gốc của tin xin sau cùng), giữ đúng thứ tự
     NSMutableArray<NSArray *> *jobs = [NSMutableArray array];   // [tin, [chỉ số]]
@@ -395,8 +395,8 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
         } else for (NSUInteger j = 0; j < it.imageCount; j++) [ix addObject:@(j)];
         if (ix.count) { [jobs addObject:@[ it, ix ]]; total += ix.count; }
     }
-    if (!jobs.count) { [MVToast showCopyText:@"Không có ảnh để tải về" images:0]; return; }
-    [MVToast showCopyText:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)total] images:0];
+    if (!jobs.count) { [MVToast showMessage:@"Không có ảnh để tải về"]; return; }
+    [MVToast showMessage:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)total]];
     NSMutableArray<UIImage *> *imgs = [NSMutableArray array];
     __block NSUInteger job = 0, tries = 0;
     __block void (^poll)(void) = nil;
@@ -425,10 +425,10 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             }
         }
         poll = nil;
-        if (!imgs.count) { [MVToast showCopyText:@"Không lấy được ảnh gốc, thử lại" images:0]; return; }
+        if (!imgs.count) { [MVToast showMessage:@"Không lấy được ảnh gốc, thử lại"]; return; }
         dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_LAZY);
         Class lib = NSClassFromString(@"PHPhotoLibrary"), req = NSClassFromString(@"PHAssetChangeRequest");
-        if (!lib || !req) { [MVToast showCopyText:@"Không lưu được ảnh (thiếu Photos)" images:0]; return; }
+        if (!lib || !req) { [MVToast showMessage:@"Không lưu được ảnh (thiếu Photos)"]; return; }
         void (^save)(void) = ^{
             NSDate *base = [NSDate date];
             [[lib sharedPhotoLibrary] performChanges:^{
@@ -439,15 +439,15 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
             } completionHandler:^(BOOL ok, NSError *e) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (ok) [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-                    [MVToast showCopyText:ok ? [NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)imgs.count]
-                                             : @"Không lưu được ảnh. Cho phép app truy cập Ảnh trong Cài đặt." images:0];
+                    [MVToast showMessage:ok ? [NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)imgs.count]
+                                            : [NSString stringWithFormat:@"Không lưu được ảnh: %@. Cho phép app truy cập Ảnh trong Cài đặt.", e.localizedDescription ?: @"lỗi không rõ"]];
                 });
             }];
         };
         NSInteger st = [lib authorizationStatusForAccessLevel:1];   // chỉ thêm ảnh
         if (st == 0) [lib requestAuthorizationForAccessLevel:1 handler:^(NSInteger s2) {
             if (s2 == 3 || s2 == 4) dispatch_async(dispatch_get_main_queue(), save);
-            else dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showCopyText:@"Chưa cho phép lưu ảnh" images:0]; });
+            else dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showMessage:@"Chưa cho phép lưu ảnh"]; });
         }];
         else save();
     };
@@ -555,7 +555,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"enhance"])     {   // ✨ Làm sáng ảnh (MVPhotoEnhance.m)
         NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : @[];
         [MVPhotoEnhance enhanceItemUIDs:uids level:[c[@"level"] integerValue] done:^(NSUInteger n) {
-            [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];
+            [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n]];
         }];
     }
     else if ([op isEqualToString:@"enhanceAllFav"]) {   // ✨ tất cả Yêu thích, bỏ qua tin đã làm sáng
@@ -563,7 +563,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     }
     else if ([op isEqualToString:@"unenhance"])   {
         NSUInteger n = [MVPhotoEnhance restoreItemUID:c[@"uid"]];
-        [MVToast showCopyText:n ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc", (unsigned long)n] : @"Không còn ảnh gốc (quá 7 ngày hoặc chưa làm sáng)" images:0];
+        [MVToast showMessage:n ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc", (unsigned long)n] : @"Không còn ảnh gốc (quá 7 ngày hoặc chưa làm sáng)"];
     }
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }

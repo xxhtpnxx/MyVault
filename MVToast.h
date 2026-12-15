@@ -10,4 +10,7 @@
 + (void)muteFor:(double)seconds;          // vd ngay sau khi mở khoá máy
 + (void)showCopyText:(NSString *)text images:(NSUInteger)images;
 + (void)showPaste:(NSString *)text images:(NSUInteger)images;
+// Báo trạng thái (cả câu, vd "Đang lấy 5 ảnh…", lỗi): khung chữ ở đầu màn hình, chạy cả trong app lẫn SpringBoard,
+// không phụ thuộc công tắc "báo khi sao chép / dán"
++ (void)showMessage:(NSString *)text;
 @end

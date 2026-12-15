@@ -35,14 +35,70 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
     return ci;
 }
 
+// ---- Tuỳ chọn: bright 0 tắt / 1–3 · sharp 0 tắt / 1–3 · denoise khử nhiễu trước khi làm nét · fb chuẩn Facebook ----
+static NSInteger MVPEOpt(NSDictionary *o, NSString *k) { id v = o[k]; return [v respondsToSelector:@selector(integerValue)] ? [v integerValue] : 0; }
+
+NSDictionary *MVPEOptionsFromLevel(NSInteger level) { return @{ @"bright": @(MAX(1, MIN(3, level))) }; }
+
+// Làm nét chỉ kênh độ sáng (CISharpenLuminance): viền không bị lem / viền màu
+static CIImage *MVPESharpen(CIImage *ci, double amount, double radius) {
+    CIFilter *s = [CIFilter filterWithName:@"CISharpenLuminance"];
+    if (!s) return ci;
+    [s setValue:ci forKey:kCIInputImageKey];
+    [s setValue:@(amount) forKey:kCIInputSharpnessKey];
+    if ([s.inputKeys containsObject:kCIInputRadiusKey]) [s setValue:@(radius) forKey:kCIInputRadiusKey];
+    return s.outputImage ?: ci;
+}
+
+// Thứ tự: làm sáng → khử nhiễu → thu về 2048px (Facebook) → làm nét. Trả về ảnh đã cắt đúng khung mới.
+// scaleHint: ảnh xem trước nhỏ hơn ảnh thật bao nhiêu lần (để bán kính làm nét trông giống ảnh thật)
+static CIImage *MVPEApplyOptions(CIImage *ci, NSDictionary *o, double scaleHint) {
+    if (!ci) return nil;
+    CGRect ext = ci.extent;
+    NSInteger bright = MVPEOpt(o, @"bright"), sharp = MVPEOpt(o, @"sharp");
+    BOOL denoise = MVPEOpt(o, @"denoise") != 0, fb = MVPEOpt(o, @"fb") != 0;
+    if (bright > 0) ci = [MVPEApply(ci, bright) imageByCroppingToRect:ext];
+    if (denoise && (sharp > 0 || fb)) {               // hạt nhiễu (phòng tối / vừa làm sáng): khử trước, làm nét sau
+        CIFilter *n = [CIFilter filterWithName:@"CINoiseReduction"];
+        [n setValue:ci forKey:kCIInputImageKey];
+        [n setValue:@0.025 forKey:@"inputNoiseLevel"];
+        [n setValue:@0.35 forKey:kCIInputSharpnessKey];
+        if (n.outputImage) ci = [n.outputImage imageByCroppingToRect:ext];
+    }
+    if (fb) {                                         // Facebook nén lại ảnh > 2048px: tự thu về đúng 2048px
+        CGFloat side = MAX(ext.size.width, ext.size.height);
+        if (side > 2048) {
+            CGFloat k = 2048.0 / side;
+            CIFilter *l = [CIFilter filterWithName:@"CILanczosScaleTransform"];
+            [l setValue:[ci imageByClampingToExtent] forKey:kCIInputImageKey];
+            [l setValue:@(k) forKey:kCIInputScaleKey];
+            [l setValue:@1.0 forKey:kCIInputAspectRatioKey];
+            ext = CGRectIntegral(CGRectMake(ext.origin.x * k, ext.origin.y * k, ext.size.width * k, ext.size.height * k));
+            if (l.outputImage) ci = [l.outputImage imageByCroppingToRect:ext];
+        }
+    }
+    // nét: Nhẹ / Vừa / Mạnh; Chuẩn Facebook có sẵn nét nhẹ sau khi thu (nếu không chọn mức cao hơn)
+    double amt[] = { 0, 0.30, 0.50, 0.75 }, rad[] = { 0, 1.2, 1.6, 2.0 };
+    NSInteger lv = MAX(sharp, fb ? 1 : 0);
+    if (lv > 0) {
+        double r = MAX(0.5, rad[MIN(lv, 3)] / MAX(1.0, scaleHint));
+        ci = [MVPESharpen(ci, amt[MIN(lv, 3)] * (fb && !sharp ? 0.8 : 1.0), r) imageByCroppingToRect:ext];
+    }
+    return [ci imageByCroppingToRect:ext];
+}
+
 @implementation MVPhotoEnhance
 
 + (UIImage *)enhance:(UIImage *)img level:(NSInteger)level {
+    return [self enhance:img options:MVPEOptionsFromLevel(level) scaleHint:1];
+}
+
++ (UIImage *)enhance:(UIImage *)img options:(NSDictionary *)opts scaleHint:(double)hint {
     if (!img) return nil;
     CIImage *ci = img.CIImage ?: (img.CGImage ? [CIImage imageWithCGImage:img.CGImage] : nil);
     if (!ci) return img;
+    ci = MVPEApplyOptions(ci, opts, hint);
     CGRect ext = ci.extent;
-    ci = MVPEApply(ci, level);
     CGImageRef cg = [MVPECtx() createCGImage:ci fromRect:ext];
     if (!cg) return img;
     UIImage *out = [UIImage imageWithCGImage:cg scale:img.scale orientation:img.imageOrientation];
@@ -51,10 +107,14 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
 }
 
 + (NSData *)enhanceFile:(NSString *)path level:(NSInteger)level {
+    return [self enhanceFile:path options:MVPEOptionsFromLevel(level)];
+}
+
++ (NSData *)enhanceFile:(NSString *)path options:(NSDictionary *)opts {
     CIImage *ci = [CIImage imageWithContentsOfURL:[NSURL fileURLWithPath:path] options:@{ kCIImageApplyOrientationProperty: @YES }];
     if (!ci) return nil;
-    CGRect ext = ci.extent;
-    CIImage *out = [MVPEApply(ci, level) imageByCroppingToRect:ext];
+    CIImage *out = MVPEApplyOptions(ci, opts, 1);
+    if (CGRectIsEmpty(out.extent) || CGRectIsInfinite(out.extent)) return nil;
     // giữ đúng không gian màu của ảnh gốc (P3 của iPhone) — không bị nhạt / bệt màu
     CGColorSpaceRef cs = ci.colorSpace ?: CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     BOOL own = ci.colorSpace == NULL;
@@ -124,6 +184,11 @@ static void MVPEDropThumbs(MVItem *item) {
 }
 
 + (void)enhanceItemUIDs:(NSArray<NSString *> *)uids level:(NSInteger)level only:(NSArray<NSNumber *> *)only done:(void (^)(NSUInteger))done {
+    [self enhanceItemUIDs:uids options:MVPEOptionsFromLevel(level) only:only done:done];
+}
+
++ (void)enhanceItemUIDs:(NSArray<NSString *> *)uids options:(NSDictionary *)opts only:(NSArray<NSNumber *> *)only done:(void (^)(NSUInteger))done {
+    if (![opts isKindOfClass:NSDictionary.class]) opts = MVPEOptionsFromLevel(2);
     if (![only isKindOfClass:NSArray.class] || !only.count) only = nil;
     MVStore *st = [MVStore shared];
     NSMutableArray *items = [NSMutableArray array];
@@ -143,7 +208,7 @@ static void MVPEDropThumbs(MVItem *item) {
                     NSString *bak = [MVPEBackupDir() stringByAppendingPathComponent:name];
                     // làm lại nhiều lần: luôn làm từ ảnh gốc (không chồng hiệu ứng)
                     NSString *src = [fm fileExistsAtPath:bak] ? bak : p;
-                    NSData *jpg = [self enhanceFile:src level:level];
+                    NSData *jpg = [self enhanceFile:src options:opts];
                     if (!jpg) continue;
                     if (![fm fileExistsAtPath:bak]) [fm copyItemAtPath:p toPath:bak error:nil];
                     [fm setAttributes:@{ NSFileModificationDate: [NSDate date] } ofItemAtPath:bak error:nil];
@@ -201,6 +266,10 @@ static void MVPEDropThumbs(MVItem *item) {
 }
 
 + (void)enhanceAllFavoritesLevel:(NSInteger)level done:(void (^)(NSUInteger, NSUInteger, NSUInteger))done {
+    [self enhanceAllFavoritesOptions:MVPEOptionsFromLevel(level) done:done];
+}
+
++ (void)enhanceAllFavoritesOptions:(NSDictionary *)opts done:(void (^)(NSUInteger, NSUInteger, NSUInteger))done {
     NSMutableArray *uids = [NSMutableArray array];
     NSUInteger skipped = 0;
     for (MVItem *i in MVPEFavoritePhotoItems()) {
@@ -209,7 +278,7 @@ static void MVPEDropThumbs(MVItem *item) {
     }
     if (!uids.count) { if (done) done(0, 0, skipped); return; }
     NSUInteger count = uids.count;
-    [self enhanceItemUIDs:uids level:level done:^(NSUInteger n) { if (done) done(n, count, skipped); }];
+    [self enhanceItemUIDs:uids options:opts only:nil done:^(NSUInteger n) { if (done) done(n, count, skipped); }];
 }
 
 void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
@@ -219,9 +288,19 @@ void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
     [MVToast showMessage:t];
 }
 
+// "✨ Đã làm sáng / làm nét / chuẩn Facebook n ảnh"
+void MVPEReportDone(NSDictionary *o, NSUInteger n) {
+    NSMutableArray *what = [NSMutableArray array];
+    if ([o[@"bright"] integerValue]) [what addObject:@"làm sáng"];
+    if ([o[@"sharp"] integerValue]) [what addObject:[o[@"denoise"] boolValue] ? @"khử nhiễu + làm nét" : @"làm nét"];
+    if ([o[@"fb"] boolValue]) [what addObject:@"chuẩn Facebook"];
+    NSString *w = what.count ? [what componentsJoinedByString:@", "] : @"xử lý";
+    [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã %@ %lu ảnh", w, (unsigned long)n]];
+}
+
 void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
-    [MVToast showCopyText:photos ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc (%lu tin)", (unsigned long)photos, (unsigned long)items]
-                                 : @"Không còn ảnh gốc nào để lấy lại (quá 30 ngày hoặc chưa làm sáng)" images:0];
+    [MVToast showMessage:photos ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc (%lu tin)", (unsigned long)photos, (unsigned long)items]
+                                : @"Không còn ảnh gốc nào để lấy lại (quá 30 ngày hoặc chưa làm sáng)"];
 }
 
 #pragma mark - Xem trước (bảng)
@@ -248,9 +327,9 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
     }
     UIViewController *vc = [UIViewController new];
     vc.view.backgroundColor = UIColor.systemBackgroundColor;
-    vc.title = only ? [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh đã chọn", (unsigned long)only.count]
+    vc.title = only ? [NSString stringWithFormat:@"✨ %lu ảnh đã chọn", (unsigned long)only.count]
              : all ? [NSString stringWithFormat:@"✨ Tất cả Yêu thích · %lu tin", (unsigned long)list.count]
-             : list.count == 1 ? @"✨ Làm sáng ảnh" : [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh · %lu tin", (unsigned long)photos, (unsigned long)list.count];
+             : list.count == 1 ? @"✨ Làm sáng · làm nét" : [NSString stringWithFormat:@"✨ %lu ảnh · %lu tin", (unsigned long)photos, (unsigned long)list.count];
     MVStore *st0 = [MVStore shared];
     NSUInteger firstIdx = only ? only.firstObject.unsignedIntegerValue : 0;
     UIImage *thumb = st0.isClient ? [list.firstObject imageAtIndex:firstIdx]                     // trong app: ảnh nhỏ
@@ -262,39 +341,87 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
     UILabel *lb = [UILabel new], *la = [UILabel new];
     lb.text = @"Trước"; la.text = @"Sau";
     for (UILabel *l in @[ lb, la ]) { l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; l.textColor = UIColor.secondaryLabelColor; l.textAlignment = NSTextAlignmentCenter; }
-    UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"Nhẹ", @"Vừa", @"Mạnh" ]];
-    seg.selectedSegmentIndex = 1;
-    void (^update)(void) = ^{ after.image = [MVPhotoEnhance enhance:thumb level:seg.selectedSegmentIndex + 1]; };
-    update();
-    [seg addAction:[UIAction actionWithHandler:^(id _) { update(); }] forControlEvents:UIControlEventValueChanged];
+    // ---- Làm sáng (Tắt / Nhẹ / Vừa / Mạnh) · Làm nét (công tắc + mức) · Khử nhiễu · Chuẩn Facebook — nhớ lựa chọn lần trước ----
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSInteger b0 = [ud objectForKey:@"MVPEBright"] ? [ud integerForKey:@"MVPEBright"] : 2;
+    NSInteger s0 = [ud objectForKey:@"MVPESharp"] ? [ud integerForKey:@"MVPESharp"] : 2;
+    UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"Tắt", @"Nhẹ", @"Vừa", @"Mạnh" ]];
+    seg.selectedSegmentIndex = MAX(0, MIN(3, b0));
+    UISegmentedControl *sharpSeg = [[UISegmentedControl alloc] initWithItems:@[ @"Nhẹ", @"Vừa", @"Mạnh" ]];
+    sharpSeg.selectedSegmentIndex = MAX(0, MIN(2, s0 - 1));
+    UISwitch *sharpSw = [UISwitch new], *noiseSw = [UISwitch new], *fbSw = [UISwitch new];
+    sharpSw.on = [ud boolForKey:@"MVPESharpOn"];
+    noiseSw.on = [ud boolForKey:@"MVPEDenoise"];
+    fbSw.on = [ud boolForKey:@"MVPEFacebook"];
+    UIView *(^row)(NSString *, NSString *, UIView *) = ^UIView *(NSString *title, NSString *sub, UIView *ctl) {
+        UILabel *t = [UILabel new];
+        t.numberOfLines = 0;
+        NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:title
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: UIColor.labelColor }];
+        if (sub.length) [a appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:sub]
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12], NSForegroundColorAttributeName: UIColor.secondaryLabelColor }]];
+        t.attributedText = a;
+        [ctl setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [ctl setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        UIStackView *r = [[UIStackView alloc] initWithArrangedSubviews:@[ t, ctl ]];
+        r.alignment = UIStackViewAlignmentCenter; r.spacing = 10;
+        return r;
+    };
+    UILabel *brightTitle = [UILabel new];
+    brightTitle.text = @"Làm sáng"; brightTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    UIView *sharpRow = row(@"Làm nét", @"Chỉ làm nét độ sáng: viền không lem màu", sharpSw);
+    UIView *noiseRow = row(@"Khử nhiễu trước khi làm nét", @"Ảnh phòng tối / vừa làm sáng bị nổi hạt", noiseSw);
+    UIView *fbRow = row(@"Chuẩn đăng Facebook", @"Thu về đúng 2048px rồi làm nét nhẹ: FB không nén lại, đăng lên vẫn nét", fbSw);
+    UIButton *go = [UIButton buttonWithType:UIButtonTypeSystem];
+    NSDictionary *(^opts)(void) = ^NSDictionary *{
+        return @{ @"bright": @(seg.selectedSegmentIndex), @"sharp": @(sharpSw.on ? sharpSeg.selectedSegmentIndex + 1 : 0),
+                  @"denoise": @(noiseSw.on), @"fb": @(fbSw.on) };
+    };
+    // ảnh xem trước nhỏ hơn ảnh thật: bán kính làm nét thu nhỏ theo, nhìn giống kết quả thật
+    CGFloat thumbSide = MAX(thumb.size.width, thumb.size.height) * thumb.scale;
+    double hint = thumbSide > 0 ? MAX(1.0, 2048.0 / thumbSide) : 1.0;
+    void (^update)(void) = ^{
+        sharpSeg.enabled = sharpSw.on;
+        noiseSw.enabled = sharpSw.on || fbSw.on;
+        NSDictionary *o = opts();
+        [ud setInteger:seg.selectedSegmentIndex forKey:@"MVPEBright"];
+        [ud setInteger:sharpSeg.selectedSegmentIndex + 1 forKey:@"MVPESharp"];
+        [ud setBool:sharpSw.on forKey:@"MVPESharpOn"];
+        [ud setBool:noiseSw.on forKey:@"MVPEDenoise"];
+        [ud setBool:fbSw.on forKey:@"MVPEFacebook"];
+        BOOL any = [o[@"bright"] integerValue] || [o[@"sharp"] integerValue] || [o[@"fb"] boolValue];
+        go.enabled = any;
+        go.alpha = any ? 1 : 0.4;
+        after.image = any ? [MVPhotoEnhance enhance:thumb options:o scaleHint:hint] : thumb;
+    };
+    for (UIControl *c in @[ seg, sharpSeg, sharpSw, noiseSw, fbSw ])
+        [c addAction:[UIAction actionWithHandler:^(id _) { update(); }] forControlEvents:UIControlEventValueChanged];
 
     UILabel *note = [UILabel new];
     note.numberOfLines = 0; note.font = [UIFont systemFontOfSize:12]; note.textColor = UIColor.secondaryLabelColor;
     note.text = all ? [NSString stringWithFormat:@"Làm sáng ảnh của %lu tin trong mọi thư mục Yêu thích. Tin đã làm sáng trước đó tự bỏ qua, thư mục có khoá PIN không đụng tới. Chạy ngầm, xong sẽ báo.\nẢnh gốc giữ 30 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.", (unsigned long)list.count]
                     : @"Ảnh trong tin được thay bằng ảnh đã làm sáng (ảnh trong app Ảnh không đổi). Ảnh gốc giữ 30 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.";
 
-    UIButton *go = [UIButton buttonWithType:UIButtonTypeSystem];
-    [go setTitle:(all ? @"✨ Làm sáng (bỏ qua tin đã làm)" : @"✨ Làm sáng") forState:UIControlStateNormal];
+    [go setTitle:(all ? @"✨ Áp dụng (bỏ qua tin đã làm)" : @"✨ Áp dụng") forState:UIControlStateNormal];
     go.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
     go.backgroundColor = UIColor.systemBlueColor; [go setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     go.layer.cornerRadius = 12;
     __weak UIViewController *wvc = vc;
     [go addAction:[UIAction actionWithHandler:^(id _) {
-        NSInteger level = seg.selectedSegmentIndex + 1;
+        NSDictionary *o = opts();
+        NSInteger level = MAX(1, seg.selectedSegmentIndex);   // bản cũ của SpringBoard chỉ hiểu "level"
         NSMutableArray *uids = [NSMutableArray array];
         for (MVItem *i in list) [uids addObject:i.uid];
         MVStore *st = [MVStore shared];
         if (all) {
-            if (st.isClient) [st sendCommand:@{ @"op": @"enhanceAllFav", @"level": @(level) }];
-            else [MVPhotoEnhance enhanceAllFavoritesLevel:level done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
-            [MVToast showMessage:@"✨ Đang làm sáng ảnh Yêu thích… xong sẽ báo"];
+            if (st.isClient) [st sendCommand:@{ @"op": @"enhanceAllFav", @"level": @(level), @"opts": o }];
+            else [MVPhotoEnhance enhanceAllFavoritesOptions:o done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
+            [MVToast showMessage:@"✨ Đang xử lý ảnh Yêu thích… xong sẽ báo"];
             [wvc dismissViewControllerAnimated:YES completion:nil];
             return;
         }
-        if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level), @"idx": only ?: @[] }];
-        else [MVPhotoEnhance enhanceItemUIDs:uids level:level only:only done:^(NSUInteger n) {
-            [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n]];
-        }];
+        if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level), @"idx": only ?: @[], @"opts": o }];
+        else [MVPhotoEnhance enhanceItemUIDs:uids options:o only:only done:^(NSUInteger n) { MVPEReportDone(o, n); }];
         [wvc dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
 
@@ -302,18 +429,28 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
         [[UIStackView alloc] initWithArrangedSubviews:@[ lb, before ]], [[UIStackView alloc] initWithArrangedSubviews:@[ la, after ]] ]];
     for (UIStackView *s in pics.arrangedSubviews) { s.axis = UILayoutConstraintAxisVertical; s.spacing = 4; }
     pics.distribution = UIStackViewDistributionFillEqually; pics.spacing = 8;
-    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ pics, seg, note, go ]];
-    col.axis = UILayoutConstraintAxisVertical; col.spacing = 14;
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[ pics, brightTitle, seg, sharpRow, sharpSeg, noiseRow, fbRow, note, go ]];
+    col.axis = UILayoutConstraintAxisVertical; col.spacing = 12;
+    [col setCustomSpacing:4 afterView:brightTitle];
+    [col setCustomSpacing:6 afterView:sharpRow];
     col.translatesAutoresizingMaskIntoConstraints = NO;
-    [vc.view addSubview:col];
+    UIScrollView *scroll = [UIScrollView new];   // nhiều lựa chọn: cuộn được trên máy màn hình nhỏ
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.alwaysBounceVertical = YES;
+    [vc.view addSubview:scroll];
+    [scroll addSubview:col];
     UILayoutGuide *g = vc.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [col.topAnchor constraintEqualToAnchor:g.topAnchor constant:12],
-        [col.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
-        [col.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
-        [before.heightAnchor constraintEqualToConstant:230], [after.heightAnchor constraintEqualToConstant:230],
+        [scroll.topAnchor constraintEqualToAnchor:g.topAnchor], [scroll.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:g.leadingAnchor], [scroll.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [col.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:12],
+        [col.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-16],
+        [col.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:16],
+        [col.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-16],
+        [before.heightAnchor constraintEqualToConstant:200], [after.heightAnchor constraintEqualToConstant:200],
         [go.heightAnchor constraintEqualToConstant:50],
     ]];
+    update();
     vc.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose primaryAction:[UIAction actionWithHandler:^(id _) {
         [wvc dismissViewControllerAnimated:YES completion:nil];
     }] ];

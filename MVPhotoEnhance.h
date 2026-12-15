@@ -4,6 +4,11 @@
 // level: 1 nhẹ · 2 vừa · 3 mạnh
 @interface MVPhotoEnhance : NSObject
 + (UIImage *)enhance:(UIImage *)img level:(NSInteger)level;
+// Tuỳ chọn: @{ bright 0–3, sharp 0–3, denoise BOOL, fb BOOL } — làm sáng → khử nhiễu → thu 2048px (Facebook) → làm nét độ sáng
++ (UIImage *)enhance:(UIImage *)img options:(NSDictionary *)opts scaleHint:(double)hint;
++ (NSData *)enhanceFile:(NSString *)path options:(NSDictionary *)opts;
++ (void)enhanceItemUIDs:(NSArray<NSString *> *)uids options:(NSDictionary *)opts only:(NSArray<NSNumber *> *)idx done:(void (^)(NSUInteger n))done;
++ (void)enhanceAllFavoritesOptions:(NSDictionary *)opts done:(void (^)(NSUInteger photos, NSUInteger items, NSUInteger skipped))done;
 + (NSData *)enhanceFile:(NSString *)path level:(NSInteger)level;   // JPEG đã làm sáng (nil = lỗi)
 // SpringBoard: làm sáng mọi ảnh của các tin (giữ ảnh gốc 30 ngày để lấy lại), xong gọi done(số ảnh) trên main
 + (void)enhanceItemUIDs:(NSArray<NSString *> *)uids level:(NSInteger)level done:(void (^)(NSUInteger n))done;
@@ -26,3 +31,5 @@
 // báo kết quả "làm sáng tất cả Yêu thích" (toast)
 FOUNDATION_EXPORT void MVPEReportRestore(NSUInteger photos, NSUInteger items);
 FOUNDATION_EXPORT void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped);
+FOUNDATION_EXPORT void MVPEReportDone(NSDictionary *opts, NSUInteger n);
+FOUNDATION_EXPORT NSDictionary *MVPEOptionsFromLevel(NSInteger level);

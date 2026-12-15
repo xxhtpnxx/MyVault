@@ -13,6 +13,7 @@
 #import <mach/mach_time.h>
 #import "MVScriptRunner.h"
 #import "MVSendScript.h"
+#import "MVToast.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -1686,10 +1687,24 @@ static NSString *MVResponderText(UIResponder *r) {
 // Nút "Gửi căn" + công tắc script bật (nhấn giữ nút): chữ = bản random mới từ script của thư mục.
 // nil = bản gốc (công tắc tắt, thư mục chưa gắn script, hoặc script lỗi)
 + (NSString *)_sendOutputFor:(MVItem *)text {
-    if (!gSendFromKey || !text || !MVSendScriptOn() || ![MVScriptRunner scriptForItem:text]) return nil;
+    if (!MVSendScriptOn() || !text) return nil;
+    MVStore *st = [MVStore shared];
+    MVFolder *f = text.folderID ? [st folderWithID:text.folderID] : nil;
+    NSString *name = [MVScriptRunner scriptForFolder:f];
+    NSString *dir = [MVScriptRunner scriptsDirectory];
+    [MVStore log:@"gửi căn + script: fromKey=%d folder=%@ script=%@ dir=%@ có file=%d", (int)gSendFromKey, f.name ?: @"-", name ?: @"-",
+                 dir, (int)(name && [[NSFileManager defaultManager] fileExistsAtPath:[dir stringByAppendingPathComponent:name]])];
+    if (!gSendFromKey) return nil;
+    // công tắc đang bật mà không chạy được script: báo rõ lý do (gửi bản gốc)
+    if (!f) { [MVToast showMessage:@"Căn này không nằm trong thư mục nào → gửi bản gốc"]; return nil; }
+    if (!name) { [MVToast showMessage:[NSString stringWithFormat:@"Thư mục “%@” chưa gắn Script khi dán → gửi bản gốc", f.name]]; return nil; }
+    if (![MVScriptRunner scriptForItem:text]) {
+        [MVToast showMessage:[NSString stringWithFormat:@"Không thấy file script “%@” trong app này. Mở bảng CopyHTPN 1 lần rồi thử lại", name]];
+        return nil;
+    }
     NSString *err = nil;
     NSString *out = [MVScriptRunner freshOutputForItem:text error:&err];
-    if (!out.length) { MVExtToast([@"script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]); return nil; }
+    if (!out.length) { [MVToast showMessage:[@"Script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]]; return nil; }
     [MVScriptRunner recordOutput:out forItemUID:text.uid];   // căn sau / lần sau ra bản khác
     return out;
 }

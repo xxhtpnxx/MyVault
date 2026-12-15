@@ -711,6 +711,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             break;
         case MVCompactActionDownload: break;               // không dùng ở phần chữ
         case MVCompactActionEnhance: break;
+        case MVCompactActionMoveLeft: case MVCompactActionMoveRight: break;
         case MVCompactActionPickOrDelete: {                // Chia sẻ phần chữ
             UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[ text.text ] applicationActivities:nil];
             sh.popoverPresentationController.sourceView = src ?: self.view;
@@ -859,6 +860,18 @@ static MVItem *MVTextOnly(MVItem *text) {
             case MVCompactActionStamp:
                 [MVWatermarkController presentForItem:photos from:s];
                 break;
+            case MVCompactActionMoveLeft:
+            case MVCompactActionMoveRight: {                   // ◀ ▶ dời ảnh đang chọn, vẫn giữ chọn để bấm tiếp
+                if (mode != 2 || picked.count != 1) break;
+                NSUInteger from = picked.firstObject.unsignedIntegerValue;
+                NSUInteger to = act == MVCompactActionMoveLeft ? (from ? from - 1 : 0) : MIN(from + 1, n - 1);
+                if (to == from) break;
+                [[MVStore shared] moveImageOfItem:photos from:from to:to];
+                s->_photoPicked[key] = [NSMutableArray arrayWithObject:@(to)];
+                [[UISelectionFeedbackGenerator new] selectionChanged];
+                [s _compactReloadCell:wc];
+                break;
+            }
             case MVCompactActionPickOrDelete:
                 if (mode == 2) [s _compactDeletePhotos:photos indexes:use key:key];
                 else { [s _compactSetMode:2 forKey:key photos:photos]; [s _compactReloadCell:wc]; }
@@ -1272,6 +1285,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _editItem:item];
             break;
         case MVCompactActionEnhance: break;
+        case MVCompactActionMoveLeft: case MVCompactActionMoveRight: break;
         case MVCompactActionPickOrDelete:
             [self _compactToggleView:item];
             break;

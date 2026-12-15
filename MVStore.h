@@ -97,7 +97,8 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)copyItemToPasteboard:(MVItem *)item;
 - (void)togglePin:(MVItem *)item;
 - (void)deleteItem:(MVItem *)item;
-- (void)removeImagesAtIndexes:(NSIndexSet *)indexes fromItem:(MVItem *)item;   // xoá bớt ảnh chép nhầm (giữ lại ít nhất 1)
+- (void)removeImagesAtIndexes:(NSIndexSet *)indexes fromItem:(MVItem *)item;
+- (void)moveImageOfItem:(MVItem *)item from:(NSUInteger)from to:(NSUInteger)to;   // đổi thứ tự ảnh (◀ ▶)   // xoá bớt ảnh chép nhầm (giữ lại ít nhất 1)
 - (void)clearUnpinned;
 - (void)deleteItems:(NSArray<MVItem *> *)items;              // "Chọn nhiều" → Xoá (all go to the trash)
 - (void)deleteFolders:(NSArray<MVFolder *> *)folders deleteContent:(BOOL)content; // content NO = items back to Lịch sử

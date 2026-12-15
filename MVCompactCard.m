@@ -744,12 +744,12 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
     // hàng nút cho ảnh / chữ
     NSMutableArray *acts = [NSMutableArray array];
-    for (NSInteger k = 0; k < 6; k++) {
+    for (NSInteger k = 0; k < 8; k++) {
         MVHitButton *b = MVCCAct();
         b.tag = k;
-        if (k >= 4) {                                           // ⬇︎ Tải về · ✨ Làm sáng: ô vuông chỉ có icon
+        if (k >= 4) {                                           // ⬇︎ Tải về · ✨ Làm sáng · ◀ ▶ dời ảnh: ô vuông chỉ có icon
             [b.widthAnchor constraintEqualToAnchor:b.heightAnchor multiplier:1.15].active = YES;
-            b.accessibilityLabel = k == 4 ? @"Tải ảnh về máy" : @"Làm sáng ảnh";
+            b.accessibilityLabel = @[ @"Tải ảnh về máy", @"Làm sáng ảnh", @"Dời ảnh sang trái", @"Dời ảnh sang phải" ][k - 4];
         }
         NSLayoutConstraint *h = [b.heightAnchor constraintEqualToConstant:gCCAct];
         h.active = YES;
@@ -758,7 +758,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [acts addObject:b];
     }
     _actBtns = acts;
-    _actions = [[UIStackView alloc] initWithArrangedSubviews:acts];
+    // ◀ ▶ đứng đầu hàng (chỉ hiện khi chọn đúng 1 ảnh)
+    NSArray *ordered = @[ acts[6], acts[7], acts[0], acts[1], acts[2], acts[3], acts[4], acts[5] ];
+    _actions = [[UIStackView alloc] initWithArrangedSubviews:ordered];
     _actions.distribution = UIStackViewDistributionFill;
     for (NSInteger k = 1; k < 4; k++) [((UIView *)acts[k]).widthAnchor constraintEqualToAnchor:((UIView *)acts[0]).widthAnchor].active = YES;
     _actions.spacing = 6;
@@ -1449,6 +1451,18 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _actions.hidden = mode == 0;
     _actBtns[4].hidden = !(mode == 1 || mode == 2);
     _actBtns[5].hidden = _actBtns[4].hidden;
+    // chọn đúng 1 ảnh (tin nhiều ảnh): ◀ ▶ đổi thứ tự ảnh
+    BOOL oneMove = mode == 2 && picked.count == 1 && _n > 1;
+    _actBtns[6].hidden = _actBtns[7].hidden = !oneMove;
+    if (oneMove) {
+        NSUInteger at = picked.firstObject.unsignedIntegerValue;
+        [self _styleAct:_actBtns[6] title:@"" color:MVColorPhotoBtn filled:NO enabled:at > 0];
+        [_actBtns[6] setImage:MVCCSym(@"chevron.left", 14, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+        _actBtns[6].tintColor = MVBtnFG(MVColorPhotoBtn);
+        [self _styleAct:_actBtns[7] title:@"" color:MVColorPhotoBtn filled:NO enabled:at + 1 < _n];
+        [_actBtns[7] setImage:MVCCSym(@"chevron.right", 14, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+        _actBtns[7].tintColor = MVBtnFG(MVColorPhotoBtn);
+    }
     if (mode == 1 || mode == 2) {
         NSUInteger k = mode == 2 ? picked.count : _n;
         [self _styleAct:_actBtns[4] title:@"" color:MVColorIconShare filled:NO enabled:k > 0];

@@ -635,6 +635,9 @@ static void MVSetPasteboardText(NSString *t) {
     else if ([op isEqualToString:@"pin"])         { if (item && item.pinned != [c[@"value"] boolValue]) [self togglePin:item]; }
     else if ([op isEqualToString:@"delete"])      { if (item) [self deleteItem:item]; }
     else if ([op isEqualToString:@"pasteLatest"]) { [self _pasteLatestPair]; }
+    else if ([op isEqualToString:@"moveImage"]) {
+        if (item) [self moveImageOfItem:item from:[c[@"from"] unsignedIntegerValue] to:[c[@"to"] unsignedIntegerValue]];
+    }
     else if ([op isEqualToString:@"removeImages"]) {
         NSMutableIndexSet *ix = [NSMutableIndexSet indexSet];
         for (NSNumber *n in c[@"idx"]) if ([n isKindOfClass:NSNumber.class]) [ix addIndex:n.unsignedIntegerValue];
@@ -2344,6 +2347,31 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
         [ix enumerateIndexesUsingBlock:^(NSUInteger k, BOOL *stop) { [list addObject:@(k)]; }];
         [self _send:@{ @"op": @"removeImages", @"uid": item.uid, @"idx": list }];
     }
+    [self _saveItems];
+}
+
+- (void)moveImageOfItem:(MVItem *)item from:(NSUInteger)from to:(NSUInteger)to {
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    NSUInteger n = names.count;
+    if (from >= n || to >= n || from == to) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    // ảnh nhỏ / ảnh lớn chép theo vị trí (uid-k.jpg): xoá để làm lại đúng thứ tự mới
+    NSString *root = gClient ? gClientRoot : nil;
+    for (NSUInteger k = 0; k < n; k++) {
+        NSString *tn = k ? [NSString stringWithFormat:@"%@-%lu.jpg", item.uid, (unsigned long)k] : [NSString stringWithFormat:@"%@.jpg", item.uid];
+        if (root) {
+            [fm removeItemAtPath:[root stringByAppendingFormat:@"/thumbs/%@", tn] error:nil];
+            [fm removeItemAtPath:[root stringByAppendingFormat:@"/full/%@", MVFullName(item, k)] error:nil];
+        } else [fm removeItemAtPath:[MVThumbDir() stringByAppendingPathComponent:tn] error:nil];
+    }
+    NSMutableArray *m = [names mutableCopy];
+    id x = m[from];
+    [m removeObjectAtIndex:from];
+    [m insertObject:x atIndex:to];
+    item.imageNames = m;
+    item.imageName = m.firstObject;
+    item.imageHash = nil;
+    if (gClient) [self _send:@{ @"op": @"moveImage", @"uid": item.uid, @"from": @(from), @"to": @(to) }];
     [self _saveItems];
 }
 

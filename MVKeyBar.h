@@ -44,4 +44,5 @@
 + (UIButton *)make3DButton;   // nút phím 3D (theo cài đặt 3D của thanh nút)
 + (CGFloat)depth3D;
 + (void)set3DButton:(UIButton *)b corner:(CGFloat)r;   // bo góc riêng (pt), < 0 = theo cài đặt 3D
++ (NSString *)buttonScriptName:(BOOL)cc;   // script nút CC / NC (đã chọn, hoặc file tên giống cc / nc)
 @end

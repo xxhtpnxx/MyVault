@@ -13,6 +13,7 @@
 #import <mach/mach_time.h>
 #import "MVScriptRunner.h"
 #import "MVSendScript.h"
+#import "MVKeyBar.h"
 #import "MVToast.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
@@ -1752,18 +1753,48 @@ static NSString *MVResponderText(UIResponder *r) {
 
 // Nút "Gửi căn" + công tắc script bật (nhấn giữ nút): chữ = bản random mới từ script của thư mục.
 // nil = bản gốc (công tắc tắt, thư mục chưa gắn script, hoặc script lỗi)
+// căn chung cư? (tên thư mục hoặc nhóm cha có "CC" / "chung cư")
+static BOOL MVFBFolderIsCC(MVFolder *f) {
+    MVStore *st = [MVStore shared];
+    for (MVFolder *x = f; x; x = x.parentID ? [st folderWithID:x.parentID] : nil) {
+        NSString *n = [[x.name stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSCaseInsensitiveSearch locale:nil] lowercaseString];
+        n = [n stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+        if ([n hasPrefix:@"cc"] || [n containsString:@"chung cu"]) return YES;
+        if ([n hasPrefix:@"nc"] || [n containsString:@"nguyen can"]) return NO;
+        if (!x.parentID) break;
+    }
+    return NO;
+}
+
 + (NSString *)_sendOutputFor:(MVItem *)text {
     if (!MVSendScriptOn() || !text) return nil;
     MVStore *st = [MVStore shared];
+    [st reloadFromSnapshotIfChanged];                                   // script vừa gắn ở bảng: lấy bản mới
     MVFolder *f = text.folderID ? [st folderWithID:text.folderID] : nil;
     NSString *name = [MVScriptRunner scriptForFolder:f];
+    {   // nhật ký: cả chuỗi thư mục cha và script từng cấp
+        NSMutableArray *chain = [NSMutableArray array];
+        for (MVFolder *x = f; x && chain.count < 6; x = x.parentID ? [st folderWithID:x.parentID] : nil)
+            [chain addObject:[NSString stringWithFormat:@"%@[%@]", x.name, x.scriptName ?: @"-"]];
+        [MVStore log:@"gửi căn: chuỗi thư mục %@", [chain componentsJoinedByString:@" › "]];
+    }
     NSString *dir = [MVScriptRunner scriptsDirectory];
     [MVStore log:@"gửi căn + script: fromKey=%d folder=%@ script=%@ dir=%@ có file=%d", (int)gSendFromKey, f.name ?: @"-", name ?: @"-",
                  dir, (int)(name && [[NSFileManager defaultManager] fileExistsAtPath:[dir stringByAppendingPathComponent:name]])];
     if (!gSendFromKey) return nil;
     // công tắc đang bật mà không chạy được script: báo rõ lý do (gửi bản gốc)
     if (!f) { [MVToast showMessage:@"Căn này không nằm trong thư mục nào → gửi bản gốc"]; return nil; }
-    if (!name) { [MVToast showMessage:[NSString stringWithFormat:@"Thư mục “%@” chưa gắn Script khi dán → gửi bản gốc", f.name]]; return nil; }
+    if (!name) {
+        // thư mục chưa gắn script riêng: dùng script của nút CC / NC (căn CC hay NC xem theo tên thư mục)
+        BOOL cc = MVFBFolderIsCC(f);
+        NSString *btn = [MVKeyBar buttonScriptName:cc];
+        if (!btn) { [MVToast showMessage:[NSString stringWithFormat:@"Thư mục “%@” chưa gắn script, nút %@ cũng chưa có script → gửi bản gốc", f.name, cc ? @"CC" : @"NC"]]; return nil; }
+        NSString *err = nil;
+        NSString *out = [MVScriptRunner run:btn input:text.text ?: @"" error:&err];
+        [MVStore log:@"gửi căn + script nút %@ (%@): %@", cc ? @"CC" : @"NC", btn, out.length ? @"ok" : (err ?: @"rỗng")];
+        if (!out.length) { [MVToast showMessage:[@"Script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]]; return nil; }
+        return out;
+    }
     if (![MVScriptRunner scriptForItem:text]) {
         [MVToast showMessage:[NSString stringWithFormat:@"Không thấy file script “%@” trong app này. Mở bảng CopyHTPN 1 lần rồi thử lại", name]];
         return nil;

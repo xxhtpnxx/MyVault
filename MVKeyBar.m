@@ -890,6 +890,13 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     return nil;
 }
 
++ (NSString *)buttonScriptName:(BOOL)cc {
+    [MVAppHost prepareScripts];
+    return [MVScriptRunner buttonScript:cc] ?:
+           (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]]
+               : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
+}
+
 + (void)_runScript:(BOOL)cc {
     [MVAppHost prepareScripts];
     NSString *name = [MVScriptRunner buttonScript:cc] ?:                // chọn riêng trong Cài đặt › Script đã thêm

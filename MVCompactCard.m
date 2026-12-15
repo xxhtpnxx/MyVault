@@ -760,7 +760,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _actBtns = acts;
     _actions = [[UIStackView alloc] initWithArrangedSubviews:acts];
     _actions.distribution = UIStackViewDistributionFill;
-    for (NSInteger k = 1; k < 4; k++) [acts[k].widthAnchor constraintEqualToAnchor:acts[0].widthAnchor].active = YES;
+    for (NSInteger k = 1; k < 4; k++) [((UIView *)acts[k]).widthAnchor constraintEqualToAnchor:((UIView *)acts[0]).widthAnchor].active = YES;
     _actions.spacing = 6;
 
     // toàn bộ nội dung tin (chạm vào tin)

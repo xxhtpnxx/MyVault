@@ -648,6 +648,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _compactSetMode:0 forKey:key photos:nil];
             [self _editItem:text];
             break;
+        case MVCompactActionDownload: break;               // không dùng ở phần chữ
         case MVCompactActionPickOrDelete: {                // Chia sẻ phần chữ
             UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[ text.text ] applicationActivities:nil];
             sh.popoverPresentationController.sourceView = src ?: self.view;
@@ -1197,6 +1198,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _compactSetMode:0 forKey:key photos:nil];
             [self _editItem:item];
             break;
+        case MVCompactActionDownload: break;
         case MVCompactActionPickOrDelete:
             [self _compactToggleView:item];
             break;

@@ -28,6 +28,10 @@ extern NSString *const MVStoreDidChangeNotification;
 + (instancetype)folderWithDictionary:(NSDictionary *)d;
 @end
 
+// Dán chữ vào ô đang gõ. Facebook bản mới (ô viết bài có H1 / chữ đậm) bỏ qua lệnh Dán: ở Facebook,
+// bộ nhớ tạm chỉ có chữ thì gõ thẳng chữ vào ô (như bàn phím). Có ảnh / app khác: Dán như thường.
+FOUNDATION_EXPORT void MVSmartPaste(NSString *text);
+
 @interface MVItem : NSObject
 @property (nonatomic, copy) NSString *uid;
 @property (nonatomic) MVItemType type;

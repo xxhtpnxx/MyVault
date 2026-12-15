@@ -1014,9 +1014,7 @@ static void MVAppNotified(CFNotificationCenterRef c, void *o, CFStringRef name, 
         }
         else if (secondUntil > now) { secondUntil = 0; if (MVFBHandlePaste()) return; }
         else return;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
-        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVSmartPaste(nil); });
     });
 }
 

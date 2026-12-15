@@ -612,7 +612,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     }
     if ([a isEqualToString:@"panel"]) { if (gOpenPanel) gOpenPanel(); else [MVKeyBar performAction:@"ls"]; return; }
     if ([a isEqualToString:@"emoji"]) { MVDockEmoji(); return; }
-    if ([a isEqualToString:@"again"]) { [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil]; return; }
+    if ([a isEqualToString:@"again"]) { (void)app; MVSmartPaste(nil); return; }
     if ([a isEqualToString:@"myphone"]) { [MVKeyBar insertText:MVDockMyPhone()]; return; }
     if ([a isEqualToString:@"newline"]) { [MVKeyBar insertText:@"\n"]; return; }
     if ([a isEqualToString:@"scr"]) { [MVKeyBar runScriptAuto]; return; }

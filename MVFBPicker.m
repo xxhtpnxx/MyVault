@@ -1627,12 +1627,28 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     [self _doPaste:text image:img output:out];
 }
 
+// Bỏ kiểu chữ đậm / nghiêng FB còn giữ từ bài trước (kiểu gõ của ô), để lệnh Dán không bị bỏ qua
+static void MVFBPlainTyping(UIResponder *r) {
+    if (![r isKindOfClass:UITextView.class]) return;
+    UITextView *tv = (UITextView *)r;
+    NSMutableDictionary *ta = [tv.typingAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+    UIFont *f = ta[NSFontAttributeName] ?: tv.font ?: [UIFont systemFontOfSize:17];
+    UIFontDescriptorSymbolicTraits tr = f.fontDescriptor.symbolicTraits;
+    if (!(tr & (UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))) return;
+    UIFont *plain = [UIFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithSymbolicTraits:(tr & ~(UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))]
+                                          size:f.pointSize] ?: [UIFont systemFontOfSize:f.pointSize];
+    ta[NSFontAttributeName] = plain;
+    tv.typingAttributes = ta;
+    [MVStore log:@"[FBMagic] tắt kiểu chữ đậm của ô trước khi dán"];
+}
+
 // Dán chữ rồi đợi chữ thật sự vào ô gõ (tối đa ~5 giây, chưa thấy thì dán lại 1 lần), xong mới gọi next.
 // Không đọc được nội dung ô (ô lạ) thì đợi cố định 1,5 giây như trước.
 + (void)_pasteText:(NSString *)t item:(MVItem *)item then:(void (^)(void))next {
     UIResponder *r = gFBResponder;
     NSUInteger before = MVResponderText(r).length;
     BOOL readable = MVResponderText(r) != nil;
+    MVFBPlainTyping(r);                                            // tắt chữ đậm trước rồi mới dán
     [[MVStore shared] pasteLocally:item text:t];
     if (!readable) {
         [MVStore log:@"[FBMagic] ô gõ không đọc được, đợi 1,5s rồi dán ảnh"];
@@ -1652,14 +1668,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
             retried = YES;
             UIResponder *cur = gFBResponder ?: r;
             [cur becomeFirstResponder];
-            if ([cur isKindOfClass:UITextView.class]) {
-                UITextView *tv = (UITextView *)cur;
-                UIFont *f = tv.font ?: [UIFont systemFontOfSize:17];
-                UIFont *plain = [UIFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithSymbolicTraits:0] size:f.pointSize] ?: f;
-                NSMutableDictionary *ta = [tv.typingAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
-                ta[NSFontAttributeName] = plain;
-                tv.typingAttributes = ta;
-            }
+            MVFBPlainTyping(cur);
             BOOL typed = [cur conformsToProtocol:@protocol(UIKeyInput)];
             [MVStore log:@"[FBMagic] chữ chưa vào ô sau 1,4s → %@ (%@)", typed ? @"gõ thẳng chữ" : @"dán lại", NSStringFromClass(cur.class)];
             if (typed) [(id<UIKeyInput>)cur insertText:t];

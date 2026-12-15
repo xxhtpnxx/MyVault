@@ -1,5 +1,6 @@
 #import <notify.h>
 #import <objc/runtime.h>
+#import "MVSendScript.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVScriptRunner.h"
@@ -579,6 +580,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
             [btn addTarget:self action:@selector(_clearTap) forControlEvents:UIControlEventTouchUpInside];
         } else {
             [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
+            if ([b[2] isEqualToString:@"send"]) MVSendScriptAttach(btn);   // nhấn giữ: bật / tắt script khi gửi
         }
         [root addSubview:btn];
         [gBtns addObject:btn];

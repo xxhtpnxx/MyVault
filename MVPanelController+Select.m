@@ -153,7 +153,7 @@
     NSString *err = nil;
     NSString *out = name ? [MVScriptRunner run:name input:t.text error:&err] : nil;
     if (!out.length) {
-        [MVToast showCopyText:name ? (err.length ? err : @"Script không trả về nội dung") : @"Chưa có script CC / NC" images:0];
+        [MVToast showMessage:name ? (err.length ? err : @"Script không trả về nội dung") : @"Chưa có script CC / NC"];
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeError];
         return;
     }
@@ -165,7 +165,7 @@
     [_gatherRole removeAllObjects];
     [self _updateGatherBar];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    [MVToast showCopyText:[NSString stringWithFormat:@"✨ %@ · %@", kind, name] images:0];   // biết chắc script nào vừa chạy
+    [MVToast showMessage:[NSString stringWithFormat:@"✨ %@ · %@", kind, name]];   // biết chắc script nào vừa chạy
     [self _closePasting:YES];
 }
 

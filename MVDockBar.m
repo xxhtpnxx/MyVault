@@ -8,6 +8,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "MVSnipPopup.h"
+#import "MVSendScript.h"
 
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
 
@@ -250,6 +251,7 @@ static void MVDockEmoji(void) {
             [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_pan:)]];
         } else {
             [b addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
+            if ([a isEqualToString:@"send"]) MVSendScriptAttach(b);   // nhấn giữ: bật / tắt script khi gửi
         }
         [row addSubview:b];
     }

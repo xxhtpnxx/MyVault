@@ -216,7 +216,7 @@ void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
     NSString *t = items ? [NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh (%lu tin)%@", (unsigned long)photos, (unsigned long)items,
                               skipped ? [NSString stringWithFormat:@" · bỏ qua %lu tin đã làm", (unsigned long)skipped] : @""]
                         : [NSString stringWithFormat:@"✨ Tất cả %lu tin ảnh Yêu thích đã được làm sáng rồi", (unsigned long)skipped];
-    [MVToast showCopyText:t images:0];
+    [MVToast showMessage:t];
 }
 
 void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
@@ -287,13 +287,13 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
         if (all) {
             if (st.isClient) [st sendCommand:@{ @"op": @"enhanceAllFav", @"level": @(level) }];
             else [MVPhotoEnhance enhanceAllFavoritesLevel:level done:^(NSUInteger n, NSUInteger it, NSUInteger sk) { MVPEReportAll(n, it, sk); }];
-            [MVToast showCopyText:@"✨ Đang làm sáng ảnh Yêu thích… xong sẽ báo" images:0];
+            [MVToast showMessage:@"✨ Đang làm sáng ảnh Yêu thích… xong sẽ báo"];
             [wvc dismissViewControllerAnimated:YES completion:nil];
             return;
         }
         if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level), @"idx": only ?: @[] }];
         else [MVPhotoEnhance enhanceItemUIDs:uids level:level only:only done:^(NSUInteger n) {
-            [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];
+            [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n]];
         }];
         [wvc dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];

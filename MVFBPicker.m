@@ -12,6 +12,7 @@
 #import <dlfcn.h>
 #import <mach/mach_time.h>
 #import "MVScriptRunner.h"
+#import "MVSendScript.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -63,6 +64,7 @@ static void MVFBBatchStart(void) {
     if (items.count) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBBatchStart" object:nil userInfo:@{ @"items": items }];
 }
 static BOOL gForceSend = NO;   // nút "Gửi căn" trên bàn phím: chế độ gửi kể cả trong Facebook
+static BOOL gSendFromKey = NO; // lần gửi này mở từ nút "Gửi căn" (công tắc script chỉ áp cho nút này, không cho cây đũa)
 static BOOL gSendMode = NO;
 static NSMutableArray<NSDictionary *> *gSendSel;   // Gửi căn: [{L, uid}] theo thứ tự tích (chọn được ở nhiều thư mục)
 static NSUInteger MVFBSendIndex(NSDictionary *L) {
@@ -1202,6 +1204,7 @@ static void MVAskSBTap(CGPoint p) {
 
 + (void)show {
     BOOL forceSend = gForceSend; gForceSend = NO;                    // "Gửi căn": chỉ áp cho lần mở này
+    gSendFromKey = forceSend;
     if (!gBatchOpening) { gBatchPick = NO; gBatchSel = nil; }       // vuốt đóng bảng lúc trước: bấm cây đũa lại là chế độ thường
     gBatchOpening = NO;
     MVStore *store = [MVStore shared];
@@ -1680,9 +1683,27 @@ static NSString *MVResponderText(UIResponder *r) {
     gQueueTotal = 0;
 }
 
+// Nút "Gửi căn" + công tắc script bật (nhấn giữ nút): chữ = bản random mới từ script của thư mục.
+// nil = bản gốc (công tắc tắt, thư mục chưa gắn script, hoặc script lỗi)
++ (NSString *)_sendOutputFor:(MVItem *)text {
+    if (!gSendFromKey || !text || !MVSendScriptOn() || ![MVScriptRunner scriptForItem:text]) return nil;
+    NSString *err = nil;
+    NSString *out = [MVScriptRunner freshOutputForItem:text error:&err];
+    if (!out.length) { MVExtToast([@"script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]); return nil; }
+    [MVScriptRunner recordOutput:out forItemUID:text.uid];   // căn sau / lần sau ra bản khác
+    return out;
+}
+
 + (void)_sendOne:(NSDictionary *)L {
-    if (gWandZalo && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) [self _next:^{ [self _zaloShare:L]; }];
-    else [self _doPaste:L[@"text"] image:L[@"img"] output:nil];      // bản gốc, không tính lượt đăng
+    MVItem *text = L[@"text"];
+    NSString *out = [self _sendOutputFor:text];
+    if (gWandZalo && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
+        if (!out) { [self _next:^{ [self _zaloShare:L]; }]; return; }
+        MVItem *img = L[@"img"] ?: (text.imageCount ? text : nil);
+        [self _next:^{ [self _zaloShareText:text text:out images:img.imageCount ? @[ img ] : @[]]; }];
+        return;
+    }
+    [self _doPaste:text image:L[@"img"] output:out];      // không tính lượt đăng
 }
 
 // Messenger: nút gửi cạnh ô chat (nhãn "Gửi" / "Send"), tâm theo toạ độ màn hình

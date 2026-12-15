@@ -4,6 +4,11 @@ Tweak chạy trong SpringBoard, tự ghi lại mọi thứ bạn copy (chữ, li
 
 ## Tính năng có sẵn
 
+### Gửi căn: công tắc chạy script (v1.0.0 beta 311)
+- Nút **Gửi căn** trên bàn phím (thanh trên và chân bàn phím): **nhấn giữ** để bật / tắt chạy "Script khi dán" của thư mục khi gửi. Chạm thường vẫn mở bảng chọn căn
+- Bật: icon đổi thành cuộn giấy, mỗi căn gửi đi là một bản random mới từ script của thư mục căn đó (thư mục chưa gắn script hoặc script lỗi thì gửi bản gốc). Tắt: icon máy bay giấy, gửi bản gốc như cũ
+- Messenger và Zalo nhớ riêng, mặc định tắt, nhớ cả sau khi respring. Cây đũa FBMagic không bị ảnh hưởng
+
 ### Lấy từ CopyVault: vào Lịch sử / chọn từng tin (v1.0.0 beta 231)
 - ⚙︎ › "Lấy từ CopyVault vào Lịch sử / chọn từng tin…": tick nhóm → chép hết lên đầu Lịch sử (giữ thứ tự cũ), không tự tạo thư mục trùng nữa
 - Tuỳ chọn: bỏ qua tin đã có, tự gộp chữ + ảnh (ảnh chép ngay sau tin chữ ≤ 3 phút)

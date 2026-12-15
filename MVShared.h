@@ -416,6 +416,14 @@ static inline UIImage *MVSwatch(NSString *hex) {
     UIColor *c = [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1];
     return [[UIImage systemImageNamed:@"circle.fill"] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
+// "Gửi căn": nhấn giữ để bật chạy script khi gửi (MVSendScript.m, Messenger / Zalo nhớ riêng) -> icon cuộn giấy
+static inline NSString *MVSendIcon(void) {
+    NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+    BOOL app = [bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"];
+    if (app && [NSUserDefaults.standardUserDefaults boolForKey:@"MVSendScript"])
+        return [UIImage systemImageNamed:@"scroll.fill"] ? @"scroll.fill" : @"wand.and.stars";
+    return @"paperplane.circle.fill";
+}
 // Thanh nút trên bàn phím: mọi nút có thể chọn (tên, biểu tượng, mã). Thứ tự & số nút: cài đặt "keyBarOrder"
 static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
     return @[@[@"L.Sử", @"clock.arrow.circlepath", @"ls"], @[@"Thích", @"star.fill", @"yt"], @[@"Kho", @"shippingbox.fill", @"kho"],
@@ -425,7 +433,7 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Mẫu", @"text.bubble", @"snip"], @[@"AI", @"sparkles", @"ai"],
              @[@"Hashtag", @"number", @"tag"], @[@"Dán căn", @"photo.on.rectangle.angled", @"can"],
              @[@"Gửi HD", @"paperplane.fill", @"zshare"],
-             @[@"Gửi căn", @"paperplane.circle.fill", @"send"],                 // chọn thư mục → căn: dán chữ + ảnh để gửi (Messenger…)
+             @[@"Gửi căn", MVSendIcon(), @"send"],                 // chọn thư mục → căn: dán chữ + ảnh để gửi (Messenger…)
              @[@"Mẫu 2", @"text.bubble.fill", @"snip2"], @[@"Mẫu 3", @"ellipsis.bubble", @"snip3"],
              @[@"Mẫu 4", @"quote.bubble", @"snip4"]];   // tối đa 31 loại nút (5 bit / ô)
 }
@@ -486,7 +494,7 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Ẩn bàn phím", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mở bảng CopyHTPN", @"doc.on.clipboard.fill", @"panel"],
              @[@"Emoji (bàn phím biểu tượng)", @"face.smiling", @"emoji"],
-             @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", @"paperplane.circle.fill", @"send"],
+             @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", MVSendIcon(), @"send"],
              @[@"Câu mẫu 2 (riêng của chân bàn phím)", @"bubble.left.and.bubble.right.fill", @"snip2"],
              @[@"Câu mẫu 3 (riêng của chân bàn phím)", @"ellipsis.bubble.fill", @"snip3"],
              @[@"Câu mẫu 4 (riêng của chân bàn phím)", @"quote.bubble.fill", @"snip4"]];   // tối đa 31 loại (5 bit)

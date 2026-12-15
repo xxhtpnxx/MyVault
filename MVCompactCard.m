@@ -743,7 +743,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _grid.spacing = 6;
 
     // hàng nút cho ảnh / chữ
-    NSMutableArray *acts = [NSMutableArray array];
+    NSMutableArray<MVHitButton *> *acts = [NSMutableArray array];
     for (NSInteger k = 0; k < 5; k++) {
         MVHitButton *b = MVCCAct();
         b.tag = k;

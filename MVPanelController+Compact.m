@@ -655,6 +655,8 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self presentViewController:sh animated:YES completion:nil];
             break;
         }
+        case MVCompactActionDownload:                      // phần chữ: không có ảnh để tải
+            break;
     }
 }
 
@@ -1199,6 +1201,11 @@ static MVItem *MVTextOnly(MVItem *text) {
             break;
         case MVCompactActionPickOrDelete:
             [self _compactToggleView:item];
+            break;
+        case MVCompactActionDownload:                      // ⬇︎ tải ảnh của tin về Thư viện Ảnh
+            if (!item.imageCount) break;
+            [[UIImpactFeedbackGenerator new] impactOccurred];
+            [[MVStore shared] savePhotosOfItems:@[ item ] indexes:@[ NSNull.null ]];
             break;
     }
 }

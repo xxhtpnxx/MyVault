@@ -335,7 +335,28 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     _jumpStack.alignment = UIStackViewAlignmentCenter;
     [_jumpStack setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_jumpStack setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ sv, _jumpStack ]];
+    // đầu bảng 2 hàng: nút 📁 ghim bên trái = mở cả cây thư mục (chọn mọi thư mục, không chỉ 3 chip)
+    UIButton *all = [UIButton buttonWithType:UIButtonTypeSystem];
+    [all setImage:[UIImage systemImageNamed:@"folder.fill.badge.gearshape" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    if (![all imageForState:UIControlStateNormal]) [all setImage:[UIImage systemImageNamed:@"folder.fill"] forState:UIControlStateNormal];
+    [all setTitle:@" Tất cả ▾" forState:UIControlStateNormal];
+    all.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    all.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 7);
+    all.accessibilityLabel = @"Chọn thư mục";
+    all.translatesAutoresizingMaskIntoConstraints = NO;
+    [all.heightAnchor constraintEqualToConstant:28].active = YES;
+    [all setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [all setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [all addTarget:self action:@selector(_compactToggleDropdown) forControlEvents:UIControlEventTouchUpInside];
+    all.tintColor = MVColorAccent;
+    [all setTitleColor:MVColorAccent forState:UIControlStateNormal];
+    all.layer.borderColor = MVColorAccent.CGColor;
+    all.layer.borderWidth = gMVBorderW + 0.5;
+    all.layer.cornerRadius = gMVRadius + 2;
+    all.layer.cornerCurve = kCACornerCurveContinuous;
+    all.backgroundColor = [MVColorAccent colorWithAlphaComponent:0.15];
+    all.hidden = !gMVHeader2;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ all, sv, _jumpStack ]];
     row.spacing = 6;
     row.alignment = UIStackViewAlignmentCenter;
     _pinsRow = row;
@@ -486,7 +507,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         [_pinsStack addArrangedSubview:b];
     }
     _pinsScroll.hidden = pins.count == 0;
-    _pinsRow.hidden = _searchMode || (pins.count == 0 && !gMVJumpBtns);
+    _pinsRow.hidden = _searchMode || (pins.count == 0 && !gMVJumpBtns && !head2);
     [self _compactStyleJump];
     if (selected) {
         [_pinsScroll layoutIfNeeded];

@@ -72,7 +72,7 @@ static CIImage *MVPEApply(CIImage *ci, NSInteger level) {
 static NSString *MVPEImageDir(void)  { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"images"]; }
 static NSString *MVPEBackupDir(void) { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"images-goc"]; }
 
-// tin đã làm sáng (giữ mãi, kể cả khi ảnh gốc đã xoá sau 7 ngày) — chỉ SpringBoard ghi
+// tin đã làm sáng (giữ mãi, kể cả khi ảnh gốc đã xoá sau 30 ngày) — chỉ SpringBoard ghi
 static NSString *MVPEDonePath(void) { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"enhanced.plist"]; }
 static NSMutableSet<NSString *> *MVPEDone(void) {
     static NSMutableSet *s;
@@ -98,9 +98,9 @@ static NSArray<MVItem *> *MVPEFavoritePhotoItems(void) {
     return out;
 }
 
-static void MVPEPurgeOld(void) {                 // ảnh gốc giữ 7 ngày
+static void MVPEPurgeOld(void) {                 // ảnh gốc giữ 30 ngày
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-7 * 86400];
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:-30 * 86400];
     for (NSString *f in [fm contentsOfDirectoryAtPath:MVPEBackupDir() error:nil]) {
         NSString *p = [MVPEBackupDir() stringByAppendingPathComponent:f];
         NSDate *d = [fm attributesOfItemAtPath:p error:nil].fileModificationDate;
@@ -120,6 +120,11 @@ static void MVPEDropThumbs(MVItem *item) {
 }
 
 + (void)enhanceItemUIDs:(NSArray<NSString *> *)uids level:(NSInteger)level done:(void (^)(NSUInteger))done {
+    [self enhanceItemUIDs:uids level:level only:nil done:done];
+}
+
++ (void)enhanceItemUIDs:(NSArray<NSString *> *)uids level:(NSInteger)level only:(NSArray<NSNumber *> *)only done:(void (^)(NSUInteger))done {
+    if (![only isKindOfClass:NSArray.class] || !only.count) only = nil;
     MVStore *st = [MVStore shared];
     NSMutableArray *items = [NSMutableArray array];
     for (NSString *u in uids) { MVItem *i = [st itemWithUID:u]; if (i.imageCount) [items addObject:i]; }
@@ -130,7 +135,9 @@ static void MVPEDropThumbs(MVItem *item) {
         NSUInteger n = 0;
         for (MVItem *item in items) {
             NSArray *names = item.imageNames ?: (item.imageName ? @[ item.imageName ] : @[]);
-            for (NSString *name in names) {
+            for (NSUInteger k = 0; k < names.count; k++) {
+                if (only && ![only containsObject:@(k)]) continue;   // chỉ các ảnh đã chọn
+                NSString *name = names[k];
                 @autoreleasepool {
                     NSString *p = [MVPEImageDir() stringByAppendingPathComponent:name];
                     NSString *bak = [MVPEBackupDir() stringByAppendingPathComponent:name];
@@ -183,7 +190,7 @@ static void MVPEDropThumbs(MVItem *item) {
 
 + (void)confirmRestoreAllFrom:(UIViewController *)host {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"↩ Lấy lại ảnh gốc tất cả"
-        message:@"Mọi tin đã làm sáng trong 7 ngày qua sẽ trở về ảnh gốc như lúc chép." preferredStyle:UIAlertControllerStyleAlert];
+        message:@"Mọi tin đã làm sáng trong 30 ngày qua sẽ trở về ảnh gốc như lúc chép." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Lấy lại" style:UIAlertActionStyleDestructive handler:^(id _) {
         MVStore *st = [MVStore shared];
@@ -214,18 +221,22 @@ void MVPEReportAll(NSUInteger photos, NSUInteger items, NSUInteger skipped) {
 
 void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
     [MVToast showCopyText:photos ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc (%lu tin)", (unsigned long)photos, (unsigned long)items]
-                                 : @"Không còn ảnh gốc nào để lấy lại (quá 7 ngày hoặc chưa làm sáng)" images:0];
+                                 : @"Không còn ảnh gốc nào để lấy lại (quá 30 ngày hoặc chưa làm sáng)" images:0];
 }
 
 #pragma mark - Xem trước (bảng)
 
 + (void)presentAllFavoritesFrom:(UIViewController *)host {
-    [self _present:MVPEFavoritePhotoItems() from:host all:YES];
+    [self _present:MVPEFavoritePhotoItems() from:host all:YES only:nil];
 }
 
-+ (void)presentForItems:(NSArray *)items from:(UIViewController *)host { [self _present:items from:host all:NO]; }
++ (void)presentForItems:(NSArray *)items from:(UIViewController *)host { [self _present:items from:host all:NO only:nil]; }
++ (void)presentForItem:(id)item indexes:(NSArray<NSNumber *> *)idx from:(UIViewController *)host {
+    if (!item) return;
+    [self _present:@[ item ] from:host all:NO only:idx.count ? idx : nil];
+}
 
-+ (void)_present:(NSArray *)items from:(UIViewController *)host all:(BOOL)all {
++ (void)_present:(NSArray *)items from:(UIViewController *)host all:(BOOL)all only:(NSArray<NSNumber *> *)only {
     NSMutableArray<MVItem *> *list = [NSMutableArray array];
     NSUInteger photos = 0;
     for (MVItem *i in items) if ([i isKindOfClass:MVItem.class] && i.imageCount) { [list addObject:i]; photos += i.imageCount; }
@@ -237,10 +248,12 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
     }
     UIViewController *vc = [UIViewController new];
     vc.view.backgroundColor = UIColor.systemBackgroundColor;
-    vc.title = all ? [NSString stringWithFormat:@"✨ Tất cả Yêu thích · %lu tin", (unsigned long)list.count]
+    vc.title = only ? [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh đã chọn", (unsigned long)only.count]
+             : all ? [NSString stringWithFormat:@"✨ Tất cả Yêu thích · %lu tin", (unsigned long)list.count]
              : list.count == 1 ? @"✨ Làm sáng ảnh" : [NSString stringWithFormat:@"✨ Làm sáng %lu ảnh · %lu tin", (unsigned long)photos, (unsigned long)list.count];
     MVStore *st0 = [MVStore shared];
-    UIImage *thumb = st0.isClient ? [list.firstObject imageAtIndex:0]                     // trong app: ảnh nhỏ
+    NSUInteger firstIdx = only ? only.firstObject.unsignedIntegerValue : 0;
+    UIImage *thumb = st0.isClient ? [list.firstObject imageAtIndex:firstIdx]                     // trong app: ảnh nhỏ
                                   : [UIImage imageWithContentsOfFile:[st0 thumbnailPathForItem:list.firstObject]];
 
     UIImageView *before = [UIImageView new], *after = [UIImageView new];
@@ -257,8 +270,8 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
 
     UILabel *note = [UILabel new];
     note.numberOfLines = 0; note.font = [UIFont systemFontOfSize:12]; note.textColor = UIColor.secondaryLabelColor;
-    note.text = all ? [NSString stringWithFormat:@"Làm sáng ảnh của %lu tin trong mọi thư mục Yêu thích. Tin đã làm sáng trước đó tự bỏ qua, thư mục có khoá PIN không đụng tới. Chạy ngầm, xong sẽ báo.\nẢnh gốc giữ 7 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.", (unsigned long)list.count]
-                    : @"Ảnh trong tin được thay bằng ảnh đã làm sáng (ảnh trong app Ảnh không đổi). Ảnh gốc giữ 7 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.";
+    note.text = all ? [NSString stringWithFormat:@"Làm sáng ảnh của %lu tin trong mọi thư mục Yêu thích. Tin đã làm sáng trước đó tự bỏ qua, thư mục có khoá PIN không đụng tới. Chạy ngầm, xong sẽ báo.\nẢnh gốc giữ 30 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.", (unsigned long)list.count]
+                    : @"Ảnh trong tin được thay bằng ảnh đã làm sáng (ảnh trong app Ảnh không đổi). Ảnh gốc giữ 30 ngày — nhấn giữ tin › ↩ Lấy lại ảnh gốc.";
 
     UIButton *go = [UIButton buttonWithType:UIButtonTypeSystem];
     [go setTitle:(all ? @"✨ Làm sáng (bỏ qua tin đã làm)" : @"✨ Làm sáng") forState:UIControlStateNormal];
@@ -278,8 +291,8 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
             [wvc dismissViewControllerAnimated:YES completion:nil];
             return;
         }
-        if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level) }];
-        else [MVPhotoEnhance enhanceItemUIDs:uids level:level done:^(NSUInteger n) {
+        if (st.isClient) [st sendCommand:@{ @"op": @"enhance", @"uids": uids, @"level": @(level), @"idx": only ?: @[] }];
+        else [MVPhotoEnhance enhanceItemUIDs:uids level:level only:only done:^(NSUInteger n) {
             [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];
         }];
         [wvc dismissViewControllerAnimated:YES completion:nil];

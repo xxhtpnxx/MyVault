@@ -744,12 +744,12 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
     // hàng nút cho ảnh / chữ
     NSMutableArray *acts = [NSMutableArray array];
-    for (NSInteger k = 0; k < 5; k++) {
+    for (NSInteger k = 0; k < 6; k++) {
         MVHitButton *b = MVCCAct();
         b.tag = k;
-        if (k == 4) {                                           // ⬇︎ Tải về: ô vuông chỉ có icon
+        if (k >= 4) {                                           // ⬇︎ Tải về · ✨ Làm sáng: ô vuông chỉ có icon
             [b.widthAnchor constraintEqualToAnchor:b.heightAnchor multiplier:1.15].active = YES;
-            b.accessibilityLabel = @"Tải ảnh về máy";
+            b.accessibilityLabel = k == 4 ? @"Tải ảnh về máy" : @"Làm sáng ảnh";
         }
         NSLayoutConstraint *h = [b.heightAnchor constraintEqualToConstant:gCCAct];
         h.active = YES;
@@ -1448,11 +1448,15 @@ static UIColor *MVCCColorFor(NSString *kind) {
     // hàng nút
     _actions.hidden = mode == 0;
     _actBtns[4].hidden = !(mode == 1 || mode == 2);
+    _actBtns[5].hidden = _actBtns[4].hidden;
     if (mode == 1 || mode == 2) {
         NSUInteger k = mode == 2 ? picked.count : _n;
         [self _styleAct:_actBtns[4] title:@"" color:MVColorIconShare filled:NO enabled:k > 0];
         [_actBtns[4] setImage:MVCCSym(@"square.and.arrow.down", 14, UIImageSymbolWeightBold) forState:UIControlStateNormal];
         _actBtns[4].tintColor = MVBtnFG(MVColorIconShare);
+        [self _styleAct:_actBtns[5] title:@"" color:MVColorIconStamp filled:NO enabled:k > 0];
+        [_actBtns[5] setImage:MVCCSym(@"wand.and.stars", 14, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+        _actBtns[5].tintColor = MVBtnFG(MVColorIconStamp);
     }
     if (mode == 1) {
         [self _styleAct:_actBtns[0] title:[NSString stringWithFormat:@"Dán %lu ảnh", (unsigned long)_n] color:MVColorBtnDone filled:YES enabled:YES];

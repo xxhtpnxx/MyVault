@@ -1,5 +1,6 @@
 // Giao diện gọn: thư mục trên thanh tiêu đề (chạm = mở cây thư mục), tab + tìm kiếm 1 hàng,
 // 3 thư mục ⭐ hay dùng + thư mục con 1 hàng, thẻ tin gọn chọn riêng ảnh. Màu theo "Màu riêng".
+#import "MVPhotoEnhance.h"
 #import "MVToast.h"
 #import "MVPanelController+Private.h"
 #import "MVCompactCard.h"
@@ -649,6 +650,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _editItem:text];
             break;
         case MVCompactActionDownload: break;               // không dùng ở phần chữ
+        case MVCompactActionEnhance: break;
         case MVCompactActionPickOrDelete: {                // Chia sẻ phần chữ
             UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:@[ text.text ] applicationActivities:nil];
             sh.popoverPresentationController.sourceView = src ?: self.view;
@@ -782,6 +784,10 @@ static MVItem *MVTextOnly(MVItem *text) {
                 if (!use.count) break;
                 [[UIImpactFeedbackGenerator new] impactOccurred];
                 [[MVStore shared] savePhotosOfItems:@[ photos ] indexes:@[ mode == 2 ? use : NSNull.null ]];
+                break;
+            case MVCompactActionEnhance:                       // ✨ làm sáng tin này (đang chọn ảnh: chỉ ảnh đã chọn)
+                if (!use.count) break;
+                [MVPhotoEnhance presentForItem:photos indexes:(mode == 2 ? use : nil) from:s];
                 break;
             case MVCompactActionStamp:
                 [MVWatermarkController presentForItem:photos from:s];
@@ -1199,6 +1205,7 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _editItem:item];
             break;
         case MVCompactActionDownload: break;
+        case MVCompactActionEnhance: break;
         case MVCompactActionPickOrDelete:
             [self _compactToggleView:item];
             break;

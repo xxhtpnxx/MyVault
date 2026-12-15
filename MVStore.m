@@ -554,7 +554,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     else if ([op isEqualToString:@"purge"])       { [self _purge:[c[@"fav"] boolValue] days:[c[@"days"] integerValue]]; }
     else if ([op isEqualToString:@"enhance"])     {   // ✨ Làm sáng ảnh (MVPhotoEnhance.m)
         NSArray *uids = [c[@"uids"] isKindOfClass:NSArray.class] ? c[@"uids"] : @[];
-        [MVPhotoEnhance enhanceItemUIDs:uids level:[c[@"level"] integerValue] done:^(NSUInteger n) {
+        [MVPhotoEnhance enhanceItemUIDs:uids level:[c[@"level"] integerValue] only:c[@"idx"] done:^(NSUInteger n) {
             [MVToast showCopyText:[NSString stringWithFormat:@"✨ Đã làm sáng %lu ảnh", (unsigned long)n] images:0];
         }];
     }
@@ -566,7 +566,7 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     }
     else if ([op isEqualToString:@"unenhance"])   {
         NSUInteger n = [MVPhotoEnhance restoreItemUID:c[@"uid"]];
-        [MVToast showCopyText:n ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc", (unsigned long)n] : @"Không còn ảnh gốc (quá 7 ngày hoặc chưa làm sáng)" images:0];
+        [MVToast showCopyText:n ? [NSString stringWithFormat:@"↩ Đã lấy lại %lu ảnh gốc", (unsigned long)n] : @"Không còn ảnh gốc (quá 30 ngày hoặc chưa làm sáng)" images:0];
     }
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }

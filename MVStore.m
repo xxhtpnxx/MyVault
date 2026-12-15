@@ -226,6 +226,43 @@ static NSString *MVNormalize(NSString *s) {
 
 #pragma mark - MVStore
 
+static __weak UIResponder *gMVFirstResp;
+@interface UIResponder (MVFindFirst)
+- (void)mv_findFirst:(id)sender;
+@end
+@implementation UIResponder (MVFindFirst)
+- (void)mv_findFirst:(id)sender { gMVFirstResp = self; }
+@end
+
+void MVSmartPaste(NSString *text) {
+    UIApplication *app = [UIApplication sharedApplication];
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    BOOL fb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
+    if (fb && !pb.hasImages) {
+        NSString *t = text ?: pb.string;
+        gMVFirstResp = nil;
+        [app sendAction:@selector(mv_findFirst:) to:nil from:nil forEvent:nil];
+        UIResponder *r = gMVFirstResp;
+        if (t.length && r && ![r isKindOfClass:UIApplication.class] && ![r isKindOfClass:UIWindow.class]
+            && [r conformsToProtocol:@protocol(UIKeyInput)]) {
+            if ([r isKindOfClass:UITextView.class]) {              // bỏ kiểu đậm / nghiêng đang gõ
+                UITextView *tv = (UITextView *)r;
+                NSMutableDictionary *ta = [tv.typingAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+                UIFont *f = ta[NSFontAttributeName] ?: tv.font;
+                UIFontDescriptorSymbolicTraits tr = f.fontDescriptor.symbolicTraits;
+                if (f && (tr & (UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))) {
+                    ta[NSFontAttributeName] = [UIFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithSymbolicTraits:(tr & ~(UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))] size:f.pointSize] ?: f;
+                    tv.typingAttributes = ta;
+                }
+            }
+            [MVStore log:@"[dán] Facebook: gõ thẳng %lu ký tự vào %@", (unsigned long)t.length, NSStringFromClass(r.class)];
+            [(id<UIKeyInput>)r insertText:t];
+            return;
+        }
+    }
+    [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
+}
+
 @implementation MVStore {
     NSMutableArray<MVItem *> *_items;
     NSMutableArray<MVFolder *> *_folders;
@@ -265,43 +302,6 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
     if (mod && gSnapshotDate && [mod isEqualToDate:gSnapshotDate]) return NO;
     [self reloadFromSnapshot];
     return YES;
-}
-
-static __weak UIResponder *gMVFirstResp;
-@interface UIResponder (MVFindFirst)
-- (void)mv_findFirst:(id)sender;
-@end
-@implementation UIResponder (MVFindFirst)
-- (void)mv_findFirst:(id)sender { gMVFirstResp = self; }
-@end
-
-void MVSmartPaste(NSString *text) {
-    UIApplication *app = [UIApplication sharedApplication];
-    UIPasteboard *pb = [UIPasteboard generalPasteboard];
-    BOOL fb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
-    if (fb && !pb.hasImages) {
-        NSString *t = text ?: pb.string;
-        gMVFirstResp = nil;
-        [app sendAction:@selector(mv_findFirst:) to:nil from:nil forEvent:nil];
-        UIResponder *r = gMVFirstResp;
-        if (t.length && r && ![r isKindOfClass:UIApplication.class] && ![r isKindOfClass:UIWindow.class]
-            && [r conformsToProtocol:@protocol(UIKeyInput)]) {
-            if ([r isKindOfClass:UITextView.class]) {              // bỏ kiểu đậm / nghiêng đang gõ
-                UITextView *tv = (UITextView *)r;
-                NSMutableDictionary *ta = [tv.typingAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
-                UIFont *f = ta[NSFontAttributeName] ?: tv.font;
-                UIFontDescriptorSymbolicTraits tr = f.fontDescriptor.symbolicTraits;
-                if (f && (tr & (UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))) {
-                    ta[NSFontAttributeName] = [UIFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithSymbolicTraits:(tr & ~(UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic))] size:f.pointSize] ?: f;
-                    tv.typingAttributes = ta;
-                }
-            }
-            [MVStore log:@"[dán] Facebook: gõ thẳng %lu ký tự vào %@", (unsigned long)t.length, NSStringFromClass(r.class)];
-            [(id<UIKeyInput>)r insertText:t];
-            return;
-        }
-    }
-    [app sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
 }
 
 // Chép chữ vào bộ nhớ tạm. Trong Facebook kèm bản RTF (có định dạng, như chép từ Ghi chú):

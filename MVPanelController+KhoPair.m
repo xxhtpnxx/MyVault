@@ -69,9 +69,18 @@
 
 #pragma mark - Kho hàng (chế độ riêng)
 
+// vị trí cuộn của từng tab (Lịch sử / Thích theo thư mục / Kho): đổi tab rồi quay lại vẫn đúng chỗ cũ
+static NSMutableDictionary<NSString *, NSValue *> *gTabScroll;
+- (NSString *)_tabScrollKey {
+    if (![self _isFavorites]) return @"h";
+    return [NSString stringWithFormat:@"%@:%@", [self _inKho] ? @"k" : @"f", gLastFolderID ?: @"*"];
+}
+
 - (void)_tabTapped:(UIButton *)b {
     NSInteger t = b.tag;
     BOOL wasKho = [self _inKho];
+    if (!gTabScroll) gTabScroll = [NSMutableDictionary dictionary];
+    gTabScroll[[self _tabScrollKey]] = [NSValue valueWithCGPoint:_list.contentOffset];
     if (t == 2) {
         MVFolder *k = [self _khoFolder] ?: [[MVStore shared] addFolderNamed:@"KHO HÀNG"];
         _segment.selectedSegmentIndex = kTabFavorites;
@@ -84,6 +93,22 @@
     _list.dragInteractionEnabled = YES;
     [self _applyMode];
     [self _updateTabButtons];
+    NSValue *saved = gTabScroll[[self _tabScrollKey]];
+    if (saved) {
+        __weak typeof(self) ws = self;
+        void (^restore)(void) = ^{
+            typeof(self) s = ws;
+            if (!s) return;
+            UITableView *tv = s->_list;
+            [tv layoutIfNeeded];
+            CGFloat maxY = MAX(-tv.adjustedContentInset.top, tv.contentSize.height - tv.bounds.size.height + tv.adjustedContentInset.bottom);
+            CGPoint p = saved.CGPointValue;
+            p.y = MIN(MAX(p.y, -tv.adjustedContentInset.top), maxY);
+            [tv setContentOffset:p animated:NO];
+        };
+        dispatch_async(dispatch_get_main_queue(), restore);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), restore);   // sau khi ảnh / chiều cao ô ổn định
+    }
 }
 
 - (void)_updateTabButtons {

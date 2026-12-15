@@ -203,6 +203,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 // MVPanelController+KhoPair.m — Kho hàng, ghép cặp tin chữ + ảnh, gom kho, thống kê / sổ khách
 @interface MVPanelController (KhoPair)
 - (void)_tabTapped:(UIButton *)b;
+- (NSString *)_tabScrollKey;
 - (void)_updateTabButtons;
 - (NSUInteger)_photoCount:(NSArray<MVItem *> *)items;
 - (MVFolder *)_khoFolder;

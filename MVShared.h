@@ -434,6 +434,7 @@ static inline NSString *MVSendIcon(void) {
 static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
     return @[@[@"L.Sử", @"clock.arrow.circlepath", @"ls"], @[@"Thích", @"star.fill", @"yt"], @[@"Kho", @"shippingbox.fill", @"kho"],
              @[@"CC", @"building.2", @"cc"], @[@"NC", @"house", @"nc"],
+             @[@"T.mục CC", @"building.2.crop.circle", @"fcc"], @[@"T.mục NC", @"house.circle", @"fnc"],
              @[@"Dán", @"doc.on.clipboard", @"paste"], @[@"All", @"selection.pin.in.out", @"all"], @[@"Chép", @"doc.on.doc", @"copy"],
              @[@"Xoá", @"eraser", @"clear"], @[@"Ẩn", @"keyboard.chevron.compact.down", @"hide"],
              @[@"Mẫu", @"text.bubble", @"snip"], @[@"AI", @"sparkles", @"ai"],
@@ -503,7 +504,9 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Gửi căn (chọn thư mục → căn, dán chữ + ảnh)", MVSendIcon(), @"send"],
              @[@"Câu mẫu 2 (riêng của chân bàn phím)", @"bubble.left.and.bubble.right.fill", @"snip2"],
              @[@"Câu mẫu 3 (riêng của chân bàn phím)", @"ellipsis.bubble.fill", @"snip3"],
-             @[@"Câu mẫu 4 (riêng của chân bàn phím)", @"quote.bubble.fill", @"snip4"]];   // tối đa 31 loại (5 bit)
+             @[@"Câu mẫu 4 (riêng của chân bàn phím)", @"quote.bubble.fill", @"snip4"],
+             @[@"Mở thư mục CHUNG CƯ", @"building.2.fill", @"fcc"],
+             @[@"Mở thư mục NGUYÊN CĂN", @"house.fill", @"fnc"]];   // > 31 loại: bit thứ 6 của từng ô nằm ở dockorder2 << 22 (MVDecodeDockAll)
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20
@@ -539,24 +542,38 @@ static inline uint64_t MVEncodeDock(NSArray *ids, NSInteger size, BOOL on) {
         NSUInteger k = NSNotFound;
         for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
         if (k == NSNotFound) continue;
-        v |= (uint64_t)(k + 1) << (5 * slot++);
+        v |= (uint64_t)((k + 1) & 0x1F) << (5 * slot++);
     }
     v |= (uint64_t)(MAX(0, MIN(7, size)) & 7) << 50;
     if (!on) v |= 1ULL << 53;
     return v;
 }
-#define kMVNotifyDockOrder2 "com.htpn.copyhtpn/dockorder2"   // state: ô 11–14 × 5 bit | trải hết chân bàn phím << 20 | 1 << 21
+#define kMVNotifyDockOrder2 "com.htpn.copyhtpn/dockorder2"   // state: ô 11–14 × 5 bit | trải hết chân bàn phím << 20 | 1 << 21 | bit thứ 6 của ô 0–13 << 22
 static inline uint64_t MVEncodeDock2(NSArray *ids, BOOL full) {
     NSArray *all = MVDockAllButtons(); uint64_t v = 0; int slot = 0, n = 0;
     for (NSString *x in ids) {
         NSUInteger k = NSNotFound;
         for (NSUInteger i = 0; i < all.count; i++) if ([all[i][2] isEqualToString:x]) { k = i; break; }
         if (k == NSNotFound) continue;
+        if (n < 14 && ((k + 1) >> 5)) v |= 1ULL << (22 + n);
         if (n++ < 10) continue;
         if (slot >= 4) break;
-        v |= (uint64_t)(k + 1) << (5 * slot++);
+        v |= (uint64_t)((k + 1) & 0x1F) << (5 * slot++);
     }
     return v | ((uint64_t)(full ? 1 : 0) << 20) | (1ULL << 21);
+}
+// đọc cả 14 ô (mã 6 bit: 5 bit ở ô + bit cao ở dockorder2)
+static inline NSArray<NSString *> *MVDecodeDockAll(uint64_t v, uint64_t v2) {
+    NSArray *all = MVDockAllButtons(); NSMutableArray *o = [NSMutableArray array];
+    BOOL ext = (v2 >> 21) & 1;
+    for (int s = 0; s < 14; s++) {
+        if (s >= 10 && !ext) break;
+        NSUInteger k = s < 10 ? (v >> (5 * s)) & 0x1F : (v2 >> (5 * (s - 10))) & 0x1F;
+        if (ext) k |= ((v2 >> (22 + s)) & 1) << 5;
+        if (!k) break;
+        if (k <= all.count) [o addObject:all[k - 1][2]];
+    }
+    return o.count ? o : MVDockDefaultOrder();
 }
 static inline NSArray<NSString *> *MVDecodeDock2(uint64_t v) {
     NSArray *all = MVDockAllButtons(); NSMutableArray *o = [NSMutableArray array];

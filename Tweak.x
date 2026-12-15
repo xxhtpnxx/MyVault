@@ -1714,7 +1714,7 @@ static void MVAppSetup(void) {
     MVKBInstallInsideHooks();
     [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
     MVKeyBar.openTab = ^(NSInteger tab) {
-        [MVPanelController requestOpenTab:tab folderName:nil];
+        [MVPanelController requestOpenTab:tab folderName:[MVKeyBar takeOpenFolder]];
         [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
         [[MVKeyboardTarget shared] _openPanel];
     };
@@ -1776,15 +1776,16 @@ static void MVAppSetup(void) {
         }
         [MVKeyBar start];
         MVKeyBar.openTab = ^(NSInteger tab) {
-            [MVPanelController requestOpenTab:tab folderName:nil];
+            NSString *want = [MVKeyBar takeOpenFolder];
+            [MVPanelController requestOpenTab:tab folderName:want];
             if ([MVAppHost isShowing]) {                         // bảng đang mở: chỉ chuyển tab, không mở chồng
                 [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
                 return;
             }
-            gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = nil;
+            gOpenTabAt = CFAbsoluteTimeGetCurrent(); gOpenTab = tab; gOpenFolder = want;
             MVOpenPanelFromKeyboard();
             void (^again)(void) = ^{   // bảng SpringBoard dùng lại: chuyển đúng tab
-                [MVPanelController requestOpenTab:tab folderName:nil];
+                [MVPanelController requestOpenTab:tab folderName:want];
                 [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
             };
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), again);

@@ -450,6 +450,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 }
 
 + (void)setOpenTab:(void (^)(NSInteger))b { gOpenTab = [b copy]; }
+static NSString *gWantFolder;
++ (NSString *)takeOpenFolder { NSString *f = gWantFolder; gWantFolder = nil; return f; }
 + (void (^)(NSInteger))openTab { return gOpenTab; }
 
 + (void)setHideLandscape:(BOOL)h { gHideLand = h; }
@@ -1095,6 +1097,10 @@ static NSString *MVFold(NSString *s) {
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }
+    else if ([act isEqualToString:@"fcc"] || [act isEqualToString:@"fnc"]) {   // mở thẳng thư mục CHUNG CƯ / NGUYÊN CĂN (Yêu thích)
+        gWantFolder = [act isEqualToString:@"fcc"] ? @"chung cư" : @"nguyên căn";
+        if (gOpenTab) gOpenTab(1);
+    }
     else if ([act isEqualToString:@"paste"]) { (void)app; MVSmartPaste(nil); }
     else if ([act isEqualToString:@"all"]) [app sendAction:@selector(selectAll:) to:nil from:nil forEvent:nil];
     else if ([act isEqualToString:@"copy"]) { [app sendAction:@selector(copy:) to:nil from:nil forEvent:nil]; }

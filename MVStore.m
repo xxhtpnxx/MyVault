@@ -457,7 +457,8 @@ static void MVSetPasteboardText(NSString *t) {
                 [got addObject:im];
             }
             BOOL done = got.count == [jobs[job][1] count];
-            if (!done && ++tries < 120) {
+            if (!done && tries % 12 == 11) [ws requestFullImagesForItem:it];   // 3 giây chưa đủ: xin lại
+            if (!done && ++tries < 160) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
                 return;
             }
@@ -2065,9 +2066,19 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     NSString *dir = [root stringByAppendingPathComponent:@"full"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSFileManager *fm = [NSFileManager defaultManager];
-        // keep this folder small: only the photos asked for last
-        for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil])
-            if (![f hasPrefix:item.uid]) [fm removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
+        // giữ thư mục nhỏ: chỉ ảnh của 8 tin xin gần nhất (trước chỉ giữ 1 tin → thẻ khác xin ảnh là xoá mất ảnh đang tải về / đang xem)
+        static NSMutableArray<NSString *> *recent;
+        @synchronized (NSFileManager.class) {
+            if (!recent) recent = [NSMutableArray array];
+            [recent removeObject:item.uid];
+            [recent addObject:item.uid];
+            while (recent.count > 8) [recent removeObjectAtIndex:0];
+            for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+                BOOL keep = NO;
+                for (NSString *u in recent) if ([f hasPrefix:u]) { keep = YES; break; }
+                if (!keep) [fm removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
+            }
+        }
         [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
         for (NSUInteger k = 0; k < names.count; k++) @autoreleasepool {
             NSString *dest = [dir stringByAppendingPathComponent:MVFullName(item, k)];

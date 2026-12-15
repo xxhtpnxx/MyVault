@@ -63,7 +63,7 @@ static UIColor *MVDockColor(NSString *a, UIColor *tint) {
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
                    @"snip": @0x97C459, @"snip2": @0x97C459, @"snip3": @0x97C459, @"snip4": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
-                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB };
+                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB, @"fcc": @0x64D2FF, @"fnc": @0xFF9F0A };
     NSNumber *n = c[a];
     return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
 }
@@ -74,7 +74,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"snip2": @"Mẫu 2", @"snip3": @"Mẫu 3", @"snip4": @"Mẫu 4", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC" };
     return d[a] ?: @"";
 }
 
@@ -136,8 +136,7 @@ static BOOL MVDockLandscapeHidden(void) { CGRect b = UIScreen.mainScreen.bounds;
 + (void)setEmojiButton:(UIView *)b { if (b) gEmojiBtn = b; }
 
 + (void)setState:(uint64_t)v extra:(uint64_t)v2 {
-    NSMutableArray *ids = [MVDecodeDock(v) mutableCopy];
-    if ((v2 >> 21) & 1) [ids addObjectsFromArray:MVDecodeDock2(v2)];
+    NSMutableArray *ids = [MVDecodeDockAll(v, v2) mutableCopy];
     BOOL on = !((v >> 53) & 1), full = (v2 >> 21) & 1 ? (v2 >> 20) & 1 : NO;
     if ([ids isEqualToArray:gIDs] && on == gOn && full == gFull) return;
     gIDs = ids; gOn = on; gFull = full;
@@ -600,7 +599,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     NSString *a = b.accessibilityIdentifier;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     UIApplication *app = UIApplication.sharedApplication;
-    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare", @"send"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
+    if ([@[@"undo", @"all", @"hide", @"kho", @"ls", @"yt", @"clear", @"zshare", @"send", @"fcc", @"fnc"] containsObject:a]) { [MVKeyBar performAction:a]; return; }
     if ([MVAppHost isShowing] && [@[@"panel", @"search", @"ls", @"yt", @"kho"] containsObject:a]) {
         // bảng đang mở (bàn phím của ô tìm trong bảng): không mở bảng chồng lên nữa
         if ([a isEqualToString:@"search"]) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVPanelStartSearch" object:nil];

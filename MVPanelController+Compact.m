@@ -307,17 +307,17 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     for (NSInteger k = 0; k < 3; k++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         b.tag = k;
-        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]]
+        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9.5 weight:UIImageSymbolWeightBold]]
            forState:UIControlStateNormal];
         b.accessibilityLabel = @[ @"Lên tin đầu", @"Tới tin giữa", @"Xuống tin cuối" ][k];
         b.translatesAutoresizingMaskIntoConstraints = NO;
-        [b.widthAnchor constraintEqualToConstant:30].active = YES;
-        [b.heightAnchor constraintEqualToConstant:28].active = YES;
+        [b.widthAnchor constraintEqualToConstant:24].active = YES;
+        [b.heightAnchor constraintEqualToConstant:22].active = YES;
         [b addTarget:self action:@selector(_compactJump:) forControlEvents:UIControlEventTouchUpInside];
         [js addObject:b];
     }
     _jumpStack = [[UIStackView alloc] initWithArrangedSubviews:js];
-    _jumpStack.spacing = 4;
+    _jumpStack.spacing = 3;
     _jumpStack.alignment = UIStackViewAlignmentCenter;
     [_jumpStack setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_jumpStack setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -331,7 +331,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 
 - (void)_compactStyleJump {
     _jumpStack.hidden = !gMVJumpBtns;
-    UIColor *c = MVColorPin(2);
+    UIColor *c = MVColorIconShare;   // cùng màu nút chia sẻ
     for (UIButton *b in _jumpStack.arrangedSubviews) {
         b.tintColor = c;
         b.backgroundColor = UIColor.clearColor;

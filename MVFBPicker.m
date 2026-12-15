@@ -1646,11 +1646,24 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
         ticks++;
         NSUInteger now = MVResponderText(gFBResponder ?: r).length;
         BOOL landed = now >= before + want;
-        if (!landed && !retried && ticks == 12) {                 // 2,4 giây chưa thấy chữ: dán lại
+        if (!landed && !retried && ticks == 7) {
+            // 1,4 giây chưa thấy chữ: FB bản mới hay kẹt kiểu chữ đậm của bài trước, lệnh Dán bị bỏ qua
+            // → bỏ kiểu đậm đang gõ rồi gõ thẳng chữ vào ô (như bàn phím gõ)
             retried = YES;
-            [MVStore log:@"[FBMagic] chữ chưa vào ô sau 2,4s → dán lại"];
-            [gFBResponder becomeFirstResponder];
-            [[MVStore shared] pasteLocally:item text:t];
+            UIResponder *cur = gFBResponder ?: r;
+            [cur becomeFirstResponder];
+            if ([cur isKindOfClass:UITextView.class]) {
+                UITextView *tv = (UITextView *)cur;
+                UIFont *f = tv.font ?: [UIFont systemFontOfSize:17];
+                UIFont *plain = [UIFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithSymbolicTraits:0] size:f.pointSize] ?: f;
+                NSMutableDictionary *ta = [tv.typingAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+                ta[NSFontAttributeName] = plain;
+                tv.typingAttributes = ta;
+            }
+            BOOL typed = [cur conformsToProtocol:@protocol(UIKeyInput)];
+            [MVStore log:@"[FBMagic] chữ chưa vào ô sau 1,4s → %@ (%@)", typed ? @"gõ thẳng chữ" : @"dán lại", NSStringFromClass(cur.class)];
+            if (typed) [(id<UIKeyInput>)cur insertText:t];
+            else [[MVStore shared] pasteLocally:item text:t];
             return;
         }
         if (!landed && ticks < 26) return;

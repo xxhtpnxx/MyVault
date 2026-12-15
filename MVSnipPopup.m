@@ -130,8 +130,9 @@ static __weak UITextView *gSPEditView;
     id<UICoordinateSpace> scr = win.screen.coordinateSpace ?: UIScreen.mainScreen.coordinateSpace;
     CGFloat kbTop = [win convertPoint:CGPointMake(0, [self _keyboardTopFor:anchor space:scr]) fromCoordinateSpace:scr].y;
 
-    UIControl *back = [[UIControl alloc] initWithFrame:win.bounds];
-    back.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    // nền mờ chỉ phủ phía trên bàn phím: chạm thanh nút / bàn phím (L.Sử, Thích…) không đóng bảng
+    UIControl *back = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, win.bounds.size.width, MAX(0, kbTop))];
+    back.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     back.backgroundColor = [UIColor colorWithWhite:0 alpha:0.18];
     [back addTarget:self action:@selector(_backTap) forControlEvents:UIControlEventTouchDown];
 
@@ -386,7 +387,11 @@ static __weak UITextView *gSPEditView;
     });
 }
 
-+ (void)_backTap { [self dismiss]; }
++ (void)_backTap {
+    if (gSPEdit != -2) return;   // đang Thêm / Sửa: chỉ đóng bằng Huỷ / Lưu
+    [MVStore log:@"[câu mẫu] chạm ra ngoài"];
+    [self dismiss];
+}
 
 + (void)_pick:(MVSnipBubble *)b {
     NSString *s = b.snippet;

@@ -1704,6 +1704,38 @@ static BOOL MVFBScan(UIView *v, int depth) {
 %end
 %end
 
+// phần khởi động trong app (chạy sau, xem %ctor)
+static void MVAppSetup(void) {
+    NSBundle *main = NSBundle.mainBundle;
+    CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
+    MVReadKBState();
+    CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyKBState), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    if (!main.bundleIdentifier) return;
+    [MVKeyBar start];
+    MVKBInstallInsideHooks();
+    [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
+    MVKeyBar.openTab = ^(NSInteger tab) {
+        [MVPanelController requestOpenTab:tab folderName:nil];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
+        [[MVKeyboardTarget shared] _openPanel];
+    };
+    // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPasteMulti" object:nil queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(__unused NSNotification *n) { gMultiPasteUntil = CFAbsoluteTimeGetCurrent() + 20; }];
+    NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
+    CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    NSString *showName = [NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, main.bundleIdentifier];
+    CFNotificationCenterAddObserver(dc, NULL, MVShowRequested, (__bridge CFStringRef)showName, NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    NSString *refName = [NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, main.bundleIdentifier];
+    CFNotificationCenterAddObserver(dc, NULL, MVRefreshed, (__bridge CFStringRef)refName, NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+
 %ctor {
     NSBundle *main = NSBundle.mainBundle;
     BOOL isSB  = [main.bundleIdentifier isEqualToString:@"com.apple.springboard"];
@@ -1720,36 +1752,17 @@ static BOOL MVFBScan(UIView *v, int depth) {
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
 
     %init(Keyboard);
-    MVReadKBState();
-    CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyKBState), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-    CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-
-    if (!isSB && main.bundleIdentifier) {
-        if ([main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
-        [MVKeyBar start];
-        MVKBInstallInsideHooks();
-        [MVKeyBar setEnabled:(gKBState & MVKBBar) != 0];
-        MVKeyBar.openTab = ^(NSInteger tab) {
-            [MVPanelController requestOpenTab:tab folderName:nil];
-            [[NSNotificationCenter defaultCenter] postNotificationName:@"MVOpenTabNow" object:nil];
-            [[MVKeyboardTarget shared] _openPanel];
-        };
-        // FBMagic (MVFBPicker): tin được chọn từ bảng của FBMagic -> tiến trình này được phép dán
-        [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPaste" object:nil queue:NSOperationQueue.mainQueue
-                                                      usingBlock:^(__unused NSNotification *n) { gPendingPaste = CFAbsoluteTimeGetCurrent(); }];
-        [[NSNotificationCenter defaultCenter] addObserverForName:@"MVArmPasteMulti" object:nil queue:NSOperationQueue.mainQueue
-                                                      usingBlock:^(__unused NSNotification *n) { gMultiPasteUntil = CFAbsoluteTimeGetCurrent() + 20; }];
-        NSString *editName = [NSString stringWithFormat:@"%s/%@", kMVNotifyEditRequestPrefix, main.bundleIdentifier];
-        CFNotificationCenterAddObserver(dc, NULL, MVEditRequested, (__bridge CFStringRef)editName, NULL,
-                                        CFNotificationSuspensionBehaviorDeliverImmediately);
-        NSString *showName = [NSString stringWithFormat:@"%s/%@", kMVNotifyShowPrefix, main.bundleIdentifier];
-        CFNotificationCenterAddObserver(dc, NULL, MVShowRequested, (__bridge CFStringRef)showName, NULL,
-                                        CFNotificationSuspensionBehaviorDeliverImmediately);
-        NSString *refName = [NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, main.bundleIdentifier];
-        CFNotificationCenterAddObserver(dc, NULL, MVRefreshed, (__bridge CFStringRef)refName, NULL,
-                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+    if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
+    // Trong app: KHÔNG đụng UIKit (ảnh, UIScreen, bàn phím…) lúc dyld đang nạp tweak — Facebook bản mới
+    // nạp cấu hình UIKit ở luồng khác cùng lúc → kẹt khoá dyld, app treo ở màn khởi động rồi bị tắt (0x8BADF00D).
+    // Chỉ cài hook ở đây, phần còn lại chạy khi vòng lặp chính của app đã chạy.
+    if (!isSB) {
+        dispatch_async(dispatch_get_main_queue(), ^{ MVAppSetup(); });
+    } else {
+        MVReadKBState();
+        CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyKBState), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVAppNotified, CFSTR(kMVNotifyPaste),   NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
-
     if (isSB) {
         %init(SB);
         {   // khoá / mở khoá máy: bộ nhớ tạm và lệnh tồn đọng được xử lý lúc này -> không hiện thông báo đảo

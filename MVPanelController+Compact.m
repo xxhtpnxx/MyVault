@@ -252,7 +252,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 - (void)_compactSearchMode:(BOOL)on {
     if (!gMVCompactUI) return;
     _tabBar.hidden = on;
-    _pinsScroll.hidden = on;
+    _pinsRow.hidden = on;
     _titleRow.hidden = !on;
 }
 
@@ -281,7 +281,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 
 #pragma mark - Hàng thư mục hay dùng + thư mục con
 
-- (UIScrollView *)_compactPinsRow {
+- (UIView *)_compactPinsRow {
     UIScrollView *sv = [UIScrollView new];
     sv.showsHorizontalScrollIndicator = NO;
     sv.alwaysBounceHorizontal = YES;
@@ -301,7 +301,65 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     ]];
     _pinsScroll = sv;
     _pinsStack = st;
-    return sv;
+    // 3 nút ghim bên phải: lên tin đầu · tin giữa · xuống tin cuối
+    NSMutableArray *js = [NSMutableArray array];
+    NSArray *syms = @[ @"arrow.up.to.line", @"arrow.up.and.down", @"arrow.down.to.line" ];
+    for (NSInteger k = 0; k < 3; k++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.tag = k;
+        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]]
+           forState:UIControlStateNormal];
+        b.accessibilityLabel = @[ @"Lên tin đầu", @"Tới tin giữa", @"Xuống tin cuối" ][k];
+        b.translatesAutoresizingMaskIntoConstraints = NO;
+        [b.widthAnchor constraintEqualToConstant:30].active = YES;
+        [b.heightAnchor constraintEqualToConstant:28].active = YES;
+        [b addTarget:self action:@selector(_compactJump:) forControlEvents:UIControlEventTouchUpInside];
+        [js addObject:b];
+    }
+    _jumpStack = [[UIStackView alloc] initWithArrangedSubviews:js];
+    _jumpStack.spacing = 4;
+    _jumpStack.alignment = UIStackViewAlignmentCenter;
+    [_jumpStack setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_jumpStack setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ sv, _jumpStack ]];
+    row.spacing = 6;
+    row.alignment = UIStackViewAlignmentCenter;
+    _pinsRow = row;
+    [self _compactStyleJump];
+    return row;
+}
+
+- (void)_compactStyleJump {
+    _jumpStack.hidden = !gMVJumpBtns;
+    UIColor *c = MVColorPin(2);
+    for (UIButton *b in _jumpStack.arrangedSubviews) {
+        b.tintColor = c;
+        b.backgroundColor = UIColor.clearColor;
+        b.layer.cornerRadius = gMVRadius + 2;
+        b.layer.cornerCurve = kCACornerCurveContinuous;
+        b.layer.borderWidth = gMVBorderW;
+        b.layer.borderColor = c.CGColor;
+        MVKeyfy(b, nil);
+    }
+}
+
+// ⤒ tin đầu · ½ tin giữa · ⤓ tin cuối
+- (void)_compactJump:(UIButton *)b {
+    UITableView *tv = _list;
+    NSInteger secs = [tv numberOfSections];
+    NSMutableArray<NSIndexPath *> *all = [NSMutableArray array];
+    for (NSInteger s = 0; s < secs; s++) {
+        NSInteger n = [tv numberOfRowsInSection:s];
+        if (n) { [all addObject:[NSIndexPath indexPathForRow:0 inSection:s]]; if (n > 1) [all addObject:[NSIndexPath indexPathForRow:n - 1 inSection:s]]; }
+    }
+    if (!all.count) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    if (b.tag == 0) { [tv setContentOffset:CGPointMake(0, -tv.adjustedContentInset.top) animated:YES]; return; }
+    if (b.tag == 2) { [tv scrollToRowAtIndexPath:all.lastObject atScrollPosition:UITableViewScrollPositionBottom animated:YES]; return; }
+    // giữa: hàng ở giữa của mục có nhiều tin nhất
+    NSInteger best = 0, bestN = 0;
+    for (NSInteger s = 0; s < secs; s++) { NSInteger n = [tv numberOfRowsInSection:s]; if (n > bestN) { bestN = n; best = s; } }
+    [tv scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:bestN / 2 inSection:best] atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
 }
 
 - (UIButton *)_compactChip:(NSString *)title count:(NSInteger)n color:(UIColor *)c filled:(BOOL)filled outline:(BOOL)outline folder:(MVFolder *)f {
@@ -396,7 +454,9 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         }
         [_pinsStack addArrangedSubview:b];
     }
-    _pinsScroll.hidden = _searchMode || pins.count == 0;
+    _pinsScroll.hidden = pins.count == 0;
+    _pinsRow.hidden = _searchMode || (pins.count == 0 && !gMVJumpBtns);
+    [self _compactStyleJump];
     if (selected) {
         [_pinsScroll layoutIfNeeded];
         CGRect r = [_pinsScroll convertRect:selected.bounds fromView:selected];

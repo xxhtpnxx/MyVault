@@ -122,6 +122,8 @@ NSString *MVStripFolderPrefix(NSString *name);
     // giao diện gọn
     UIButton *_folderBtn;                     // thư mục đang xem trên thanh tiêu đề
     UIScrollView *_pinsScroll;                // 3 thư mục hay dùng + thư mục con
+    UIView *_pinsRow;                         // hàng chứa _pinsScroll + 3 nút ⤒ ½ ⤓
+    UIStackView *_jumpStack;
     UIStackView *_pinsStack;
     NSMutableDictionary<NSString *, NSNumber *> *_photoMode;            // uid -> 1 chọn cả ảnh · 2 chọn từng ảnh
     NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *_photoPicked;   // uid -> ảnh đã tick (thứ tự dán)
@@ -314,7 +316,9 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_compactToggleDropdown;
 - (void)_compactSearchMode:(BOOL)on;
 - (void)_compactStyleTabs;
-- (UIScrollView *)_compactPinsRow;
+- (UIView *)_compactPinsRow;
+- (void)_compactJump:(UIButton *)b;
+- (void)_compactStyleJump;
 - (void)_compactPickFolder:(MVFolder *)f;
 - (void)_refreshCompactHeader;
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;

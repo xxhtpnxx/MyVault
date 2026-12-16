@@ -88,6 +88,7 @@ BOOL MVFBHandlePaste(void) {
     gMultiUntil = 0;
     [imgs enumerateObjectsUsingBlock:^(UIImage *img, NSUInteger i, __unused BOOL *stop) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((0.05 + 0.8 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [[MVStore shared] noteOwnCopy];
             pb.image = img;
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
         });
@@ -594,7 +595,7 @@ static void MVWriteShareTarget(NSString *name) {
     for (NSURL *u in MVGroupDirs()) [d writeToURL:[u URLByAppendingPathComponent:kShareFile] atomically:YES];
     // dự phòng: gắn thêm tên vào bộ nhớ tạm (kiểu riêng, chữ vừa dán vẫn giữ nguyên)
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:d format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    if (data) [UIPasteboard.generalPasteboard addItems:@[ @{ kTargetPBType: data } ]];
+    if (data) { [[MVStore shared] noteOwnCopy]; [UIPasteboard.generalPasteboard addItems:@[ @{ kTargetPBType: data } ]]; }
 }
 
 static NSString *MVReadShareTarget(void) {

@@ -84,6 +84,8 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)pasteLocally:(MVItem *)item text:(NSString *)text;    // client: text pasted by the app itself (instant)
 @property (nonatomic, copy) void (^beforeCapture)(void);      // SpringBoard: run before reading a new clipboard
 - (void)pasteItem:(MVItem *)item;                             // client: SpringBoard copies it, then the app pastes
+- (void)markOwnCopy;   // SpringBoard: vài giây tới, bộ nhớ tạm đổi là do CopyHTPN tự chép → không ghi Lịch sử
+- (void)noteOwnCopy;   // app hoặc SpringBoard: sắp tự ghi bộ nhớ tạm (không phải bạn chép)
 - (void)setSharedPref:(NSString *)key value:(id)value;        // writes a CopyHTPN setting (via SpringBoard in client)
 // SpringBoard side
 @property (nonatomic, readonly) NSUInteger version;           // bumps on every change

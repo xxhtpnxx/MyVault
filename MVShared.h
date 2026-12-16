@@ -238,7 +238,9 @@ extern BOOL gMVStrip4;     // thẻ gọn: tin ảnh 4 ảnh trải ngang, ảnh
 extern BOOL gMVCallBtn;    // nút 📞 khi tin có SĐT ("ccCallBtn")
 extern BOOL gMVFlatMove;   // ▲ 👁 ▼ 📞 không khung, vùng chạm rộng ("ccFlatMove")
 extern BOOL gMVPasteZone;
-extern BOOL gMVBigIcons;   // icon hàng nút thẻ to hơn, cách xa hơn ("ccBigIcons")  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
+extern BOOL gMVBigIcons;
+extern BOOL gMVSkipOwnCopy;   // không ghi Lịch sử các lần CopyHTPN tự chép (Gửi căn / Gửi HD / dán) ("ccSkipOwnCopy")
+extern NSString *const kMVOwnPBType;   // icon hàng nút thẻ to hơn, cách xa hơn ("ccBigIcons")  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
 extern BOOL gMVCardSlim;   // thẻ gọn kiểu mới: # trên ảnh, 1 hàng nút, tin chữ / tin ảnh thu nhỏ, nhóm theo ngày ("ccCardSlim")
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
 extern BOOL gMVHeader2;
@@ -289,6 +291,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVFlatMove = num(@"ccFlatMove", 1, 0, 1) > 0.5;
     gMVPasteZone = num(@"ccPasteZone", 1, 0, 1) > 0.5;
     gMVBigIcons = num(@"ccBigIcons", 1, 0, 1) > 0.5;
+    gMVSkipOwnCopy = num(@"ccSkipOwnCopy", 1, 0, 1) > 0.5;
     gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVKhoFull = num(@"ccKhoFull", 1, 0, 1) > 0.5;
     gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;

@@ -35,7 +35,7 @@ BOOL gMVHDPicker = YES;
 BOOL gMVSendPicker = YES;
 NSInteger gMVCardLayout = 1;
 BOOL gMVCardSlim = YES;
-BOOL gMVPlainText = YES, gMVStrip4 = YES, gMVCallBtn = YES, gMVFlatMove = YES, gMVPasteZone = YES, gMVBigIcons = YES;
+BOOL gMVPlainText = YES, gMVStrip4 = YES, gMVCallBtn = YES, gMVFlatMove = YES, gMVPasteZone = YES, gMVBigIcons = YES, gMVSkipOwnCopy = YES;
 BOOL gMVHeader2 = YES;
 BOOL gMVKhoFull = YES;
 BOOL gMVGomMergePairs = YES;
@@ -280,6 +280,7 @@ void MVSmartPaste(NSString *text) {
     dispatch_queue_t _ioQueue;
     NSUInteger _cmdCounter;
     NSString *_expectText;   // text the in-app panel just pasted itself (not a new copy)
+    CFAbsoluteTime _ownUntil;   // tới lúc này: thay đổi bộ nhớ tạm là do CopyHTPN tự chép (Gửi căn / Gửi HD / dán) → không ghi Lịch sử
     NSMutableArray<NSDictionary *> *_trash;
 }
 
@@ -314,12 +315,15 @@ static NSDate *gSnapshotDate;   // client: modification date of the snapshot las
 
 // Chép chữ vào bộ nhớ tạm. Trong Facebook kèm bản RTF (có định dạng, như chép từ Ghi chú):
 // ô viết bài FB bản mới đang kẹt chữ đậm chỉ nhận chữ có định dạng
+// kiểu dữ liệu đánh dấu "CopyHTPN tự chép" (Lịch sử bỏ qua)
+NSString *const kMVOwnPBType = @"com.htpn.copyhtpn.own";
 static void MVSetPasteboardText(NSString *t) {
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
-    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) { pb.string = t; return; }
+    NSData *own = [@"1" dataUsingEncoding:NSUTF8StringEncoding];
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) { pb.items = @[ @{ @"public.utf8-plain-text": t, kMVOwnPBType: own } ]; return; }
     NSAttributedString *as = [[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:17] }];
     NSData *rtf = [as dataFromRange:NSMakeRange(0, as.length) documentAttributes:@{ NSDocumentTypeDocumentAttribute: NSRTFTextDocumentType } error:nil];
-    pb.items = rtf ? @[ @{ @"public.utf8-plain-text": t, @"public.rtf": rtf } ] : @[ @{ @"public.utf8-plain-text": t } ];
+    pb.items = rtf ? @[ @{ @"public.utf8-plain-text": t, @"public.rtf": rtf, kMVOwnPBType: own } ] : @[ @{ @"public.utf8-plain-text": t, kMVOwnPBType: own } ];
 }
 
 - (void)pasteLocally:(MVItem *)item text:(NSString *)text {
@@ -383,7 +387,11 @@ static void MVSetPasteboardText(NSString *t) {
 
 - (void)pasteItem:(MVItem *)item { [self pasteItem:item text:nil]; }
 
+- (void)markOwnCopy { _ownUntil = MAX(_ownUntil, CFAbsoluteTimeGetCurrent() + 3); }
+- (void)noteOwnCopy { if (gClient) [self _send:@{ @"op": @"ownCopy" }]; else [self markOwnCopy]; }
+
 - (void)pasteItem:(MVItem *)item text:(NSString *)text {
+    if (!gClient) [self markOwnCopy];
     if (!gClient && item) [MVToast suppressCopy];
     if (!gClient && item) [MVToast showPaste:(text ?: (item.type == MVItemTypeImage ? nil : item.text)) images:item.imageCount];
     if (gClient) {
@@ -418,6 +426,7 @@ static void MVSetPasteboardText(NSString *t) {
 - (void)pasteItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx {
     if (!item) return;
     if (gClient) { [self _send:@{ @"op": @"pasteIdx", @"uid": item.uid, @"idx": idx ?: @[] }]; return; }
+    [self markOwnCopy];
     MVItem *sub = [self _subsetOf:item indexes:idx];
     if (!sub) return;
     [MVToast suppressCopy];
@@ -580,6 +589,7 @@ static void MVSetPasteboardText(NSString *t) {
     if ([op isEqualToString:@"syncState"]) { [self _applyStateSync:c]; return; }
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
+    if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
@@ -1009,6 +1019,13 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
     if (cc == _lastChangeCount) return;
     _lastChangeCount = cc;
     if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
+    // Gửi căn / Gửi HD / dán từ bảng: CopyHTPN tự chép (kể cả bản script viết lại, ảnh dán sau, nhãn tên Zalo) → không ghi thêm tin
+    if (gMVSkipOwnCopy && (CFAbsoluteTimeGetCurrent() < _ownUntil
+                           || [pb containsPasteboardTypes:@[ kMVOwnPBType, @"com.htpn.fbmagic.target" ] inItemSet:nil])) {
+        _selfChangeCount = cc;
+        [MVStore log:@"bỏ qua bản chép của CopyHTPN"];
+        return;
+    }
     if (_beforeCapture) _beforeCapture();
     if (pb.hasStrings && ([pb.string hasPrefix:@"§HTPN:"] || [pb.string.lowercaseString hasPrefix:@"copyhtpn://"])) {
         // mã mở bảng (nút script) lọt tới đây: không lưu, trả lại tin chép gần nhất, mở bảng
@@ -1305,7 +1322,7 @@ static NSData *MVFreshJPEG(NSData *src) {
     if (item.type == MVItemTypeImage) mode = -1;                 // plain photo item, just re-made
     [self _photosOf:item fresh:fresh completion:^(NSArray *imgs, NSArray *datas, NSArray *exts) {
         UIPasteboard *pb = [UIPasteboard generalPasteboard];
-        void (^mark)(void) = ^{ self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount; };
+        void (^mark)(void) = ^{ self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount; [self markOwnCopy]; };
         if (mode == -1) { if (imgs.count) pb.items = imgs; mark(); }
         else if (mode == 0) {
             NSMutableArray *all = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": text }];
@@ -1364,7 +1381,7 @@ static NSData *MVFreshJPEG(NSData *src) {
         NSMutableArray *items = [NSMutableArray arrayWithObject:@{ @"public.utf8-plain-text": override ?: item.text ?: @"" }];
         [items addObjectsFromArray:[self _pasteboardImageItems:item]];
         pb.items = items;
-        _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+        _selfChangeCount = pb.changeCount; [self markOwnCopy]; _lastChangeCount = pb.changeCount;
         item.date = [NSDate date];
         [self _saveItems];
         return;
@@ -1373,7 +1390,7 @@ static NSData *MVFreshJPEG(NSData *src) {
         // text first (it gets pasted); for a bundle in "Chữ trước, ảnh sau" mode the photos
         // replace it on the clipboard a moment later, ready for the next paste
         pb.string = override ?: item.text ?: @"";
-        _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+        _selfChangeCount = pb.changeCount; [self markOwnCopy]; _lastChangeCount = pb.changeCount;
         item.date = [NSDate date];
         [self _saveItems];
         if (item.isBundle) {
@@ -1384,7 +1401,7 @@ static NSData *MVFreshJPEG(NSData *src) {
                 NSArray *imgs = [self _pasteboardImageItems:item];
                 if (!imgs.count) return;
                 p.items = imgs;
-                self->_selfChangeCount = p.changeCount; self->_lastChangeCount = p.changeCount;
+                self->_selfChangeCount = p.changeCount; [self markOwnCopy]; self->_lastChangeCount = p.changeCount;
             });
         }
         return;
@@ -1403,7 +1420,7 @@ static NSData *MVFreshJPEG(NSData *src) {
         }
         case MVItemTypeText: pb.string = item.text; break;
     }
-    _selfChangeCount = pb.changeCount;
+    _selfChangeCount = pb.changeCount; [self markOwnCopy];
     _lastChangeCount = pb.changeCount;
     item.date = [NSDate date];
     [self _saveItems];
@@ -1606,7 +1623,7 @@ static NSData *MVKhoJPEG(UIImage *img) {
     if (!imgs.count) return;
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     pb.items = imgs;
-    _selfChangeCount = pb.changeCount; _lastChangeCount = pb.changeCount;
+    _selfChangeCount = pb.changeCount; [self markOwnCopy]; _lastChangeCount = pb.changeCount;
 }
 
 - (void)detachImagesFrom:(MVItem *)bundle {

@@ -455,6 +455,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _thumbBox.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
     _thumb = [UIImageView new];
     _thumb.contentMode = UIViewContentModeScaleAspectFill;
+    // cỡ ảnh gốc không được đẩy cỡ ô (ô ảnh ẩn ở tin chỉ có ảnh từng bị kéo cao theo ảnh)
+    for (NSInteger ax = 0; ax < 2; ax++) {
+        [_thumb setContentCompressionResistancePriority:1 forAxis:(UILayoutConstraintAxis)ax];
+        [_thumb setContentHuggingPriority:1 forAxis:(UILayoutConstraintAxis)ax];
+    }
     _thumb.clipsToBounds = YES;
     _thumb.translatesAutoresizingMaskIntoConstraints = NO;
     [_thumbBox addSubview:_thumb];
@@ -1401,6 +1406,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _thumbCol.hidden = !showThumb;
     // ảnh ẩn: bỏ hẳn ràng buộc cỡ ảnh (ô ẩn trong hàng vẫn ép chiều cao hàng → khoảng trống to / mất nội dung)
     _thumbW.active = showThumb; _thumbH.active = showThumb;
+    if (!showThumb) _thumb.image = nil;
     _plain = gMVPlainText && !_n && hasText && _mode == 0;
     _imgStrip.hidden = !imgOnly;
     NSString *num = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";

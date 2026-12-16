@@ -984,6 +984,20 @@ static MVHDFile *gHDPreviewSource;    // giữ nguồn cho màn xem trước
     [vc presentViewController:sh animated:YES completion:nil];
 }
 
+// Mở bằng Zalo / app khác: danh sách app nhận file của iOS (bảng Chia sẻ trong app Hợp Đồng có thể thiếu Zalo)
+static UIDocumentInteractionController *gHDOpenIn;
++ (void)openIn:(NSString *)path from:(UIViewController *)vc {
+    gHDOpenIn = [UIDocumentInteractionController interactionControllerWithURL:[NSURL fileURLWithPath:path]];
+    gHDOpenIn.UTI = @"org.openxmlformats.wordprocessingml.document";
+    gHDOpenIn.name = path.lastPathComponent;
+    CGRect r = CGRectMake(CGRectGetMidX(vc.view.bounds), CGRectGetMaxY(vc.view.bounds) - 60, 1, 1);
+    if (![gHDOpenIn presentOpenInMenuFromRect:r inView:vc.view animated:YES]) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không có app nhận file Word" message:@"Dùng \"Lưu vào Tệp\" rồi gửi file từ Zalo." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [vc presentViewController:a animated:YES completion:nil];
+    }
+}
+
 + (void)saveToFiles:(NSString *)path from:(UIViewController *)vc {
     UIDocumentPickerViewController *d = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[[NSURL fileURLWithPath:path]] asCopy:YES];
     [vc presentViewController:d animated:YES completion:nil];
@@ -993,7 +1007,8 @@ static MVHDFile *gHDPreviewSource;    // giữ nguồn cho màn xem trước
 + (void)actionsFor:(NSString *)path title:(NSString *)title from:(UIViewController *)vc extra:(NSArray<UIAlertAction *> *)extra {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:path.lastPathComponent preferredStyle:UIAlertControllerStyleActionSheet];
     [a addAction:[UIAlertAction actionWithTitle:@"👁 Xem" style:UIAlertActionStyleDefault handler:^(id _) { [self preview:path from:vc]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"📤 Chia sẻ (Zalo, Messenger…)" style:UIAlertActionStyleDefault handler:^(id _) { [self share:path from:vc]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📤 Chia sẻ (bảng chia sẻ iOS)" style:UIAlertActionStyleDefault handler:^(id _) { [self share:path from:vc]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📲 Gửi Zalo / mở bằng app khác" style:UIAlertActionStyleDefault handler:^(id _) { [self openIn:path from:vc]; }]];
     [a addAction:[UIAlertAction actionWithTitle:@"💾 Lưu vào Tệp" style:UIAlertActionStyleDefault handler:^(id _) { [self saveToFiles:path from:vc]; }]];
     for (UIAlertAction *x in extra) [a addAction:x];
     [a addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleCancel handler:nil]];
@@ -1365,7 +1380,8 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     [super viewDidLoad];
     self.title = @"Soạn hợp đồng";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Xem ›" style:UIBarButtonItemStyleDone target:self action:@selector(_preview)];
+    self.navigationItem.rightBarButtonItems = @[ [[UIBarButtonItem alloc] initWithTitle:@"Xem ›" style:UIBarButtonItemStyleDone target:self action:@selector(_preview)],
+                                                 [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStylePlain target:self action:@selector(_saveOnly)] ];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
 
     [self _buildSections];
@@ -1679,6 +1695,21 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     UITableViewCell *c = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:sec]];
     c.textLabel.text = MVHDAdjustClause(_v);
     [self.tableView beginUpdates]; [self.tableView endUpdates];
+}
+
+#pragma mark Lưu (không tạo file)
+
+// Lưu vào "Đã soạn" ngay trong app; file Word tạo lại từ dữ liệu này bất cứ lúc nào
+- (void)_saveOnly {
+    [self.view endEditing:YES];
+    MVHDLogAdd(_v);
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"✅ Đã lưu" message:@"Đã cập nhật trong danh sách hợp đồng đã soạn." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Soạn tiếp" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xong" style:UIAlertActionStyleDefault handler:^(id _) {
+        if (self.navigationController.viewControllers.firstObject == self) [self dismissViewControllerAnimated:YES completion:nil];
+        else [self.navigationController popViewControllerAnimated:YES];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 #pragma mark Xem trước

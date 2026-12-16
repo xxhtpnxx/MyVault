@@ -447,36 +447,39 @@ static void MVSetPasteboardText(NSString *t) {
     }
     if (!jobs.count) { [MVToast showMessage:@"Không có ảnh để tải về"]; return; }
     [MVToast showMessage:[NSString stringWithFormat:@"Đang lấy %lu ảnh…", (unsigned long)total]];
+    [MVStore log:@"tải ảnh: %lu tin, %lu ảnh (app %@)", (unsigned long)jobs.count, (unsigned long)total, NSBundle.mainBundle.bundleIdentifier];
     NSMutableArray<UIImage *> *imgs = [NSMutableArray array];
     __block NSUInteger job = 0, tries = 0;
     __block void (^poll)(void) = nil;
     __weak typeof(self) ws = self;
-    [self requestFullImagesForItem:jobs[0][0]];
+    [self _requestSaveImagesForItem:jobs[0][0]];
     poll = ^{
         if (job < jobs.count) {
             MVItem *it = jobs[job][0];
             NSMutableArray *got = [NSMutableArray array];
             for (NSNumber *n in jobs[job][1]) {
-                UIImage *im = [ws fullImageForItem:it index:n.unsignedIntegerValue];
+                UIImage *im = [ws _saveImageForItem:it index:n.unsignedIntegerValue];
                 if (!im) break;
                 [got addObject:im];
             }
             BOOL done = got.count == [jobs[job][1] count];
-            if (!done && tries % 12 == 11) [ws requestFullImagesForItem:it];   // 3 giây chưa đủ: xin lại
+            if (!done && tries % 20 == 19) [ws _requestSaveImagesForItem:it];   // 3 giây chưa đủ: xin lại
             if (!done && ++tries < 160) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
                 return;
             }
             [imgs addObjectsFromArray:got];
+            [MVStore log:@"tải ảnh: tin %lu/%lu lấy được %lu/%lu ảnh gốc%@", (unsigned long)job + 1, (unsigned long)jobs.count,
+                (unsigned long)got.count, (unsigned long)[jobs[job][1] count], done ? @"" : @" (hết giờ chờ)"];
             job++; tries = 0;
             if (job < jobs.count) {
-                [ws requestFullImagesForItem:jobs[job][0]];
+                [ws _requestSaveImagesForItem:jobs[job][0]];
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), poll);
                 return;
             }
         }
         poll = nil;
-        if (!imgs.count) { [MVToast showMessage:@"Không lấy được ảnh gốc, thử lại"]; return; }
+        if (!imgs.count) { [MVStore log:@"tải ảnh: không có ảnh gốc nào"]; [MVToast showMessage:@"Không lấy được ảnh gốc, thử lại"]; return; }
         dlopen("/System/Library/Frameworks/Photos.framework/Photos", RTLD_LAZY);
         Class lib = NSClassFromString(@"PHPhotoLibrary"), req = NSClassFromString(@"PHAssetChangeRequest");
         if (!lib || !req) { [MVToast showMessage:@"Không lưu được ảnh (thiếu Photos)"]; return; }
@@ -488,6 +491,7 @@ static void MVSetPasteboardText(NSString *t) {
                     if ([r respondsToSelector:@selector(setCreationDate:)]) [r setCreationDate:[base dateByAddingTimeInterval:-(NSTimeInterval)k]];
                 }
             } completionHandler:^(BOOL ok, NSError *e) {
+                [MVStore log:@"tải ảnh: lưu %lu ảnh vào Thư viện %@ %@", (unsigned long)imgs.count, ok ? @"OK" : @"LỖI", e ?: @""];
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (ok) [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
                     [MVToast showMessage:ok ? [NSString stringWithFormat:@"📷 Đã tải %lu ảnh về Thư viện", (unsigned long)imgs.count]
@@ -496,6 +500,12 @@ static void MVSetPasteboardText(NSString *t) {
             }];
         };
         NSInteger st = [lib authorizationStatusForAccessLevel:1];   // chỉ thêm ảnh
+        [MVStore log:@"tải ảnh: quyền Ảnh = %ld (0 chưa hỏi · 1 hạn chế · 2 từ chối · 3 cho phép · 4 giới hạn)", (long)st];
+        if (st == 1 || st == 2) {
+            NSString *app = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"] ?: @"app này";
+            [MVToast showMessage:[NSString stringWithFormat:@"%@ chưa được phép lưu ảnh: vào Cài đặt › %@ › Ảnh, chọn \"Chỉ thêm ảnh\" hoặc \"Toàn bộ ảnh\"", app, app]];
+            return;
+        }
         if (st == 0) [lib requestAuthorizationForAccessLevel:1 handler:^(NSInteger s2) {
             if (s2 == 3 || s2 == 4) dispatch_async(dispatch_get_main_queue(), save);
             else dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showMessage:@"Chưa cho phép lưu ảnh"]; });
@@ -586,7 +596,10 @@ static void MVSetPasteboardText(NSString *t) {
     else if ([op isEqualToString:@"trashEmpty"])  { [self emptyTrash]; }
     else if ([op isEqualToString:@"favDate"])     { if (item && [c[@"date"] isKindOfClass:NSDate.class]) [self setFavoriteDate:c[@"date"] forItem:item]; }
     else if ([op isEqualToString:@"itemDate"])    { if (item && [c[@"date"] isKindOfClass:NSDate.class]) [self setDate:c[@"date"] forItem:item]; }
-    else if ([op isEqualToString:@"fullImages"])  { if (item) [self _writeFullImages:item toRoot:_commandRoot]; }
+    else if ([op isEqualToString:@"fullImages"])  {
+        if (item) [self _writeFullImages:item toRoot:_commandRoot save:[c[@"save"] boolValue]];
+        else [MVStore log:@"ảnh gốc: không thấy tin %@", c[@"uid"]];
+    }
     else if ([op isEqualToString:@"selfCopy"])    {
         _expectText = c[@"text"];
         if (item) { item.date = [NSDate date]; [self _saveItems]; [MVToast showPaste:(c[@"text"] ?: item.text) images:0]; }   // bảng trong app tự dán
@@ -2065,12 +2078,43 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
     if (gClient) [self _send:@{ @"op": @"fullImages", @"uid": item.uid }];
 }
 
+// Tải ảnh về máy: ảnh gốc vào thư mục riêng "save" (không bị dọn khi thẻ khác xin ảnh xem)
+- (void)_requestSaveImagesForItem:(MVItem *)item {
+    if (gClient) [self _send:@{ @"op": @"fullImages", @"uid": item.uid, @"save": @YES }];
+}
+- (UIImage *)_saveImageForItem:(MVItem *)item index:(NSUInteger)k {
+    if (!gClient) return [self fullImageForItem:item index:k];
+    NSString *p = [gClientRoot stringByAppendingFormat:@"/save/%@", MVFullName(item, k)];
+    NSData *d = [NSData dataWithContentsOfFile:p];
+    return d ? [UIImage imageWithData:d] : nil;
+}
+
 - (void)_writeFullImages:(MVItem *)item toRoot:(NSString *)root {
-    if (!root || !item) return;
+    [self _writeFullImages:item toRoot:root save:NO];
+}
+
+- (void)_writeFullImages:(MVItem *)item toRoot:(NSString *)root save:(BOOL)save {
+    if (!root || !item) { [MVStore log:@"ảnh gốc: thiếu %@", root ? @"tin" : @"thư mục app"]; return; }
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
-    NSString *dir = [root stringByAppendingPathComponent:@"full"];
+    NSString *dir = [root stringByAppendingPathComponent:save ? @"save" : @"full"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSFileManager *fm = [NSFileManager defaultManager];
+        if (save) {                                        // thư mục tải về: chỉ ảnh của tin đang tải, luôn ghi mới
+            [fm removeItemAtPath:dir error:nil];
+            [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSUInteger ok = 0;
+            for (NSUInteger k = 0; k < names.count; k++) @autoreleasepool {
+                NSString *dest = [dir stringByAppendingPathComponent:MVFullName(item, k)];
+                NSData *raw = MVImageData(names[k]);
+                UIImage *img = MVDownsample(raw, 3072);
+                NSData *j = img ? UIImageJPEGRepresentation(img, 0.92) : nil;
+                if (j && [j writeToFile:[dest stringByAppendingString:@".part"] atomically:NO]
+                      && [fm moveItemAtPath:[dest stringByAppendingString:@".part"] toPath:dest error:nil]) ok++;
+                else [MVStore log:@"ảnh gốc: không ghi được ảnh %lu (%@, dữ liệu %lu byte)", (unsigned long)k, names[k], (unsigned long)raw.length];
+            }
+            [MVStore log:@"ảnh gốc để tải: %lu/%lu ảnh → %@", (unsigned long)ok, (unsigned long)names.count, dir];
+            return;
+        }
         // giữ thư mục nhỏ: chỉ ảnh của 8 tin xin gần nhất (trước chỉ giữ 1 tin → thẻ khác xin ảnh là xoá mất ảnh đang tải về / đang xem)
         static NSMutableArray<NSString *> *recent;
         @synchronized (NSFileManager.class) {

@@ -156,6 +156,32 @@ static NSString *MVHash(NSString *s) {
     return n;
 }
 
+static NSString *MVNutPath(void) { return [[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:@"_nut.plist"]; }
+
+// "CC11.js" → "cc": tên bỏ số / dấu cách / đuôi, để nhận ra bản mới của cùng một script
+static NSString *MVScriptBase(NSString *name) {
+    NSString *n = name.stringByDeletingPathExtension.lowercaseString;
+    NSCharacterSet *drop = [NSCharacterSet characterSetWithCharactersInString:@"0123456789 _-.()vV"];
+    return [[n componentsSeparatedByCharactersInSet:drop] componentsJoinedByString:@""];
+}
+
+// Thêm bản mới (CC11) thì nút CC / NC và các thư mục đang dùng bản cũ (CC10…) chuyển sang bản mới luôn
++ (void)_takeOverFrom:(NSString *)name {
+    NSString *base = MVScriptBase(name);
+    if (!base.length) return;
+    NSMutableSet *olds = [NSMutableSet set];
+    for (NSString *f in [self availableScripts])
+        if (![f isEqualToString:name] && [MVScriptBase(f) isEqualToString:base]) [olds addObject:f];
+    MVStore *st = [MVStore shared];
+    for (MVFolder *f in [st.folders copy]) if (f.scriptName && [olds containsObject:f.scriptName]) [st setScript:name forFolder:f];
+    for (NSNumber *cc in @[@YES, @NO]) {
+        NSString *cur = [NSDictionary dictionaryWithContentsOfFile:MVNutPath()][cc.boolValue ? @"cc" : @"nc"];
+        BOOL mine = [base isEqualToString:cc.boolValue ? @"cc" : @"nc"];
+        if ((cur && [olds containsObject:cur]) || (mine && ![self buttonScript:cc.boolValue]))
+            [self setButtonScript:name cc:cc.boolValue];
+    }
+}
+
 + (NSString *)importScriptText:(NSString *)text name:(NSString *)name error:(NSString **)error {
     if (!text.length) { if (error) *error = @"File rỗng."; return nil; }
     NSString *dir = [self scriptsDirectory];
@@ -166,6 +192,7 @@ static NSString *MVHash(NSString *s) {
         return nil;
     }
     [MVContexts() removeObjectForKey:safe];
+    if (![MVStore shared].isClient) [self _takeOverFrom:safe];
     // check it loads
     NSString *err = nil;
     if (![self _contextFor:safe error:&err]) { if (error) *error = err; }
@@ -178,7 +205,6 @@ static NSString *MVHash(NSString *s) {
     return [self importScriptText:text name:name ?: path.lastPathComponent error:error];
 }
 
-static NSString *MVNutPath(void) { return [[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:@"_nut.plist"]; }
 
 + (NSString *)buttonScript:(BOOL)cc {
     NSString *n = [NSDictionary dictionaryWithContentsOfFile:MVNutPath()][cc ? @"cc" : @"nc"];

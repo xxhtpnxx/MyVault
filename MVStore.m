@@ -34,6 +34,7 @@ BOOL gMVJumpBtns = YES;
 BOOL gMVHDPicker = YES;
 BOOL gMVSendPicker = YES;
 NSInteger gMVCardLayout = 1;
+BOOL gMVCardSlim = YES;
 BOOL gMVHeader2 = YES;
 BOOL gMVKhoFull = YES;
 BOOL gMVGomMergePairs = YES;

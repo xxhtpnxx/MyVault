@@ -2354,6 +2354,22 @@
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
+			<string>ccCardSlim</string>
+			<key>label</key>
+			<string>Thẻ tin gọn (# trên ảnh, 1 hàng nút, nhóm theo ngày)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
 			<string>ccCardLayout</string>
 			<key>label</key>
 			<string>Thẻ tin: ▲ 👁 ▼ nằm dưới ảnh (tắt = cột bên phải)</string>

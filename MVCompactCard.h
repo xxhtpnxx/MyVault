@@ -52,5 +52,7 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @property (nonatomic, readonly) NSInteger stripCount;
 @property (nonatomic, copy) NSArray<NSString *> *unitUIDs;      // uid phần chữ + phần ảnh của thẻ (để biết thẻ nào hiện thanh nút)
 @property (nonatomic, copy) UIMenu *(^moreMenu)(void);           // nút ··· (cùng menu như nhấn giữ)
+@property (nonatomic, copy) NSString *dayTitle;                   // thẻ gọn: tiêu đề ngày phía trên thẻ (nil = không có)
+@property (nonatomic) BOOL dayGrouped;                            // đang nhóm theo ngày: dòng trên tiêu đề chỉ ghi giờ
 @property (nonatomic, strong) UIImage *previewImage;              // xem trước trong Cài đặt: ảnh mẫu, không đọc file
 @end

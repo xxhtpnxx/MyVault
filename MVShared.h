@@ -231,6 +231,7 @@ extern BOOL gMVGomMergePairs;   // Gom vào Yêu thích: tự gộp theo cặp t
 extern BOOL gMVJumpBtns;
 extern BOOL gMVHDPicker;
 extern BOOL gMVSendPicker;   // Gửi căn: bảng thư mục (bật) / bảng CopyHTPN (tắt)   // Gửi HD trong Zalo: bảng thư mục như Gửi căn
+extern BOOL gMVCardSlim;   // thẻ gọn kiểu mới: # trên ảnh, 1 hàng nút, tin chữ / tin ảnh thu nhỏ, nhóm theo ngày ("ccCardSlim")
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
 extern BOOL gMVHeader2;
 extern BOOL gMVKhoFull;           // Kho: hiện hết nội dung tin, chữ thường ("ccKhoFull")          // đầu bảng gọn 2 hàng: tab lên thanh trên, 🔍 thành nút ("ccHeader2")   // 3 nút ⤒ ½ ⤓ cuối hàng thư mục ("ccJumpBtns")
@@ -273,6 +274,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVHDPicker = num(@"hdPicker", 1, 0, 1) > 0.5;
     gMVSendPicker = num(@"sendPicker", 1, 0, 1) > 0.5;
     gMVCardLayout = (NSInteger)lround(num(@"ccCardLayout", 1, 0, 1));
+    gMVCardSlim = num(@"ccCardSlim", 1, 0, 1) > 0.5;
     gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVKhoFull = num(@"ccKhoFull", 1, 0, 1) > 0.5;
     gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;

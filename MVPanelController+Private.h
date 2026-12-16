@@ -314,6 +314,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 extern NSMutableDictionary<NSString *, NSNumber *> *gMVRowH;   // chiều cao tin đã đo (KhoPair.m)
 
 @interface MVPanelController (Compact)
+- (NSString *)_compactDayTitleAt:(NSInteger)row;
 - (void)tableView:(UITableView *)tv prefetchRowsAtIndexPaths:(NSArray<NSIndexPath *> *)ips;
 - (void)_compactStyleTile:(UIButton *)b color:(UIColor *)c filled:(BOOL)filled;
 - (UIButton *)_compactFolderButton;

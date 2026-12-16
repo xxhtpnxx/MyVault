@@ -407,6 +407,13 @@ static UIColor *MVCCColorFor(NSString *kind) {
     NSString *_photoUID;
     NSInteger _mode;
     NSUInteger _n;
+    // thẻ gọn kiểu mới (gMVCardSlim)
+    BOOL _slim;
+    UIView *_thumbCol;
+    UILabel *_kindChip, *_numHead, *_dayLabel;
+    UIStackView *_imgStrip;
+    NSArray<UIImageView *> *_stripIVs;
+    NSLayoutConstraint *_cardTopDay;
 }
 
 + (void)setChipFont:(CGFloat)font actionHeight:(CGFloat)actH iconSize:(CGFloat)icon thumbSize:(CGFloat)thumb {
@@ -631,14 +638,33 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [_mergeBtn addTarget:self action:@selector(_mergeTapped) forControlEvents:UIControlEventTouchUpInside];
     _mergeBtn.hidden = YES;
     // kiểu A (gMVCardLayout = 1): ▲ 👁 ▼ nằm ngang dưới ảnh, nút chia sẻ ra cuối hàng nút
-    BOOL layoutA = gMVCardLayout == 1;
+    _slim = gMVCardSlim;
+    BOOL layoutA = gMVCardLayout == 1 || _slim;
     UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:(layoutA ? @[ _countBtn, _linesBtn, rowGap, _seg, _more, _share ]
                                                                                     : @[ _countBtn, _linesBtn, rowGap, _seg, _more ])];
     metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ · [🔗 Gộp] nhỏ sát nút ▲
     _meta.numberOfLines = 1;
-    _headRow = [[UIStackView alloc] initWithArrangedSubviews:@[ _meta, _mergeBtn ]];
+    // thẻ gọn: nhãn loại tin chữ (📞 …3393 / 📝 ghi chú) + #số khi không có ảnh, nằm cùng dòng giờ
+    _kindChip = [UILabel new];
+    _kindChip.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    _kindChip.layer.cornerRadius = 5;
+    _kindChip.clipsToBounds = YES;
+    _kindChip.hidden = YES;
+    _kindChip.userInteractionEnabled = YES;
+    [_kindChip setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_kindChip setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UILongPressGestureRecognizer *kh = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_chipHeld:)];
+    kh.minimumPressDuration = 0.4;
+    [_kindChip addGestureRecognizer:kh];
+    _numHead = [UILabel new];
+    _numHead.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightHeavy];
+    _numHead.hidden = YES;
+    [_numHead setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_numHead setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_meta setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
+    _headRow = [[UIStackView alloc] initWithArrangedSubviews:(_slim ? @[ _meta, _kindChip, _numHead, _mergeBtn ] : @[ _meta, _mergeBtn ])];
     _headRow.spacing = 4;
     _headRow.alignment = UIStackViewAlignmentCenter;
     UIView *pushDown = [UIView new];                       // đẩy hàng nút xuống sát đáy thẻ
@@ -711,15 +737,28 @@ static UIColor *MVCCColorFor(NSString *kind) {
         _numWrapH, [_numBox.centerYAnchor constraintEqualToAnchor:numWrap.centerYAnchor],
         [_numBox.leadingAnchor constraintEqualToAnchor:numWrap.leadingAnchor], [_numBox.trailingAnchor constraintEqualToAnchor:numWrap.trailingAnchor],
     ]];
-    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:(layoutA ? @[ _thumbBox, _moveCol, thumbGap, numWrap ]
-                                                                                     : @[ _thumbBox, thumbGap, numWrap ])];
+    if (_slim) {                                           // thẻ gọn: #số nằm góc trên ảnh
+        [NSLayoutConstraint deactivateConstraints:numWrap.constraints];
+        [_numBox removeFromSuperview];
+        _numWrapH.active = NO;
+        [_thumbBox addSubview:_numBox];
+        [NSLayoutConstraint activateConstraints:@[
+            [_numBox.topAnchor constraintEqualToAnchor:_thumbBox.topAnchor constant:4],
+            [_numBox.leadingAnchor constraintEqualToAnchor:_thumbBox.leadingAnchor constant:4],
+            [_numBox.trailingAnchor constraintLessThanOrEqualToAnchor:_thumbBox.trailingAnchor constant:-4],
+        ]];
+    }
+    UIStackView *thumbCol = [[UIStackView alloc] initWithArrangedSubviews:(_slim ? @[ _thumbBox ]
+                                                                          : layoutA ? @[ _thumbBox, _moveCol, thumbGap, numWrap ]
+                                                                                    : @[ _thumbBox, thumbGap, numWrap ])];
+    _thumbCol = thumbCol;
     // vùng chạm to dưới ảnh (cả khoảng trống + ô số thứ tự): chạm = tick cả tin
     UIButton *numTap = [UIButton buttonWithType:UIButtonTypeCustom];
     numTap.translatesAutoresizingMaskIntoConstraints = NO;
     numTap.accessibilityLabel = @"Chọn cả tin";
     [numTap addTarget:self action:@selector(_checkTapped) forControlEvents:UIControlEventTouchUpInside];
-    [thumbCol addSubview:numTap];
-    [NSLayoutConstraint activateConstraints:@[
+    if (!_slim) [thumbCol addSubview:numTap];
+    if (!_slim) [NSLayoutConstraint activateConstraints:@[
         [numTap.topAnchor constraintEqualToAnchor:(layoutA ? _moveCol.bottomAnchor : _thumbBox.bottomAnchor)],
         [numTap.bottomAnchor constraintEqualToAnchor:thumbCol.bottomAnchor constant:6],
         [numTap.leadingAnchor constraintEqualToAnchor:thumbCol.leadingAnchor constant:-6],
@@ -805,12 +844,54 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _strip.spacing = 8;
     _strip.hidden = YES;
 
-    _vstack = [[UIStackView alloc] initWithArrangedSubviews:@[ top, _body, _gridHead, _grid, _actions, _strip ]];
+    // thẻ gọn: dải ảnh nhỏ (tin chỉ có ảnh) + 1 hàng nút chung: ▲ 👁 ▼ · 🖼 n · ≡ n · ☰ 🖼 ✓✓ · ··· · chia sẻ
+    NSMutableArray *ivs = [NSMutableArray array];
+    for (NSInteger k = 0; k < 5; k++) {
+        UIImageView *iv = [UIImageView new];
+        iv.contentMode = UIViewContentModeScaleAspectFill;
+        iv.clipsToBounds = YES;
+        iv.layer.cornerRadius = 6;
+        iv.layer.cornerCurve = kCACornerCurveContinuous;
+        iv.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
+        iv.translatesAutoresizingMaskIntoConstraints = NO;
+        [iv.heightAnchor constraintEqualToAnchor:iv.widthAnchor].active = YES;
+        [ivs addObject:iv];
+    }
+    _stripIVs = ivs;
+    _imgStrip = [[UIStackView alloc] initWithArrangedSubviews:ivs];
+    _imgStrip.spacing = 5;
+    _imgStrip.distribution = UIStackViewDistributionFillEqually;
+    _imgStrip.hidden = YES;
+    [_imgStrip addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTapped)]];
+    NSArray *rows = @[ top, _body, _gridHead, _grid, _actions, _strip ];
+    if (_slim) {
+        [right removeArrangedSubview:metaRow]; [metaRow removeFromSuperview];
+        [right removeArrangedSubview:pushDown]; [pushDown removeFromSuperview];
+        [right removeArrangedSubview:_metaLine]; [_metaLine removeFromSuperview];
+        UIView *mvGap = [UIView new];
+        [mvGap.widthAnchor constraintEqualToConstant:4].active = YES;
+        [metaRow insertArrangedSubview:_moveCol atIndex:0];
+        [metaRow insertArrangedSubview:mvGap atIndex:1];
+        rows = @[ top, _imgStrip, metaRow, _body, _gridHead, _grid, _actions, _strip ];
+    }
+    _vstack = [[UIStackView alloc] initWithArrangedSubviews:rows];
     _vstack.axis = UILayoutConstraintAxisVertical;
     _vstack.spacing = 9;
     _vstack.translatesAutoresizingMaskIntoConstraints = NO;
     [_card addSubview:_vstack];
 
+    _dayLabel = [UILabel new];
+    _dayLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
+    _dayLabel.textColor = MVColorSubText;
+    _dayLabel.hidden = YES;
+    _dayLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [cv addSubview:_dayLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [_dayLabel.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
+        [_dayLabel.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:14],
+        [_dayLabel.trailingAnchor constraintLessThanOrEqualToAnchor:cv.trailingAnchor constant:-14],
+    ]];
+    _cardTopDay = [_card.topAnchor constraintEqualToAnchor:_dayLabel.bottomAnchor constant:6];
     NSLayoutConstraint *bottom = [_card.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-4];
     bottom.priority = 999;
     NSLayoutConstraint *topC = [_card.topAnchor constraintEqualToAnchor:cv.topAnchor constant:4];
@@ -831,16 +912,33 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+
+- (void)setDayTitle:(NSString *)t {
+    _dayTitle = [t copy];
+    BOOL on = t.length > 0;
+    _dayLabel.text = t;
+    _dayLabel.hidden = !on;
+    _dayLabel.textColor = MVColorSubText;
+    if (on) { _gaps[0].active = NO; _cardTopDay.active = YES; }
+    else { _cardTopDay.active = NO; _gaps[0].active = YES; }
+}
+
+- (void)_chipHeld:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan || !_kind || !self.onKindHold) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    self.onKindHold(_kind[@"kind"], _kind[@"value"], _kindChip);
+}
 - (void)_mergeTapped { if (self.onMerge) self.onMerge(); }
 
 - (BOOL)kindTileContainsPoint:(CGPoint)p {
-    if (!_kind || _thumbBox.hidden) return NO;
+    if (_slim && _kind && !_kindChip.hidden) return CGRectContainsPoint([_kindChip convertRect:CGRectInset(_kindChip.bounds, -6, -6) toView:self], p);
+    if (!_kind || _thumbBox.hidden || _thumbCol.hidden) return NO;
     return CGRectContainsPoint([_thumbBox convertRect:_thumbBox.bounds toView:self], p);
 }
 
 - (void)setMergeHint:(BOOL)on {
     _mergeBtn.hidden = !on;
-    _headRow.hidden = _meta.hidden && !on;
+    _headRow.hidden = _meta.hidden && !on && !_slim;
     if (!on) return;
     UIColor *c = MVColorBarMerge;
     [_mergeBtn setTitleColor:c forState:UIControlStateNormal];
@@ -947,6 +1045,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [b setImage:img forState:UIControlStateNormal];
         b.enabled = en;
         b.alpha = en ? 1 : 0.35;
+        if (_slim) b.hidden = !en;                         // thẻ gọn: ẩn nút không dùng được
+    }
+    if (_slim) {
+        NSInteger vis = 1 + (_hasText ? 1 : 0) + (_n > 0 ? 1 : 0);
+        _segW.constant = gMVSegW * vis + (vis - 1);
     }
     [self _styleKind:(_n == 0 && st != 0)];
     // tin đã tick: viền neon phát sáng
@@ -1235,6 +1338,62 @@ static UIColor *MVCCColorFor(NSString *kind) {
     MVKeyfy(b, filled ? c : nil);
 }
 
+// Thẻ gọn: tin chữ không ảnh → bỏ ô trái, nhãn loại tin nhỏ cạnh giờ · tin chỉ có ảnh → dải ảnh nhỏ · có ảnh → #số trên góc ảnh
+- (void)_slimLayoutText:(MVItem *)text photos:(MVItem *)photos number:(NSInteger)number hasText:(BOOL)hasText {
+    BOOL imgOnly = _n > 0 && !hasText;
+    BOOL showThumb = _n > 0 && !imgOnly;
+    _thumbCol.hidden = !showThumb;
+    _imgStrip.hidden = !imgOnly;
+    NSString *num = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
+    // #số: trên ảnh (nền tối) hoặc cạnh giờ
+    _numBox.hidden = !showThumb || number <= 0;
+    _numBox.text = [NSString stringWithFormat:@" %@ ", num];
+    _numBox.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6];
+    _numBox.layer.borderWidth = 0;
+    _numBox.layer.cornerRadius = 5;
+    _numBox.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightHeavy];
+    _numH.constant = 17;
+    _numHead.hidden = showThumb || number <= 0;
+    _numHead.text = num;
+    _numHead.textColor = MVColorMetaNum;
+    // nhãn loại tin chữ
+    NSString *label = nil, *sym = nil;
+    UIColor *c = MVColorSubText;
+    if (!_n && hasText) {
+        if (_kind) { c = MVKColor(_kind[@"color"]); sym = [_kind[@"sym"] length] ? _kind[@"sym"] : nil; label = sym ? _kind[@"label"] : @"ghi chú"; }
+        else { sym = @"text.alignleft"; label = @"tin chữ"; }
+    }
+    _kindChip.hidden = label.length == 0;
+    if (label.length) {
+        NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:@" "];
+        if (sym) {
+            NSTextAttachment *at = [NSTextAttachment new];
+            at.image = [[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9 weight:UIImageSymbolWeightBold]] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
+            [a appendAttributedString:[NSAttributedString attributedStringWithAttachment:at]];
+            [a appendAttributedString:[[NSAttributedString alloc] initWithString:@" "]];
+        } else if ([_kind[@"label"] length]) {
+            [a appendAttributedString:[[NSAttributedString alloc] initWithString:[_kind[@"label"] stringByAppendingString:@" "]]];
+        }
+        [a appendAttributedString:[[NSAttributedString alloc] initWithString:[label stringByAppendingString:@" "]]];
+        [a addAttributes:@{ NSForegroundColorAttributeName: c, NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightBold] } range:NSMakeRange(0, a.length)];
+        _kindChip.attributedText = a;
+        _kindChip.backgroundColor = [c colorWithAlphaComponent:0.16];
+    }
+    _headRow.hidden = NO;
+    // tin chỉ có ảnh: tiêu đề 1 dòng, dải ảnh nhỏ
+    if (imgOnly) {
+        _title.text = [NSString stringWithFormat:@"%lu ảnh · chưa có chữ", (unsigned long)_n];
+        _title.numberOfLines = 1;
+        _extra.hidden = YES;
+        for (NSUInteger k = 0; k < _stripIVs.count; k++) {
+            UIImageView *iv = _stripIVs[k];
+            iv.image = nil;
+            iv.alpha = k < _n ? 1 : 0;                     // ô trống giữ chỗ để ảnh luôn cùng cỡ
+            if (k < _n) [self _load:photos index:k into:iv side:64];
+        }
+    } else _title.numberOfLines = 2;
+}
+
 - (void)configureText:(MVItem *)text photos:(MVItem *)photos number:(NSInteger)number
                folder:(NSString *)folderName mode:(NSInteger)mode picked:(NSArray<NSNumber *> *)picked {
     MVItem *main = text ?: photos;
@@ -1421,12 +1580,12 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [meta appendAttributedString:[[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: mf, NSForegroundColorAttributeName: c }]];
     };
     if (folderName.length) addBit([@"▪︎ " stringByAppendingString:folderName.uppercaseString], sub);
-    if (main.date && gMVShowDate) addBit([dfm stringFromDate:main.date], MVColorMetaDate);
+    if (main.date && gMVShowDate && !(_slim && self.dayGrouped)) addBit([dfm stringFromDate:main.date], MVColorMetaDate);
     if (main.date) addBit([tf stringFromDate:main.date], MVColorMetaTime);
     _meta.attributedText = meta;
     _meta.hidden = meta.length == 0;
     _metaLine.hidden = _meta.hidden;
-    _headRow.hidden = _meta.hidden && _mergeBtn.hidden;
+    _headRow.hidden = _meta.hidden && _mergeBtn.hidden && !_slim;
     _metaLine.backgroundColor = [MVColorSubText colorWithAlphaComponent:0.28];
     // #số thứ tự dưới ảnh: ô rộng bằng ảnh, thẳng cột từ tin này sang tin khác
     _numBox.text = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
@@ -1441,6 +1600,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _numBox.layer.cornerRadius = gMVRadius;
     _numWrapH.constant = MAX(gCCIcon, gMVSegH);
     _numH.constant = numBorder ? MIN(gCCIcon, gMVNumFont + 10) : gMVNumFont + 4;
+    if (_slim) [self _slimLayoutText:text photos:photos number:number hasText:hasText];
 
     // ✓ · chia sẻ · ··· (ẩn khi đang thao tác ảnh / chữ)
     MVCCTint(_share, MVColorIconShare);

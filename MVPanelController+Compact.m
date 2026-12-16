@@ -786,9 +786,40 @@ static MVItem *MVTextOnly(MVItem *text) {
     }
 }
 
+// Thẻ gọn: "HÔM NAY · 16/12" / "HÔM QUA · 15/12" / "THỨ 2 · 14/12" khi tin đổi sang ngày khác
+static NSString *MVDayKey(NSDate *d) {
+    if (!d) return nil;
+    NSDateComponents *c = [NSCalendar.currentCalendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:d];
+    return [NSString stringWithFormat:@"%ld-%ld-%ld", (long)c.year, (long)c.month, (long)c.day];
+}
+static NSString *MVDayTitle(NSDate *d) {
+    NSCalendar *cal = NSCalendar.currentCalendar;
+    static NSDateFormatter *f, *fy;
+    if (!f) { f = [NSDateFormatter new]; f.dateFormat = @"dd/MM"; fy = [NSDateFormatter new]; fy.dateFormat = @"dd/MM/yyyy"; }
+    if ([cal isDateInToday:d]) return [@"HÔM NAY · " stringByAppendingString:[f stringFromDate:d]];
+    if ([cal isDateInYesterday:d]) return [@"HÔM QUA · " stringByAppendingString:[f stringFromDate:d]];
+    NSInteger wd = [cal component:NSCalendarUnitWeekday fromDate:d];   // 1 = Chủ nhật
+    NSString *w = wd == 1 ? @"CHỦ NHẬT" : [NSString stringWithFormat:@"THỨ %ld", (long)wd];
+    BOOL thisYear = [cal component:NSCalendarUnitYear fromDate:d] == [cal component:NSCalendarUnitYear fromDate:NSDate.date];
+    return [NSString stringWithFormat:@"%@ · %@", w, [(thisYear ? f : fy) stringFromDate:d]];
+}
+- (NSString *)_compactDayTitleAt:(NSInteger)row {
+    if (!gMVCardSlim || row >= (NSInteger)_data.count) return nil;
+    NSString *k = MVDayKey(_data[row].date);
+    if (!k) return nil;
+    for (NSInteger r = row - 1; r >= 0; r--) {             // tin liền trên (bỏ qua dòng ảnh đã ghép vào thẻ chữ)
+        if ([self _cardHidesRow:r]) continue;
+        if ([MVDayKey(_data[r].date) isEqualToString:k]) return nil;
+        break;
+    }
+    return MVDayTitle(_data[row].date);
+}
+
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip {
     MVCompactCard *c = [tv dequeueReusableCellWithIdentifier:@"compact" forIndexPath:ip];
     MVItem *i = _data[ip.row];
+    c.dayGrouped = gMVCardSlim;
+    c.dayTitle = [self _compactDayTitleAt:ip.row];
     MVItem *p = [self _cardPartnerAt:ip.row];
     MVItem *text = i.type == MVItemTypeImage ? nil : i;
     MVItem *photos = i.type == MVItemTypeImage ? i : (p ?: (i.imageCount ? i : nil));

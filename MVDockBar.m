@@ -115,6 +115,18 @@ static NSString *MVDockMyPhone(void) {
     return s.length ? s : @"0977003393";
 }
 
+// Gộp xong: tin ảnh riêng vào Thùng rác 7 ngày (giống nút Gộp trong bảng). Tắt ở Cài đặt › mergeTrashImg
+static BOOL MVDockMergeTrash(void) {
+    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+    id v = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"][@"mergeTrashImg"];
+    if (!v) v = [[NSUserDefaults alloc] initWithSuiteName:@"com.htpn.copyhtpn"].dictionaryRepresentation[@"mergeTrashImg"];
+    return v ? [v boolValue] : YES;
+}
+static void MVDockMerge(MVStore *st, MVItem *im, MVItem *t) {
+    [st attachImagesOf:im toItem:t];
+    if (im.type == MVItemTypeImage && im != t && MVDockMergeTrash()) [st deleteItems:@[im]];
+}
+
 static void MVDockPaste(MVItem *it) {
     MVStore *st = [MVStore shared];
     if (!it || !st.isClient) return;
@@ -550,7 +562,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
         if (!t || !im) return @[MVDockInfo(!t ? @"Chưa có tin chữ để gộp" : @"Chưa có tin ảnh để gộp")];
         void (^done)(MVFolder *) = ^(MVFolder *f) {
-            [st attachImagesOf:im toItem:t];
+            MVDockMerge(st, im, t);
             if (f) [MVAutoSort moveItem:t toFolder:f];
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         };
@@ -642,7 +654,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && !x.isBundle && x.text.length; });
         MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
         if (!t || !im) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
-        [[MVStore shared] attachImagesOf:im toItem:t];
+        MVDockMerge([MVStore shared], im, t);
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         return;
     }

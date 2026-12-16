@@ -702,8 +702,14 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
         } else if ([n isEqualToString:@kMVNotifyScriptImport]) {
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             NSString *path = MVPref(@"scriptImportPath", @"");
+            NSString *text = MVPref(@"scriptImportText", @""), *tname = MVPref(@"scriptImportName", @"");
             NSString *err = nil;
-            NSString *name = path.length ? [MVScriptRunner importScriptAtPath:path name:nil error:&err] : nil;
+            // từ app Cài đặt: nội dung gửi kèm (SpringBoard không mở được file trong hộp riêng của Cài đặt)
+            NSString *name = [text isKindOfClass:NSString.class] && text.length
+                ? [MVScriptRunner importScriptText:text name:(tname.length ? tname : path.lastPathComponent) error:&err]
+                : (path.length ? [MVScriptRunner importScriptAtPath:path name:nil error:&err] : nil);
+            MVSetPref(@"scriptImportText", @"");
+            MVSetPref(@"scriptImportName", @"");
             MVSetPref(@"scriptImportResult", name ? (err ? [NSString stringWithFormat:@"⚠️ Đã lưu %@ nhưng: %@", name, err]
                                                          : [NSString stringWithFormat:@"✅ Đã thêm %@", name])
                                                   : [@"❌ " stringByAppendingString:err ?: @"Không đọc được file."]);

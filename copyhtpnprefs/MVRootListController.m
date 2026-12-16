@@ -466,6 +466,17 @@ static id MVPrefValue(NSString *key) {
     if (!url) return;
     if (_pickingScript) {
         _pickingScript = NO;
+        // File chọn ở app Cài đặt nằm trong hộp riêng của Cài đặt: SpringBoard không đọc được.
+        // Đọc nội dung ngay tại đây rồi gửi kèm (SpringBoard lưu từ chữ, không cần mở file).
+        NSString *text = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil];
+        if (!text.length) {
+            UIAlertController *e = [UIAlertController alertControllerWithTitle:@"Script" message:@"❌ Không đọc được file (cần file văn bản UTF-8)." preferredStyle:UIAlertControllerStyleAlert];
+            [e addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:e animated:YES completion:nil];
+            return;
+        }
+        CFPreferencesSetAppValue(CFSTR("scriptImportText"), (__bridge CFStringRef)text, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesSetAppValue(CFSTR("scriptImportName"), (__bridge CFStringRef)url.lastPathComponent, (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesSetAppValue(CFSTR("scriptImportPath"), (__bridge CFStringRef)url.path, (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         [self _showProgress:@"Đang thêm script"];

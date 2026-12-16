@@ -4590,6 +4590,32 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Bật: bấm Gửi HD trong Zalo mở bảng thư mục giống Gửi căn, tích nhiều căn rồi Gửi (chữ vào ô chat, ảnh gốc qua màn Chia sẻ của Zalo). Tắt: chọn tin trong bảng CopyHTPN như cũ.</string>
+			<key>label</key>
+			<string>Gửi HD · giao diện</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>hdPicker</string>
+			<key>label</key>
+			<string>Gửi HD dùng giao diện như Gửi căn</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Gửi HD: sau khi bảng chia sẻ của iOS hiện ra, tweak tự chạm vào ô Zalo theo vị trí này. Mẹo: trong bảng chia sẻ kéo hàng app sang cuối → Thêm → đưa Zalo lên Mục ưa thích để Zalo luôn đứng ô đầu, rồi chọn ô 1.</string>
 			<key>label</key>
 			<string>Gửi HD · Zalo ở ô thứ mấy trong bảng chia sẻ</string>

@@ -229,6 +229,7 @@ enum { MVBorderNum = 1, MVBorderCount = 2, MVBorderSeg = 4, MVBorderMove = 8, MV
 extern NSInteger gMVBorderMask;
 extern BOOL gMVGomMergePairs;   // Gom vào Yêu thích: tự gộp theo cặp tick 1-2, 3-4… ("ccGomMergePairs")
 extern BOOL gMVJumpBtns;
+extern BOOL gMVHDPicker;   // Gửi HD trong Zalo: bảng thư mục như Gửi căn
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
 extern BOOL gMVHeader2;
 extern BOOL gMVKhoFull;           // Kho: hiện hết nội dung tin, chữ thường ("ccKhoFull")          // đầu bảng gọn 2 hàng: tab lên thanh trên, 🔍 thành nút ("ccHeader2")   // 3 nút ⤒ ½ ⤓ cuối hàng thư mục ("ccJumpBtns")
@@ -268,6 +269,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVBorderMask = bm;
     gMVAutoMergeOpen = num(@"ccAutoMergeOpen", 0, 0, 1) > 0.5;
     gMVJumpBtns = num(@"ccJumpBtns", 1, 0, 1) > 0.5;
+    gMVHDPicker = num(@"hdPicker", 1, 0, 1) > 0.5;
     gMVCardLayout = (NSInteger)lround(num(@"ccCardLayout", 1, 0, 1));
     gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVKhoFull = num(@"ccKhoFull", 1, 0, 1) > 0.5;

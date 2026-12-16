@@ -69,6 +69,7 @@ static void MVFBBatchStart(void) {
 static BOOL gForceSend = NO;   // nút "Gửi căn" trên bàn phím: chế độ gửi kể cả trong Facebook
 static BOOL gSendFromKey = NO; // lần gửi này mở từ nút "Gửi căn" (công tắc script chỉ áp cho nút này, không cho cây đũa)
 static BOOL gSendMode = NO;
+static BOOL gHDReq = NO, gHDMode = NO;   // nút "Gửi HD" trong Zalo: giao diện Gửi căn, gửi ảnh gốc qua màn Chia sẻ của Zalo
 static NSMutableArray<NSDictionary *> *gSendSel;   // Gửi căn: [{L, uid}] theo thứ tự tích (chọn được ở nhiều thư mục)
 static NSUInteger MVFBSendIndex(NSDictionary *L) {
     NSString *k = MVFBKey(L);
@@ -1209,6 +1210,7 @@ static void MVAskSBTap(CGPoint p) {
 + (void)show {
     BOOL forceSend = gForceSend; gForceSend = NO;                    // "Gửi căn": chỉ áp cho lần mở này
     gSendFromKey = forceSend;
+    gHDMode = gHDReq && forceSend; gHDReq = NO;
     if (!gBatchOpening) { gBatchPick = NO; gBatchSel = nil; }       // vuốt đóng bảng lúc trước: bấm cây đũa lại là chế độ thường
     gBatchOpening = NO;
     MVStore *store = [MVStore shared];
@@ -1809,7 +1811,7 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
 + (void)_sendOne:(NSDictionary *)L {
     MVItem *text = L[@"text"];
     NSString *out = [self _sendOutputFor:text];
-    if (gWandZalo && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
+    if ((gWandZalo || gHDMode) && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
         if (!out) { [self _next:^{ [self _zaloShare:L]; }]; return; }
         MVItem *img = L[@"img"] ?: (text.imageCount ? text : nil);
         [self _next:^{ [self _zaloShareText:text text:out images:img.imageCount ? @[ img ] : @[]]; }];
@@ -2090,6 +2092,9 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     // Nút "Gửi căn" trên bàn phím (mọi app): mở bảng thư mục ở chế độ gửi - chọn căn là dán chữ + ảnh
     [[NSNotificationCenter defaultCenter] addObserverForName:@"MVFBSendRequest" object:nil queue:NSOperationQueue.mainQueue
                                                   usingBlock:^(__unused NSNotification *n) { gForceSend = YES; [self show]; }];
+    // Nút "Gửi HD" trong Zalo: cùng giao diện Gửi căn, ảnh gốc gửi qua màn Chia sẻ của Zalo
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"MVFBHDRequest" object:nil queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(__unused NSNotification *n) { gForceSend = YES; gHDReq = YES; [self show]; }];
     // Facebook: đăng tin. Messenger / Zalo: gửi thông tin căn cho khách.
     NSArray *apps = @[ @"com.facebook.Facebook", @"com.facebook.Messenger", @"vn.com.vng.zingalo" ];
     if (![apps containsObject:NSBundle.mainBundle.bundleIdentifier]) return;
@@ -2220,7 +2225,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 Nhiều bài" : @"FBMagic";
+    self.title = gHDMode ? @"📨 Gửi HD Zalo" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 Nhiều bài" : @"FBMagic";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
     if (gSendMode) {
         UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithTitle:gSendSel.count ? [NSString stringWithFormat:@"Gửi (%lu)", (unsigned long)gSendSel.count] : @"Gửi"
@@ -2309,7 +2314,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 - (void)_updateHint {
     if (gSendMode) {   // Gửi căn: không cần Tự chọn / Auto
         _seg.hidden = YES;
-        _hint.text = [NSString stringWithFormat:@"Mở thư mục, tích nhiều căn rồi bấm Gửi · đã chọn %lu", (unsigned long)gSendSel.count];
+        _hint.text = [NSString stringWithFormat:gHDMode ? @"Tích căn rồi bấm Gửi · chữ vào ô chat, ảnh gốc qua Zalo · đã chọn %lu" : @"Mở thư mục, tích nhiều căn rồi bấm Gửi · đã chọn %lu", (unsigned long)gSendSel.count];
         _hint.textColor = UIColor.systemGreenColor;
         return;
     }

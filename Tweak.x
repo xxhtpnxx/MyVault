@@ -1065,15 +1065,19 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 // 120Hz trong app: iOS chỉ cho app chạy hiệu ứng trên 60Hz khi Info.plist của app có
 // CADisableMinimumFrameDurationOnPhone. Trả YES cho khoá đó (chỉ bundle chính của app) để bảng,
 // thẻ tin, bàn phím CopyHTPN chạy đủ 120Hz trên màn ProMotion. Tắt: Cài đặt › "Mượt 120Hz trong app".
+// KHÔNG gọi CFBundleGetMainBundle / NSBundle.mainBundle trong hook: CFBundle giữ khoá không lồng được,
+// gọi lại từ bên trong là treo cứng (bảng Chia sẻ của iOS bị đơ ở beta334–336). Lấy sẵn 1 lần lúc cài hook.
 static NSString *const kMVHiFPSKey = @"CADisableMinimumFrameDurationOnPhone";
+static CFBundleRef gMVMainCF;
+static NSBundle *gMVMainNS;
 %group HiFPS
 %hookf(CFTypeRef, CFBundleGetValueForInfoDictionaryKey, CFBundleRef b, CFStringRef key) {
-    if (key && b == CFBundleGetMainBundle() && CFEqual(key, (__bridge CFStringRef)kMVHiFPSKey)) return kCFBooleanTrue;
+    if (b && b == gMVMainCF && key && CFStringCompare(key, (__bridge CFStringRef)kMVHiFPSKey, 0) == kCFCompareEqualTo) return kCFBooleanTrue;
     return %orig;
 }
 %hook NSBundle
 - (id)objectForInfoDictionaryKey:(NSString *)key {
-    if (self == NSBundle.mainBundle && [key isEqualToString:kMVHiFPSKey]) return @YES;
+    if (self == gMVMainNS && [key isEqualToString:kMVHiFPSKey]) return @YES;
     return %orig;
 }
 %end
@@ -1781,7 +1785,8 @@ static void MVAppSetup(void) {
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
 
     %init(Keyboard);
-    if (!isSB && MVAppWantsHiFPS()) %init(HiFPS);   // SpringBoard đã có sẵn 120Hz
+    BOOL userApp = [main.bundlePath containsString:@"/containers/Bundle/Application/"];   // chỉ app cài từ App Store, không đụng app hệ thống / bảng Chia sẻ
+    if (!isSB && userApp && MVAppWantsHiFPS()) { gMVMainCF = CFBundleGetMainBundle(); gMVMainNS = main; %init(HiFPS); }   // SpringBoard đã có sẵn 120Hz
     if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
     // Trong app: KHÔNG đụng UIKit (ảnh, UIScreen, bàn phím…) lúc dyld đang nạp tweak — Facebook bản mới
     // nạp cấu hình UIKit ở luồng khác cùng lúc → kẹt khoá dyld, app treo ở màn khởi động rồi bị tắt (0x8BADF00D).

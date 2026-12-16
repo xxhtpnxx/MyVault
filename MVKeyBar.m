@@ -679,6 +679,20 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
     [self _applyColors];
 }
 
+// Ô nhập nằm trong màn Hợp Đồng (MVHD…), kể cả hộp thoại do màn đó mở
+static BOOL MVKBInHopDong(UIResponder *r) {
+    for (UIResponder *x = r; x; x = x.nextResponder) {
+        if ([NSStringFromClass(x.class) hasPrefix:@"MVHD"]) return YES;
+        if ([x isKindOfClass:UIViewController.class]) {
+            for (UIViewController *p = ((UIViewController *)x).presentingViewController; p; p = p.presentingViewController) {
+                if ([NSStringFromClass(p.class) hasPrefix:@"MVHD"]) return YES;
+                if ([p isKindOfClass:UINavigationController.class] && [NSStringFromClass(((UINavigationController *)p).topViewController.class) hasPrefix:@"MVHD"]) return YES;
+            }
+        }
+    }
+    return NO;
+}
+
 + (UIView *)accessoryFor:(UIResponder *)r original:(UIView *)orig {
     if (!MVKBOnNow() || !gStarted) { gInsideNow = NO; return orig; }
     if (orig && ([orig isKindOfClass:MVKBHolder.class] || [orig isKindOfClass:MVKBWrap.class])) {
@@ -700,6 +714,7 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
                 || [n rangeOfString:@"Spotlight" options:NSCaseInsensitiveSearch].location != NSNotFound
                 || [n hasPrefix:@"SPUI"]) search = YES;
         }
+        if (!search) search = MVKBInHopDong(r);   // ô nhập trong màn Hợp Đồng mở từ bảng SB
         if (!search) { gInsideNow = NO; return orig; }
     }
     // Gắn trong bàn phím (mặc định) khi là bàn phím hệ thống: app không thấy thanh phụ nào

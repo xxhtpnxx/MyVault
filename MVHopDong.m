@@ -896,6 +896,21 @@ static NSArray<NSArray *> *MVHDDiff(NSString *a, NSString *b) {
 }
 
 // Lưu bên A + tài khoản cho lần sau, ghi file .docx, trả về đường dẫn
+// Tên file (không đuôi): tên tự đặt (_fname) hoặc "Hop dong thue nha - <khách> - <ngày>"
+static NSString *MVHDCleanName(NSString *s) {
+    NSArray *bits = [(s ?: @"") componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|\n"]];
+    NSString *r = [[bits componentsJoinedByString:@" "] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if ([r.lowercaseString hasSuffix:@".docx"]) r = [r substringToIndex:r.length - 5];
+    return r.length > 120 ? [r substringToIndex:120] : r;
+}
+static NSString *MVHDFileBase(NSDictionary *v) {
+    NSString *own = MVHDCleanName(v[@"_fname"]);
+    if (own.length) return own;
+    NSString *b = MVHDCleanName(v[@"b_ten"]);
+    return [NSString stringWithFormat:@"Hop dong thue nha - %@ - %@", b.length ? b : @"khach",
+            [[MVHDDF() stringFromDate:[NSDate date]] stringByReplacingOccurrencesOfString:@"/" withString:@"-"]];
+}
+
 static NSString *MVHDMakeFile(NSDictionary<NSString *, NSString *> *v) {
     NSMutableDictionary *keep = [NSMutableDictionary dictionary];
     for (NSString *k in @[@"a_ten", @"a_ns", @"a_cccd", @"a_noicap", @"a_hktt", @"a_sdt", @"pay", @"chu_tk", @"ngan_hang", @"so_tk", @"chi_nhanh", @"muc_dich"])
@@ -903,10 +918,7 @@ static NSString *MVHDMakeFile(NSDictionary<NSString *, NSString *> *v) {
     [NSUserDefaults.standardUserDefaults setObject:keep forKey:@"MVHDLastA"];
     BOOL claude = [v[@"_kind"] isEqual:@"claude"];
     NSData *docx = claude ? MVHDZipDocument(MVHDDocXMLFromText(v[@"text"] ?: @"")) : MVHDBuildDocx(MVHDValues(v), v);
-    NSArray *bits = [(v[@"b_ten"] ?: @"") componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:"]];
-    NSString *b = [bits componentsJoinedByString:@" "];
-    NSString *name = [NSString stringWithFormat:@"Hop dong thue nha - %@ - %@.docx", b.length ? b : @"khach",
-                      [[MVHDDF() stringFromDate:[NSDate date]] stringByReplacingOccurrencesOfString:@"/" withString:@"-"]];
+    NSString *name = [MVHDFileBase(v) stringByAppendingString:@".docx"];
     NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
     return [docx writeToFile:path atomically:YES] ? path : nil;
 }
@@ -1018,8 +1030,29 @@ static UIDocumentInteractionController *gHDOpenIn;
 }
 @end
 
+// Đổi tên file của 1 hợp đồng (lưu vào hợp đồng đó, lần sau tạo lại vẫn giữ tên)
+static void MVHDRename(NSDictionary *v, UIViewController *vc, void (^done)(NSDictionary *nv)) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"🏷 Đổi tên file" message:@"Để trống = tên tự động" preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) {
+        t.text = MVHDFileBase(v); t.clearButtonMode = UITextFieldViewModeAlways;
+        t.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSMutableDictionary *m = [v mutableCopy];
+        NSString *n = MVHDCleanName(wa.textFields.firstObject.text);
+        if (n.length) m[@"_fname"] = n; else [m removeObjectForKey:@"_fname"];
+        MVHDLogAdd(m);
+        if (done) done(m);
+    }]];
+    [vc presentViewController:a animated:YES completion:nil];
+}
+
 // Tạo file + ghi lịch sử + mở bảng Xem / Chia sẻ / Lưu
-static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
+static void MVHDFinish(NSDictionary *v0, UIViewController *vc) {
+    NSMutableDictionary *v = [v0 mutableCopy];
+    if (![v[@"_id"] length]) v[@"_id"] = NSUUID.UUID.UUIDString;   // để đổi tên đúng hợp đồng này
     NSString *path = MVHDMakeFile(v);
     if (!path) {
         UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không lưu được file" message:nil preferredStyle:UIAlertControllerStyleAlert];
@@ -1035,7 +1068,12 @@ static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
         [[NSFileManager defaultManager] removeItemAtPath:dest error:nil];
         [[NSFileManager defaultManager] copyItemAtPath:path toPath:dest error:nil];
     }
-    [MVHDFile actionsFor:path title:@"✅ Đã tạo và lưu hợp đồng" from:vc extra:nil];
+    __weak UIViewController *wvc = vc;
+    UIAlertAction *ren = [UIAlertAction actionWithTitle:@"🏷 Đổi tên file" style:UIAlertActionStyleDefault handler:^(id _) {
+        UIViewController *c = wvc; if (!c) return;
+        MVHDRename(v, c, ^(NSDictionary *nv) { MVHDFinish(nv, c); });
+    }];
+    [MVHDFile actionsFor:path title:@"✅ Đã tạo và lưu hợp đồng" from:vc extra:@[ren]];
 }
 
 @interface MVHDRecent : UICollectionViewController
@@ -1319,10 +1357,10 @@ static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
         [c.contentView addSubview:s];
     } else if ([k isEqualToString:@"price"]) {
         c.textLabel.text = @"Giá / tháng";
-        [self _field:c tag:2 text:_f[2] ph:@"10tr" kb:UIKeyboardTypeDecimalPad];
+        [self _field:c tag:2 text:_f[2] ph:@"10tr" kb:UIKeyboardTypeNumbersAndPunctuation];
     } else if ([k isEqualToString:@"pct"]) {
         c.textLabel.text = @"Không quá (%)";
-        [self _field:c tag:4 text:_f[4] ph:@"10" kb:UIKeyboardTypeDecimalPad];
+        [self _field:c tag:4 text:_f[4] ph:@"10" kb:UIKeyboardTypeNumbersAndPunctuation];
     } else {
         c.textLabel.text = @"Ghi số tiền tối đa";
         UISwitch *sw = [UISwitch new];
@@ -1354,6 +1392,160 @@ static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
 #pragma mark - Biểu mẫu
 
 typedef NS_ENUM(NSInteger, MVHDKind) { MVHDText, MVHDMulti, MVHDNum, MVHDMoneyK, MVHDDate, MVHDPay };
+
+#pragma mark - Thêm / sửa 1 món đồ (số lượng + tình trạng chọn sẵn, vẫn gõ tay được)
+
+static NSArray<NSString *> *MVHDFurnUnits(void) { return @[ @"chiếc", @"bộ", @"cái" ]; }
+static NSArray<NSString *> *MVHDFurnStates(void) { return @[ @"Mới 100%", @"Sử dụng tốt", @"Sử dụng được", @"Hỏng" ]; }
+
+@interface MVHDFurnEditor : UIViewController <UIPickerViewDataSource, UIPickerViewDelegate, UITextFieldDelegate>
+@property (nonatomic, copy) NSArray *item;                         // [tên, số lượng, tình trạng] (nil = món mới)
+@property (nonatomic, copy) void (^onSave)(NSArray *item, BOOL more);
+@end
+
+@implementation MVHDFurnEditor { UITextField *_name, *_qty, *_state; UIPickerView *_pk; NSMutableArray<UIButton *> *_chips; }
+- (UITextField *)_tf:(NSString *)ph {
+    UITextField *t = [UITextField new];
+    t.placeholder = ph; t.borderStyle = UITextBorderStyleRoundedRect; t.font = [UIFont systemFontOfSize:17];
+    t.clearButtonMode = UITextFieldViewModeWhileEditing; t.delegate = self; t.returnKeyType = UIReturnKeyDone;
+    [t.heightAnchor constraintEqualToConstant:44].active = YES;
+    return t;
+}
+- (UILabel *)_lbl:(NSString *)s {
+    UILabel *l = [UILabel new]; l.text = s; l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; l.textColor = UIColor.secondaryLabelColor;
+    return l;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = self.item ? @"Sửa đồ" : @"Thêm đồ";
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStyleDone target:self action:@selector(_save)];
+    UIScrollView *sc = [UIScrollView new];
+    sc.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    sc.alwaysBounceVertical = YES;
+    UIStackView *st = [UIStackView new];
+    st.axis = UILayoutConstraintAxisVertical; st.spacing = 8;
+    _name = [self _tf:@"Tên đồ (vd Điều hoà Daikin)"];
+    _name.text = self.item.count > 0 ? self.item[0] : @"";
+    _name.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    [st addArrangedSubview:[self _lbl:@"TÊN ĐỒ"]];
+    [st addArrangedSubview:_name];
+    [st setCustomSpacing:18 afterView:_name];
+
+    [st addArrangedSubview:[self _lbl:@"SỐ LƯỢNG (chọn 01–20 + đơn vị, hoặc gõ tay)"]];
+    _pk = [UIPickerView new];
+    _pk.dataSource = self; _pk.delegate = self;
+    _pk.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    _pk.layer.cornerRadius = 10; _pk.clipsToBounds = YES;
+    [_pk.heightAnchor constraintEqualToConstant:140].active = YES;
+    [st addArrangedSubview:_pk];
+    _qty = [self _tf:@"Số lượng (vd 01 chiếc)"];
+    [_qty addTarget:self action:@selector(_qtyTyped) forControlEvents:UIControlEventEditingChanged];
+    [st addArrangedSubview:_qty];
+    [st setCustomSpacing:18 afterView:_qty];
+
+    [st addArrangedSubview:[self _lbl:@"TÌNH TRẠNG (chọn sẵn hoặc gõ tay)"]];
+    _chips = [NSMutableArray array];
+    UIStackView *r1 = [UIStackView new], *r2 = [UIStackView new];
+    for (UIStackView *r in @[ r1, r2 ]) { r.spacing = 8; r.distribution = UIStackViewDistributionFillEqually; [st addArrangedSubview:r]; }
+    NSArray *states = MVHDFurnStates();
+    for (NSUInteger i = 0; i < states.count; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:states[i] forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        b.layer.cornerRadius = 10; b.tag = i;
+        [b.heightAnchor constraintEqualToConstant:40].active = YES;
+        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
+        [_chips addObject:b];
+        [(i < 2 ? r1 : r2) addArrangedSubview:b];
+    }
+    _state = [self _tf:@"Hoặc tự điền tình trạng…"];
+    _state.text = self.item.count > 2 ? self.item[2] : @"";
+    [_state addTarget:self action:@selector(_paintChips) forControlEvents:UIControlEventEditingChanged];
+    [st addArrangedSubview:_state];
+    UILabel *hint = [self _lbl:@"Để trống = \"Sử dụng bình thường\"."];
+    hint.font = [UIFont systemFontOfSize:12];
+    [st addArrangedSubview:hint];
+    [st setCustomSpacing:22 afterView:hint];
+
+    if (!self.item) {
+        UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
+        [more setTitle:@"＋ Lưu và thêm món khác" forState:UIControlStateNormal];
+        more.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        more.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor; more.layer.cornerRadius = 10;
+        [more.heightAnchor constraintEqualToConstant:46].active = YES;
+        [more addTarget:self action:@selector(_saveMore) forControlEvents:UIControlEventTouchUpInside];
+        [st addArrangedSubview:more];
+    }
+    for (UIView *v in @[ sc, st ]) v.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:sc]; [sc addSubview:st];
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    NSLayoutYAxisAnchor *bot = self.view.bottomAnchor;
+    if (@available(iOS 15.0, *)) bot = self.view.keyboardLayoutGuide.topAnchor;
+    [NSLayoutConstraint activateConstraints:@[
+        [sc.topAnchor constraintEqualToAnchor:g.topAnchor], [sc.bottomAnchor constraintEqualToAnchor:bot],
+        [sc.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [sc.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [st.topAnchor constraintEqualToAnchor:sc.contentLayoutGuide.topAnchor constant:16], [st.bottomAnchor constraintEqualToAnchor:sc.contentLayoutGuide.bottomAnchor constant:-20],
+        [st.leadingAnchor constraintEqualToAnchor:sc.frameLayoutGuide.leadingAnchor constant:16], [st.trailingAnchor constraintEqualToAnchor:sc.frameLayoutGuide.trailingAnchor constant:-16] ]];
+    // số lượng cũ: "2", "02 bộ"… → đặt bánh xe cho khớp
+    NSString *q = self.item.count > 1 && [self.item[1] length] ? self.item[1] : @"01 chiếc";
+    _qty.text = q;
+    NSInteger n = [q integerValue];
+    NSUInteger u = 0;
+    for (NSUInteger i = 0; i < MVHDFurnUnits().count; i++) if ([q.lowercaseString hasSuffix:MVHDFurnUnits()[i]]) u = i;
+    if (n >= 1 && n <= 20) [_pk selectRow:n - 1 inComponent:0 animated:NO];
+    [_pk selectRow:u inComponent:1 animated:NO];
+    if ([q rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location == NSNotFound && n >= 1 && n <= 20) [self _fromPicker];  // "2" → "02 chiếc"
+    [self _paintChips];
+}
+- (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; if (!self.item) [_name becomeFirstResponder]; }
+- (BOOL)textFieldShouldReturn:(UITextField *)t { [t resignFirstResponder]; return YES; }
+- (NSInteger)numberOfComponentsInPickerView:(UIPickerView *)p { return 2; }
+- (NSInteger)pickerView:(UIPickerView *)p numberOfRowsInComponent:(NSInteger)c { return c == 0 ? 20 : (NSInteger)MVHDFurnUnits().count; }
+- (NSString *)pickerView:(UIPickerView *)p titleForRow:(NSInteger)r forComponent:(NSInteger)c {
+    return c == 0 ? [NSString stringWithFormat:@"%02ld", (long)r + 1] : MVHDFurnUnits()[r];
+}
+- (void)pickerView:(UIPickerView *)p didSelectRow:(NSInteger)r inComponent:(NSInteger)c { [self _fromPicker]; }
+- (void)_fromPicker {
+    _qty.text = [NSString stringWithFormat:@"%02ld %@", (long)[_pk selectedRowInComponent:0] + 1, MVHDFurnUnits()[[_pk selectedRowInComponent:1]]];
+}
+- (void)_qtyTyped {
+    NSInteger n = [_qty.text integerValue];
+    if (n >= 1 && n <= 20) [_pk selectRow:n - 1 inComponent:0 animated:YES];
+}
+- (void)_chip:(UIButton *)b {
+    _state.text = MVHDFurnStates()[b.tag];
+    [self _paintChips];
+    UISelectionFeedbackGenerator *h = [UISelectionFeedbackGenerator new]; [h selectionChanged];
+}
+- (void)_paintChips {
+    for (UIButton *b in _chips) {
+        BOOL on = [_state.text isEqualToString:MVHDFurnStates()[b.tag]];
+        UIColor *c = b.tag == 3 ? UIColor.systemRedColor : b.tag == 0 ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+        b.backgroundColor = on ? c : UIColor.secondarySystemGroupedBackgroundColor;
+        [b setTitleColor:on ? UIColor.whiteColor : c forState:UIControlStateNormal];
+    }
+}
+- (NSArray *)_value {
+    NSString *(^clean)(NSString *) = ^(NSString *s) {
+        return [[s ?: @"" stringByReplacingOccurrencesOfString:@"|" withString:@"/"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    };
+    return @[ clean(_name.text), clean(_qty.text), clean(_state.text) ];
+}
+- (void)_save { [self _finish:NO]; }
+- (void)_saveMore { [self _finish:YES]; }
+- (void)_finish:(BOOL)more {
+    NSArray *v = [self _value];
+    if (![v[0] length]) { [_name becomeFirstResponder]; return; }
+    if (self.onSave) self.onSave(v, more);
+    if (more) {                                        // giữ màn này, xoá tên để gõ món tiếp
+        _name.text = @""; _state.text = @""; [_pk selectRow:0 inComponent:0 animated:YES]; [_pk selectRow:0 inComponent:1 animated:YES];
+        [self _fromPicker]; [self _paintChips]; [_name becomeFirstResponder];
+        return;
+    }
+    [self.navigationController popViewControllerAnimated:YES];
+}
+@end
 
 @interface MVHDForm : UITableViewController <UITextFieldDelegate, UITextViewDelegate, PHPickerViewControllerDelegate,
                                             UIImagePickerControllerDelegate, UINavigationControllerDelegate>
@@ -1537,6 +1729,21 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     if ([key isEqualToString:@"gia_gd"]) { [self _editPeriod:idx]; return; }
     BOOL furn = [key isEqualToString:@"noi_that"];
     NSMutableArray *lines = [self _lines:key];
+    if (furn) {                                            // màn riêng: chọn số lượng / tình trạng sẵn
+        MVHDFurnEditor *fe = [MVHDFurnEditor new];
+        fe.item = idx >= 0 && idx < (NSInteger)lines.count ? lines[idx] : nil;
+        __weak typeof(self) ws = self;
+        NSInteger at = fe.item ? idx : -1;
+        fe.onSave = ^(NSArray *item, BOOL more) {
+            __strong typeof(ws) s = ws; if (!s) return;
+            NSMutableArray *ls = [s _lines:key];
+            if (at >= 0 && at < (NSInteger)ls.count) ls[at] = item; else [ls addObject:item];
+            [s _setLines:ls key:key];
+            [s.tableView reloadData];
+        };
+        [self.navigationController pushViewController:fe animated:YES];
+        return;
+    }
     NSArray *cur = idx >= 0 && idx < (NSInteger)lines.count ? lines[idx] : nil;
     if (!cur && !furn) {                                   // giai đoạn mới: nối tiếp giai đoạn trước
         NSString *from = lines.count ? nil : _v[@"tu_ngay"];
@@ -1553,7 +1760,7 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
         t.placeholder = ph[i];
         t.text = cur ? cur[i] : (furn && i == 1 ? @"1" : @"");
         t.clearButtonMode = UITextFieldViewModeWhileEditing;
-        if (furn && i == 1) t.keyboardType = UIKeyboardTypeNumberPad;
+        if (furn && i == 1) t.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         if (!furn && i < 2) t.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
     }];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
@@ -1581,7 +1788,7 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"⚡ Chia theo năm"
         message:[NSString stringWithFormat:@"%ld tháng từ %@, năm đầu %@ đ/tháng. Mỗi năm sau tăng bao nhiêu %%?", (long)months, _v[@"tu_ngay"], MVHDMoney(base)]
         preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *t) { t.placeholder = @"vd 5 (để trống = giữ giá)"; t.keyboardType = UIKeyboardTypeDecimalPad; }];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) { t.placeholder = @"vd 5 (để trống = giữ giá)"; t.keyboardType = UIKeyboardTypeNumbersAndPunctuation; }];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     __weak UIAlertController *wa = a;
     [a addAction:[UIAlertAction actionWithTitle:@"Tạo" style:UIAlertActionStyleDefault handler:^(id _) {
@@ -1652,7 +1859,7 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
         f.text = [_v[@"dc_pct"] length] ? _v[@"dc_pct"] : @"10";
         f.textAlignment = NSTextAlignmentRight;
         f.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
-        f.keyboardType = UIKeyboardTypeDecimalPad;
+        f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         f.accessibilityIdentifier = @"dc_pct";
         f.delegate = self;
         [f addTarget:self action:@selector(_dcChanged:) forControlEvents:UIControlEventEditingChanged];
@@ -1920,7 +2127,7 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     f.accessibilityIdentifier = key;
     f.delegate = self;
     f.returnKeyType = UIReturnKeyDone;
-    if (kind == MVHDNum) f.keyboardType = UIKeyboardTypeNumberPad;
+    if (kind == MVHDNum) f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
     if (kind == MVHDDate) f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
     if ([key hasSuffix:@"_ten"]) f.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
     [f addTarget:self action:@selector(_fieldChanged:) forControlEvents:UIControlEventEditingChanged];
@@ -3005,8 +3212,9 @@ static NSString *MVHDJPEG64(UIImage *img) {
     NSString *gia = [v[@"gia"] length] ? [NSString stringWithFormat:@" · %@ đ/tháng", v[@"gia"]] : @"";
     BOOL manual = [v[@"_ov"] count] || [v[@"_ins"] count];
     if ([v[@"_kind"] isEqual:@"claude"]) { manual = NO; gia = @" · ✨ Claude soạn"; }
-    c.detailTextLabel.text = [NSString stringWithFormat:@"%@%@ · đã lưu Word%@", [e[@"date"] isKindOfClass:NSDate.class] ? [f stringFromDate:e[@"date"]] : @"", gia,
-                              manual ? @" · ✍️ sửa tay" : @""];
+    c.detailTextLabel.numberOfLines = 2;
+    c.detailTextLabel.text = [NSString stringWithFormat:@"%@%@%@\n📄 %@.docx", [e[@"date"] isKindOfClass:NSDate.class] ? [f stringFromDate:e[@"date"]] : @"", gia,
+                              manual ? @" · ✍️ sửa tay" : @"", MVHDFileBase(v)];
     c.imageView.image = [UIImage systemImageNamed:@"doc.richtext.fill"];
     c.imageView.tintColor = UIColor.systemBlueColor;
     c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
@@ -3035,6 +3243,14 @@ static NSString *MVHDJPEG64(UIImage *img) {
         m.values = pv;
         [ws.navigationController pushViewController:m animated:YES];
     }];
+    UIAlertAction *ren = [UIAlertAction actionWithTitle:@"🏷 Đổi tên file" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSMutableDictionary *pv = [e[@"v"] mutableCopy];
+        pv[@"_id"] = e[@"id"];
+        MVHDRename(pv, ws, ^(NSDictionary *nv) {
+            [ws.tableView reloadData];                     // hợp đồng vừa đổi tên lên đầu danh sách
+            [ws tableView:ws.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+        });
+    }];
     UIAlertAction *del = [UIAlertAction actionWithTitle:@"🗑 Xoá khỏi lịch sử" style:UIAlertActionStyleDestructive handler:^(id _) {
         [MVHDLog() removeObject:e];
         MVHDLogSave();
@@ -3046,10 +3262,10 @@ static NSString *MVHDJPEG64(UIImage *img) {
             c.entry = e;
             [ws.navigationController pushViewController:c animated:YES];
         }];
-        [MVHDFile actionsFor:path title:e[@"title"] from:self extra:@[chat, del]];
+        [MVHDFile actionsFor:path title:e[@"title"] from:self extra:@[ren, chat, del]];
         return;
     }
-    [MVHDFile actionsFor:path title:e[@"title"] from:self extra:@[edit, hand, del]];
+    [MVHDFile actionsFor:path title:e[@"title"] from:self extra:@[ren, edit, hand, del]];
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
@@ -3298,7 +3514,7 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         f.borderStyle = UITextBorderStyleRoundedRect;
         f.clearButtonMode = UITextFieldViewModeWhileEditing;
         NSInteger kb = [r[3] integerValue];
-        f.keyboardType = kb == 1 ? UIKeyboardTypeNumberPad : kb == 2 ? UIKeyboardTypeDecimalPad : UIKeyboardTypeDefault;
+        f.keyboardType = kb == 1 ? UIKeyboardTypeNumbersAndPunctuation : kb == 2 ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
         _main[r[0]] = f;
         UIStackView *line = [[UIStackView alloc] initWithArrangedSubviews:@[l, f]];
         line.spacing = 8;

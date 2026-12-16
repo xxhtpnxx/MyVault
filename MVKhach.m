@@ -950,7 +950,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
     if ([key isEqualToString:@"areasExtra"]) t.text = nil;
     else if (num) t.text = KHNumStr([v doubleValue]);
     else t.text = v;
-    t.keyboardType = num ? UIKeyboardTypeDecimalPad : ([key isEqualToString:@"phone"] ? UIKeyboardTypePhonePad : UIKeyboardTypeDefault);
+    t.keyboardType = num ? UIKeyboardTypeNumbersAndPunctuation : ([key isEqualToString:@"phone"] ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault);
     t.accessibilityIdentifier = key;
     t.tag = num;
     [t addTarget:self action:@selector(_changed:) forControlEvents:UIControlEventEditingChanged];

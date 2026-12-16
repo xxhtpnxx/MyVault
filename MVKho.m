@@ -899,7 +899,7 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
         UIAlertController *a = [UIAlertController alertControllerWithTitle:(o ? @"Sửa đầu chủ" : @"Thêm đầu chủ")
                                 message:@"Nhiều số: cách nhau bằng dấu phẩy" preferredStyle:UIAlertControllerStyleAlert];
         [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"Tên (VD: Tuấn Anh)"; tf.text = o[@"name"]; tf.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
-        [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"SĐT"; tf.text = [o[@"phones"] componentsJoinedByString:@", "]; tf.keyboardType = UIKeyboardTypePhonePad; }];
+        [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"SĐT"; tf.text = [o[@"phones"] componentsJoinedByString:@", "]; tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation; }];
         [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
         __weak UIAlertController *wa = a;
         [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {

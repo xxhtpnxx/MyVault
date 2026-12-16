@@ -665,7 +665,7 @@ static NSString *MVSliderText(double v) {
         [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
             tf.text = value;
             tf.secureTextEntry = secure;
-            if (number) tf.keyboardType = UIKeyboardTypeNumberPad;
+            if (number) tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
             tf.clearButtonMode = UITextFieldViewModeWhileEditing;
             tf.autocorrectionType = UITextAutocorrectionTypeNo;
         }];

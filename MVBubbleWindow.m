@@ -68,6 +68,7 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
     _bubble.layer.cornerRadius = 24;
     _bubble.layer.shadowOpacity = 0.25;
     _bubble.layer.shadowRadius = 6;
+    _bubble.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 48, 48)].CGPath;   // bóng đổ vẽ sẵn: không tốn khung hình
     [_bubble setImage:[UIImage systemImageNamed:@"doc.on.clipboard"] forState:UIControlStateNormal];
     [_bubble addTarget:self action:@selector(showPanel) forControlEvents:UIControlEventTouchUpInside];
     [_bubble addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_drag:)]];
@@ -101,7 +102,8 @@ static void MVRequestSpringBoardKeyboardFocus(UIWindow *window) {
         CGFloat w = self.bounds.size.width;
         CGFloat x = _bubble.center.x < w / 2 ? 34 : w - 34;
         CGFloat y = MIN(MAX(_bubble.center.y, 80), self.bounds.size.height - 80);
-        [UIView animateWithDuration:0.25 animations:^{ self->_bubble.center = CGPointMake(x, y); }];
+        [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0
+                            options:UIViewAnimationOptionAllowUserInteraction animations:^{ self->_bubble.center = CGPointMake(x, y); } completion:nil];
     }
 }
 

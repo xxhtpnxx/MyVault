@@ -774,6 +774,18 @@ static MVItem *MVTextOnly(MVItem *text) {
     }
 }
 
+// Cuộn mượt: iOS báo trước các dòng sắp hiện, nạp sẵn ảnh đại diện
+- (void)tableView:(UITableView *)tv prefetchRowsAtIndexPaths:(NSArray<NSIndexPath *> *)ips {
+    if (tv != _list || !gMVCompactUI) return;
+    for (NSIndexPath *ip in ips) {
+        if (ip.section != 0 || ip.row >= (NSInteger)_data.count) continue;
+        MVItem *i = _data[ip.row];
+        if (![i isKindOfClass:MVItem.class]) continue;
+        MVItem *p = [self _cardPartnerAt:ip.row];
+        [MVCompactCard prefetchThumbFor:i.type == MVItemTypeImage ? i : (p ?: (i.imageCount ? i : nil))];
+    }
+}
+
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip {
     MVCompactCard *c = [tv dequeueReusableCellWithIdentifier:@"compact" forIndexPath:ip];
     MVItem *i = _data[ip.row];

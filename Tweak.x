@@ -1062,6 +1062,31 @@ static void MVCollectDockButtons(UIView *v, Class cls, NSMutableArray *out) {
 @interface UIInputSetHostView : UIView
 @end
 
+// 120Hz trong app: iOS chỉ cho app chạy hiệu ứng trên 60Hz khi Info.plist của app có
+// CADisableMinimumFrameDurationOnPhone. Trả YES cho khoá đó (chỉ bundle chính của app) để bảng,
+// thẻ tin, bàn phím CopyHTPN chạy đủ 120Hz trên màn ProMotion. Tắt: Cài đặt › "Mượt 120Hz trong app".
+static NSString *const kMVHiFPSKey = @"CADisableMinimumFrameDurationOnPhone";
+%group HiFPS
+%hookf(CFTypeRef, CFBundleGetValueForInfoDictionaryKey, CFBundleRef b, CFStringRef key) {
+    if (key && b == CFBundleGetMainBundle() && CFEqual(key, (__bridge CFStringRef)kMVHiFPSKey)) return kCFBooleanTrue;
+    return %orig;
+}
+%hook NSBundle
+- (id)objectForInfoDictionaryKey:(NSString *)key {
+    if (self == NSBundle.mainBundle && [key isEqualToString:kMVHiFPSKey]) return @YES;
+    return %orig;
+}
+%end
+%end
+
+// đọc công tắc từ bản cài đặt SpringBoard chép vào app (chỉ Foundation, an toàn lúc dyld nạp tweak)
+static BOOL MVAppWantsHiFPS(void) {
+    NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
+    NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
+    id v = [pr isKindOfClass:NSDictionary.class] ? pr[@"fps120"] : nil;
+    return v ? [v boolValue] : YES;
+}
+
 %group Keyboard
 
 // Nút script của SquidExtender (hoặc app bất kỳ) mở thẳng 1 tab:
@@ -1756,6 +1781,7 @@ static void MVAppSetup(void) {
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
 
     %init(Keyboard);
+    if (!isSB && MVAppWantsHiFPS()) %init(HiFPS);   // SpringBoard đã có sẵn 120Hz
     if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
     // Trong app: KHÔNG đụng UIKit (ảnh, UIScreen, bàn phím…) lúc dyld đang nạp tweak — Facebook bản mới
     // nạp cấu hình UIKit ở luồng khác cùng lúc → kẹt khoá dyld, app treo ở màn khởi động rồi bị tắt (0x8BADF00D).

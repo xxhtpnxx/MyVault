@@ -178,14 +178,10 @@ static BOOL MVHasFirstResponder(UIView *v) {
     [self.view layoutIfNeeded];
     if (self.instant) { _shown = YES; _card.transform = CGAffineTransformIdentity; _dim.alpha = 1; return; }
     _card.transform = CGAffineTransformMakeTranslation(0, self.view.bounds.size.height);
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    if (_shown) return;
+    // chạy hiệu ứng ngay khung hình đầu (không đợi viewDidAppear trễ 1 nhịp); lò xo ngắn, 120Hz
     _shown = YES;
-    [UIView animateWithDuration:0.16 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0.6
-                        options:UIViewAnimationOptionAllowUserInteraction animations:^{
+    [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.92 initialSpringVelocity:0.4
+                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
         self->_card.transform = CGAffineTransformIdentity;
         self->_dim.alpha = 1;
     } completion:nil];
@@ -199,7 +195,8 @@ static BOOL MVHasFirstResponder(UIView *v) {
         _card.transform = CGAffineTransformMakeTranslation(0, y);
     } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
         if (y > 110 || [g velocityInView:self.view].y > 900) [self _requestClose];
-        else [UIView animateWithDuration:0.2 animations:^{ self->_card.transform = CGAffineTransformIdentity; }];
+        else [UIView animateWithDuration:0.3 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0
+                                 options:UIViewAnimationOptionAllowUserInteraction animations:^{ self->_card.transform = CGAffineTransformIdentity; } completion:nil];
     }
 }
 
@@ -211,7 +208,7 @@ static BOOL MVHasFirstResponder(UIView *v) {
         [self.presentingViewController dismissViewControllerAnimated:NO completion:completion];
         return;
     }
-    [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
+    [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState animations:^{
         self->_card.transform = CGAffineTransformMakeTranslation(0, self.view.bounds.size.height);
         self->_dim.alpha = 0;
     } completion:^(BOOL f) {

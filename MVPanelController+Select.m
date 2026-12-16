@@ -367,6 +367,11 @@
 // rows on screen follow _selectedUIDs (reloadData forgets the table's own selection)
 // Chọn nhiều tin: ô của bảng để selectionStyle None nên vòng tròn không tô → bật lại + tô nền xanh nhạt
 - (void)tableView:(UITableView *)tv willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv == _list && ip.row < (NSInteger)_data.count && cell.bounds.size.height > 1) {
+        if (!gMVRowH) gMVRowH = [NSMutableDictionary dictionary];
+        if (gMVRowH.count > 3000) [gMVRowH removeAllObjects];
+        gMVRowH[_data[ip.row].uid] = @(cell.bounds.size.height);
+    }
     if (tv != _list || !_selectItems) { cell.multipleSelectionBackgroundView = nil; return; }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     cell.tintColor = UIColor.systemGreenColor;

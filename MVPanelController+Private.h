@@ -311,7 +311,10 @@ NSString *MVStripFolderPrefix(NSString *name);
 @end
 
 // MVPanelController+Compact.m — giao diện gọn: thư mục trên thanh tiêu đề, thư mục hay dùng, thẻ tin gọn, chạm chỗ trống để đóng
+extern NSMutableDictionary<NSString *, NSNumber *> *gMVRowH;   // chiều cao tin đã đo (KhoPair.m)
+
 @interface MVPanelController (Compact)
+- (void)tableView:(UITableView *)tv prefetchRowsAtIndexPaths:(NSArray<NSIndexPath *> *)ips;
 - (void)_compactStyleTile:(UIButton *)b color:(UIColor *)c filled:(BOOL)filled;
 - (UIButton *)_compactFolderButton;
 - (void)_compactUpdateFolderButton;

@@ -2322,6 +2322,22 @@
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
+			<string>fps120</string>
+			<key>label</key>
+			<string>Mượt 120Hz trong app (mở lại app để áp dụng)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
 			<string>ccJumpBtns</string>
 			<key>label</key>
 			<string>Nút lên đầu · giữa · cuối (cạnh hàng thư mục)</string>

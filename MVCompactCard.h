@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @interface MVCompactCard : UITableViewCell
 // Cài đặt "Giao diện gọn": cỡ chữ thông số, cao nút Dán / Chia sẻ…, cỡ nút ✓ chia sẻ ···, cỡ ảnh đại diện
 + (void)setChipFont:(CGFloat)font actionHeight:(CGFloat)actH iconSize:(CGFloat)icon thumbSize:(CGFloat)thumb;
++ (void)prefetchThumbFor:(MVItem *)photos;   // nạp trước ảnh đại diện (cuộn mượt)
 - (void)configureText:(MVItem *)text photos:(MVItem *)photos number:(NSInteger)number
                folder:(NSString *)folderName mode:(NSInteger)mode picked:(NSArray<NSNumber *> *)picked;
 - (void)setCheckState:(NSInteger)state order:(NSInteger)order;   // 0 ẩn · 1 chưa tick · 2 đã tick (số thứ tự)

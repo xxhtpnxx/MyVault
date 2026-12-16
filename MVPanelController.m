@@ -158,7 +158,9 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
 }
 
+static CFAbsoluteTime gMVOpenT0;   // đo thời gian mở bảng (ghi vào Nhật ký) để biết chỗ nào chậm
 - (void)viewDidLoad {
+    gMVOpenT0 = CFAbsoluteTimeGetCurrent();
     [super viewDidLoad];
     // trong app: vuốt sang đa nhiệm / ra màn hình chính → đóng bảng cho gọn (không đóng khi đang hiện ô nhập)
     if ([MVStore shared].isClient) {
@@ -348,6 +350,7 @@ UIButton *MVTileButton(NSString *symbol, NSString *title, MVTint t) {
     // Item list
     _list = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _list.dataSource = self; _list.delegate = self;
+    _list.prefetchDataSource = (id<UITableViewDataSourcePrefetching>)self;   // nạp sẵn ảnh dòng sắp cuộn tới
     _list.backgroundColor = UIColor.clearColor;
     _list.separatorColor = MVColorSeparator;
     _list.separatorStyle = UITableViewCellSeparatorStyleNone;   // items are cards now
@@ -1075,6 +1078,7 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (gMVOpenT0 > 0) { [MVStore log:@"mở bảng: %.0f ms (%lu tin)", (CFAbsoluteTimeGetCurrent() - gMVOpenT0) * 1000, (unsigned long)_data.count]; gMVOpenT0 = 0; }
     gShownKey = nil;                                              // mỗi lần mở bảng: về chỗ chọn cuối
     [self _scrollToLastPickedIfNewPlace];
     if (gForceTab >= 0 && CFAbsoluteTimeGetCurrent() - gForceAt < 4) {   // mở bằng nút L.Sử / Thích / Kho: chắc chắn đúng tab

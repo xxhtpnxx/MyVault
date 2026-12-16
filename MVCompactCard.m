@@ -1034,6 +1034,42 @@ static UIColor *MVCCColorFor(NSString *kind) {
     [self _load:item index:k into:iv side:side attempt:0];
 }
 
+// Nạp trước ảnh đại diện của các tin sắp cuộn tới (đọc + thu nhỏ ở luồng nền) để cuộn không khựng
++ (void)prefetchThumbFor:(MVItem *)photos {
+    if (!photos.imageCount) return;
+    NSArray *names = photos.imageNames ?: (photos.imageName ? @[ photos.imageName ] : @[]);
+    CGFloat side = gCCThumb;
+    NSString *key = names.count ? [NSString stringWithFormat:@"%@#%@#%.0f", photos.uid, names[0], side]
+                                : [NSString stringWithFormat:@"%@#0#%.0f", photos.uid, side];
+    static NSMutableSet *busy;
+    if (!busy) busy = [NSMutableSet set];
+    if ([busy containsObject:key] || [MVCardCell cachedThumbForKey:key]) return;
+    [busy addObject:key];
+    CGFloat px = side * UIScreen.mainScreen.scale;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        UIImage *full = photos.image, *thumb = nil;    // chỉ ảnh nhỏ có sẵn, không xin ảnh gốc
+        if (full) {
+            thumb = full;
+            if (@available(iOS 15.0, *)) {
+                CGSize s = CGSizeMake(full.size.width * full.scale, full.size.height * full.scale);
+                CGFloat r = MIN(1, MAX(px / MAX(s.width, 1), px / MAX(s.height, 1)));
+                thumb = [full imageByPreparingThumbnailOfSize:CGSizeMake(s.width * r, s.height * r)] ?: full;
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [busy removeObject:key];
+            if (thumb && ![MVCardCell cachedThumbForKey:key]) [MVCardCell cacheThumb:thumb forKey:key];
+        });
+    });
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // viền sáng khi tick: bóng đổ theo khung vẽ sẵn (không phải dò hình mỗi khung hình)
+    if (_card.layer.shadowOpacity > 0)
+        _card.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_card.bounds cornerRadius:_card.layer.cornerRadius].CGPath;
+}
+
 // Ảnh chưa có (trong app: ảnh nhỏ / ảnh lớn SpringBoard chưa chép sang) → xin ảnh lớn và thử lại vài lần, không để ô trống
 - (void)_load:(MVItem *)item index:(NSUInteger)k into:(UIImageView *)iv side:(CGFloat)side attempt:(NSInteger)attempt {
     if (!item) return;
@@ -1182,6 +1218,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     b.layer.shadowOpacity = on ? 0.55 : 0.35;
     b.layer.shadowRadius = on ? 3 : 1.5;
     b.layer.shadowOffset = CGSizeZero;
+    b.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, gMVTickSize, gMVTickSize)].CGPath;   // khỏi vẽ bóng ngoài màn hình mỗi ô
     if (gMVBtnStyle == 3) MVKeyfy(b, on ? c : nil);
 }
 

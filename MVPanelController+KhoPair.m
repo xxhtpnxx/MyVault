@@ -289,6 +289,15 @@ static NSMutableDictionary<NSString *, NSValue *> *gTabScroll;
     if (row >= (NSInteger)_data.count || ![self _cardStyle]) return NO;
     return _data[row].type == MVItemTypeImage && [self _cardPartnerAt:row] != nil;
 }
+// Chiều cao thật của từng tin (nhớ lúc hiện lên): ước lượng đúng → thanh cuộn không nhảy, cuộn nhanh không khựng
+NSMutableDictionary<NSString *, NSNumber *> *gMVRowH;
+- (CGFloat)tableView:(UITableView *)tv estimatedHeightForRowAtIndexPath:(NSIndexPath *)ip {
+    if (tv != _list) return tv.estimatedRowHeight > 0 ? tv.estimatedRowHeight : 44;
+    if ([self _cardHidesRow:ip.row]) return 0;
+    NSNumber *h = ip.row < (NSInteger)_data.count ? gMVRowH[_data[ip.row].uid] : nil;
+    return h ? h.doubleValue : (tv.estimatedRowHeight > 0 ? tv.estimatedRowHeight : 90);
+}
+
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     if (tv == _list && [self _cardHidesRow:ip.row]) return 0;
     return tv.rowHeight;

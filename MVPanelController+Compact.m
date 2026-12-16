@@ -819,6 +819,7 @@ static NSString *MVDayTitle(NSDate *d) {
     MVCompactCard *c = [tv dequeueReusableCellWithIdentifier:@"compact" forIndexPath:ip];
     MVItem *i = _data[ip.row];
     c.dayGrouped = gMVCardSlim;
+    c.plainWithPhotos = ![self _isFavorites];             // Lịch sử: tin có ảnh cũng chữ thường, bỏ thông số
     c.dayTitle = [self _compactDayTitleAt:ip.row];
     MVItem *p = [self _cardPartnerAt:ip.row];
     MVItem *text = i.type == MVItemTypeImage ? nil : i;

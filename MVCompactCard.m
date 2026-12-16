@@ -1407,7 +1407,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     // ảnh ẩn: bỏ hẳn ràng buộc cỡ ảnh (ô ẩn trong hàng vẫn ép chiều cao hàng → khoảng trống to / mất nội dung)
     _thumbW.active = showThumb; _thumbH.active = showThumb;
     if (!showThumb) _thumb.image = nil;
-    _plain = gMVPlainText && !_n && hasText && _mode == 0;
+    _plain = gMVPlainText && hasText && _mode == 0 && (!_n || self.plainWithPhotos);
     _imgStrip.hidden = !imgOnly;
     NSString *num = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
     // #số: trên ảnh (nền tối) hoặc cạnh giờ

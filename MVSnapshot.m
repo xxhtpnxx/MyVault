@@ -31,6 +31,8 @@ static NSMutableDictionary<NSString *, NSString *> *MVHomes(void) {
 }
 static NSString *MVHomeFor(NSString *bid) {
     if (!bid) return nil;
+    // app "Hợp Đồng" đi kèm tweak (không sandbox, không có thư mục dữ liệu riêng): nhà = /var/mobile
+    if ([bid isEqualToString:kMVHopDongAppID]) return @"/var/mobile";
     NSString *h = MVHomes()[bid];
     if (!h) { h = MVContainerForBundleID(bid); if (h.length) MVHomes()[bid] = h; }
     return h;

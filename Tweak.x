@@ -306,6 +306,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmRepostDays": MVPref(@"fbmRepostDays", @3),
         @"fbmAIEnabled":  MVPref(@"fbmAIEnabled", @NO),
         @"fbmAIKey":      MVPref(@"fbmAIKey", @""),
+        @"hdAI":          MVPref(@"hdAI", @YES),           // Hợp đồng: bật / tắt AI
         @"fbmAIModel":    MVPref(@"fbmAIModel", @0),
         @"fbmAIStyle":    MVPref(@"fbmAIStyle", @0),
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
@@ -682,6 +683,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
                 CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
                 notify_post(kMVNotifyCopyVaultListDone);
             });
+        } else if ([n isEqualToString:@kMVNotifyHDApp]) {               // app Hợp Đồng vừa mở: chép tin + cài đặt sang cho nó
+            if ([MVSnapshot exportForBundleID:kMVHopDongAppID settings:MVPanelSettings()])
+                notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVHopDongAppID].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyCopyVault]) {
             static BOOL running = NO;
             if (running) return;
@@ -1862,6 +1866,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyHDApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVaultList), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

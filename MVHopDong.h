@@ -7,4 +7,6 @@
 // viết lại "thoả thuận khác" thành điều khoản. Xuất file .docx rồi mở bảng Chia sẻ.
 @interface MVHopDong : NSObject
 + (void)presentForItem:(MVItem *)item from:(UIViewController *)vc;   // item có thể nil (hợp đồng trống)
++ (void)presentWithText:(NSString *)text from:(UIViewController *)vc;   // app Hợp Đồng: nội dung đang chép
++ (void)presentHistoryFrom:(UIViewController *)vc;                      // app Hợp Đồng: hợp đồng đã soạn
 @end

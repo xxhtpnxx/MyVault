@@ -5,6 +5,7 @@
 #import "MVHopDongTemplate.h"
 #import <PhotosUI/PhotosUI.h>
 #import <QuickLook/QuickLook.h>
+#import <WebKit/WebKit.h>
 #import <zlib.h>
 
 #pragma mark - Cài đặt + Claude
@@ -18,6 +19,19 @@ static id MVHDPref(NSString *k) {
 }
 
 static BOOL MVHDHasAI(void) { return [MVHDPref(@"fbmAIKey") length] > 10; }
+
+// Công tắc AI của Hợp đồng (Cài đặt › CopyHTPN, hoặc ngay trong màn hợp đồng). Đổi trong màn hợp đồng có hiệu lực ngay ở app này.
+static NSNumber *gHDAIOverride;
+static BOOL MVHDAISwitch(void) {
+    if (gHDAIOverride) return gHDAIOverride.boolValue;
+    id v = MVHDPref(@"hdAI");
+    return v ? [v boolValue] : YES;
+}
+static BOOL MVHDAIOn(void) { return MVHDAISwitch() && MVHDHasAI(); }
+static void MVHDSetAI(BOOL on) {
+    gHDAIOverride = @(on);
+    [[MVStore shared] setSharedPref:@"hdAI" value:@(on)];
+}
 
 // content: chuỗi hoặc mảng khối (ảnh + chữ). Trả về chữ Claude viết.
 static void MVHDClaude(NSString *system, id content, void (^done)(NSString *out, NSString *err)) {
@@ -156,7 +170,20 @@ static void MVHDPut16(NSMutableData *d, uint16_t v) { uint8_t b[2] = { v & 0xff,
 static void MVHDPut32(NSMutableData *d, uint32_t v) { uint8_t b[4] = { v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >> 24 }; [d appendBytes:b length:4]; }
 
 // values: {{khoá}} -> giá trị (đã escape XML). Trả về dữ liệu file .docx.
-static NSData *MVHDBuildDocx(NSDictionary<NSString *, NSString *> *values) {
+static void MVHDTransform(NSMutableString *xml, NSDictionary *raw, BOOL mark);
+
+// document.xml của mẫu (chưa điền)
+static NSString *MVHDTemplateXML(void) {
+    for (int i = 0; i < kHDPartCount; i++) {
+        const MVHDPart *p = &kHDParts[i];
+        if (strcmp(p->name, "word/document.xml")) continue;
+        NSData *raw = MVHDInflate(p->data, p->clen, p->ulen);
+        return [[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding];
+    }
+    return @"";
+}
+
+static NSData *MVHDBuildDocx(NSDictionary<NSString *, NSString *> *values, NSDictionary *rawValues) {
     NSMutableData *zip = [NSMutableData data], *central = [NSMutableData data];
     uint16_t dosTime = 0, dosDate = (uint16_t)(((2026 - 1980) << 9) | (1 << 5) | 1);
     for (int i = 0; i < kHDPartCount; i++) {
@@ -166,6 +193,7 @@ static NSData *MVHDBuildDocx(NSDictionary<NSString *, NSString *> *values) {
         if (!strcmp(p->name, "word/document.xml")) {
             NSData *raw = MVHDInflate(p->data, p->clen, p->ulen);
             NSMutableString *xml = [[NSMutableString alloc] initWithData:raw encoding:NSUTF8StringEncoding];
+            MVHDTransform(xml, rawValues, NO);              // giá nhiều giai đoạn, thêm dòng đồ, nội dung thêm từng điều
             [values enumerateKeysAndObjectsUsingBlock:^(NSString *k, NSString *v, BOOL *stop) {
                 [xml replaceOccurrencesOfString:[NSString stringWithFormat:@"{{%@}}", k] withString:v options:0 range:NSMakeRange(0, xml.length)];
             }];
@@ -209,6 +237,21 @@ static NSString *MVHDEsc(NSString *s) {
 
 #pragma mark - Giá trị điền vào mẫu
 
+// Giá theo giai đoạn: mỗi dòng "từ ngày | đến ngày | giá" → [[từ, đến, @giá]]
+static NSArray<NSArray *> *MVHDPeriods(NSDictionary *vin) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *line in [vin[@"gia_gd"] ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        NSArray *p = [line componentsSeparatedByString:@"|"];
+        if (p.count < 3) continue;
+        NSString *a = [p[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSString *b = [p[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        long long g = MVHDNumber(p[2]);
+        if (!a.length && !b.length && !g) continue;
+        [out addObject:@[ a, b, @(g) ]];
+    }
+    return out;
+}
+
 static NSDictionary<NSString *, NSString *> *MVHDValues(NSDictionary<NSString *, NSString *> *vin) {
     NSString *dots = @"………………………";
     NSString *(^v)(NSString *) = ^NSString *(NSString *k) {
@@ -226,7 +269,21 @@ static NSDictionary<NSString *, NSString *> *MVHDValues(NSDictionary<NSString *,
     NSDate *to = (from && months > 0) ? [NSCalendar.currentCalendar dateByAddingUnit:NSCalendarUnitMonth value:months toDate:from options:0] : nil;
     out[@"den_ngay"] = to ? [MVHDDF() stringFromDate:to] : dots;
 
+    NSArray<NSArray *> *periods = MVHDPeriods(vin);
+    if (periods.count) {                                   // giá nhiều giai đoạn: thời gian tính tiền = từ đầu giai đoạn 1 đến hết giai đoạn cuối
+        if ([periods.firstObject[0] length]) out[@"tu_ngay"] = periods.firstObject[0];
+        if ([periods.lastObject[1] length]) out[@"den_ngay"] = periods.lastObject[1];
+        if (months <= 0) {
+            NSDate *a = [MVHDDF() dateFromString:periods.firstObject[0]], *b = [MVHDDF() dateFromString:periods.lastObject[1]];
+            if (a && b) {
+                NSDateComponents *d = [NSCalendar.currentCalendar components:NSCalendarUnitMonth fromDate:a
+                                                                     toDate:[b dateByAddingTimeInterval:86400 * 2] options:0];
+                if (d.month > 0) out[@"thoi_han"] = MVHDThoiHan(d.month);
+            }
+        }
+    }
     long long gia = MVHDNumber(v(@"gia")), thangCoc = MAX([v(@"thang_coc") integerValue], 0);
+    if (periods.count && [periods.firstObject[2] longLongValue] > 0) gia = [periods.firstObject[2] longLongValue];   // cọc tính theo giá giai đoạn đầu
     long long coc = v(@"coc") ? MVHDNumber(v(@"coc")) : gia * (thangCoc ?: 1);
     long long bt = v(@"boi_thuong") ? MVHDNumber(v(@"boi_thuong")) : coc;
     out[@"gia"] = gia ? MVHDMoney(gia) : dots;            out[@"gia_chu"] = gia ? MVHDWords(gia) : dots;
@@ -244,12 +301,13 @@ static NSDictionary<NSString *, NSString *> *MVHDValues(NSDictionary<NSString *,
     NSInteger row = 0;
     for (NSString *line in lines) {
         NSString *L = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (!L.length || row >= 11) continue;
+        if (!L.length || row >= 40) continue;   // quá 11 dòng: thêm dòng bảng (MVHDTransform)
         NSArray *parts = [L componentsSeparatedByString:@"|"];
         if (parts.count < 2) parts = [L componentsSeparatedByString:@" - "];
         NSString *ten = [parts[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         NSString *sl = parts.count > 1 ? [parts[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : @"1";
-        NSString *tt = parts.count > 2 ? [parts[2] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : @"Sử dụng bình thường";
+        NSString *tt = parts.count > 2 ? [parts[2] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : @"";
+        if (!tt.length) tt = @"Sử dụng bình thường";
         if (sl.integerValue > 0 && [sl rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location == NSNotFound)
             sl = [NSString stringWithFormat:@"%02ld chiếc", (long)sl.integerValue];
         row++;
@@ -268,13 +326,203 @@ static NSDictionary<NSString *, NSString *> *MVHDValues(NSDictionary<NSString *,
 }
 
 
+#pragma mark - Biến mẫu: giá nhiều giai đoạn, thêm dòng đồ, thêm nội dung từng điều, xem trước
+
+// Đánh dấu chỗ điền (chỉ dùng khi xem trước): khoánội dung
+static NSString *MVHDMark(NSString *key, NSString *text, BOOL mark) {
+    return mark ? [NSString stringWithFormat:@"%@%@", key, text ?: @""] : (text ?: @"");
+}
+
+// Các đoạn <w:p> (cả trong bảng): vị trí trong xml
+static NSArray<NSValue *> *MVHDParagraphs(NSString *xml) {
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"<w:p(?=[ >])[\\s\\S]*?</w:p>" options:0 error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSTextCheckingResult *m in [re matchesInString:xml options:0 range:NSMakeRange(0, xml.length)]) [out addObject:[NSValue valueWithRange:m.range]];
+    return out;
+}
+
+static NSString *MVHDPlain(NSString *pxml) {
+    static NSRegularExpression *re;
+    if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"<w:t(?: [^>]*)?>([^<]*)</w:t>" options:0 error:nil];
+    NSMutableString *s = [NSMutableString string];
+    for (NSTextCheckingResult *m in [re matchesInString:pxml options:0 range:NSMakeRange(0, pxml.length)]) [s appendString:[pxml substringWithRange:[m rangeAtIndex:1]]];
+    NSArray *bits = [s componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    return [[bits filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
+}
+
+// Đoạn mới cùng định dạng với đoạn mẫu (bỏ đánh số đầu dòng, bỏ chữ đậm)
+static NSString *MVHDParaLike(NSString *pxml, NSString *escapedText) {
+    NSString *(^grab)(NSString *, NSString *) = ^NSString *(NSString *src, NSString *pat) {
+        NSRange r = [src rangeOfString:pat options:NSRegularExpressionSearch];
+        return r.location == NSNotFound ? @"" : [src substringWithRange:r];
+    };
+    NSString *ppr = grab(pxml, @"<w:pPr>[\\s\\S]*?</w:pPr>");
+    ppr = [ppr stringByReplacingOccurrencesOfString:@"<w:numPr>[\\s\\S]*?</w:numPr>" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, ppr.length)];
+    ppr = [ppr stringByReplacingOccurrencesOfString:@"<w:jc w:val=\"center\"/>" withString:@""];
+    NSString *rpr = grab(pxml, @"<w:rPr>[\\s\\S]*?</w:rPr>");
+    for (NSString *b in @[ @"<w:b/>", @"<w:bCs/>", @"<w:i/>", @"<w:iCs/>", @"<w:u w:val=\"single\"/>" ]) rpr = [rpr stringByReplacingOccurrencesOfString:b withString:@""];
+    return [NSString stringWithFormat:@"<w:p>%@<w:r>%@<w:t xml:space=\"preserve\">%@</w:t></w:r></w:p>", ppr, rpr, escapedText];
+}
+
+// Tiêu đề các điều trong mẫu (so khớp đầu đoạn, đã gộp dấu cách)
+static NSArray<NSString *> *MVHDArticleHeads(void) {
+    return @[ @"Điều I:", @"Điều II:", @"Điều III:", @"Điều IV:", @"Điều V.", @"VI.", @"VII.", @"VIII.", @"Hai bên đã hiểu rõ" ];
+}
+NSArray<NSString *> *MVHDArticleNames(void) {
+    return @[ @"Điều I · Nhà ở & trang thiết bị", @"Điều II · Giao nhà & thời hạn", @"Điều III · Giá thuê & thanh toán",
+              @"Điều IV · Quyền & nghĩa vụ bên A", @"Điều V · Quyền & nghĩa vụ bên B", @"Điều VI · Chấm dứt hợp đồng",
+              @"Điều VII · Thoả thuận khác", @"Điều VIII · Cam kết" ];
+}
+
+static void MVHDTransform(NSMutableString *xml, NSDictionary *raw, BOOL mark) {
+    // 1. Giá nhiều giai đoạn: nhân đoạn "Từ ngày … đến … giá thuê là …" thành mỗi giai đoạn 1 đoạn
+    NSArray<NSArray *> *periods = MVHDPeriods(raw);
+    if (periods.count) {
+        for (NSValue *rv in MVHDParagraphs(xml)) {
+            NSString *p = [xml substringWithRange:rv.rangeValue];
+            if ([p rangeOfString:@"{{gia}}"].location == NSNotFound) continue;
+            NSMutableString *all = [NSMutableString string];
+            NSString *dots = @"…………";
+            for (NSArray *pd in periods) {
+                long long g = [pd[2] longLongValue];
+                NSString *c = p;
+                c = [c stringByReplacingOccurrencesOfString:@"{{tu_ngay}}" withString:MVHDMark(@"gia_gd", MVHDEsc([pd[0] length] ? pd[0] : dots), mark)];
+                c = [c stringByReplacingOccurrencesOfString:@"{{den_ngay}}" withString:MVHDMark(@"gia_gd", MVHDEsc([pd[1] length] ? pd[1] : dots), mark)];
+                c = [c stringByReplacingOccurrencesOfString:@"{{gia}}" withString:MVHDMark(@"gia_gd", g ? MVHDMoney(g) : dots, mark)];
+                c = [c stringByReplacingOccurrencesOfString:@"{{gia_chu}}" withString:MVHDMark(@"gia_gd", g ? MVHDEsc(MVHDWords(g)) : dots, mark)];
+                [all appendString:c];
+            }
+            [xml replaceCharactersInRange:rv.rangeValue withString:all];
+            break;
+        }
+    }
+    // 2. Đồ trong nhà quá 11 món: thêm dòng bảng theo dòng 11
+    NSUInteger items = 0;
+    for (NSString *line in [raw[@"noi_that"] ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
+        if ([line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) items++;
+    if (items > 11) {
+        NSRange k = [xml rangeOfString:@"{{tb11_ten}}"];
+        if (k.location != NSNotFound) {
+            NSRange a1 = [xml rangeOfString:@"<w:tr " options:NSBackwardsSearch range:NSMakeRange(0, k.location)];
+            NSRange a2 = [xml rangeOfString:@"<w:tr>" options:NSBackwardsSearch range:NSMakeRange(0, k.location)];
+            NSUInteger start = MAX(a1.location == NSNotFound ? 0 : a1.location, a2.location == NSNotFound ? 0 : a2.location);
+            NSRange e = [xml rangeOfString:@"</w:tr>" options:0 range:NSMakeRange(k.location, xml.length - k.location)];
+            if (start > 0 && e.location != NSNotFound) {
+                NSString *row = [xml substringWithRange:NSMakeRange(start, NSMaxRange(e) - start)];
+                NSMutableString *more = [NSMutableString string];
+                for (NSUInteger n = 12; n <= MIN(items, (NSUInteger)40); n++) {
+                    NSString *r = [row stringByReplacingOccurrencesOfString:@"{{tb11_" withString:[NSString stringWithFormat:@"{{tb%lu_", (unsigned long)n]];
+                    r = [r stringByReplacingOccurrencesOfString:@">11<" withString:[NSString stringWithFormat:@">%lu<", (unsigned long)n]];
+                    [more appendString:r];
+                }
+                [xml insertString:more atIndex:NSMaxRange(e)];
+            }
+        }
+    }
+    // 3. Nội dung thêm cho từng điều: chèn cuối điều (ngay trước tiêu đề điều sau), cùng định dạng đoạn cuối của điều
+    NSArray *heads = MVHDArticleHeads();
+    NSArray<NSValue *> *paras = MVHDParagraphs(xml);
+    NSMutableArray<NSNumber *> *headIdx = [NSMutableArray array];
+    for (NSString *h in heads) {
+        NSInteger found = -1;
+        for (NSUInteger i = 0; i < paras.count; i++)
+            if ([MVHDPlain([xml substringWithRange:paras[i].rangeValue]) hasPrefix:h]) { found = (NSInteger)i; break; }
+        [headIdx addObject:@(found)];
+    }
+    for (NSInteger art = 7; art >= 0; art--) {             // từ cuối lên: vị trí phía trước không đổi
+        NSString *add = raw[[NSString stringWithFormat:@"them_%ld", (long)art + 1]];
+        NSMutableArray *lines = [NSMutableArray array];
+        for (NSString *l in [add ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+            NSString *t = [l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (t.length) [lines addObject:t];
+        }
+        NSInteger next = [headIdx[art + 1] integerValue];
+        if (!lines.count || next <= 0 || [headIdx[art] integerValue] < 0) continue;
+        NSInteger head = [headIdx[art] integerValue];
+        NSString *model = [xml substringWithRange:paras[MIN(head + 1, next - 1)].rangeValue];   // đoạn thường đầu tiên của điều (đoạn cuối có thể nằm trong bảng)
+        NSMutableString *ins = [NSMutableString string];
+        NSString *key = [NSString stringWithFormat:@"them_%ld", (long)art + 1];
+        for (NSString *t in lines) [ins appendString:MVHDParaLike(model, MVHDMark(key, MVHDEsc(t), mark))];
+        [xml insertString:ins atIndex:paras[next].rangeValue.location];
+    }
+}
+
+// Xem trước: mẫu đã điền → HTML (chỗ điền xanh dương, nội dung thêm xanh lá, chạm để sửa)
+NSString *MVHDPreviewHTML(NSDictionary *raw) {
+    NSMutableString *xml = [MVHDTemplateXML() mutableCopy];
+    MVHDTransform(xml, raw, YES);
+    NSDictionary *vals = MVHDValues(raw);
+    [vals enumerateKeysAndObjectsUsingBlock:^(NSString *k, NSString *v, BOOL *stop) {
+        NSString *key = [k hasPrefix:@"tb"] ? @"noi_that" : k;
+        [xml replaceOccurrencesOfString:[NSString stringWithFormat:@"{{%@}}", k] withString:(v.length ? MVHDMark(key, v, YES) : @"")
+                                options:0 range:NSMakeRange(0, xml.length)];
+    }];
+    NSRange b0 = [xml rangeOfString:@"<w:body>"], b1 = [xml rangeOfString:@"</w:body>"];
+    NSString *body = (b0.location != NSNotFound && b1.location != NSNotFound) ? [xml substringWithRange:NSMakeRange(NSMaxRange(b0), b1.location - NSMaxRange(b0))] : xml;
+    NSRegularExpression *blockRe = [NSRegularExpression regularExpressionWithPattern:@"<w:tbl>[\\s\\S]*?</w:tbl>|<w:p(?=[ >])[\\s\\S]*?</w:p>" options:0 error:nil];
+    NSRegularExpression *runRe = [NSRegularExpression regularExpressionWithPattern:@"<w:r(?=[ >])[\\s\\S]*?</w:r>" options:0 error:nil];
+    NSRegularExpression *bitRe = [NSRegularExpression regularExpressionWithPattern:@"<w:t(?: [^>]*)?>([^<]*)</w:t>|<w:br/>|<w:tab/>" options:0 error:nil];
+    NSString *(^para)(NSString *) = ^NSString *(NSString *p) {
+        NSMutableString *h = [NSMutableString string];
+        for (NSTextCheckingResult *rm in [runRe matchesInString:p options:0 range:NSMakeRange(0, p.length)]) {
+            NSString *r = [p substringWithRange:rm.range];
+            BOOL bold = [r containsString:@"<w:b/>"];
+            NSMutableString *t = [NSMutableString string];
+            for (NSTextCheckingResult *bm in [bitRe matchesInString:r options:0 range:NSMakeRange(0, r.length)]) {
+                NSString *whole = [r substringWithRange:bm.range];
+                if ([whole hasPrefix:@"<w:br"]) [t appendString:@"<br>"];
+                else if ([whole hasPrefix:@"<w:tab"]) [t appendString:@" "];
+                else [t appendString:[r substringWithRange:[bm rangeAtIndex:1]]];
+            }
+            if (!t.length) continue;
+            [h appendString:bold ? [NSString stringWithFormat:@"<b>%@</b>", t] : t];
+        }
+        BOOL center = [p containsString:@"<w:jc w:val=\"center\"/>"];
+        return [NSString stringWithFormat:@"<p%@>%@</p>", center ? @" class=c" : @"", h.length ? h : @"&nbsp;"];
+    };
+    NSMutableString *html = [NSMutableString string];
+    for (NSTextCheckingResult *m in [blockRe matchesInString:body options:0 range:NSMakeRange(0, body.length)]) {
+        NSString *blk = [body substringWithRange:m.range];
+        if (![blk hasPrefix:@"<w:tbl>"]) { [html appendString:para(blk)]; continue; }
+        [html appendString:@"<table>"];
+        for (NSString *tr in [blk componentsSeparatedByString:@"<w:tr"]) {
+            if (![tr containsString:@"<w:tc"]) continue;
+            [html appendString:@"<tr>"];
+            NSArray *tcs = [tr componentsSeparatedByString:@"<w:tc>"];
+            for (NSUInteger i = 1; i < tcs.count; i++) {
+                NSMutableString *cell = [NSMutableString string];
+                NSString *tc = tcs[i];
+                for (NSValue *pv in MVHDParagraphs(tc)) [cell appendString:para([tc substringWithRange:pv.rangeValue])];
+                [html appendFormat:@"<td>%@</td>", cell];
+            }
+            [html appendString:@"</tr>"];
+        }
+        [html appendString:@"</table>"];
+    }
+    // chỗ đánh dấu → liên kết chạm để sửa
+    NSRegularExpression *mk = [NSRegularExpression regularExpressionWithPattern:@"([a-z0-9_]+)([\\s\\S]*?)" options:0 error:nil];
+    NSString *out = [mk stringByReplacingMatchesInString:html options:0 range:NSMakeRange(0, html.length) withTemplate:@"<a href=\"mvhd://k/$1\">$2</a>"];
+    out = [out stringByReplacingOccurrencesOfString:@"href=\"mvhd://k/them_" withString:@"class=n href=\"mvhd://k/them_"];
+    out = [out stringByReplacingOccurrencesOfString:@"<a href=" withString:@"<a class=f href="];
+    out = [out stringByReplacingOccurrencesOfString:@"" withString:@""];
+    out = [out stringByReplacingOccurrencesOfString:@"" withString:@""];
+    out = [out stringByReplacingOccurrencesOfString:@"" withString:@""];
+    return [NSString stringWithFormat:@"<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">"
+        "<style>body{margin:0;background:#2c2c2e}.pg{background:#fff;color:#111;font:13px/1.5 'Times New Roman',serif;margin:10px;padding:18px 16px;border-radius:4px}"
+        "p{margin:0 0 3px}p.c{text-align:center}table{width:100%%;border-collapse:collapse;margin:4px 0}td{border:1px solid #888;padding:1px 4px;vertical-align:top;font-size:12px}td p{margin:0}"
+        "a{text-decoration:none;color:inherit}a.f{background:#dcebff;color:#0b3d91;border-radius:3px;padding:0 2px;font-weight:600}"
+        "a.n{display:inline-block;background:#e3f8e8;border-left:3px solid #30d158;color:#14532d;padding:1px 5px}</style></head>"
+        "<body><div class=pg>%@</div></body></html>", out];
+}
+
 // Lưu bên A + tài khoản cho lần sau, ghi file .docx, trả về đường dẫn
 static NSString *MVHDMakeFile(NSDictionary<NSString *, NSString *> *v) {
     NSMutableDictionary *keep = [NSMutableDictionary dictionary];
     for (NSString *k in @[@"a_ten", @"a_ns", @"a_cccd", @"a_noicap", @"a_hktt", @"pay", @"chu_tk", @"ngan_hang", @"so_tk", @"chi_nhanh", @"muc_dich"])
         if ([v[k] length]) keep[k] = v[k];
     [NSUserDefaults.standardUserDefaults setObject:keep forKey:@"MVHDLastA"];
-    NSData *docx = MVHDBuildDocx(MVHDValues(v));
+    NSData *docx = MVHDBuildDocx(MVHDValues(v), v);
     NSArray *bits = [(v[@"b_ten"] ?: @"") componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:"]];
     NSString *b = [bits componentsJoinedByString:@" "];
     NSString *name = [NSString stringWithFormat:@"Hop dong thue nha - %@ - %@.docx", b.length ? b : @"khach",
@@ -377,6 +625,162 @@ static void MVHDFinish(NSDictionary *v, UIViewController *vc) {
     [MVHDFile actionsFor:path title:@"✅ Đã tạo hợp đồng" from:vc extra:nil];
 }
 
+#pragma mark - Soạn nội dung thêm cho 1 điều (mỗi dòng 1 ý)
+
+@interface MVHDLinesEditor : UIViewController
+@property (nonatomic, copy) NSString *text, *hint;
+@property (nonatomic, copy) void (^onDone)(NSString *text);
+@end
+
+@implementation MVHDLinesEditor { UITextView *_t; UIAlertController *_busy; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    UILabel *h = [UILabel new];
+    h.text = self.hint ?: @"Mỗi dòng là 1 ý, sẽ nằm cuối điều này trong hợp đồng.";
+    h.numberOfLines = 0; h.font = [UIFont systemFontOfSize:13]; h.textColor = UIColor.secondaryLabelColor;
+    _t = [UITextView new];
+    _t.font = [UIFont systemFontOfSize:17];
+    _t.text = self.text;
+    _t.layer.cornerRadius = 10;
+    _t.textContainerInset = UIEdgeInsetsMake(10, 8, 10, 8);
+    for (UIView *v in @[ h, _t ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; }
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [h.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
+        [h.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20], [h.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
+        [_t.topAnchor constraintEqualToAnchor:h.bottomAnchor constant:8],
+        [_t.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:14], [_t.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-14],
+    ]];
+    if (@available(iOS 15.0, *)) [_t.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-10].active = YES;
+    else [_t.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-10].active = YES;
+    NSMutableArray *items = [NSMutableArray arrayWithObject:[[UIBarButtonItem alloc] initWithTitle:@"Xong" style:UIBarButtonItemStyleDone target:self action:@selector(_ok)]];
+    if (MVHDAIOn()) [items addObject:[[UIBarButtonItem alloc] initWithTitle:@"✨ AI viết" style:UIBarButtonItemStylePlain target:self action:@selector(_ai)]];
+    self.navigationItem.rightBarButtonItems = items;
+}
+- (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; if (!_t.text.length) [_t becomeFirstResponder]; }
+- (void)_ok { if (self.onDone) self.onDone(_t.text ?: @""); [self.navigationController popViewControllerAnimated:YES]; }
+- (void)_ai {
+    NSString *raw = [_t.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!raw.length) return;
+    NSString *sys = [NSString stringWithFormat:@"Bạn viết lại các ý người dùng gõ thành câu điều khoản hợp đồng thuê nhà tiếng Việt, để chèn vào \"%@\".\n"
+        @"- Mỗi ý một dòng, bắt đầu bằng \"- \", văn phong hợp đồng, ngắn gọn, rõ bên A / bên B.\n"
+        @"- Giữ đúng ý và mọi con số; KHÔNG thêm nghĩa vụ, khoản phạt hay quyền lợi nào người dùng không nêu.\n"
+        @"- Chỉ trả về các dòng, không tiêu đề, không giải thích, không markdown.", self.title];
+    _busy = [UIAlertController alertControllerWithTitle:@"Claude đang viết…" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:_busy animated:YES completion:nil];
+    MVHDClaude(sys, raw, ^(NSString *out, NSString *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self->_busy dismissViewControllerAnimated:YES completion:^{
+                if (out.length) self->_t.text = [out stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                else {
+                    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không viết được" message:err preferredStyle:UIAlertControllerStyleAlert];
+                    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                    [self presentViewController:a animated:YES completion:nil];
+                }
+            }];
+        });
+    });
+}
+@end
+
+#pragma mark - Xem trước hợp đồng (chạm chỗ đã điền để sửa)
+
+@interface MVHDPreviewVC : UIViewController <WKNavigationDelegate>
+@property (nonatomic, copy) NSDictionary *values;
+@property (nonatomic, copy) void (^onEdit)(NSString *key);    // nil: chỉ xem (lịch sử)
+@end
+
+@implementation MVHDPreviewVC { WKWebView *_web; UIAlertController *_busy; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Xem trước";
+    self.view.backgroundColor = [UIColor colorWithWhite:0.17 alpha:1];
+    _web = [WKWebView new];
+    _web.navigationDelegate = self;
+    _web.opaque = NO; _web.backgroundColor = UIColor.clearColor;
+    _web.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_web];
+    UILabel *legend = [UILabel new];
+    NSMutableAttributedString *lg = [NSMutableAttributedString new];
+    [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@" Chỗ đã điền " attributes:@{ NSBackgroundColorAttributeName: [UIColor colorWithRed:0.86 green:0.92 blue:1 alpha:1], NSForegroundColorAttributeName: [UIColor colorWithRed:0.04 green:0.24 blue:0.57 alpha:1] }]];
+    [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@"  "]];
+    [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@" Nội dung thêm " attributes:@{ NSBackgroundColorAttributeName: [UIColor colorWithRed:0.89 green:0.97 blue:0.91 alpha:1], NSForegroundColorAttributeName: [UIColor colorWithRed:0.08 green:0.33 blue:0.18 alpha:1] }]];
+    if (self.onEdit) [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@"  chạm để sửa" attributes:@{ NSForegroundColorAttributeName: UIColor.lightGrayColor }]];
+    [lg addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold] range:NSMakeRange(0, lg.length)];
+    legend.attributedText = lg;
+    UIStackView *bar = [UIStackView new];
+    bar.spacing = 8; bar.distribution = UIStackViewDistributionFillProportionally;
+    void (^btn)(NSString *, UIColor *, SEL) = ^(NSString *t, UIColor *c, SEL s) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:t forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        b.backgroundColor = c; b.layer.cornerRadius = 10;
+        [b.heightAnchor constraintEqualToConstant:46].active = YES;
+        [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
+        [bar addArrangedSubview:b];
+    };
+    if (self.onEdit) btn(@"‹ Sửa", [UIColor colorWithWhite:0.25 alpha:1], @selector(_back));
+    if (MVHDAIOn()) btn(@"✨ AI soát", [UIColor colorWithRed:0.55 green:0.33 blue:0.85 alpha:1], @selector(_check));
+    btn(@"Tạo Word", UIColor.systemBlueColor, @selector(_make));
+    for (UIView *v in @[ legend, bar ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; }
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [legend.topAnchor constraintEqualToAnchor:g.topAnchor constant:6], [legend.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:14],
+        [_web.topAnchor constraintEqualToAnchor:legend.bottomAnchor constant:4],
+        [_web.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [_web.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_web.bottomAnchor constraintEqualToAnchor:bar.topAnchor constant:-8],
+        [bar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:14], [bar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-14],
+        [bar.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-6],
+    ]];
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [_web loadHTMLString:MVHDPreviewHTML(self.values) baseURL:nil];
+}
+- (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))done {
+    NSURL *u = a.request.URL;
+    if ([u.scheme isEqualToString:@"mvhd"]) {
+        done(WKNavigationActionPolicyCancel);
+        if (self.onEdit) { NSString *k = u.lastPathComponent; [self.navigationController popViewControllerAnimated:YES]; self.onEdit(k); }
+        return;
+    }
+    done(WKNavigationActionPolicyAllow);
+}
+- (void)_back { [self.navigationController popViewControllerAnimated:YES]; }
+- (void)_make {
+    if (![self.values[@"b_ten"] length]) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thiếu tên bên thuê" message:@"Điền tên bên B trước khi tạo file." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        return;
+    }
+    MVHDFinish(self.values, self);
+}
+// AI soát: ngày, tiền, giai đoạn giá, thông tin còn thiếu
+- (void)_check {
+    NSMutableString *t = [NSMutableString string];
+    NSArray *skip = @[ @"pay" ];
+    for (NSString *k in [self.values.allKeys sortedArrayUsingSelector:@selector(compare:)])
+        if (![skip containsObject:k] && [self.values[k] isKindOfClass:NSString.class] && [self.values[k] length]) [t appendFormat:@"%@: %@\n", k, self.values[k]];
+    NSString *sys = @"Bạn soát thông tin một hợp đồng thuê nhà ở Việt Nam trước khi in (dạng khoá: giá trị; gia_gd mỗi dòng: từ ngày | đến ngày | giá; noi_that: tên | số lượng | tình trạng; them_N: nội dung thêm vào điều N).\n"
+        @"Liệt kê NGẮN GỌN tối đa 8 vấn đề cần sửa: thiếu thông tin quan trọng, số CCCD không đủ 12 số, ngày sai định dạng hoặc không khớp nhau, giai đoạn giá chồng / hở ngày, tiền cọc bất thường, câu thêm mâu thuẫn với điều khoản.\n"
+        @"Mỗi vấn đề 1 dòng bắt đầu bằng \"• \". Nếu không thấy gì đáng lo, trả đúng: Không thấy lỗi. Không giải thích thêm, không markdown.";
+    _busy = [UIAlertController alertControllerWithTitle:@"Claude đang soát…" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:_busy animated:YES completion:nil];
+    MVHDClaude(sys, t, ^(NSString *out, NSString *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self->_busy dismissViewControllerAnimated:YES completion:^{
+                UIAlertController *a = [UIAlertController alertControllerWithTitle:out ? @"✨ Kết quả soát" : @"Không soát được" message:out ?: err preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [self presentViewController:a animated:YES completion:nil];
+            }];
+        });
+    });
+}
+@end
+
 #pragma mark - Biểu mẫu
 
 typedef NS_ENUM(NSInteger, MVHDKind) { MVHDText, MVHDMulti, MVHDNum, MVHDMoneyK, MVHDDate, MVHDPay };
@@ -385,6 +789,7 @@ typedef NS_ENUM(NSInteger, MVHDKind) { MVHDText, MVHDMulti, MVHDNum, MVHDMoneyK,
                                             UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property (nonatomic, strong) MVItem *item;
 @property (nonatomic, copy) NSDictionary *preset;      // giá trị Claude đã điền (từ màn nhanh)
+- (void)_preview;
 @end
 
 @implementation MVHDForm {
@@ -405,48 +810,10 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
     [super viewDidLoad];
     self.title = @"Soạn hợp đồng";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Tạo Word" style:UIBarButtonItemStyleDone target:self action:@selector(_make)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Xem ›" style:UIBarButtonItemStyleDone target:self action:@selector(_preview)];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
 
-    _sections = @[
-        @{ @"title": @"Căn nhà", @"footer": @"Nội thất: mỗi dòng 1 món, dạng \"Điều hòa | 1\" hoặc \"Tủ lạnh - 01 chiếc\" (tối đa 11 dòng).", @"rows": @[
-            MVHDRow(@"dia_chi", @"Địa chỉ", MVHDText, @"13 Ngô Gia Khảm, Yết Kiêu, Hà Đông"),
-            MVHDRow(@"dien_tich", @"Diện tích", MVHDText, @"35m x 4.5 tầng"),
-            MVHDRow(@"muc_dich", @"Mục đích", MVHDText, @"Ở gia đình"),
-            MVHDRow(@"noi_that", @"Nội thất", MVHDMulti, @"Điều hòa | 1\nNóng lạnh | 3") ] },
-        @{ @"title": @"Bên A · cho thuê", @"cccd": @"a", @"rows": @[
-            MVHDRow(@"a_ten", @"Họ tên", MVHDText, @"PHÙNG BÁ TRUNG"),
-            MVHDRow(@"a_ns", @"Sinh năm", MVHDText, @"01/10/1982"),
-            MVHDRow(@"a_cccd", @"Số CCCD", MVHDNum, nil),
-            MVHDRow(@"a_noicap", @"Nơi cấp", MVHDText, @"Cục cảnh sát"),
-            MVHDRow(@"a_hktt", @"HKTT", MVHDText, nil) ] },
-        @{ @"title": @"Bên B · thuê", @"cccd": @"b", @"rows": @[
-            MVHDRow(@"b_ten", @"Họ tên", MVHDText, nil),
-            MVHDRow(@"b_ns", @"Sinh năm", MVHDText, nil),
-            MVHDRow(@"b_cccd", @"Số CCCD", MVHDNum, nil),
-            MVHDRow(@"b_noicap", @"Nơi cấp", MVHDText, @"Cục cảnh sát"),
-            MVHDRow(@"b_hktt", @"HKTT", MVHDText, nil) ] },
-        @{ @"title": @"Thời hạn", @"footer": @"Ngày dạng dd/mm/yyyy. \"Đến ngày\" tự tính từ ngày tính tiền + số tháng.", @"rows": @[
-            MVHDRow(@"ngay_ky", @"Ngày ký", MVHDDate, nil),
-            MVHDRow(@"ngay_giao", @"Ngày giao nhà", MVHDDate, nil),
-            MVHDRow(@"tu_ngay", @"Tính tiền từ", MVHDDate, nil),
-            MVHDRow(@"so_thang", @"Số tháng thuê", MVHDNum, @"12") ] },
-        @{ @"title": @"Tiền", @"footer": @"Gõ 10tr, 9.5tr hoặc 10.000.000 đều được. Cọc và bồi thường để trống = tự tính.", @"rows": @[
-            MVHDRow(@"gia", @"Giá / tháng", MVHDMoneyK, @"10tr"),
-            MVHDRow(@"thang_dong", @"Đóng mấy tháng/lần", MVHDNum, @"3"),
-            MVHDRow(@"thang_coc", @"Cọc mấy tháng", MVHDNum, @"1"),
-            MVHDRow(@"coc", @"Tiền cọc", MVHDMoneyK, @"tự tính"),
-            MVHDRow(@"boi_thuong", @"Bồi thường (bên A huỷ)", MVHDMoneyK, @"= tiền cọc"),
-            MVHDRow(@"han_tt", @"Hạn đóng trước (ngày)", MVHDNum, @"10") ] },
-        @{ @"title": @"Thanh toán", @"rows": @[
-            MVHDRow(@"pay", @"Hình thức", MVHDPay, nil),
-            MVHDRow(@"chu_tk", @"Chủ tài khoản", MVHDText, nil),
-            MVHDRow(@"ngan_hang", @"Ngân hàng", MVHDText, nil),
-            MVHDRow(@"so_tk", @"Số tài khoản", MVHDNum, nil),
-            MVHDRow(@"chi_nhanh", @"Chi nhánh", MVHDText, nil) ] },
-        @{ @"title": @"Thoả thuận khác", @"ai": @YES, @"footer": @"Gõ bằng lời thường (vd: cho nuôi 1 mèo, không hút thuốc trong nhà). Bấm ✨ để Claude viết thành điều khoản.", @"rows": @[
-            MVHDRow(@"thoa_thuan", @"", MVHDMulti, @"Không có thì để trống") ] },
-    ];
+    [self _buildSections];
 
     // điền sẵn: bên A + tài khoản lần trước, ngày hôm nay
     _v = [NSMutableDictionary dictionary];
@@ -465,6 +832,210 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 
 - (void)_close { [self.view endEditing:YES]; [self dismissViewControllerAnimated:YES completion:nil]; }
 
+- (void)_buildSections {
+    BOOL ai = MVHDAIOn();
+    NSMutableArray *s = [NSMutableArray array];
+    [s addObject:@{ @"title": @"Điều I · Căn nhà", @"rows": @[
+        MVHDRow(@"dia_chi", @"Địa chỉ", MVHDText, @"13 Ngô Gia Khảm, Yết Kiêu, Hà Đông"),
+        MVHDRow(@"dien_tich", @"Diện tích", MVHDText, @"35m x 4.5 tầng"),
+        MVHDRow(@"muc_dich", @"Mục đích", MVHDText, @"Ở gia đình") ] }];
+    [s addObject:@{ @"title": @"Đồ trong nhà", @"list": @"noi_that",
+                    @"footer": @"Chạm 1 món để sửa · vuốt trái để xoá. Tình trạng để trống = \"Sử dụng bình thường\"." }];
+    NSMutableDictionary *a = [@{ @"title": @"Bên A · cho thuê", @"rows": @[
+        MVHDRow(@"a_ten", @"Họ tên", MVHDText, @"PHÙNG BÁ TRUNG"),
+        MVHDRow(@"a_ns", @"Sinh năm", MVHDText, @"01/10/1982"),
+        MVHDRow(@"a_cccd", @"Số CCCD", MVHDNum, nil),
+        MVHDRow(@"a_noicap", @"Nơi cấp", MVHDText, @"Cục cảnh sát"),
+        MVHDRow(@"a_hktt", @"HKTT", MVHDText, nil) ] } mutableCopy];
+    NSMutableDictionary *b = [@{ @"title": @"Bên B · thuê", @"rows": @[
+        MVHDRow(@"b_ten", @"Họ tên", MVHDText, nil),
+        MVHDRow(@"b_ns", @"Sinh năm", MVHDText, nil),
+        MVHDRow(@"b_cccd", @"Số CCCD", MVHDNum, nil),
+        MVHDRow(@"b_noicap", @"Nơi cấp", MVHDText, @"Cục cảnh sát"),
+        MVHDRow(@"b_hktt", @"HKTT", MVHDText, nil) ] } mutableCopy];
+    if (ai) { a[@"cccd"] = @"a"; b[@"cccd"] = @"b"; }
+    [s addObjectsFromArray:@[ a, b ]];
+    [s addObject:@{ @"title": @"Điều II · Thời hạn", @"footer": @"Ngày dạng dd/mm/yyyy. \"Đến ngày\" tự tính từ ngày tính tiền + số tháng.", @"rows": @[
+        MVHDRow(@"ngay_ky", @"Ngày ký", MVHDDate, nil),
+        MVHDRow(@"ngay_giao", @"Ngày giao nhà", MVHDDate, nil),
+        MVHDRow(@"tu_ngay", @"Tính tiền từ", MVHDDate, nil),
+        MVHDRow(@"so_thang", @"Số tháng thuê", MVHDNum, @"12") ] }];
+    [s addObject:@{ @"title": @"Điều III · Tiền", @"footer": @"Gõ 10tr, 9.5tr hoặc 10.000.000 đều được. Cọc và bồi thường để trống = tự tính. Có giá theo giai đoạn (bên dưới) thì dùng giá đó.", @"rows": @[
+        MVHDRow(@"gia", @"Giá / tháng", MVHDMoneyK, @"10tr"),
+        MVHDRow(@"thang_dong", @"Đóng mấy tháng/lần", MVHDNum, @"3"),
+        MVHDRow(@"thang_coc", @"Cọc mấy tháng", MVHDNum, @"1"),
+        MVHDRow(@"coc", @"Tiền cọc", MVHDMoneyK, @"tự tính"),
+        MVHDRow(@"boi_thuong", @"Bồi thường (bên A huỷ)", MVHDMoneyK, @"= tiền cọc"),
+        MVHDRow(@"han_tt", @"Hạn đóng trước (ngày)", MVHDNum, @"10") ] }];
+    [s addObject:@{ @"title": @"Giá thuê theo giai đoạn", @"list": @"gia_gd",
+                    @"footer": @"Vd thuê 3 năm, mỗi năm 1 giá. \"⚡ Chia theo năm\": tự tạo mỗi năm 1 dòng từ ngày tính tiền + số tháng thuê, giá năm sau tăng theo %. Để trống = 1 mức giá ở trên." }];
+    [s addObject:@{ @"title": @"Thanh toán", @"rows": @[
+        MVHDRow(@"pay", @"Hình thức", MVHDPay, nil),
+        MVHDRow(@"chu_tk", @"Chủ tài khoản", MVHDText, nil),
+        MVHDRow(@"ngan_hang", @"Ngân hàng", MVHDText, nil),
+        MVHDRow(@"so_tk", @"Số tài khoản", MVHDNum, nil),
+        MVHDRow(@"chi_nhanh", @"Chi nhánh", MVHDText, nil) ] }];
+    NSMutableDictionary *tt = [@{ @"title": @"Điều VII · Thoả thuận khác", @"rows": @[ MVHDRow(@"thoa_thuan", @"", MVHDMulti, @"Không có thì để trống") ] } mutableCopy];
+    tt[@"footer"] = ai ? @"Gõ bằng lời thường (vd: cho nuôi 1 mèo, không hút thuốc trong nhà). Bấm ✨ để Claude viết thành điều khoản." : @"Mỗi ý 1 dòng.";
+    if (ai) tt[@"ai"] = @YES;
+    [s addObject:tt];
+    [s addObject:@{ @"title": @"Thêm nội dung vào từng điều", @"extra": @YES,
+                    @"footer": @"Dòng thêm nằm cuối điều đó trong hợp đồng (chữ xanh lá khi xem trước)." }];
+    [s addObject:@{ @"title": @"AI", @"aiswitch": @YES,
+                    @"footer": MVHDHasAI() ? @"Bật: đọc CCCD bằng ảnh, Claude điền hợp đồng từ tin nhắn, ✨ viết điều khoản, ✨ soát trước khi tạo. Tắt: điền tay hoàn toàn."
+                                           : @"Chưa có API key Claude (Cài đặt › CopyHTPN › FBMagic · Claude AI) nên AI chưa dùng được." }];
+    _sections = s;
+}
+
+#pragma mark Danh sách: đồ trong nhà / giá theo giai đoạn
+
+- (NSMutableArray<NSArray<NSString *> *> *)_lines:(NSString *)key {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *l in [_v[key] ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if (![l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) continue;
+        NSArray *p = [l componentsSeparatedByString:@"|"];
+        if (p.count < 2 && [key isEqualToString:@"noi_that"]) p = [l componentsSeparatedByString:@" - "];
+        NSMutableArray *f = [NSMutableArray array];
+        for (NSUInteger i = 0; i < 3; i++) [f addObject:i < p.count ? [p[i] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : @""];
+        [out addObject:f];
+    }
+    return out;
+}
+- (void)_setLines:(NSArray<NSArray<NSString *> *> *)lines key:(NSString *)key {
+    NSMutableArray *ls = [NSMutableArray array];
+    for (NSArray *f in lines) [ls addObject:[f componentsJoinedByString:@" | "]];
+    _v[key] = [ls componentsJoinedByString:@"\n"];
+}
+- (NSInteger)_listActions:(NSString *)key { return [key isEqualToString:@"gia_gd"] ? 2 : 1; }
+
+// Sửa / thêm 1 dòng: 3 ô
+- (void)_editLine:(NSInteger)idx key:(NSString *)key {
+    BOOL furn = [key isEqualToString:@"noi_that"];
+    NSMutableArray *lines = [self _lines:key];
+    NSArray *cur = idx >= 0 && idx < (NSInteger)lines.count ? lines[idx] : nil;
+    if (!cur && !furn) {                                   // giai đoạn mới: nối tiếp giai đoạn trước
+        NSString *from = lines.count ? nil : _v[@"tu_ngay"];
+        NSDate *prevEnd = lines.count ? [MVHDDF() dateFromString:lines.lastObject[1]] : nil;
+        if (prevEnd) from = [MVHDDF() stringFromDate:[prevEnd dateByAddingTimeInterval:86400]];
+        NSDate *f = from ? [MVHDDF() dateFromString:from] : nil;
+        NSDate *to = f ? [[NSCalendar.currentCalendar dateByAddingUnit:NSCalendarUnitYear value:1 toDate:f options:0] dateByAddingTimeInterval:-86400] : nil;
+        cur = @[ from ?: @"", to ? [MVHDDF() stringFromDate:to] : @"", lines.count ? lines.lastObject[2] : (_v[@"gia"] ?: @"") ];
+    }
+    NSString *title = furn ? (cur ? @"Sửa đồ" : @"Thêm đồ") : (idx >= 0 ? [NSString stringWithFormat:@"Giai đoạn %ld", (long)idx + 1] : @"Thêm giai đoạn");
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    NSArray *ph = furn ? @[ @"Tên đồ (vd Điều hoà Daikin)", @"Số lượng", @"Tình trạng (vd Tốt, mới)" ] : @[ @"Từ ngày dd/mm/yyyy", @"Đến ngày dd/mm/yyyy", @"Giá / tháng (vd 10tr)" ];
+    for (NSUInteger i = 0; i < 3; i++) [a addTextFieldWithConfigurationHandler:^(UITextField *t) {
+        t.placeholder = ph[i];
+        t.text = cur ? cur[i] : (furn && i == 1 ? @"1" : @"");
+        t.clearButtonMode = UITextFieldViewModeWhileEditing;
+        if (furn && i == 1) t.keyboardType = UIKeyboardTypeNumberPad;
+        if (!furn && i < 2) t.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSMutableArray *f = [NSMutableArray array];
+        for (UITextField *t in wa.textFields) [f addObject:[[t.text ?: @"" stringByReplacingOccurrencesOfString:@"|" withString:@"/"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+        if (![f[0] length] && ![f[2] length]) return;
+        if (!furn && MVHDNumber(f[2]) > 0) f[2] = MVHDMoney(MVHDNumber(f[2]));
+        NSMutableArray *ls = [self _lines:key];
+        if (idx >= 0 && idx < (NSInteger)ls.count) ls[idx] = f; else [ls addObject:f];
+        [self _setLines:ls key:key];
+        [self.tableView reloadData];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// ⚡ Chia theo năm: mỗi năm 1 giai đoạn, giá tăng theo %
+- (void)_splitYears {
+    [self.view endEditing:YES];
+    NSDate *start = [MVHDDF() dateFromString:_v[@"tu_ngay"] ?: @""];
+    NSInteger months = [_v[@"so_thang"] integerValue];
+    long long base = MVHDNumber(_v[@"gia"]);
+    if (!start || months <= 0 || base <= 0) { [self _say:@"Thiếu thông tin" msg:@"Điền \"Tính tiền từ\", \"Số tháng thuê\" và \"Giá / tháng\" (giá năm đầu) trước."]; return; }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"⚡ Chia theo năm"
+        message:[NSString stringWithFormat:@"%ld tháng từ %@, năm đầu %@ đ/tháng. Mỗi năm sau tăng bao nhiêu %%?", (long)months, _v[@"tu_ngay"], MVHDMoney(base)]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) { t.placeholder = @"vd 5 (để trống = giữ giá)"; t.keyboardType = UIKeyboardTypeDecimalPad; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Tạo" style:UIAlertActionStyleDefault handler:^(id _) {
+        double pct = [[wa.textFields.firstObject.text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
+        NSCalendar *cal = NSCalendar.currentCalendar;
+        NSMutableArray *ls = [NSMutableArray array];
+        double price = base;
+        for (NSInteger m = 0, y = 0; m < months; m += 12, y++) {
+            NSDate *f = [cal dateByAddingUnit:NSCalendarUnitMonth value:m toDate:start options:0];
+            NSDate *t = [[cal dateByAddingUnit:NSCalendarUnitMonth value:MIN(m + 12, months) toDate:start options:0] dateByAddingTimeInterval:-86400];
+            long long p = (long long)(llround(price / 1000.0) * 1000);
+            [ls addObject:@[ [MVHDDF() stringFromDate:f], [MVHDDF() stringFromDate:t], MVHDMoney(p) ]];
+            price *= 1 + pct / 100.0;
+        }
+        [self _setLines:ls key:@"gia_gd"];
+        [self.tableView reloadData];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_editArticle:(NSInteger)art {
+    MVHDLinesEditor *e = [MVHDLinesEditor new];
+    NSString *key = [NSString stringWithFormat:@"them_%ld", (long)art + 1];
+    e.title = MVHDArticleNames()[art];
+    e.text = _v[key] ?: @"";
+    __weak typeof(self) ws = self;
+    e.onDone = ^(NSString *text) { __strong typeof(ws) s = ws; if (!s) return; s->_v[key] = text; [s.tableView reloadData]; };
+    [self.navigationController pushViewController:e animated:YES];
+}
+
+- (void)_aiToggled:(UISwitch *)sw {
+    if (sw.on && !MVHDHasAI()) { sw.on = NO; [self _say:@"Chưa có API key" msg:@"Vào Cài đặt › CopyHTPN › FBMagic · Claude AI để dán API key Claude trước."]; return; }
+    MVHDSetAI(sw.on);
+    [self _buildSections];
+    [self.tableView reloadData];
+}
+
+#pragma mark Xem trước
+
+- (void)_preview {
+    [self.view endEditing:YES];
+    MVHDPreviewVC *p = [MVHDPreviewVC new];
+    p.values = [_v copy];
+    __weak typeof(self) ws = self;
+    p.onEdit = ^(NSString *key) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws _jumpTo:key]; });
+    };
+    [self.navigationController pushViewController:p animated:YES];
+}
+
+// chạm chỗ điền trong bản xem trước → tới đúng ô
+- (void)_jumpTo:(NSString *)key {
+    NSString *k = key;
+    if ([k hasPrefix:@"tb"] || [k isEqualToString:@"noi_that"]) k = @"noi_that";
+    if ([@[ @"gia_chu", @"coc_chu", @"boi_thuong_chu" ] containsObject:k]) k = [k stringByReplacingOccurrencesOfString:@"_chu" withString:@""];
+    if ([@[ @"den_ngay", @"thoi_han" ] containsObject:k]) k = @"so_thang";
+    if ([@[ @"cb_tm", @"cb_ck", @"ky_tt" ] containsObject:k]) k = [k isEqualToString:@"ky_tt"] ? @"thang_dong" : @"pay";
+    for (NSInteger s = 0; s < (NSInteger)_sections.count; s++) {
+        NSDictionary *sec = _sections[s];
+        if ([sec[@"list"] isEqualToString:k]) { [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:s] atScrollPosition:UITableViewScrollPositionTop animated:YES]; return; }
+        if (sec[@"extra"] && [k hasPrefix:@"them_"]) {
+            NSInteger art = [[k substringFromIndex:5] integerValue] - 1;
+            [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:MAX(0, art) inSection:s] atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
+            if (art >= 0 && art < 8) [self _editArticle:art];
+            return;
+        }
+        NSArray *rows = sec[@"rows"];
+        for (NSInteger r = 0; r < (NSInteger)rows.count; r++) if ([rows[r][@"key"] isEqualToString:k]) {
+            NSIndexPath *ip = [NSIndexPath indexPathForRow:r inSection:s];
+            [self.tableView scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                UITableViewCell *c = [self.tableView cellForRowAtIndexPath:ip];
+                for (UIView *v in c.contentView.subviews) if ([v isKindOfClass:UITextField.class] || [v isKindOfClass:UITextView.class]) { [v becomeFirstResponder]; break; }
+            });
+            return;
+        }
+    }
+}
+
 #pragma mark Bảng
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sections.count; }
@@ -472,6 +1043,10 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return _sections[s][@"footer"]; }
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
+    NSDictionary *sec = _sections[s];
+    if (sec[@"list"]) return [self _lines:sec[@"list"]].count + [self _listActions:sec[@"list"]];
+    if (sec[@"extra"]) return 8;
+    if (sec[@"aiswitch"]) return 1;
     NSInteger n = [_sections[s][@"rows"] count];
     if (_sections[s][@"cccd"] || _sections[s][@"ai"]) n++;            // nút đọc CCCD / ✨ Claude viết
     return n;
@@ -483,11 +1058,81 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 }
 
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *sec = _sections[ip.section];
+    if (sec[@"list"] || sec[@"extra"]) return 56;
+    if (sec[@"aiswitch"]) return 48;
     NSDictionary *r = [self _rowAt:ip];
     return [r[@"kind"] integerValue] == MVHDMulti ? 120 : 48;
 }
 
+- (UITableViewCell *)_specialCell:(NSIndexPath *)ip {
+    NSDictionary *sec = _sections[ip.section];
+    if (sec[@"aiswitch"]) {
+        UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+        c.textLabel.text = @"✨ Dùng AI (Claude)";
+        UISwitch *sw = [UISwitch new];
+        sw.on = MVHDAIOn();
+        [sw addTarget:self action:@selector(_aiToggled:) forControlEvents:UIControlEventValueChanged];
+        c.accessoryView = sw;
+        return c;
+    }
+    if (sec[@"extra"]) {
+        UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+        NSString *txt = _v[[NSString stringWithFormat:@"them_%ld", (long)ip.row + 1]];
+        NSArray *ls = [[txt ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+        c.textLabel.text = MVHDArticleNames()[ip.row];
+        c.detailTextLabel.text = ls.count ? [NSString stringWithFormat:@"+ %@%@", ls.firstObject, ls.count > 1 ? [NSString stringWithFormat:@" (+%lu dòng)", (unsigned long)ls.count - 1] : @""] : @"＋ Thêm nội dung";
+        c.detailTextLabel.textColor = ls.count ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+        c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return c;
+    }
+    NSString *key = sec[@"list"];
+    NSArray *lines = [self _lines:key];
+    BOOL furn = [key isEqualToString:@"noi_that"];
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    if (ip.row >= (NSInteger)lines.count) {                // dòng nút
+        BOOL split = ip.row > (NSInteger)lines.count;
+        c.textLabel.text = split ? @"⚡ Chia theo năm" : (furn ? @"＋ Thêm đồ" : @"＋ Thêm giai đoạn");
+        c.textLabel.textColor = split ? UIColor.systemPurpleColor : UIColor.systemBlueColor;
+        c.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        return c;
+    }
+    NSArray *f = lines[ip.row];
+    if (furn) {
+        c.textLabel.text = [NSString stringWithFormat:@"%ld. %@", (long)ip.row + 1, [f[0] length] ? f[0] : @"(chưa có tên)"];
+        c.detailTextLabel.text = [NSString stringWithFormat:@"SL %@ · %@", [f[1] length] ? f[1] : @"1", [f[2] length] ? f[2] : @"Sử dụng bình thường"];
+        c.detailTextLabel.textColor = UIColor.systemOrangeColor;
+    } else {
+        long long g = MVHDNumber(f[2]);
+        NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:[NSString stringWithFormat:@"Giai đoạn %ld  ", (long)ip.row + 1]
+            attributes:@{ NSForegroundColorAttributeName: UIColor.systemOrangeColor, NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightBold] }];
+        [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@ đ/tháng", g ? MVHDMoney(g) : @"…"]
+            attributes:@{ NSForegroundColorAttributeName: UIColor.systemGreenColor, NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightBold] }]];
+        c.textLabel.attributedText = t;
+        c.detailTextLabel.text = [NSString stringWithFormat:@"Từ %@ → đến %@", [f[0] length] ? f[0] : @"…", [f[1] length] ? f[1] : @"…"];
+        c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    }
+    return c;
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    NSString *key = _sections[ip.section][@"list"];
+    if (!key || ip.row >= (NSInteger)[self _lines:key].count) return nil;
+    UIContextualAction *d = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Xoá"
+        handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+            NSMutableArray *ls = [self _lines:key];
+            if (ip.row < (NSInteger)ls.count) [ls removeObjectAtIndex:ip.row];
+            [self _setLines:ls key:key];
+            [tv reloadData];
+            done(YES);
+        }];
+    return [UISwipeActionsConfiguration configurationWithActions:@[ d ]];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *sp = _sections[ip.section];
+    if (sp[@"list"] || sp[@"extra"] || sp[@"aiswitch"]) return [self _specialCell:ip];
     NSDictionary *r = [self _rowAt:ip];
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     c.selectionStyle = UITableViewCellSelectionStyleNone;
@@ -554,6 +1199,16 @@ static NSDictionary *MVHDRow(NSString *key, NSString *label, MVHDKind kind, NSSt
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
+    NSDictionary *sec = _sections[ip.section];
+    if (sec[@"aiswitch"]) return;
+    if (sec[@"extra"]) { [self.view endEditing:YES]; [self _editArticle:ip.row]; return; }
+    if (sec[@"list"]) {
+        [self.view endEditing:YES];
+        NSInteger n = [self _lines:sec[@"list"]].count;
+        if (ip.row > n) [self _splitYears];
+        else [self _editLine:(ip.row < n ? ip.row : -1) key:sec[@"list"]];
+        return;
+    }
     if ([self _rowAt:ip]) return;
     [self.view endEditing:YES];
     if (_sections[ip.section][@"cccd"]) [self _askCCCD:_sections[ip.section][@"cccd"]];
@@ -776,7 +1431,13 @@ static NSString *MVHDJPEG64(UIImage *img) {
 
 @implementation MVHDHistory
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
-- (void)viewDidLoad { [super viewDidLoad]; self.title = @"Hợp đồng đã soạn"; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Hợp đồng đã soạn";
+    if (self.navigationController.viewControllers.firstObject == self)   // mở thẳng (app Hợp Đồng)
+        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_closeRoot)];
+}
+- (void)_closeRoot { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return MAX((NSInteger)MVHDLog().count, 1); }
 
@@ -1330,7 +1991,14 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
         f.preset = v;
         [self.navigationController pushViewController:f animated:YES];
     }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Tạo file Word" style:UIAlertActionStyleDefault handler:^(id _) { MVHDFinish(v, self); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xem trước" style:UIAlertActionStyleDefault handler:^(id _) {
+        MVHDForm *f = [MVHDForm new];                                            // xem trước; chạm chỗ điền → về biểu mẫu sửa
+        f.item = self.item;
+        f.preset = v;
+        [f loadViewIfNeeded];
+        [self.navigationController pushViewController:f animated:NO];
+        [f _preview];
+    }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     a.preferredAction = a.actions[1];
     [self presentViewController:a animated:YES completion:nil];
@@ -1339,7 +2007,26 @@ static UIButton *MVHDBtn(NSString *title, id target, SEL action, BOOL primary, N
 @end
 
 @implementation MVHopDong
++ (void)_presentRoot:(UIViewController *)root from:(UIViewController *)vc {
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
+    nav.modalPresentationStyle = UIModalPresentationFullScreen;
+    UIViewController *top = vc;
+    while (top.presentedViewController) top = top.presentedViewController;
+    [top presentViewController:nav animated:YES completion:nil];
+}
++ (void)presentHistoryFrom:(UIViewController *)vc { [self _presentRoot:[MVHDHistory new] from:vc]; }
++ (void)presentWithText:(NSString *)text from:(UIViewController *)vc {
+    MVItem *it = nil;
+    if (text.length) { it = [MVItem new]; it.text = text; }
+    [self presentForItem:it from:vc];
+}
 + (void)presentForItem:(MVItem *)item from:(UIViewController *)vc {
+    if (!MVHDAIOn()) {                                               // AI tắt: vào thẳng biểu mẫu điền tay
+        MVHDForm *f = [MVHDForm new];
+        f.item = (item.type == MVItemTypeImage) ? nil : item;
+        [self _presentRoot:f from:vc];
+        return;
+    }
     MVHDQuick *q = [MVHDQuick new];                                  // mặc định: màn nhanh (ảnh + nội dung -> Claude điền)
     q.item = (item.type == MVItemTypeImage) ? nil : item;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:q];

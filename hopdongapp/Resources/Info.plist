@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>vi</string>
+	<key>CFBundleDisplayName</key><string>Hợp Đồng</string>
+	<key>CFBundleName</key><string>HopDong</string>
+	<key>CFBundleExecutable</key><string>HopDong</string>
+	<key>CFBundleIdentifier</key><string>com.htpn.hopdong</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+	<key>MinimumOSVersion</key><string>14.0</string>
+	<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+	<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+	<key>UILaunchScreen</key><dict/>
+	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array>
+			<key>CFBundleIconName</key><string>AppIcon</string>
+		</dict>
+	</dict>
+	<key>CFBundleIcons~ipad</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array>
+		</dict>
+	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>com.htpn.hopdong.new</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Hợp đồng mới</string>
+			<key>UIApplicationShortcutItemIconType</key><string>UIApplicationShortcutIconTypeCompose</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>com.htpn.hopdong.clip</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Từ nội dung đang chép</string>
+			<key>UIApplicationShortcutItemIconType</key><string>UIApplicationShortcutIconTypeShare</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>com.htpn.hopdong.history</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Hợp đồng đã soạn</string>
+			<key>UIApplicationShortcutItemIconType</key><string>UIApplicationShortcutIconTypeBookmark</string>
+		</dict>
+	</array>
+	<key>NSCameraUsageDescription</key><string>Chụp ảnh CCCD để điền hợp đồng.</string>
+	<key>NSPhotoLibraryUsageDescription</key><string>Chọn ảnh CCCD để điền hợp đồng.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Lưu ảnh.</string>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict>
+</plist>

@@ -9,4 +9,5 @@
 + (void)presentForItem:(MVItem *)item from:(UIViewController *)vc;   // item có thể nil (hợp đồng trống)
 + (void)presentWithText:(NSString *)text from:(UIViewController *)vc;   // app Hợp Đồng: nội dung đang chép
 + (void)presentHistoryFrom:(UIViewController *)vc;                      // app Hợp Đồng: hợp đồng đã soạn
++ (UIViewController *)homeController;                                   // app Hợp Đồng: màn chính (soạn mới + danh sách đã soạn)
 @end

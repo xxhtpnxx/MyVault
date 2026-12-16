@@ -126,8 +126,23 @@ static UIButton *HDButton(NSString *title, NSString *sub, UIColor *c, id target,
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [self _ready];
-    if (!_opened) { _opened = YES; [self openNew]; }   // chạm icon: vào thẳng màn soạn
+    if (_opened) { [self _ready]; return; }
+    _opened = YES;
+    // màn chính nằm trong CopyHTPN (soạn mới + danh sách hợp đồng đã soạn, lưu ngay trong app)
+    [HDHome prepare:^(BOOL ok) {
+        Class hd = NSClassFromString(@"MVHopDong");
+        if (![self _ready] || ![hd respondsToSelector:NSSelectorFromString(@"homeController")]) return;
+        UIViewController *home = ((id (*)(id, SEL))objc_msgSend)(hd, NSSelectorFromString(@"homeController"));
+        UIWindow *w = self.view.window;
+        w.rootViewController = home;
+        NSString *pending = [(id)UIApplication.sharedApplication.delegate valueForKey:@"pendingShortcut"];
+        if (pending.length) {
+            [(id)UIApplication.sharedApplication.delegate setValue:nil forKey:@"pendingShortcut"];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                ((void (*)(id, SEL, id))objc_msgSend)(UIApplication.sharedApplication.delegate, NSSelectorFromString(@"_shortcut:"), pending);
+            });
+        }
+    }];
 }
 @end
 
@@ -139,12 +154,10 @@ static UIButton *HDButton(NSString *title, NSString *sub, UIColor *c, id target,
 @implementation HDAppDelegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)opts {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    HDHome *home = [HDHome new];
     UIApplicationShortcutItem *sc = opts[UIApplicationLaunchOptionsShortcutItemKey];
-    if (sc) [home setValue:@YES forKey:@"_opened"];       // mở bằng menu nhấn giữ: làm đúng mục đó
-    self.window.rootViewController = home;
+    self.pendingShortcut = sc.type;                        // mở bằng menu nhấn giữ: làm mục đó sau khi màn chính hiện
+    self.window.rootViewController = [HDHome new];
     [self.window makeKeyAndVisible];
-    if (sc) dispatch_async(dispatch_get_main_queue(), ^{ [self _shortcut:sc.type]; });
     return !sc;
 }
 - (void)application:(UIApplication *)app performActionForShortcutItem:(UIApplicationShortcutItem *)item completionHandler:(void (^)(BOOL))done {
@@ -152,10 +165,14 @@ static UIButton *HDButton(NSString *title, NSString *sub, UIColor *c, id target,
     done(YES);
 }
 - (void)_shortcut:(NSString *)type {
-    HDHome *home = (HDHome *)self.window.rootViewController;
-    if ([type hasSuffix:@".history"]) [home openHistory];
-    else if ([type hasSuffix:@".clip"]) [home openClipboard];
-    else [home openNew];
+    UIViewController *root = self.window.rootViewController;
+    if ([root isKindOfClass:HDHome.class]) { self.pendingShortcut = type; return; }   // màn chính chưa sẵn sàng
+    Class hd = NSClassFromString(@"MVHopDong");
+    if (!hd || [type hasSuffix:@".history"]) return;                                  // màn chính đã là danh sách đã soạn
+    while (root.presentedViewController) root = root.presentedViewController;
+    if ([type hasSuffix:@".clip"])
+        ((void (*)(id, SEL, id, id))objc_msgSend)(hd, NSSelectorFromString(@"presentWithText:from:"), UIPasteboard.generalPasteboard.string ?: @"", root);
+    else ((void (*)(id, SEL, id, id))objc_msgSend)(hd, NSSelectorFromString(@"presentForItem:from:"), nil, root);
 }
 @end
 

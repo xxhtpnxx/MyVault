@@ -2760,7 +2760,23 @@
 			<key>key</key>
 			<string>ccPasteZone</string>
 			<key>label</key>
-			<string>Chỉ dán khi chạm vào chữ / ảnh / khoảng trống hàng nút</string>
+			<string>Chỉ dán khi chạm vùng nội dung (cách xa hàng icon)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>ccBigIcons</string>
+			<key>label</key>
+			<string>Icon hàng nút to hơn, cách xa hơn</string>
 			<key>page</key>
 			<string>panel</string>
 		</dict>

@@ -419,6 +419,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UILabel *_moreLbl;                                     // "+N" trên ảnh thứ 4
     NSArray<NSString *> *_phones;
     BOOL _plain;                                           // tin chữ kiểu thường (gMVPlainText)
+    UIStackView *_metaRow;
+    CGFloat _ic;                                           // cỡ icon hàng nút (to hơn khi gMVBigIcons)
 }
 
 + (void)setChipFont:(CGFloat)font actionHeight:(CGFloat)actH iconSize:(CGFloat)icon thumbSize:(CGFloat)thumb {
@@ -650,6 +652,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
     _rowGap = rowGap;
+    _metaRow = metaRow;
     // 📞 gọi: đứng riêng sau khoảng trống, cách xa nhóm ☰ 🖼 ✓✓ ··· chia sẻ
     _call = MVCCIcon(@"phone.fill");
     _call.accessibilityLabel = @"Gọi";
@@ -892,7 +895,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _imgStrip.spacing = 5;
     _imgStrip.distribution = UIStackViewDistributionFillEqually;
     _imgStrip.hidden = YES;
-    [_imgStrip addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTapped)]];
+    [_imgStrip addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_stripTappedG:)]];
     NSArray *rows = @[ top, _body, _gridHead, _grid, _actions, _strip ];
     if (_slim) {
         [right removeArrangedSubview:metaRow]; [metaRow removeFromSuperview];
@@ -944,26 +947,25 @@ static UIColor *MVCCColorFor(NSString *kind) {
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
 - (void)_callTapped { if (self.onCall && _phones.count) self.onCall(_phones, _call); }
 
-// Vùng chạm để dán (toạ độ ô). Ngoài vùng: chạm không làm gì (đỡ dán nhầm)
+// Vùng chạm để dán (toạ độ ô): từ gần đầu chữ (cách ~14pt) sang hết bên phải, từ mép trên thẻ
+// xuống tới cách hàng icon ~26pt (tin ngắn: luôn phủ hết dòng chữ đầu). Ngoài vùng: chạm không dán
 - (BOOL)pasteZoneContainsPoint:(CGPoint)p {
     if (_mode != 0 || !_slim) return YES;
     CGRect card = [_card convertRect:_card.bounds toView:self];
-    if (!CGRectContainsPoint(card, p)) return NO;
-    if (_rowGap.window && _rowGap.bounds.size.width > 10) {                  // cột trống giữa hàng nút, kéo lên hết thẻ
-        CGRect g = [_rowGap convertRect:_rowGap.bounds toView:self];
-        if (p.x >= CGRectGetMinX(g) && p.x <= CGRectGetMaxX(g)) return YES;
-    }
-    if (!_imgStrip.hidden) return CGRectContainsPoint(CGRectInset([_imgStrip convertRect:_imgStrip.bounds toView:self], -3, -3), p);
-    if (!_thumbCol.hidden) {                                                  // tin có ảnh: ảnh đại diện + cả khối chữ
-        if (CGRectContainsPoint(CGRectInset([_thumbCol convertRect:_thumbCol.bounds toView:self], -4, -4), p)) return YES;
-        return CGRectContainsPoint(CGRectInset([_textZone convertRect:_textZone.bounds toView:self], -4, -4), p);
-    }
-    if (_plain && !_title.hidden) {                                           // tin chữ: từ đầu thẻ tới hết dòng 3
-        CGRect t = [_title convertRect:_title.bounds toView:self];
-        CGFloat bottom = MIN(CGRectGetMaxY(t), CGRectGetMinY(t) + _title.font.lineHeight * 3 + 2);
-        return p.y <= bottom + 4;
-    }
-    return CGRectContainsPoint(CGRectInset([_textZone convertRect:_textZone.bounds toView:self], -4, -4), p);
+    UIView *content = !_imgStrip.hidden ? _imgStrip : _textZone;
+    CGRect c = [content convertRect:content.bounds toView:self];
+    CGFloat left = CGRectGetMinX(c) + 14;
+    CGFloat bottom = CGRectGetMaxY(card);
+    if (_metaRow.window && !_metaRow.hidden) bottom = [_metaRow convertRect:_metaRow.bounds toView:self].origin.y - 26;
+    CGFloat firstLine = CGRectGetMinY(c) + (_imgStrip.hidden ? MAX(_title.font.lineHeight, 18) + 8 : c.size.height * 0.5);
+    bottom = MAX(bottom, firstLine);
+    return p.x >= left && p.x <= CGRectGetMaxX(card) && p.y >= CGRectGetMinY(card) && p.y <= bottom;
+}
+
+// chạm dải ảnh (tin chỉ có ảnh): chỉ dán khi trong vùng dán
+- (void)_stripTappedG:(UITapGestureRecognizer *)g {
+    if (gMVPasteZone && ![self pasteZoneContainsPoint:[g locationInView:self]]) return;
+    [self _thumbTapped];
 }
 
 - (void)setDayTitle:(NSString *)t {
@@ -1509,11 +1511,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
 
     // cỡ theo cài đặt
     _thumbW.constant = _thumbH.constant = gCCThumb;
-    for (NSLayoutConstraint *c in _iconSizes) c.constant = gCCIcon;
+    // icon hàng nút to hơn, cách xa hơn (gMVBigIcons) · tin vừa chữ vừa ảnh nhiều nút: to vừa phải cho vừa hàng
+    BOOL busyRow = _n > 0 && hasText;
+    _ic = (gMVBigIcons && _slim) ? round(gCCIcon * (busyRow ? 1.1 : 1.25)) : gCCIcon;
+    for (NSLayoutConstraint *c in _iconSizes) c.constant = _ic;
+    if (_slim) {
+        _metaRow.spacing = gMVBigIcons ? (busyRow ? 6 : 12) : 5;
+        _moveCol.spacing = gMVBigIcons ? (busyRow ? 6 : 12) : 3;
+        [_metaRow setCustomSpacing:(gMVBigIcons ? (busyRow ? 10 : 18) : 16) afterView:_call];
+    }
     for (NSLayoutConstraint *c in _actHeights) c.constant = gCCAct;
     _countH.constant = gCCIcon;
-    [_share setImage:MVCCSym(@"square.and.arrow.up", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
-    [_more setImage:MVCCSym(@"ellipsis", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_share setImage:MVCCSym(@"square.and.arrow.up", _ic * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_more setImage:MVCCSym(@"ellipsis", _ic * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
 
     // hình dáng theo cài đặt: viền, bo góc, đệm, khoảng cách
     for (UIView *v in @[ _share, _more, _check, _countBtn, _textTick, _pickAll, _up, _down, _view, _photoTick ]) { v.layer.borderWidth = gMVBorderW; v.layer.cornerRadius = gMVRadius; }
@@ -1720,9 +1730,9 @@ static UIColor *MVCCColorFor(NSString *kind) {
     MVCCTint(_up, MVColorMoveBtn);
     MVCCTint(_down, MVColorMoveBtn);
     _view.hidden = !hasText || (mode != 0 && mode != 4);
-    [_view setImage:MVCCSym(mode == 4 ? @"eye.slash" : @"eye", gCCIcon * 0.46, UIImageSymbolWeightBold) forState:UIControlStateNormal];
-    [_up setImage:MVCCSym(@"chevron.up", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
-    [_down setImage:MVCCSym(@"chevron.down", gCCIcon * 0.46, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+    [_view setImage:MVCCSym(mode == 4 ? @"eye.slash" : @"eye", _ic * 0.5, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_up setImage:MVCCSym(@"chevron.up", _ic * 0.5, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
+    [_down setImage:MVCCSym(@"chevron.down", _ic * 0.5, UIImageSymbolWeightHeavy) forState:UIControlStateNormal];
     _moveCol.hidden = mode == 2;
     // bỏ viền từng loại nút (Cài đặt → Viền nút)
     void (^noBorder)(NSArray *, NSInteger) = ^(NSArray *vs, NSInteger bit) {
@@ -1737,7 +1747,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     _phones = (gMVCallBtn && mode == 0 && hasText) ? [MVStore phoneNumbersInText:text.text] : nil;
     _call.hidden = _phones.count == 0;
     MVCCTint(_call, MVColorIconCheck);
-    [_call setImage:MVCCSym(@"phone.fill", gCCIcon * 0.5, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    [_call setImage:MVCCSym(@"phone.fill", _ic * 0.5, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     _call.layer.borderWidth = gMVBorderW; _call.layer.cornerRadius = gMVRadius;
     noBorder(@[ _call ], MVBorderMove);
     // ▲ 👁 ▼ 📞 không khung, vùng chạm rộng (~44pt)

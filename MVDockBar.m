@@ -292,7 +292,8 @@ static void MVDockEmoji(void) {
         CGFloat maxCell = (limit - padY - (rows0 - 1) * gRowGap) / rows0 - dep;
         if (maxCell > 8 && cellH > maxCell) cellH = maxCell;
     }
-    CGFloat cellW = round ? cellH : (gBoxW > 0 ? gBoxW : (rect3d ? floor(cellH * (labeled ? 2.4 : 1.6)) : (framed || gArrange == 1 ? cellH + 8 : 0)));   // 0 = cả phần chia
+    // nút tròn: "bề ngang ô" > đường kính thì thành viên thuốc (trước đây tròn luôn bỏ qua bề ngang)
+    CGFloat cellW = round ? (gBoxW > cellH ? gBoxW : cellH) : (gBoxW > 0 ? gBoxW : (rect3d ? floor(cellH * (labeled ? 2.4 : 1.6)) : (framed || gArrange == 1 ? cellH + 8 : 0)));   // 0 = cả phần chia
     CGFloat bh = cellH + depth;                                // nút 3D: thêm thân phím phía dưới
     NSUInteger rows = (gTwoRows && n > 1) ? 2 : 1;
     CGFloat blockH = rows * bh + (rows - 1) * gRowGap;
@@ -322,9 +323,10 @@ static void MVDockEmoji(void) {
             CGFloat start = gx0 + (gw - inRow * sw) / 2;          // dòng ít icon hơn vẫn căn giữa
             CGFloat gp = gGap > 0 ? gGap : 2;                      // khoảng hở thật giữa 2 nút (hết chỗ thì nút hẹp lại)
             CGFloat w = cellW > 0 ? MAX(10, MIN(cellW, sw - gp)) : sw, hh = bh;
-            if (round) {                                     // nút tròn: luôn vuông (rộng = cao), ô hẹp thì thu nhỏ cả 2 chiều
+            if (round) {                                     // nút tròn: vuông (rộng = cao), ô hẹp thì thu nhỏ cả 2 chiều
                 CGFloat dd = MAX(10, MIN(cellH, sw - gp));
                 w = dd; hh = dd + depth;
+                if (gBoxW > cellH) w = MAX(dd, MIN(gBoxW, sw - gp));   // có chỉnh bề ngang: viên thuốc
             }
             fp[from + k] = CGRectMake(start + c * sw + (sw - w) / 2, pad + r * (bh + gRowGap) + (bh - hh) / 2, w, hh);
         }
@@ -452,7 +454,7 @@ static void MVDockEmoji(void) {
             [b bringSubviewToFront:iv];
         }
         // nút 3D: tròn luôn tròn; chữ nhật theo "bo góc" (0 = theo cài đặt phím 3D)
-        if (k3d) [MVKeyBar set3DButton:b corner:(round ? b.bounds.size.width / 2 : (gRadius > 0 ? gRadius : -1))];
+        if (k3d) [MVKeyBar set3DButton:b corner:(round ? MIN(b.bounds.size.width, b.bounds.size.height) / 2 : (gRadius > 0 ? gRadius : -1))];
         if (k3d) continue;                                     // nút 3D tự vẽ theo cài đặt phím 3D của thanh nút
         CGFloat r = round ? MIN(b.frame.size.width, b.frame.size.height) / 2 : 7;
         if (framed && gArrange != 2) {

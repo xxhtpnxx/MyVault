@@ -4,7 +4,19 @@
 #import <notify.h>
 #import <objc/message.h>
 
-static NSString *const kRoot = @"/var/mobile/tmp/CopyHTPN";
+// Nơi SpringBoard chép tin cho app: thư mục dữ liệu riêng của app (nếu iOS cấp) hoặc /var/mobile — lấy chỗ có bản mới nhất
+static NSDate *HDMod(NSString *root) { return [[NSFileManager defaultManager] attributesOfItemAtPath:[root stringByAppendingPathComponent:@"snapshot.plist"] error:nil].fileModificationDate; }
+static NSString *HDRoot(void) {
+    NSMutableOrderedSet *c = [NSMutableOrderedSet orderedSet];
+    [c addObject:[NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN"]];
+    NSString *env = NSProcessInfo.processInfo.environment[@"HOME"];
+    if (env.length) [c addObject:[env stringByAppendingPathComponent:@"tmp/CopyHTPN"]];
+    [c addObject:@"/var/mobile/tmp/CopyHTPN"];
+    NSString *best = c.firstObject; NSDate *bd = nil;
+    for (NSString *r in c) { NSDate *d = HDMod(r); if (d && (!bd || [d compare:bd] == NSOrderedDescending)) { bd = d; best = r; } }
+    return best;
+}
+#define kRoot HDRoot()
 
 @interface HDHome : UIViewController
 - (void)openNew;
@@ -74,13 +86,12 @@ static UIButton *HDButton(NSString *title, NSString *sub, UIColor *c, id target,
 // Xin SpringBoard chép tin + cài đặt (API key, công tắc AI…) sang, rồi vào chế độ dùng dữ liệu đó
 + (void)prepare:(void (^)(BOOL ok))done {
     notify_post("com.htpn.copyhtpn/hdapp");
-    NSString *snap = [kRoot stringByAppendingPathComponent:@"snapshot.plist"];
-    NSDate *before = [[NSFileManager defaultManager] attributesOfItemAtPath:snap error:nil].fileModificationDate;
+    NSDate *before = HDMod(kRoot);
     __block int tries = 0;
     __block void (^wait)(void);
     __block __weak void (^weakWait)(void);
     wait = ^{
-        NSDate *now = [[NSFileManager defaultManager] attributesOfItemAtPath:snap error:nil].fileModificationDate;
+        NSDate *now = HDMod(kRoot);
         BOOL fresh = now && (!before || [now compare:before] == NSOrderedDescending);
         if (!fresh && ++tries < (now ? 4 : 15)) {                            // chờ bản mới tối đa ~0,4 giây (chưa có bản nào: ~1,5 giây)
             void (^again)(void) = weakWait;

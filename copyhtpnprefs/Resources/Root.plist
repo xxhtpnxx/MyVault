@@ -4606,7 +4606,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Bật: bấm Gửi HD trong Zalo mở bảng thư mục giống Gửi căn, tích nhiều căn rồi Gửi (chữ vào ô chat, ảnh gốc qua màn Chia sẻ của Zalo). Tắt: chọn tin trong bảng CopyHTPN như cũ.</string>
+			<string>Bật: bấm Gửi HD (mọi app) mở bảng thư mục giống Gửi căn, tích nhiều căn rồi Gửi (chữ vào ô chat, ảnh gốc qua màn Chia sẻ của Zalo). Tắt: chọn tin trong bảng CopyHTPN như cũ.</string>
 			<key>label</key>
 			<string>Gửi HD · giao diện</string>
 			<key>page</key>

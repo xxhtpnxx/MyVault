@@ -1117,7 +1117,7 @@ static NSString *MVFold(NSString *s) {
     }
     else if ([act isEqualToString:@"zshare"]) {   // Gửi HD: chọn tin → màn Chia sẻ của app, tự gõ tên cuộc trò chuyện đang mở
         if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Gửi HD dùng trong app (Zalo…)"]; return; }
-        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"vn.com.vng.zingalo"] && gMVHDPicker) {   // giao diện như Gửi căn
+        if (gMVHDPicker) {   // mọi app: giao diện như Gửi căn
             [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBHDRequest" object:nil];             // MVFBPicker.m
             return;
         }

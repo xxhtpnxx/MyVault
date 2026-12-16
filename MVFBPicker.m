@@ -1811,7 +1811,8 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
 + (void)_sendOne:(NSDictionary *)L {
     MVItem *text = L[@"text"];
     NSString *out = [self _sendOutputFor:text];
-    if ((gWandZalo || gHDMode) && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
+    BOOL inZalo = [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp];
+    if (gHDMode || (gWandZalo && inZalo)) {   // Gửi HD (mọi app): chữ vào ô chat, ảnh gốc qua bảng Chia sẻ (Zalo: tự chạm Zalo)
         if (!out) { [self _next:^{ [self _zaloShare:L]; }]; return; }
         MVItem *img = L[@"img"] ?: (text.imageCount ? text : nil);
         [self _next:^{ [self _zaloShareText:text text:out images:img.imageCount ? @[ img ] : @[]]; }];
@@ -1958,7 +1959,7 @@ static BOOL MVFindSendButton(CGPoint *out) {
         [self _next:^{ [[MVStore shared] pasteLocally:text text:str]; }];
     }
     if (!imgs.count) return;
-    if (name.length) MVWriteShareTarget(name);
+    if (name.length && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) MVWriteShareTarget(name);
     for (MVItem *img in imgs) [[MVStore shared] requestFullImagesForItem:img];   // 2. xin ảnh gốc từ SpringBoard
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Đang chuẩn bị ảnh…" message:nil preferredStyle:UIAlertControllerStyleAlert];
@@ -2017,7 +2018,7 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
         sh.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds) - 40, 1, 1);
         [top presentViewController:sh animated:YES completion:^{
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [self _tapZaloIn:sh extension:ext tries:0];
+                if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) [self _tapZaloIn:sh extension:ext tries:0];   // app khác: bạn tự chọn nơi gửi
             });
         }];
     }];
@@ -2225,7 +2226,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = gHDMode ? @"📨 Gửi HD Zalo" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 Nhiều bài" : @"FBMagic";
+    self.title = gHDMode ? ([NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp] ? @"📨 Gửi HD Zalo" : @"📨 Gửi HD") : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 Nhiều bài" : @"FBMagic";
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
     if (gSendMode) {
         UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithTitle:gSendSel.count ? [NSString stringWithFormat:@"Gửi (%lu)", (unsigned long)gSendSel.count] : @"Gửi"

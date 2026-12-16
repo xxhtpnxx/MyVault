@@ -33,6 +33,7 @@ BOOL gMVAutoMergeOpen = NO;
 BOOL gMVJumpBtns = YES;
 NSInteger gMVCardLayout = 1;
 BOOL gMVHeader2 = YES;
+BOOL gMVKhoFull = YES;
 BOOL gMVGomMergePairs = YES;
 NSInteger gMVBorderMask = MVBorderCount | MVBorderSeg | MVBorderMove | MVBorderMore | MVBorderShare;
 CGFloat gMVSegW = 30, gMVSegH = 26, gMVNumFont = 12;

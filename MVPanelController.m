@@ -1084,6 +1084,11 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
     }
     if (gStartSearch) {
         gStartSearch = NO;
+        static CFAbsoluteTime kbShownAt;   // bàn phím đã lên thật thì KHÔNG gọi lại (gọi lại = bàn phím tụt xuống rồi bật lên, nháy)
+        static id kbObs;
+        if (!kbObs) kbObs = [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:NSOperationQueue.mainQueue
+                                                                         usingBlock:^(__unused NSNotification *n) { kbShownAt = CFAbsoluteTimeGetCurrent(); }];
+        CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
         [self _setSearchMode:YES];
         [_searchBar becomeFirstResponder];
         // mở từ icon chân bàn phím: bàn phím cũ vừa đóng nên ô tìm có con trỏ mà không có bàn phím → gọi lại sau khi xong hiệu ứng
@@ -1091,7 +1096,8 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
         for (NSNumber *d in @[ @0.45, @1.0 ]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 typeof(self) ss = ws;
-                if (!ss || !ss.view.window) return;
+                if (!ss || !ss.view.window || !ss->_searchMode) return;
+                if (kbShownAt >= started) return;                  // bàn phím đã hiện: thôi
                 UITextField *tf = ss->_searchBar.searchTextField;
                 [tf resignFirstResponder];
                 [tf becomeFirstResponder];

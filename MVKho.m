@@ -133,10 +133,10 @@ static NSString *MVKExpandArea(NSString *s) {
 static NSTextAttachment *MVKPill(NSString *s, unsigned int fg, unsigned int bg, unsigned int border, UIFont *font) {
     static NSCache *cache;
     if (!cache) cache = [NSCache new];
-    NSString *key = [NSString stringWithFormat:@"%@|%x|%.1f", s, fg, font.pointSize];
+    NSString *key = [NSString stringWithFormat:@"%@|%x|%.1f|%d", s, fg, font.pointSize, (int)gMVKhoFull];
     UIImage *img = [cache objectForKey:key];
     if (!img) {
-        UIFont *f = [UIFont systemFontOfSize:font.pointSize weight:UIFontWeightBold];
+        UIFont *f = [UIFont systemFontOfSize:font.pointSize weight:(gMVKhoFull ? UIFontWeightRegular : UIFontWeightBold)];
         NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: MVKHex(fg) };
         CGSize ts = [s sizeWithAttributes:at];
         CGSize size = CGSizeMake(ceil(ts.width) + 10, ceil(f.lineHeight) + 3);
@@ -297,7 +297,8 @@ static UIButton *MVKBtn(NSString *title, unsigned int bg, unsigned int border, u
     _pillsL = [UILabel new]; _pillsL.numberOfLines = 0;
     _infoL = [UILabel new]; _infoL.font = [UIFont systemFontOfSize:11]; _infoL.textColor = UIColor.secondaryLabelColor;
     _rawL = [UILabel new]; _rawL.numberOfLines = 0; _rawL.font = [UIFont systemFontOfSize:12]; _rawL.textColor = [UIColor colorWithWhite:0.82 alpha:1];
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[_titleL, _pillsL, _infoL, _rawL]];
+    // kiểu "hiện hết nội dung" (gMVKhoFull): ngày lên nguồn nhỏ · toàn bộ tin (chữ thường) · thông số nhãn mảnh ở cuối
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:(gMVKhoFull ? @[_titleL, _rawL, _pillsL, _infoL] : @[_titleL, _pillsL, _infoL, _rawL])];
     top.axis = UILayoutConstraintAxisVertical; top.spacing = 4;
     top.layoutMarginsRelativeArrangement = YES;
     top.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(7, 8, 7, 8);
@@ -335,6 +336,39 @@ static UIButton *MVKBtn(NSString *title, unsigned int bg, unsigned int border, u
 }
 
 - (void)_call { if (self.onCall) self.onCall(); }
+
+// Kho kiểu A: hiện hết nội dung tin, chữ thường; "Ngày lên nguồn" thành dòng nhỏ trên đầu; thông số nhãn mảnh ở cuối
+- (void)_configureFull:(MVItem *)item photos:(NSUInteger)photos fontSize:(CGFloat)fs line:(NSString *)line {
+    static NSRegularExpression *dateRe;
+    if (!dateRe) dateRe = [NSRegularExpression regularExpressionWithPattern:@"ng[aà]y\\s*l[eê]n\\s*ngu[oồ]n\\s*:?\\s*(\\d{1,2}/\\d{1,2})" options:NSRegularExpressionCaseInsensitive error:nil];
+    NSString *date = nil;
+    NSMutableArray *keep = [NSMutableArray array];
+    for (NSString *l in [item.text ?: @"" componentsSeparatedByString:@"\n"]) {
+        NSTextCheckingResult *m = [dateRe firstMatchInString:l options:0 range:NSMakeRange(0, l.length)];
+        if (m) { if (!date) date = [l substringWithRange:[m rangeAtIndex:1]]; continue; }   // bỏ dòng "Ngày lên nguồn"
+        [keep addObject:l];
+    }
+    while (keep.count && ![[keep.firstObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] length]) [keep removeObjectAtIndex:0];
+    NSString *body = [[keep componentsJoinedByString:@"\n"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    _titleL.font = [UIFont systemFontOfSize:fs - 3];
+    _titleL.textColor = [UIColor colorWithWhite:0.6 alpha:1];
+    _titleL.numberOfLines = 1;
+    _titleL.text = date ? [@"📅 lên nguồn " stringByAppendingString:date] : nil;
+    _titleL.hidden = date == nil;
+    NSMutableAttributedString *raw = [MVKRawText(body, fs) mutableCopy];
+    [raw addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithWhite:0.9 alpha:1] range:NSMakeRange(0, raw.length)];
+    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+    ps.lineSpacing = 2;
+    [raw addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, raw.length)];
+    _rawL.attributedText = raw;
+    _rawL.hidden = body.length == 0;
+    // thông số lấy từ cả tin (mỗi dòng một đoạn), chữ thường
+    NSString *src = [[keep componentsJoinedByString:@" | "] stringByReplacingOccurrencesOfString:@"\r" withString:@""];
+    _pillsL.attributedText = [MVKho pillsForLine:(src.length ? src : line) fontSize:MAX(10, fs - 2)];
+    _pillsL.hidden = _pillsL.attributedText.length == 0;
+    _infoL.text = photos ? [NSString stringWithFormat:@"📷 %lu ảnh · chạm để xem", (unsigned long)photos] : nil;
+    _infoL.hidden = photos == 0;
+}
 - (void)_zalo { if (self.onZalo) self.onZalo(); }
 
 static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
@@ -352,7 +386,12 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
 - (void)configureWithItem:(MVItem *)item photos:(NSUInteger)photos expanded:(BOOL)expanded {
     CGFloat fs = MAX(11, [MVItemCell fontSize]);
     NSString *line = [MVKho firstLine:item.text];
+    if (gMVKhoFull) [self _configureFull:item photos:photos fontSize:fs line:line];
+    else {
     _titleL.font = [UIFont systemFontOfSize:fs + 1 weight:UIFontWeightBold];
+    _titleL.textColor = UIColor.whiteColor;
+    _titleL.hidden = NO;
+    _infoL.hidden = NO;
     _titleL.text = line;
     _titleL.numberOfLines = expanded ? 0 : 3;
     _pillsL.attributedText = [MVKho pillsForLine:line fontSize:MAX(10, fs - 2)];
@@ -360,6 +399,7 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
     _infoL.text = photos ? [NSString stringWithFormat:@"📷 %lu ảnh · chạm để xem · giữ lâu để xem tin gốc", (unsigned long)photos] : @"Chạm để xem chi tiết · giữ lâu để xem tin gốc";
     _rawL.hidden = !expanded;
     _rawL.attributedText = expanded ? MVKRawText(item.text, fs - 1) : nil;
+    }
     NSArray *phones = [MVKho phonesInText:item.text];
     NSString *phone = phones.firstObject;
     NSDictionary *o = [MVKho ownerForPhone:phone];

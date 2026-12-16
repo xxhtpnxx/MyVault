@@ -46,6 +46,8 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 - (BOOL)kindTileContainsPoint:(CGPoint)p;   // p theo toạ độ ô: nằm trong ô vuông đầu tin chữ (có nhận diện)?
 - (void)setMergeHint:(BOOL)on;            // hiện nút "🔗 Gộp" (cặp chữ + ảnh chưa gộp)
 @property (nonatomic, copy) void (^onMerge)(void);
+@property (nonatomic, copy) void (^onCall)(NSArray<NSString *> *phones, UIView *source);   // 📞 (tin có SĐT)
+- (BOOL)pasteZoneContainsPoint:(CGPoint)p;   // p theo toạ độ ô: chạm ở đây mới dán (chữ dòng 1–3 / vùng ảnh / cột trống hàng nút)
 - (void)setStripCount:(NSInteger)count;   // 0 = ẩn thanh, n = số tin đang tick
 - (void)setAllTicked:(BOOL)on;            // nấc ✓✓ "tất cả" (cả chữ + ảnh đã vào nhóm Gom)
 - (void)setTickText:(BOOL)t photo:(BOOL)p; // phần chữ / phần ảnh đang nằm trong nhóm Gom

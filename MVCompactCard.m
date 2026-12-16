@@ -414,6 +414,11 @@ static UIColor *MVCCColorFor(NSString *kind) {
     UIStackView *_imgStrip;
     NSArray<UIImageView *> *_stripIVs;
     NSLayoutConstraint *_cardTopDay;
+    MVHitButton *_call;                                    // 📞 gọi (tin có SĐT)
+    UIView *_rowGap;                                       // khoảng trống giữa hàng nút (chạm = dán)
+    UILabel *_moreLbl;                                     // "+N" trên ảnh thứ 4
+    NSArray<NSString *> *_phones;
+    BOOL _plain;                                           // tin chữ kiểu thường (gMVPlainText)
 }
 
 + (void)setChipFont:(CGFloat)font actionHeight:(CGFloat)actH iconSize:(CGFloat)icon thumbSize:(CGFloat)thumb {
@@ -644,6 +649,19 @@ static UIColor *MVCCColorFor(NSString *kind) {
                                                                                     : @[ _countBtn, _linesBtn, rowGap, _seg, _more ])];
     metaRow.spacing = 5;
     metaRow.alignment = UIStackViewAlignmentCenter;
+    _rowGap = rowGap;
+    // 📞 gọi: đứng riêng sau khoảng trống, cách xa nhóm ☰ 🖼 ✓✓ ··· chia sẻ
+    _call = MVCCIcon(@"phone.fill");
+    _call.accessibilityLabel = @"Gọi";
+    _call.hidden = YES;
+    [_call addTarget:self action:@selector(_callTapped) forControlEvents:UIControlEventTouchUpInside];
+    {
+        NSLayoutConstraint *w = [_call.widthAnchor constraintEqualToConstant:gCCIcon], *h = [_call.heightAnchor constraintEqualToConstant:gCCIcon];
+        w.active = h.active = YES;
+        [_iconSizes addObjectsFromArray:@[ w, h ]];
+    }
+    [metaRow insertArrangedSubview:_call atIndex:[metaRow.arrangedSubviews indexOfObject:rowGap] + 1];
+    [metaRow setCustomSpacing:16 afterView:_call];
     // dòng trên tiêu đề: THƯ MỤC · ngày · giờ · [🔗 Gộp] nhỏ sát nút ▲
     _meta.numberOfLines = 1;
     // thẻ gọn: nhãn loại tin chữ (📞 …3393 / 📝 ghi chú) + #số khi không có ảnh, nằm cùng dòng giờ
@@ -858,6 +876,18 @@ static UIColor *MVCCColorFor(NSString *kind) {
         [ivs addObject:iv];
     }
     _stripIVs = ivs;
+    _moreLbl = [UILabel new];
+    _moreLbl.font = [UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];
+    _moreLbl.textColor = UIColor.whiteColor;
+    _moreLbl.textAlignment = NSTextAlignmentCenter;
+    _moreLbl.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    _moreLbl.hidden = YES;
+    _moreLbl.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImageView *iv3 = ivs[3];
+    [iv3 addSubview:_moreLbl];
+    [NSLayoutConstraint activateConstraints:@[
+        [_moreLbl.topAnchor constraintEqualToAnchor:iv3.topAnchor], [_moreLbl.bottomAnchor constraintEqualToAnchor:iv3.bottomAnchor],
+        [_moreLbl.leadingAnchor constraintEqualToAnchor:iv3.leadingAnchor], [_moreLbl.trailingAnchor constraintEqualToAnchor:iv3.trailingAnchor] ]];
     _imgStrip = [[UIStackView alloc] initWithArrangedSubviews:ivs];
     _imgStrip.spacing = 5;
     _imgStrip.distribution = UIStackViewDistributionFillEqually;
@@ -912,6 +942,29 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+- (void)_callTapped { if (self.onCall && _phones.count) self.onCall(_phones, _call); }
+
+// Vùng chạm để dán (toạ độ ô). Ngoài vùng: chạm không làm gì (đỡ dán nhầm)
+- (BOOL)pasteZoneContainsPoint:(CGPoint)p {
+    if (_mode != 0 || !_slim) return YES;
+    CGRect card = [_card convertRect:_card.bounds toView:self];
+    if (!CGRectContainsPoint(card, p)) return NO;
+    if (_rowGap.window && _rowGap.bounds.size.width > 10) {                  // cột trống giữa hàng nút, kéo lên hết thẻ
+        CGRect g = [_rowGap convertRect:_rowGap.bounds toView:self];
+        if (p.x >= CGRectGetMinX(g) && p.x <= CGRectGetMaxX(g)) return YES;
+    }
+    if (!_imgStrip.hidden) return CGRectContainsPoint(CGRectInset([_imgStrip convertRect:_imgStrip.bounds toView:self], -3, -3), p);
+    if (!_thumbCol.hidden) {                                                  // tin có ảnh: ảnh đại diện + cả khối chữ
+        if (CGRectContainsPoint(CGRectInset([_thumbCol convertRect:_thumbCol.bounds toView:self], -4, -4), p)) return YES;
+        return CGRectContainsPoint(CGRectInset([_textZone convertRect:_textZone.bounds toView:self], -4, -4), p);
+    }
+    if (_plain && !_title.hidden) {                                           // tin chữ: từ đầu thẻ tới hết dòng 3
+        CGRect t = [_title convertRect:_title.bounds toView:self];
+        CGFloat bottom = MIN(CGRectGetMaxY(t), CGRectGetMinY(t) + _title.font.lineHeight * 3 + 2);
+        return p.y <= bottom + 4;
+    }
+    return CGRectContainsPoint(CGRectInset([_textZone convertRect:_textZone.bounds toView:self], -4, -4), p);
+}
 
 - (void)setDayTitle:(NSString *)t {
     _dayTitle = [t copy];
@@ -937,6 +990,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 }
 
 - (void)setMergeHint:(BOOL)on {
+    if (_plain) on = NO;                                   // tin chữ kiểu thường: không nhãn Gộp
     _mergeBtn.hidden = !on;
     _headRow.hidden = _meta.hidden && !on && !_slim;
     if (!on) return;
@@ -1343,6 +1397,8 @@ static UIColor *MVCCColorFor(NSString *kind) {
     BOOL imgOnly = _n > 0 && !hasText;
     BOOL showThumb = _n > 0 && !imgOnly;
     _thumbCol.hidden = !showThumb;
+    if (!showThumb) _thumbW.constant = _thumbH.constant = 0;   // ảnh ẩn vẫn giữ chiều cao → khoảng trống to: bỏ hẳn
+    _plain = gMVPlainText && !_n && hasText && _mode == 0;
     _imgStrip.hidden = !imgOnly;
     NSString *num = number > 0 ? [NSString stringWithFormat:@"#%ld", (long)number] : @"";
     // #số: trên ảnh (nền tối) hoặc cạnh giờ
@@ -1363,6 +1419,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
         if (_kind) { c = MVKColor(_kind[@"color"]); sym = [_kind[@"sym"] length] ? _kind[@"sym"] : nil; label = sym ? _kind[@"label"] : @"ghi chú"; }
         else { sym = @"text.alignleft"; label = @"tin chữ"; }
     }
+    if (_plain) label = nil;                               // tin chữ kiểu thường: bỏ nhãn 📞 …3393 / ghi chú
     _kindChip.hidden = label.length == 0;
     if (label.length) {
         NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:@" "];
@@ -1380,6 +1437,48 @@ static UIColor *MVCCColorFor(NSString *kind) {
         _kindChip.backgroundColor = [c colorWithAlphaComponent:0.16];
     }
     _headRow.hidden = NO;
+    // tin chữ kiểu thường: 4 dòng đầu, chữ thường, không thông số
+    _title.font = _plain ? [UIFont systemFontOfSize:15 weight:UIFontWeightRegular] : [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+    _title.hidden = NO;
+    _moreLbl.hidden = YES;
+    _stripIVs.lastObject.hidden = NO;
+    if (_plain) {
+        NSArray<NSString *> *ls = MVCCLines(text.text);
+        _title.text = [[ls subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)4, ls.count))] componentsJoinedByString:@"\n"];
+        _title.numberOfLines = 4;
+        _title.textColor = MVColorText;
+        _chips.hidden = YES;
+        _extra.hidden = YES;
+        _preview.hidden = YES;
+        if (ls.count <= 1) _linesBtn.hidden = YES;
+        _mergeBtn.hidden = YES;
+        return;
+    }
+    // tin chỉ có ảnh: 4 ảnh vuông trải ngang, ảnh thứ 4 "+N" (gMVStrip4)
+    if (imgOnly && gMVStrip4) {
+        _title.hidden = YES;
+        _extra.hidden = YES;
+        _chips.hidden = YES;
+        _preview.hidden = YES;
+        NSMutableAttributedString *m = [_meta.attributedText mutableCopy] ?: [NSMutableAttributedString new];
+        UIFont *mf = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightHeavy];
+        if (m.length) [m appendAttributedString:[[NSAttributedString alloc] initWithString:@" · " attributes:@{ NSFontAttributeName: mf, NSForegroundColorAttributeName: MVColorSubText }]];
+        [m appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%lu ảnh", (unsigned long)_n]
+                                                                  attributes:@{ NSFontAttributeName: mf, NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.84 blue:0.04 alpha:1] }]];
+        _meta.attributedText = m;
+        _meta.hidden = NO;
+        _stripIVs.lastObject.hidden = YES;                 // 4 ô
+        CGFloat side = MAX(64, (UIScreen.mainScreen.bounds.size.width - 40) / 4);
+        for (NSUInteger k = 0; k < 4; k++) {
+            UIImageView *iv = _stripIVs[k];
+            iv.image = nil;
+            iv.alpha = k < _n ? 1 : 0;
+            if (k < _n) [self _load:photos index:k into:iv side:side];
+        }
+        _moreLbl.hidden = _n <= 4;
+        _moreLbl.text = [NSString stringWithFormat:@"+%lu", (unsigned long)(_n - 3)];
+        return;
+    }
     // tin chỉ có ảnh: tiêu đề 1 dòng, dải ảnh nhỏ
     if (imgOnly) {
         _title.text = [NSString stringWithFormat:@"%lu ảnh · chưa có chữ", (unsigned long)_n];
@@ -1633,6 +1732,21 @@ static UIColor *MVCCColorFor(NSString *kind) {
     noBorder(@[ _up, _view, _down ], MVBorderMove);
     noBorder(@[ _more ], MVBorderMore);
     noBorder(@[ _share ], MVBorderShare);
+    // 📞 gọi: chỉ tin có SĐT
+    _phones = (gMVCallBtn && mode == 0 && hasText) ? [MVStore phoneNumbersInText:text.text] : nil;
+    _call.hidden = _phones.count == 0;
+    MVCCTint(_call, MVColorIconCheck);
+    [_call setImage:MVCCSym(@"phone.fill", gCCIcon * 0.5, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+    _call.layer.borderWidth = gMVBorderW; _call.layer.cornerRadius = gMVRadius;
+    noBorder(@[ _call ], MVBorderMove);
+    // ▲ 👁 ▼ 📞 không khung, vùng chạm rộng (~44pt)
+    for (MVHitButton *b in @[ _up, _view, _down, _call ]) {
+        b.hitOutset = gMVFlatMove ? 10 : 0;
+        if (!gMVFlatMove) continue;
+        b.layer.borderWidth = 0;
+        b.backgroundColor = UIColor.clearColor;
+        if ([[b.layer valueForKey:@"mvKey"] boolValue]) { b.layer.contents = nil; b.layer.shadowOpacity = 0; [b.layer setValue:@NO forKey:@"mvKey"]; }
+    }
     _photoTick.hidden = YES;                               // tick chữ / ảnh / tất cả nằm ở khối 3 nấc
     _hasText = hasText;
     [self _styleSeg:0];

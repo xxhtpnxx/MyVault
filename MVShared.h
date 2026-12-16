@@ -233,6 +233,11 @@ extern BOOL gMVGomMergePairs;   // Gom vào Yêu thích: tự gộp theo cặp t
 extern BOOL gMVJumpBtns;
 extern BOOL gMVHDPicker;
 extern BOOL gMVSendPicker;   // Gửi căn: bảng thư mục (bật) / bảng CopyHTPN (tắt)   // Gửi HD trong Zalo: bảng thư mục như Gửi căn
+extern BOOL gMVPlainText;  // thẻ gọn: tin chữ chữ thường, đủ 4 dòng, không thông số ("ccPlainText")
+extern BOOL gMVStrip4;     // thẻ gọn: tin ảnh 4 ảnh trải ngang, ảnh 4 "+N" ("ccStrip4")
+extern BOOL gMVCallBtn;    // nút 📞 khi tin có SĐT ("ccCallBtn")
+extern BOOL gMVFlatMove;   // ▲ 👁 ▼ 📞 không khung, vùng chạm rộng ("ccFlatMove")
+extern BOOL gMVPasteZone;  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
 extern BOOL gMVCardSlim;   // thẻ gọn kiểu mới: # trên ảnh, 1 hàng nút, tin chữ / tin ảnh thu nhỏ, nhóm theo ngày ("ccCardSlim")
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
 extern BOOL gMVHeader2;
@@ -277,6 +282,11 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVSendPicker = num(@"sendPicker", 1, 0, 1) > 0.5;
     gMVCardLayout = (NSInteger)lround(num(@"ccCardLayout", 1, 0, 1));
     gMVCardSlim = num(@"ccCardSlim", 1, 0, 1) > 0.5;
+    gMVPlainText = num(@"ccPlainText", 1, 0, 1) > 0.5;
+    gMVStrip4 = num(@"ccStrip4", 1, 0, 1) > 0.5;
+    gMVCallBtn = num(@"ccCallBtn", 1, 0, 1) > 0.5;
+    gMVFlatMove = num(@"ccFlatMove", 1, 0, 1) > 0.5;
+    gMVPasteZone = num(@"ccPasteZone", 1, 0, 1) > 0.5;
     gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVKhoFull = num(@"ccKhoFull", 1, 0, 1) > 0.5;
     gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;
@@ -284,7 +294,7 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVSegH = num(@"ccSegH", 26, 18, 40);
     gMVNumFont = num(@"ccNumFont", 12, 9, 16);
     gMVExtraFont = num(@"ccExtraFont", 12, 9, 16);
-    gMVCloseArea = (NSInteger)num(@"ccCloseArea", 3, 0, 3);
+    gMVCloseArea = (NSInteger)num(@"ccCloseArea2", 0, 0, 3);   // mặc định: chỉ nút Xong đóng bảng
     gMVCloseTaps = (NSInteger)num(@"ccCloseTaps", 1, 1, 2);
     gMVShowDate = num(@"ccShowDate", 1, 0, 1) > 0.5;
     gMVTapToView = num(@"ccTapToView", 0, 0, 1) > 0.5;

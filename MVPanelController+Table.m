@@ -325,6 +325,7 @@
         return;
     }
     [tv deselectRowAtIndexPath:ip animated:YES];
+    if (tv == _list && [self _compactTapOutsideZone:ip]) return;   // chạm ngoài chữ / ảnh / cột trống: không dán
     MVItem *picked = _data[ip.row];
     // gọn: chạm tin = mở / thu gọn toàn bộ nội dung (dán bằng nút "Dán tin")
     if (gMVCompactUI && gMVTapToView && ![self _inKho] && [self _cardStyle] && picked.type != MVItemTypeImage && picked.text.length && !picked.isBundle) {   // tin đã gộp: chạm = dán cả chữ + ảnh

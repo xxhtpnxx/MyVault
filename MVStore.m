@@ -35,12 +35,13 @@ BOOL gMVHDPicker = YES;
 BOOL gMVSendPicker = YES;
 NSInteger gMVCardLayout = 1;
 BOOL gMVCardSlim = YES;
+BOOL gMVPlainText = YES, gMVStrip4 = YES, gMVCallBtn = YES, gMVFlatMove = YES, gMVPasteZone = YES;
 BOOL gMVHeader2 = YES;
 BOOL gMVKhoFull = YES;
 BOOL gMVGomMergePairs = YES;
 NSInteger gMVBorderMask = MVBorderCount | MVBorderSeg | MVBorderMove | MVBorderMore | MVBorderShare;
 CGFloat gMVSegW = 30, gMVSegH = 26, gMVNumFont = 12;
-NSInteger gMVCloseArea = 3, gMVCloseTaps = 1;
+NSInteger gMVCloseArea = 0, gMVCloseTaps = 1;
 
 // In the app process (in-app panel) the store is a client of SpringBoard
 static BOOL gClient = NO;

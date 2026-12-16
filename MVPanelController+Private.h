@@ -313,6 +313,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 // MVPanelController+Compact.m — giao diện gọn: thư mục trên thanh tiêu đề, thư mục hay dùng, thẻ tin gọn, chạm chỗ trống để đóng
 extern NSMutableDictionary<NSString *, NSNumber *> *gMVRowH;   // chiều cao tin đã đo (KhoPair.m)
 
+extern CGPoint gMVListTouch;   // chỗ chạm cuối vào danh sách (vùng dán của thẻ)
 @interface MVPanelController (Compact)
 - (NSString *)_compactDayTitleAt:(NSInteger)row;
 - (void)tableView:(UITableView *)tv prefetchRowsAtIndexPaths:(NSArray<NSIndexPath *> *)ips;
@@ -330,6 +331,10 @@ extern NSMutableDictionary<NSString *, NSNumber *> *gMVRowH;   // chiều cao ti
 - (void)_refreshCompactHeader;
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;
 - (void)_compactInstallTapToClose;
+- (void)_compactInstallTouchProbe;
+- (void)_compactProbeNoop:(UIGestureRecognizer *)g;
+- (BOOL)_compactTapOutsideZone:(NSIndexPath *)ip;
+- (void)_compactCall:(NSArray<NSString *> *)phones from:(UIView *)src;
 - (void)_compactTextAction:(MVCompactAction)act item:(MVItem *)text key:(NSString *)key from:(UIView *)src;
 - (void)_compactToggleView:(MVItem *)item;
 - (void)_compactViewAction:(MVCompactAction)act item:(MVItem *)item key:(NSString *)key from:(UIView *)src;

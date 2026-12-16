@@ -35,7 +35,7 @@ static const CGFloat kEdge = 8;   // gap to the screen edges (sides and bottom)
     _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.25];
     _dim.alpha = 0;
     _dim.translatesAutoresizingMaskIntoConstraints = NO;
-    [_dim addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_requestClose)]];
+    [_dim addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_dimTapped)]];
     [self.view addSubview:_dim];
 
     _card = [UIView new];
@@ -188,6 +188,7 @@ static BOOL MVHasFirstResponder(UIView *v) {
 }
 
 - (void)_requestClose { if (self.onRequestClose) self.onRequestClose(); }
+- (void)_dimTapped { if (gMVCloseArea != 0) [self _requestClose]; }   // "Chạm vào" = Tắt: chỉ nút Xong đóng bảng
 
 - (void)_drag:(UIPanGestureRecognizer *)g {
     CGFloat y = MAX(0, [g translationInView:self.view].y);

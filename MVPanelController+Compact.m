@@ -855,6 +855,7 @@ static NSString *MVDayTitle(NSDate *d) {
         [s _compactReloadCell:wc];
     };
     c.onView = ^{ [ws _compactToggleView:i]; };
+    c.onCall = ^(NSArray<NSString *> *phones, UIView *src) { [ws _compactCall:phones from:src]; };
     c.onKindHold = ^(NSString *kind, NSString *value, UIView *src) { [ws _compactKindMenu:kind value:value from:src]; };
     NSArray<MVItem *> *mergeImgs = nil;
     if ([self _isFavorites]) {
@@ -1283,6 +1284,55 @@ static NSString *MVDayTitle(NSDate *d) {
     if (sv == _list && gMVCompactUI && _gatherUIDs.count) [self _updateGatherBar];
 }
 
+#pragma mark - 📞 Gọi (tin có SĐT)
+
+- (void)_compactCall:(NSArray<NSString *> *)phones from:(UIView *)src {
+    if (!phones.count) return;
+    __weak typeof(self) ws = self;
+    void (^dial)(NSString *) = ^(NSString *p) {
+        NSURL *u = [NSURL URLWithString:[@"tel:" stringByAppendingString:p]];
+        if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
+        [ws _close];
+    };
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    if (phones.count == 1) { dial(phones.firstObject); return; }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Gọi số nào?" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *p in phones) {
+        NSString *pretty = p.length == 10 ? [NSString stringWithFormat:@"%@ %@ %@", [p substringToIndex:4], [p substringWithRange:NSMakeRange(4, 3)], [p substringFromIndex:7]] : p;
+        [a addAction:[UIAlertAction actionWithTitle:[@"📞  " stringByAppendingString:pretty] style:UIAlertActionStyleDefault handler:^(id _) { dial(p); }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = src ?: self.view;
+    a.popoverPresentationController.sourceRect = (src ?: self.view).bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+#pragma mark - Vùng chạm để dán
+
+// nhớ chỗ ngón tay chạm vào danh sách (để didSelectRow biết chạm vào vùng nào của thẻ)
+CGPoint gMVListTouch = { -1, -1 };
+- (void)_compactInstallTouchProbe {
+    for (UIGestureRecognizer *g in _list.gestureRecognizers) if ([g.name isEqualToString:@"mvTouchProbe"]) return;
+    UITapGestureRecognizer *t = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_compactProbeNoop:)];
+    t.name = @"mvTouchProbe";
+    t.cancelsTouchesInView = NO;
+    t.delaysTouchesBegan = NO;
+    t.delaysTouchesEnded = NO;
+    t.delegate = (id<UIGestureRecognizerDelegate>)self;
+    [_list addGestureRecognizer:t];
+}
+- (void)_compactProbeNoop:(UIGestureRecognizer *)g {}
+
+// chạm ngoài vùng dán của thẻ: không làm gì
+- (BOOL)_compactTapOutsideZone:(NSIndexPath *)ip {
+    if (!gMVCompactUI || !gMVPasteZone || gMVListTouch.x < 0) return NO;
+    UITableViewCell *cell = [_list cellForRowAtIndexPath:ip];
+    if (![cell isKindOfClass:MVCompactCard.class]) return NO;
+    CGPoint p = [_list convertPoint:gMVListTouch toView:cell];
+    if (!CGRectContainsPoint(cell.bounds, p)) return NO;
+    return ![(MVCompactCard *)cell pasteZoneContainsPoint:p];
+}
+
 #pragma mark - Chạm chỗ trống trong bảng để đóng
 
 - (void)_compactInstallTapToClose {
@@ -1293,6 +1343,7 @@ static NSString *MVDayTitle(NSDate *d) {
     t.delegate = (id<UIGestureRecognizerDelegate>)self;
     [self.view addGestureRecognizer:t];
     [self _compactInstallNavTap];
+    [self _compactInstallTouchProbe];
 }
 
 // thanh tiêu đề nằm ở thanh điều hướng, ngoài self.view: gắn riêng một cử chỉ chạm cho khoảng trống giữa các nút
@@ -1310,6 +1361,7 @@ static NSString *MVDayTitle(NSDate *d) {
 // chỉ nền trống (Cài đặt "Đóng bảng khi chạm nền"): nền phía trên quanh nút ☰ / thư mục / ⚙︎ / tab,
 // và / hoặc phần dưới tin cuối. Không phải nút, ô tìm, thẻ tin, cột thư mục, thanh chọn
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
+    if ([g.name isEqualToString:@"mvTouchProbe"]) { gMVListTouch = [touch locationInView:_list]; return NO; }
     if (g == _navCloseTap && _navCloseTap) {               // nền thanh tiêu đề, không phải nút
         if (!gMVCompactUI || !(gMVCloseArea & 2) || !gSidebarHidden) return NO;
         for (UIView *x = touch.view; x && x != g.view; x = x.superview)

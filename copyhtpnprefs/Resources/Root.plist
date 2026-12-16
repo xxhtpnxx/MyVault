@@ -4606,9 +4606,25 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Bật: bấm Gửi HD (mọi app) mở bảng thư mục giống Gửi căn, tích nhiều căn rồi Gửi (chữ vào ô chat, ảnh gốc qua màn Chia sẻ của Zalo). Tắt: chọn tin trong bảng CopyHTPN như cũ.</string>
+			<string>Bật: bấm nút mở bảng thư mục (📨 Gửi căn), tích nhiều căn rồi bấm Gửi. Tắt: mở bảng CopyHTPN (tab Thích) để chọn tin như cũ.</string>
 			<key>label</key>
-			<string>Gửi HD · giao diện</string>
+			<string>Giao diện nút Gửi căn · Gửi HD</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>sendPicker</string>
+			<key>label</key>
+			<string>Gửi căn: dùng bảng thư mục</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>
@@ -4624,7 +4640,7 @@
 			<key>key</key>
 			<string>hdPicker</string>
 			<key>label</key>
-			<string>Gửi HD dùng giao diện như Gửi căn</string>
+			<string>Gửi HD: dùng bảng thư mục</string>
 			<key>page</key>
 			<string>keybar</string>
 		</dict>

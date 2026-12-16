@@ -1113,6 +1113,7 @@ static NSString *MVFold(NSString *s) {
     else if ([act isEqualToString:@"clear"]) [self clearField];
     else if ([act isEqualToString:@"send"]) {     // Gửi căn: bảng thư mục → căn → dán chữ + ảnh (gửi khách trong Messenger…)
         if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Gửi căn dùng trong app (Messenger…)"]; return; }
+        if (!gMVSendPicker) { if (self.openTab) self.openTab(1); return; }                          // tắt: mở bảng CopyHTPN (tab Thích)
         [[NSNotificationCenter defaultCenter] postNotificationName:@"MVFBSendRequest" object:nil];   // MVFBPicker.m
     }
     else if ([act isEqualToString:@"zshare"]) {   // Gửi HD: chọn tin → màn Chia sẻ của app, tự gõ tên cuộc trò chuyện đang mở

@@ -32,6 +32,7 @@ NSInteger gMVChipStyle = 2;
 BOOL gMVAutoMergeOpen = NO;
 BOOL gMVJumpBtns = YES;
 BOOL gMVHDPicker = YES;
+BOOL gMVSendPicker = YES;
 NSInteger gMVCardLayout = 1;
 BOOL gMVHeader2 = YES;
 BOOL gMVKhoFull = YES;

@@ -314,11 +314,61 @@ static NSString *MVNoDia(NSString *s) {
     if (![nd isEqualToString:name.lowercaseString]) [syn addObject:name.lowercaseString];
     if (cc) { [syn addObject:[@"chung cu " stringByAppendingString:nd]]; [syn addObject:[@"cc " stringByAppendingString:nd]]; [syn addObject:[@"toa " stringByAppendingString:nd]]; }
     else    { [syn addObject:[@"pho " stringByAppendingString:nd]]; [syn addObject:[@"ngo " stringByAppendingString:nd]]; [syn addObject:[@"duong " stringByAppendingString:nd]]; }
+    return [self text:text insertKey:name dict:dict syn:syn];
+}
+
++ (NSString *)text:(NSString *)text insertKey:(NSString *)name dict:(NSString *)dict syn:(NSArray<NSString *> *)syn {
+    NSRange r = MVDictRange(text, dict);
+    if (r.location == NSNotFound) return nil;
+    for (NSString *k in [self keysInText:text dict:dict])
+        if ([MVNoDia(k) isEqualToString:MVNoDia(name)]) return nil;
     NSMutableArray *q = [NSMutableArray array];
-    for (NSString *s in syn) [q addObject:[NSString stringWithFormat:@"\"%@\"", [s stringByReplacingOccurrencesOfString:@"\"" withString:@""]]];
+    for (NSString *s in (syn.count ? syn : @[ MVNoDia(name) ]))
+        [q addObject:[NSString stringWithFormat:@"\"%@\"", [s stringByReplacingOccurrencesOfString:@"\"" withString:@""]]];
     NSString *line = [NSString stringWithFormat:@"\n    \"%@\": [%@],", [name stringByReplacingOccurrencesOfString:@"\"" withString:@""], [q componentsJoinedByString:@", "]];
-    NSUInteger insertAt = r.location + 1;                                        // ngay sau dấu "{"
-    return [text stringByReplacingCharactersInRange:NSMakeRange(insertAt, 0) withString:line];
+    return [text stringByReplacingCharactersInRange:NSMakeRange(r.location + 1, 0) withString:line];
+}
+
++ (NSString *)titleAreaFor:(NSString *)name inText:(NSString *)text {
+    NSRange r = MVDictRange(text, @"PROJECT_TITLE_AREAS");
+    if (r.location == NSNotFound) return nil;
+    NSString *esc = [NSRegularExpression escapedPatternForString:name];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"\"%@\"\\s*:\\s*\"([^\"]*)\"", esc] options:0 error:nil];
+    NSTextCheckingResult *mm = [re firstMatchInString:text options:0 range:r];
+    return mm ? [text substringWithRange:[mm rangeAtIndex:1]] : nil;
+}
+
++ (NSString *)text:(NSString *)text setTitleArea:(NSString *)area forKey:(NSString *)name {
+    NSRange r = MVDictRange(text, @"PROJECT_TITLE_AREAS");
+    if (r.location == NSNotFound || !area.length) return text;
+    NSString *cleanName = [name stringByReplacingOccurrencesOfString:@"\"" withString:@""];
+    NSString *cleanArea = [area stringByReplacingOccurrencesOfString:@"\"" withString:@""];
+    // đã có key -> thay giá trị
+    NSString *esc = [NSRegularExpression escapedPatternForString:name];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(\"%@\"\\s*:\\s*)\"[^\"]*\"", esc] options:0 error:nil];
+    NSTextCheckingResult *mm = [re firstMatchInString:text options:0 range:r];
+    if (mm) return [text stringByReplacingCharactersInRange:mm.range withString:[NSString stringWithFormat:@"%@\"%@\"", [text substringWithRange:[mm rangeAtIndex:1]], cleanArea]];
+    NSString *line = [NSString stringWithFormat:@"\n    \"%@\": \"%@\",", cleanName, cleanArea];
+    return [text stringByReplacingCharactersInRange:NSMakeRange(r.location + 1, 0) withString:line];
+}
+
++ (NSString *)ensureHighlightHook:(NSString *)text {
+    if (![text containsString:@"function buildContent(rawInput)"]) return nil;
+    NSString *t = text;
+    if (![t containsString:@"const HL_EXTRA"]) {
+        NSRange f = [t rangeOfString:@"function buildContent(rawInput) {"];
+        if (f.location == NSNotFound) return nil;
+        t = [t stringByReplacingCharactersInRange:NSMakeRange(f.location, 0) withString:@"const HL_EXTRA = {\n};\n\n"];
+    }
+    if (![t containsString:@"/*HLSCAN*/"]) {
+        NSString *anchor = @"const normClean = removeVietnamese(strippedInput);";
+        if (![t containsString:anchor]) return nil;   // chỉ script CC có dòng này
+        t = [t stringByReplacingOccurrencesOfString:anchor
+                withString:[anchor stringByAppendingString:@"\n    /*HLSCAN*/ if (typeof HL_EXTRA === \"object\") { for (const k in HL_EXTRA) { for (const s of HL_EXTRA[k]) { if (normClean.includes(removeVietnamese(s))) { highlightTag = k; break; } } if (highlightTag) break; } }"]];
+        t = [t stringByReplacingOccurrencesOfString:@"    if (hasCarSlot) {\n        highlightTag = \"Có Slot Oto\";"
+                withString:@"    if (highlightTag) {\n        /* uu tien cum noi bat nguoi dung them */\n    } else if (hasCarSlot) {\n        highlightTag = \"Có Slot Oto\";"];
+    }
+    return t;
 }
 
 + (NSString *)text:(NSString *)text removeKey:(NSString *)name dict:(NSString *)dict {

@@ -1495,6 +1495,22 @@ static NSMutableDictionary *KHNewCustomer(void) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVFBSendItemsHere(texts, greet); });
         }]];
     }
+    NSString *fbLink = [self.c[@"fbLink"] isKindOfClass:NSString.class] ? self.c[@"fbLink"] : nil;
+    NSString *phone  = [self.c[@"phone"]  isKindOfClass:NSString.class] ? self.c[@"phone"]  : nil;
+    if (fbLink.length) {
+        [a addAction:[UIAlertAction actionWithTitle:@"💬 Chép tin + mở Mess khách" style:UIAlertActionStyleDefault handler:^(id _) {
+            __strong typeof(ws) s = ws; if (!s) return;
+            KHCopy(greet); [s _markSent:Ls]; [s _closePanel];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ KHOpenMess(s.c); });
+        }]];
+    }
+    if (phone.length) {
+        [a addAction:[UIAlertAction actionWithTitle:@"📲 Chép tin + mở Zalo khách" style:UIAlertActionStyleDefault handler:^(id _) {
+            __strong typeof(ws) s = ws; if (!s) return;
+            KHCopy(greet); [s _markSent:Ls]; [s _closePanel];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVKho zalo:phone]; });
+        }]];
+    }
     [a addAction:[UIAlertAction actionWithTitle:@"Chép tin mẫu + mở Zalo" style:UIAlertActionStyleDefault handler:^(id _) {
         __strong typeof(ws) s = ws; if (!s) return;
         KHCopy(greet); [s _markSent:Ls]; [s _closePanel];
@@ -1705,6 +1721,8 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 #pragma mark - Danh sách khách
 
+@interface MVKhachController () <UISearchBarDelegate>
+@end
 @implementation MVKhachController {
     NSInteger _filter;
     NSArray<NSDictionary *> *_listings;
@@ -1712,6 +1730,8 @@ static NSMutableDictionary *KHNewCustomer(void) {
     NSDictionary<NSString *, NSNumber *> *_counts;
     NSArray<NSDictionary *> *_alerts;
     UISegmentedControl *_seg;
+    UISearchBar *_search;
+    NSString *_query;
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleGrouped]; }
 
@@ -1720,12 +1740,21 @@ static NSMutableDictionary *KHNewCustomer(void) {
     self.title = @"👥 Sổ khách";
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    _search = [[UISearchBar alloc] init];
+    _search.placeholder = @"Tìm tên · SĐT · khu…";
+    _search.searchBarStyle = UISearchBarStyleMinimal;
+    _search.delegate = self;
+    _search.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _search.frame = CGRectMake(4, 4, 312, 44);
+    _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     _seg = [[UISegmentedControl alloc] initWithItems:@[ @"Đang tìm", @"Tất cả", @"Tạm dừng", @"Đã chốt" ]];
     _seg.selectedSegmentIndex = 0;
     [_seg addTarget:self action:@selector(_filterChanged) forControlEvents:UIControlEventValueChanged];
-    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 48)];
+    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 96)];
+    _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     _seg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    _seg.frame = CGRectMake(12, 8, 296, 34);
+    _seg.frame = CGRectMake(12, 54, 296, 34);
+    [hd addSubview:_search];
     [hd addSubview:_seg];
     self.tableView.tableHeaderView = hd;
     UIButton *add = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1755,6 +1784,19 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 - (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self _load]; }
 - (void)_filterChanged { _filter = _seg.selectedSegmentIndex; [self _load]; }
+- (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)t { _query = t; [self _load]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
+- (void)searchBarCancelButtonClicked:(UISearchBar *)sb { _query = nil; sb.text = nil; [sb resignFirstResponder]; [self _load]; }
+- (BOOL)_matchQuery:(NSDictionary *)c {
+    NSString *q = [KHFold(_query) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (!q.length) return YES;
+    NSMutableString *hay = [NSMutableString string];
+    [hay appendString:KHFold(c[@"name"]) ?: @""];
+    [hay appendString:@" "]; [hay appendString:[c[@"phone"] isKindOfClass:NSString.class] ? c[@"phone"] : @""];
+    for (NSString *a in (c[@"areas"] ?: @[])) { [hay appendString:@" "]; [hay appendString:KHFold(a) ?: @""]; }
+    for (NSString *w in [q componentsSeparatedByString:@" "]) if (w.length && ![hay containsString:w]) return NO;
+    return YES;
+}
 
 - (void)_load {
     _listings = KHListings();
@@ -1791,6 +1833,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
         if (_filter == 0 && st != 0) continue;
         if (_filter == 2 && st != 1) continue;
         if (_filter == 3 && st != 2) continue;
+        if (![self _matchQuery:c]) continue;
         [rows addObject:c];
     }
     NSArray *names = @[ @"Đang tìm", @"Tất cả", @"Tạm dừng", @"Đã chốt" ];

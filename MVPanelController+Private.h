@@ -332,6 +332,14 @@ extern CGPoint gMVListTouch;   // chỗ chạm cuối vào danh sách (vùng dá
 - (void)_compactSearchTapped;
 - (void)_compactPickFolder:(MVFolder *)f;
 - (void)_refreshCompactHeader;
+- (void)_addQuickButtons;
+- (void)_runQuick:(NSString *)key;
+- (void)_quickTapped:(UIButton *)b;
+- (void)_quickLongPress:(UILongPressGestureRecognizer *)g;
+- (void)_quickAddTapped;
+- (NSArray<NSString *> *)_quickKeys;
++ (NSArray<NSDictionary *> *)_quickCatalog;
++ (NSDictionary *)_quickInfo:(NSString *)key;
 - (UITableViewCell *)_compactCellFor:(UITableView *)tv at:(NSIndexPath *)ip;
 - (void)_compactInstallTapToClose;
 - (void)_compactInstallTouchProbe;

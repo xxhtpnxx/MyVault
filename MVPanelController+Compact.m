@@ -276,6 +276,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     NSInteger cur = [self _inKho] ? 2 : ([self _isFavorites] ? 1 : 0);
     NSArray *titles = @[@"Lịch sử", @"★ Thích", @"Kho"];
     for (UIButton *b in _tabButtons) {
+        if (b.tag == 2) { b.hidden = YES; continue; }   // Kho chuyển xuống nút tắt ở hàng thư mục
         BOOL on = b.tag == cur;
         [b setTitle:titles[b.tag] forState:UIControlStateNormal];
         b.titleLabel.font = [UIFont systemFontOfSize:11 weight:(on ? UIFontWeightHeavy : UIFontWeightSemibold)];
@@ -292,6 +293,162 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         if (gMVBtnStyle == 3 && !on) [b setTitleColor:MVColorText forState:UIControlStateNormal];
     }
     _tabBar.backgroundColor = MVColorField;
+}
+
+#pragma mark - Hàng nút tắt tự chọn (Kho · Sổ khách · Thống kê… thêm/bớt bằng +/−)
+
+static BOOL gQuickEdit = NO;
+
+// Danh mục nút: key → {icon(SF), nhãn, màu}
++ (NSArray<NSDictionary *> *)_quickCatalog {
+    return @[
+        @{ @"k": @"kho",    @"i": @"shippingbox.fill",        @"t": @"Kho",        @"c": @0xEF9F27 },
+        @{ @"k": @"khach",  @"i": @"person.2.fill",           @"t": @"Sổ khách",   @"c": @0x5DCAA5 },
+        @{ @"k": @"stats",  @"i": @"chart.bar.fill",          @"t": @"Thống kê",   @"c": @0xAFA9EC },
+        @{ @"k": @"enh",    @"i": @"wand.and.stars",          @"t": @"Làm sáng YT", @"c": @0x5DCAA5 },
+        @{ @"k": @"gom",    @"i": @"sparkles",                @"t": @"Gom Kho HH", @"c": @0xEF9F27 },
+        @{ @"k": @"nhatky", @"i": @"book.closed.fill",        @"t": @"Nhật ký",    @"c": @0xED93B1 },
+    ];
+}
++ (NSDictionary *)_quickInfo:(NSString *)key {
+    for (NSDictionary *d in [self _quickCatalog]) if ([d[@"k"] isEqualToString:key]) return d;
+    return nil;
+}
+- (NSArray<NSString *> *)_quickKeys {
+    id raw = [NSUserDefaults.standardUserDefaults arrayForKey:@"quickBar"];
+    if (![raw isKindOfClass:NSArray.class]) return @[ @"kho", @"khach", @"stats" ];   // mặc định
+    return raw;
+}
+- (void)_setQuickKeys:(NSArray<NSString *> *)keys {
+    [[MVStore shared] setSharedPref:@"quickBar" value:keys];
+    [NSUserDefaults.standardUserDefaults setObject:keys forKey:@"quickBar"];
+}
+
+- (UIButton *)_quickButton:(NSString *)key {
+    NSDictionary *info = [MVPanelController _quickInfo:key];
+    if (!info) return nil;
+    UIColor *c = MVHex([info[@"c"] unsignedIntValue]);
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.accessibilityIdentifier = key;
+    b.accessibilityLabel = info[@"t"];
+    [b setImage:[UIImage systemImageNamed:info[@"i"] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    b.tintColor = MVBtnFG(c);
+    b.backgroundColor = MVBtnBG(c);
+    b.layer.borderColor = c.CGColor;
+    b.layer.borderWidth = gMVBorderW;
+    b.layer.cornerRadius = gMVRadius + 2;
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    [b.widthAnchor constraintEqualToConstant:36].active = YES;
+    [b.heightAnchor constraintEqualToConstant:28].active = YES;
+    MVKeyfy(b, nil);
+    [b addTarget:self action:@selector(_quickTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_quickLongPress:)]];
+    if (gQuickEdit) {                                  // chế độ sửa: chấm − góc trên, rung nhẹ
+        UILabel *dot = [UILabel new];
+        dot.tag = 9911;
+        dot.text = @"−";
+        dot.font = [UIFont systemFontOfSize:15 weight:UIFontWeightHeavy];
+        dot.textColor = UIColor.whiteColor;
+        dot.textAlignment = NSTextAlignmentCenter;
+        dot.backgroundColor = MVHex(0xE24B4A);
+        dot.layer.cornerRadius = 9; dot.clipsToBounds = YES;
+        dot.frame = CGRectMake(28, -6, 18, 18);
+        [b addSubview:dot];
+        CABasicAnimation *w = [CABasicAnimation animationWithKeyPath:@"transform.rotation"];
+        w.fromValue = @(-0.03); w.toValue = @(0.03); w.duration = 0.18;
+        w.autoreverses = YES; w.repeatCount = HUGE_VALF;
+        [b.layer addAnimation:w forKey:@"wob"];
+    }
+    return b;
+}
+
+- (UIButton *)_quickAddButton {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    [b setImage:[UIImage systemImageNamed:(gQuickEdit ? @"checkmark" : @"plus") withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    b.accessibilityLabel = gQuickEdit ? @"Xong" : @"Thêm nút";
+    b.tintColor = gQuickEdit ? MVHex(0x5DCAA5) : MVColorSubText;
+    b.backgroundColor = UIColor.clearColor;
+    b.layer.borderColor = (gQuickEdit ? MVHex(0x5DCAA5) : MVHex(0x5E5E5E)).CGColor;
+    b.layer.borderWidth = gMVBorderW;
+    if (!gQuickEdit) { b.layer.borderColor = MVHex(0x5E5E5E).CGColor; }
+    b.layer.cornerRadius = gMVRadius + 2;
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    [b.widthAnchor constraintEqualToConstant:34].active = YES;
+    [b.heightAnchor constraintEqualToConstant:28].active = YES;
+    [b addTarget:self action:@selector(_quickAddTapped) forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+// chèn nút tắt + nút ＋ vào đầu hàng thư mục
+- (void)_addQuickButtons {
+    for (NSString *key in [self _quickKeys]) {
+        UIButton *b = [self _quickButton:key];
+        if (b) [_pinsStack addArrangedSubview:b];
+    }
+    [_pinsStack addArrangedSubview:[self _quickAddButton]];
+}
+
+- (void)_quickTapped:(UIButton *)b {
+    NSString *key = b.accessibilityIdentifier;
+    if (gQuickEdit) {                                 // đang sửa: chạm = bỏ nút
+        NSMutableArray *keys = [[self _quickKeys] mutableCopy];
+        [keys removeObject:key];
+        [self _setQuickKeys:keys];
+        [self _refreshCompactHeader];
+        return;
+    }
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self _runQuick:key];
+}
+
+- (void)_quickLongPress:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    gQuickEdit = !gQuickEdit;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    [self _refreshCompactHeader];
+}
+
+- (void)_quickAddTapped {
+    if (gQuickEdit) { gQuickEdit = NO; [self _refreshCompactHeader]; return; }
+    NSArray<NSString *> *have = [self _quickKeys];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Thêm nút tắt" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *d in [MVPanelController _quickCatalog]) {
+        if ([have containsObject:d[@"k"]]) continue;
+        [a addAction:[UIAlertAction actionWithTitle:d[@"t"] style:UIAlertActionStyleDefault handler:^(id _) {
+            NSMutableArray *keys = [have mutableCopy];
+            [keys addObject:d[@"k"]];
+            [self _setQuickKeys:keys];
+            [self _refreshCompactHeader];
+        }]];
+    }
+    if (a.actions.count == 0) [a addAction:[UIAlertAction actionWithTitle:@"Đã thêm hết các nút" style:UIAlertActionStyleDefault handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = _pinsScroll;
+    a.popoverPresentationController.sourceRect = _pinsScroll.bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_runQuick:(NSString *)key {
+    if ([key isEqualToString:@"kho"]) {
+        MVFolder *k = [self _khoFolder] ?: [[MVStore shared] addFolderNamed:@"KHO HÀNG"];
+        _segment.selectedSegmentIndex = kTabFavorites;
+        gLastFolderID = k.uid;
+        [_khoExpanded removeAllObjects];
+        [self _applyMode];
+        [self _refreshCompactHeader];
+        return;
+    }
+    if ([key isEqualToString:@"khach"])  { [self _showKhach]; return; }
+    if ([key isEqualToString:@"stats"])  { [self _showStats]; return; }
+    if ([key isEqualToString:@"gom"])    { [self _autoGomKho]; return; }
+    if ([key isEqualToString:@"enh"])    { [MVPhotoEnhance presentAllFavoritesFrom:self]; return; }
+    if ([key isEqualToString:@"nhatky"]) {
+        if ([self respondsToSelector:@selector(_showNhatKy)]) [self performSelector:@selector(_showNhatKy)];
+        else [MVToast showMessage:@"Nhật ký đăng xem trong app Facebook"];
+        return;
+    }
 }
 
 #pragma mark - Hàng thư mục hay dùng + thư mục con
@@ -340,7 +497,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     UIButton *all = [UIButton buttonWithType:UIButtonTypeSystem];
     [all setImage:[UIImage systemImageNamed:@"folder.fill.badge.gearshape" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     if (![all imageForState:UIControlStateNormal]) [all setImage:[UIImage systemImageNamed:@"folder.fill"] forState:UIControlStateNormal];
-    [all setTitle:@" Tất cả ▾" forState:UIControlStateNormal];
+    [all setTitle:@" ▾" forState:UIControlStateNormal];
     all.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     all.contentEdgeInsets = UIEdgeInsetsMake(0, 7, 0, 7);
     all.accessibilityLabel = @"Chọn thư mục";
@@ -477,6 +634,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     [self _compactStyleTabs];
     if (!_pinsStack) return;
     for (UIView *v in _pinsStack.arrangedSubviews) { [_pinsStack removeArrangedSubview:v]; [v removeFromSuperview]; }
+    [self _addQuickButtons];                      // nút tắt tự chọn (Kho · Sổ khách…) đứng đầu hàng
     MVStore *store = [MVStore shared];
     MVFolder *kho = [self _khoFolder];
     MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
@@ -524,8 +682,8 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
         }
         [_pinsStack addArrangedSubview:b];
     }
-    _pinsScroll.hidden = pins.count == 0;
-    _pinsRow.hidden = _searchMode || (pins.count == 0 && !gMVJumpBtns && !head2);
+    _pinsScroll.hidden = NO;
+    _pinsRow.hidden = _searchMode;
     [self _compactStyleJump];
     if (selected) {
         [_pinsScroll layoutIfNeeded];

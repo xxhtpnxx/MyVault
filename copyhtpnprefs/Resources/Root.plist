@@ -4144,6 +4144,22 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>zaloTextFirst</string>
+			<key>label</key>
+			<string>Gửi HD trong Zalo: gửi chữ trước, ảnh sau (tự bấm Gửi chữ rồi mới mở chia sẻ ảnh)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
 			<false/>
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>

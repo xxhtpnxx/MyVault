@@ -1955,11 +1955,50 @@ static BOOL MVFindSendButton(CGPoint *out) {
 
 + (void)_zaloShareText:(MVItem *)text text:(NSString *)str images:(NSArray<MVItem *> *)imgs {
     NSString *name = MVZaloChatTitle();
+    BOOL inZalo = [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp];
+    NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:[NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"]][@"allPrefs"];
+    id tf = [pr isKindOfClass:NSDictionary.class] ? pr[@"zaloTextFirst"] : nil;
+    BOOL textFirst = inZalo && imgs.count && text && str.length && (!tf || [tf boolValue]);
     if (text && str.length) {                                                // 1. chữ vào ô chat
         [gFBResponder becomeFirstResponder];
         [self _next:^{ [[MVStore shared] pasteLocally:text text:str]; }];
     }
     if (!imgs.count) return;
+    if (textFirst) {                                                         // Zalo: gửi chữ trước, xong mới mở chia sẻ ảnh
+        for (MVItem *img in imgs) [[MVStore shared] requestFullImagesForItem:img];   // xin ảnh gốc sẵn trong lúc gửi chữ
+        [self _sendTextThen:^{ [self _zaloShareImages:imgs name:name]; }];
+        return;
+    }
+    [self _zaloShareImages:imgs name:name];
+}
+
+// Chữ đã dán trong ô chat: tự bấm Gửi (không thấy nút thì chờ bạn bấm), ô chat trống lại thì chạy tiếp
++ (void)_sendTextThen:(void (^)(void))next {
+    __block int ticks = 0;
+    __block BOOL tapped = NO, filled = NO, done = NO;
+    [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *t) {
+        if (done) { [t invalidate]; return; }
+        ++ticks;
+        NSString *txt = [MVResponderText(gFBResponder) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (txt.length) filled = YES;
+        if (!tapped && filled && ticks >= 3) {
+            CGPoint p;
+            if (MVFindSendButton(&p)) { tapped = YES; MVAskSBTap(p); [MVStore log:@"Gửi HD: tự bấm Gửi chữ trước"]; return; }
+        }
+        if (filled && !txt.length) {                                         // chữ đã gửi
+            done = YES; [t invalidate];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), next);
+            return;
+        }
+        if (ticks == 15 && txt.length) MVExtToast(@"bấm Gửi chữ, mình mở ảnh ngay sau");
+        if (ticks > 150 || (!filled && ticks > 12)) {                        // ~1 phút / dán chữ không được: mở ảnh luôn
+            done = YES; [t invalidate];
+            next();
+        }
+    }];
+}
+
++ (void)_zaloShareImages:(NSArray<MVItem *> *)imgs name:(NSString *)name {
     if (name.length && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
         MVWriteShareTarget(name);
         [MVZaloShare rememberChat:name];   // màn Chia sẻ của Zalo (MVZaloShare) đọc tên ở đây để tự chạm ô Tìm kiếm + gõ tên + tick
@@ -2040,8 +2079,8 @@ static UIImage *MVShrink(UIImage *im, CGFloat maxSide) {
     if (tries == 1) notify_post("com.htpn.fbmagic/tapzalo");          // nhờ tiến trình bảng Chia sẻ bấm hộ
     if (tries == 3) notify_post("com.htpn.fbmagic/tapxy");            // chưa được: SpringBoard chạm thật vào toạ độ icon Zalo
     if (MVTapZaloCell(sh.view) || MVTapZaloCell(nil)) return;        // bảng nằm ngay trong app
-    if (tries == 10 && sh.view.window && !sh.isBeingDismissed)
-        MVExtToast([@"chưa tự bấm được Zalo, bạn bấm tay · trong Zalo: " stringByAppendingString:gTapZaloInfo ?: @"?"]);
+    if (tries == 10 && sh.view.window && !sh.isBeingDismissed)   // không hiện thông báo xanh nữa (Zalo thường đã mở), chỉ ghi nhật ký
+        [MVStore log:@"Gửi HD: chưa thấy tự bấm được Zalo · %@", gTapZaloInfo ?: @"?"];
     if (tries < 10) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self _tapZaloIn:sh extension:ext tries:tries + 1];

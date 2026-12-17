@@ -2338,6 +2338,44 @@
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
+			<string>fbSpoofOS</string>
+			<key>label</key>
+			<string>Facebook: giả iOS mới (bỏ màn "Cập nhật iPhone", tắt hẳn FB rồi mở lại)</string>
+			<key>page</key>
+			<string>panel</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>autoCaps</key>
+			<string>none</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>18.5</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbSpoofVer</string>
+			<key>label</key>
+			<string>Phiên bản iOS giả cho Facebook</string>
+			<key>noAutoCorrect</key>
+			<true/>
+			<key>page</key>
+			<string>panel</string>
+			<key>placeholder</key>
+			<string>18.5</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
 			<string>ccJumpBtns</string>
 			<key>label</key>
 			<string>Nút lên đầu · giữa · cuối (cạnh hàng thư mục)</string>

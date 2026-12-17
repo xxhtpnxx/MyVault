@@ -1658,6 +1658,48 @@ static BOOL MVFBScan(UIView *v, int depth) {
     return NO;
 }
 
+// Giả phiên bản iOS cho riêng app Facebook (máy jailbreak không cập nhật được → Facebook bắt "Cập nhật iPhone").
+// Chỉ đổi phiên bản dạng chữ (cái Facebook gửi lên máy chủ), KHÔNG đổi operatingSystemVersion / @available
+// để app không tưởng máy có API iOS mới rồi gọi tới (văng).
+static NSString *gFBSpoofVer, *gFBRealVer, *gFBRealU, *gFBSpoofU;
+static NSString *MVFBSpoofUA(NSString *v) {
+    if (![v isKindOfClass:NSString.class] || !gFBRealVer.length) return v;
+    NSString *o = v;
+    o = [o stringByReplacingOccurrencesOfString:[@"FBSV/" stringByAppendingString:gFBRealVer] withString:[@"FBSV/" stringByAppendingString:gFBSpoofVer]];
+    o = [o stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"OS %@ ", gFBRealU] withString:[NSString stringWithFormat:@"OS %@ ", gFBSpoofU]];
+    return o;
+}
+%group FBSpoof
+%hook UIDevice
+- (NSString *)systemVersion { return gFBSpoofVer; }
+%end
+%hook NSProcessInfo
+- (NSString *)operatingSystemVersionString { return [NSString stringWithFormat:@"Version %@ (Build 22F76)", gFBSpoofVer]; }
+%end
+%hook NSMutableURLRequest
+- (void)setValue:(NSString *)value forHTTPHeaderField:(NSString *)field {
+    if ([field caseInsensitiveCompare:@"User-Agent"] == NSOrderedSame) value = MVFBSpoofUA(value);
+    %orig(value, field);
+}
+- (void)addValue:(NSString *)value forHTTPHeaderField:(NSString *)field {
+    if ([field caseInsensitiveCompare:@"User-Agent"] == NSOrderedSame) value = MVFBSpoofUA(value);
+    %orig(value, field);
+}
+- (void)setAllHTTPHeaderFields:(NSDictionary *)d {
+    id ua = d[@"User-Agent"];
+    if (ua) { NSMutableDictionary *m = [d mutableCopy]; m[@"User-Agent"] = MVFBSpoofUA(ua); d = m; }
+    %orig(d);
+}
+%end
+%hook NSURLSessionConfiguration
+- (void)setHTTPAdditionalHeaders:(NSDictionary *)d {
+    id ua = d[@"User-Agent"];
+    if (ua) { NSMutableDictionary *m = [d mutableCopy]; m[@"User-Agent"] = MVFBSpoofUA(ua); d = m; }
+    %orig(d);
+}
+%end
+%end // FBSpoof
+
 %group FBSnack
 // Dấu hiệu vừa đăng bài: chạm nút góc trên phải (nút ĐĂNG), chạm nút có chữ Đăng/Post, hoặc trang soạn bài đóng lại
 %hook UIApplication
@@ -1791,7 +1833,24 @@ static void MVAppSetup(void) {
     %init(Keyboard);
     BOOL userApp = [main.bundlePath containsString:@"/containers/Bundle/Application/"];   // chỉ app cài từ App Store, không đụng app hệ thống / bảng Chia sẻ
     if (!isSB && userApp && MVAppWantsHiFPS()) { gMVMainCF = CFBundleGetMainBundle(); gMVMainNS = main; %init(HiFPS); }   // SpringBoard đã có sẵn 120Hz
-    if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) %init(FBSnack);
+    if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) {
+        %init(FBSnack);
+        NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
+        NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
+        if (![pr isKindOfClass:NSDictionary.class]) pr = nil;
+        id on = pr[@"fbSpoofOS"];
+        NSString *ver = [pr[@"fbSpoofVer"] isKindOfClass:NSString.class] ? [pr[@"fbSpoofVer"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
+        if (!ver.length || ![[NSScanner scannerWithString:ver] scanInt:NULL]) ver = @"18.5";
+        if (!on || [on boolValue]) {
+            NSOperatingSystemVersion r = NSProcessInfo.processInfo.operatingSystemVersion;   // không đụng UIKit lúc nạp
+            gFBRealVer = r.patchVersion ? [NSString stringWithFormat:@"%ld.%ld.%ld", (long)r.majorVersion, (long)r.minorVersion, (long)r.patchVersion]
+                                        : [NSString stringWithFormat:@"%ld.%ld", (long)r.majorVersion, (long)r.minorVersion];
+            gFBSpoofVer = ver;
+            gFBRealU = [gFBRealVer stringByReplacingOccurrencesOfString:@"." withString:@"_"];
+            gFBSpoofU = [ver stringByReplacingOccurrencesOfString:@"." withString:@"_"];
+            if (![ver isEqualToString:gFBRealVer]) %init(FBSpoof);
+        }
+    }
     // Trong app: KHÔNG đụng UIKit (ảnh, UIScreen, bàn phím…) lúc dyld đang nạp tweak — Facebook bản mới
     // nạp cấu hình UIKit ở luồng khác cùng lúc → kẹt khoá dyld, app treo ở màn khởi động rồi bị tắt (0x8BADF00D).
     // Chỉ cài hook ở đây, phần còn lại chạy khi vòng lặp chính của app đã chạy.

@@ -310,21 +310,24 @@ static void KHOpenMess(NSDictionary *c) {
 
     if (![low hasPrefix:@"http"]) { link = [@"https://" stringByAppendingString:link]; low = link.lowercaseString; }
 
-    // m.me / messenger.com: mở thẳng link -> Messenger mở ĐÚNG cuộc trò chuyện với khách
-    if ([low containsString:@"m.me/"] || [low containsString:@"messenger.com"]) { KHOpenURL(link); return; }
-
-    // facebook.com/<tên> hoặc facebook.com/profile.php?id=<id> -> đổi sang m.me/<tên|id> để vào thẳng chat Messenger chính
-    NSString *mess = KHMessengerUserFromFB(link);
-    if (mess.length) { KHOpenURL([@"https://m.me/" stringByAppendingString:mess]); return; }
-
-    BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
+    // Mọi link facebook / m.me: mở TRỰC TIẾP trong app Facebook CHÍNH (fb:// -> app chính, clone dùng scheme khác nên không giành).
+    BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"] || [low containsString:@"m.me/"] || [low containsString:@"messenger.com"];
     if (isFB) {
-        // Không rút được tên (link bài viết / nhóm / share…) -> mở trang trong FB CHÍNH
+        // m.me/<tên> -> facebook.com/<tên> để FB chính mở đúng trang cá nhân
+        NSString *user = KHMessengerUserFromFB(link);
+        NSString *target = link;
+        if (!user && ([low containsString:@"m.me/"])) {
+            NSString *u2 = [[link componentsSeparatedByString:@"m.me/"].lastObject componentsSeparatedByString:@"?"].firstObject;
+            u2 = [u2 stringByReplacingOccurrencesOfString:@"/" withString:@""];
+            if (u2.length) user = u2;
+        }
+        if (user.length) target = [@"https://www.facebook.com/" stringByAppendingString:user];
         NSCharacterSet *safe = [NSCharacterSet alphanumericCharacterSet];
-        NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:safe] ?: link;
+        NSString *enc = [target stringByAddingPercentEncodingWithAllowedCharacters:safe] ?: target;
         NSURL *u = [NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]];
         [UIApplication.sharedApplication openURL:u options:@{} completionHandler:^(BOOL ok) {
             if (ok) return;
+            // fb:// không ăn -> ép mở app FB CHÍNH theo bundle id
             id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
             SEL openApp = NSSelectorFromString(@"openApplicationWithBundleID:");
             if ([ws respondsToSelector:openApp] && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, openApp, @"com.facebook.Facebook")) return;

@@ -49,6 +49,7 @@ static BOOL gSPAdding;   // đang hiện hộp Thêm: bàn phím ẩn/hiện kh�
 static NSString *gSPKey, *gSPTitle;
 static NSMutableArray<NSString *> *gSPList;
 static __weak UIView *gSPAnchor;
+static __weak UIWindow *gSPWin;   // cửa sổ đang hiện bảng (nút mở bảng nằm trong bàn phím có thể tạm biến mất)
 static BOOL gSPSorting;
 static NSInteger gSPSel = -1;   // Sắp xếp: ô đang chọn
 static NSInteger gSPEdit = -2;  // ô nhập trong bảng: -2 không · -1 thêm câu mới · ≥0 sửa câu số i
@@ -159,16 +160,21 @@ static uint32_t MVSPNeonAt(NSUInteger i) { return kMVSPNeon[i % (sizeof(kMVSPNeo
 + (void)_build:(BOOL)animated {
     UIView *anchor = gSPAnchor;
     UIView *old = gMVSPBackdrop;
+    UIWindow *keepWin = old.window ?: gSPWin;
+    if (!anchor.window && !keepWin) { if (old) { gMVSPBackdrop = nil; [old removeFromSuperview]; } return; }
     if (old) { gMVSPBackdrop = nil; [old removeFromSuperview]; }
-    if (!anchor.window) return;
     NSArray<NSString *> *snippets = gSPList;
     NSString *title = gSPTitle;
     BOOL sorting = gSPSorting;
     NSInteger btnStyle = [MVSPPref(@"snipButtonsStyle") integerValue];   // 0 icon giữa tiêu đề · 1 hàng nút có chữ
 
-    UIWindow *win = [self _hostWindowFor:anchor];
+    static CGFloat gSPKbTop = 0;
+    UIWindow *win = anchor.window ? [self _hostWindowFor:anchor] : keepWin;
     id<UICoordinateSpace> scr = win.screen.coordinateSpace ?: UIScreen.mainScreen.coordinateSpace;
-    CGFloat kbTop = [win convertPoint:CGPointMake(0, [self _keyboardTopFor:anchor space:scr]) fromCoordinateSpace:scr].y;
+    CGFloat kbTop = anchor.window ? [win convertPoint:CGPointMake(0, [self _keyboardTopFor:anchor space:scr]) fromCoordinateSpace:scr].y : gSPKbTop;
+    if (kbTop < 100) kbTop = gSPKbTop > 100 ? gSPKbTop : win.bounds.size.height * 0.55;
+    gSPKbTop = kbTop;
+    gSPWin = win;
 
     // nền mờ chỉ phủ phía trên bàn phím: chạm thanh nút / bàn phím (L.Sử, Thích…) không đóng bảng
     UIControl *back = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, win.bounds.size.width, MAX(0, kbTop))];
@@ -646,8 +652,6 @@ static uint32_t MVSPNeonAt(NSUInteger i) { return kMVSPNeon[i % (sizeof(kMVSPNeo
 // nếu bàn phím vẫn gõ vào ô cũ (app giữ ô) thì gắn thẳng bàn phím vào ô này
 + (void)_focusEditor:(UITextView *)tv {
     if (!tv) return;
-    UIResponder *prev = gSPPrevResponder;
-    if (prev && prev != tv && ![gSPEditViews containsObject:(id)prev] && prev.isFirstResponder) [prev resignFirstResponder];
     [tv becomeFirstResponder];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (gSPEditView != tv || !tv.window) return;

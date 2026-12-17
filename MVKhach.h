@@ -8,6 +8,8 @@
 + (NSArray<NSMutableDictionary *> *)book;
 + (void)saveBook:(NSArray<NSDictionary *> *)book;
 + (NSDictionary *)parseNeed:(NSString *)chat;
++ (NSDictionary *)customerForPhone:(NSString *)phone;    // khách có SĐT này (nil nếu chưa có)
++ (BOOL)addQuickPhone:(NSString *)phone note:(NSString *)note;  // lưu nhanh số lạ; NO nếu đã có
 + (NSDictionary *)summary;                    // {active, paused, done, views (sắp tới), listings}  // đọc nhu cầu từ đoạn chat (khu, giá, m², tầng, loại, SĐT)
 @end
 

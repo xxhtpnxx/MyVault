@@ -643,10 +643,9 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && x.text.length; });
         NSArray *ph = t ? [MVStore phoneNumbersInText:t.text] : nil;
         if (!ph.count) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; [MVToast showMessage:@"Tin mới nhất không có SĐT"]; return; }
-        if (ph.count == 1) { [MVPhonePicker dial:ph.firstObject]; return; }
         UIView *host = b.window ?: b.superview;
         if (!host) { [MVPhonePicker dial:ph.firstObject]; return; }
-        NSString *head = [NSString stringWithFormat:@"Tin mới nhất: \"%@\"", MVDockHead(t)];
+        NSString *head = [NSString stringWithFormat:@"Tin mới nhất: “%@”", MVDockHead(t)];
         [MVPhonePicker showPhones:ph header:head inView:host anchor:[b convertRect:b.bounds toView:host] preferAbove:YES];
         return;
     }

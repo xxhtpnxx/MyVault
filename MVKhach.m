@@ -829,6 +829,27 @@ static CGFloat KHAlertHeight(NSDictionary *a, CGFloat w) {
 
 #pragma mark - Sửa / thêm khách
 
+static NSMutableDictionary *KHNewCustomer(void);
+
+@implementation MVKhach (Quick)
++ (NSDictionary *)customerForPhone:(NSString *)phone {
+    if (!phone.length) return nil;
+    for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
+    return nil;
+}
++ (BOOL)addQuickPhone:(NSString *)phone note:(NSString *)note {
+    if (!phone.length || [self customerForPhone:phone]) return NO;
+    NSMutableDictionary *c = KHNewCustomer();
+    c[@"name"] = phone;
+    c[@"phone"] = phone;
+    if (note.length) c[@"note"] = note;
+    NSMutableArray *b = [[self book] mutableCopy] ?: [NSMutableArray array];
+    [b insertObject:c atIndex:0];
+    [self saveBook:b];
+    return YES;
+}
+@end
+
 @interface MVKhachEditController : UITableViewController <UITextViewDelegate>
 @property (nonatomic, strong) NSMutableDictionary *c;
 @property (nonatomic, copy) void (^onSave)(NSMutableDictionary *c);
@@ -839,6 +860,7 @@ static CGFloat KHAlertHeight(NSDictionary *a, CGFloat w) {
     UILabel *_live;
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
 
 static NSMutableDictionary *KHNewCustomer(void) {
     return [@{ @"id": NSUUID.UUID.UUIDString, @"areas": @[], @"status": @0, @"src": @0, @"created": @(KHNow()),

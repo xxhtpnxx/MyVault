@@ -112,7 +112,7 @@
     if (!self.text) { [MVToast showMessage:@"Chưa gán script cho nút này"]; return; }
     NSString *title = self.mode == 0 ? @"Thêm phố / khu vực" : (self.mode == 1 ? @"Thêm chung cư" : @"Thêm cụm nổi bật");
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = self.mode == 0 ? @"Tên phố (vd Yên Bình)" : (self.mode == 1 ? @"Tên chung cư (vd The K Park)" : @"Cụm hiện trên tiêu đề (vd Có PCCC)"); f.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = self.mode == 0 ? @"Tên phố, nhiều tên cách nhau dấu phẩy" : (self.mode == 1 ? @"Tên chung cư, nhiều tên cách nhau dấu phẩy" : @"Cụm hiện trên tiêu đề (vd Có PCCC)"); f.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
     if (self.mode == 1) [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Khu vực trên tiêu đề (vd Mỗ Lao)"; f.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
     if (self.mode == 2) [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Chữ để nhận (vd pccc, phong chay)"; }];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
@@ -142,10 +142,26 @@
         [self _reload];
         return;
     }
-    NSString *r = [MVScriptRunner text:nt addKey:name dict:[self _dict] cc:[self _cc]];
-    if (!r) { [MVToast showMessage:[name stringByAppendingString:@" đã có trong danh sách"]]; return; }
-    if (self.mode == 1 && second.length) r = [MVScriptRunner text:r setTitleArea:second forKey:name];
-    [self _save:r note:[@"Đã thêm: " stringByAppendingString:name]];
+    // nhiều tên cùng lúc, cách nhau bằng dấu phẩy; CC dùng chung 1 khu vực
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *p in [name componentsSeparatedByString:@","]) {
+        NSString *s = [p stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (s.length) [names addObject:s];
+    }
+    if (!names.count) return;
+    NSString *r = nt;
+    NSUInteger ok = 0, dup = 0;
+    for (NSString *one in names) {
+        NSString *nx = [MVScriptRunner text:r addKey:one dict:[self _dict] cc:[self _cc]];
+        if (!nx) { dup++; continue; }
+        r = nx;
+        if (self.mode == 1 && second.length) r = [MVScriptRunner text:r setTitleArea:second forKey:one];
+        ok++;
+    }
+    if (!ok) { [MVToast showMessage:@"Các tên này đã có trong danh sách"]; return; }
+    NSString *note = names.count > 1 ? [NSString stringWithFormat:@"Đã thêm %lu mục%@", (unsigned long)ok, dup ? [NSString stringWithFormat:@" · bỏ qua %lu trùng", (unsigned long)dup] : @""]
+                                     : [@"Đã thêm: " stringByAppendingString:names.firstObject];
+    [self _save:r note:note];
 }
 
 - (void)_save:(NSString *)newText note:(NSString *)note {

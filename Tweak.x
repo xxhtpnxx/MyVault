@@ -974,26 +974,32 @@ static id MVCallID(id obj, NSString *sel) {
     if (![obj respondsToSelector:s]) return nil;
     return ((id (*)(id, SEL))objc_msgSend)(obj, s);
 }
-static NSURL *MVWebClipURLOfIcon(id icon) {
-    id wc = MVCallID(icon, @"webClip");
-    if (!wc) return nil;
-    for (NSString *sel in @[ @"pageURL", @"URL", @"url", @"applicationURL" ]) {
-        id u = MVCallID(wc, sel);
-        if ([u isKindOfClass:NSURL.class]) return u;
-        if ([u isKindOfClass:NSString.class]) return [NSURL URLWithString:u];
+// Gom mọi chuỗi có thể nhận ra web clip của mình (URL web clip + các mã định danh) rồi dò "copyhtpn"
+static BOOL MVIconIsOurs(id icon) {
+    if (!icon) return NO;
+    NSMutableArray<NSString *> *cands = [NSMutableArray array];
+    for (NSString *wsel in @[ @"webClip", @"_webClip", @"leafWebClip" ]) {
+        id wc = MVCallID(icon, wsel);
+        if (!wc) continue;
+        for (NSString *usel in @[ @"pageURL", @"URL", @"url", @"applicationURL" ]) {
+            id u = MVCallID(wc, usel);
+            if ([u isKindOfClass:NSURL.class]) [cands addObject:[(NSURL *)u absoluteString]];
+            else if ([u isKindOfClass:NSString.class]) [cands addObject:u];
+        }
+        id ident = MVCallID(wc, @"identifier");
+        if ([ident isKindOfClass:NSString.class]) [cands addObject:ident];
     }
-    return nil;
-}
-static BOOL MVHandleIconTap(id iconView) {
-    id icon = MVCallID(iconView, @"icon");
-    NSURL *u = MVWebClipURLOfIcon(icon);
-    if ([u.scheme.lowercaseString isEqualToString:@"copyhtpn"]) return MVSBHandleScheme(u);
-    // Dự phòng: nhận icon qua mã định danh (web clip của mình)
-    for (NSString *sel in @[ @"nodeIdentifier", @"leafIdentifier", @"applicationBundleIdentifier", @"webClipIdentifier" ]) {
+    for (NSString *sel in @[ @"nodeIdentifier", @"leafIdentifier", @"applicationBundleIdentifier", @"webClipIdentifier", @"identifier", @"displayName" ]) {
         id v = MVCallID(icon, sel);
-        if ([v isKindOfClass:NSString.class] && [[v lowercaseString] containsString:@"com.htpn.copyhtpn.khach"])
-            return MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]);
+        if ([v isKindOfClass:NSString.class]) [cands addObject:v];
     }
+    for (NSString *c in cands)
+        if ([c.lowercaseString containsString:@"copyhtpn"]) return YES;
+    return NO;
+}
+static BOOL MVHandleIconTap(id iconOrView) {
+    id icon = MVCallID(iconOrView, @"icon") ?: iconOrView;   // SBIconController truyền iconView; SBIcon là chính nó
+    if (MVIconIsOurs(icon)) return MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]);
     return NO;
 }
 %hook SBIconController
@@ -1001,6 +1007,17 @@ static BOOL MVHandleIconTap(id iconView) {
 %end
 %hook SBIconView
 - (void)iconTapped:(id)gr { if (MVHandleIconTap(self)) return; %orig; }
+%end
+// Tầng gốc: mọi icon khi được kích hoạt đều qua SBIcon launch — chắc ăn nhất
+%hook SBIcon
+- (void)launchFromLocation:(NSInteger)loc context:(id)ctx {
+    if (MVIconIsOurs(self)) { MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]); return; }
+    %orig;
+}
+- (void)launchFromLocation:(NSInteger)loc {
+    if (MVIconIsOurs(self)) { MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]); return; }
+    %orig;
+}
 %end
 
 %end // SB

@@ -1,4 +1,5 @@
 #import "MVKhach.h"
+#import <objc/message.h>
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVKho.h"
@@ -291,12 +292,17 @@ static void KHOpenMess(NSDictionary *c) {
 
     BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"m.me/"] || [low containsString:@"messenger.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
     if (isFB) {
-        NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet] ?: link;
-        NSString *deep = [@"fb://facewebmodal/f?href=" stringByAppendingString:enc];
-        NSURL *u = [NSURL URLWithString:deep];
-        // Mở bằng FB chính; nếu máy không có fb:// (chưa cài FB chính) thì mới dùng link gốc
+        // Mã hoá chặt (chỉ giữ chữ-số) để href không vỡ khi FB chính phân tích
+        NSCharacterSet *safe = [NSCharacterSet alphanumericCharacterSet];
+        NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:safe] ?: link;
+        NSURL *u = [NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]];
         [UIApplication.sharedApplication openURL:u options:@{} completionHandler:^(BOOL ok) {
-            if (!ok) KHOpenURL(link);
+            if (ok) return;
+            // fb:// không ăn -> ép mở app FB CHÍNH theo bundle id (không để clone com.facebook.Facebooky giành)
+            id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
+            SEL openApp = NSSelectorFromString(@"openApplicationWithBundleID:");
+            if ([ws respondsToSelector:openApp] && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, openApp, @"com.facebook.Facebook")) return;
+            KHOpenURL(link);
         }];
         return;
     }

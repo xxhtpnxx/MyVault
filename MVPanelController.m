@@ -1,6 +1,7 @@
 #import "MVPanelController+Private.h"
 #import "MVPhotoEnhance.h"
 #import "MVScriptArea.h"
+#import "MVKhach.h"
 #import "MVHopDong.h"
 
 // Two tabs:
@@ -11,6 +12,7 @@
 static NSInteger    gLastTab = kTabHistory;
 NSString    *gLastFolderID = nil;
 static NSInteger    gForceTab = -1;      // nút L.Sử / Thích / Kho vừa bấm: tab bắt buộc khi bảng hiện
+static CFAbsoluteTime gOpenKhachAt = 0;  // icon màn hình chính copyhtpn://khach: mở bảng xong nhảy vào Sổ khách
 static NSString    *gForceFolder;
 static CFAbsoluteTime gForceAt;
 static MVFilterKind gHistoryKind = MVFilterAll;
@@ -1055,6 +1057,8 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
     [self _applyRequestedTab:tab folderName:name];
 }
 
++ (void)requestOpenKhach { gOpenKhachAt = CFAbsoluteTimeGetCurrent(); }
+
 + (void)_applyRequestedTab:(NSInteger)tab folderName:(NSString *)name {
     MVStore *st = [MVStore shared];
     MVFolder *kho = nil;
@@ -1099,6 +1103,11 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
         NSInteger t = gForceTab; gForceTab = -1;
         [MVPanelController _applyRequestedTab:t folderName:gForceFolder];
         [self _openTabNow];
+    }
+    if (gOpenKhachAt > 0 && CFAbsoluteTimeGetCurrent() - gOpenKhachAt < 6) {   // icon màn hình chính: nhảy vào Sổ khách
+        gOpenKhachAt = 0;
+        if (![self.navigationController.topViewController isKindOfClass:MVKhachController.class])
+            dispatch_async(dispatch_get_main_queue(), ^{ [self _showKhach]; });
     }
     if (gStartSearch) {
         gStartSearch = NO;

@@ -846,6 +846,65 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
 
 %group SB
 
+// ======================================================================
+// Icon màn hình chính "Sổ khách": WebClip mở copyhtpn://khach
+// ======================================================================
+
+// Xử lý scheme copyhtpn:// ngay trong SpringBoard (mở bảng SB rồi nhảy vào Sổ khách)
+static BOOL MVSBHandleScheme(NSURL *url) {
+    if (![url.scheme.lowercaseString isEqualToString:@"copyhtpn"]) return NO;
+    NSString *host = (url.host ?: [url.resourceSpecifier stringByReplacingOccurrencesOfString:@"//" withString:@""]).lowercaseString;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([host hasPrefix:@"khach"] || [host hasPrefix:@"sokhach"]) {
+            [MVPanelController requestOpenKhach];
+            [[MVBubbleWindow shared] showPanelPasting:NO];
+        } else {
+            NSInteger tab = [host isEqualToString:@"kho"] ? 2 : ([host hasPrefix:@"yt"] || [host hasPrefix:@"fav"] || [host hasPrefix:@"yeu"]) ? 1 : 0;
+            [MVPanelController requestOpenTab:tab folderName:nil];
+            [[MVBubbleWindow shared] showPanelPasting:NO];
+        }
+    });
+    return YES;
+}
+
+// Vẽ icon (nền xanh bo góc + hình 2 người), kích thước 180
+static UIImage *MVKhachIconImage(void) {
+    CGFloat d = 180;
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(d, d)];
+    return [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        UIBezierPath *bg = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, d, d) cornerRadius:d * 0.22];
+        [[UIColor colorWithRed:0.36 green:0.79 blue:0.65 alpha:1] setFill];
+        [bg fill];
+        UIImage *g = [UIImage systemImageNamed:@"person.2.fill"];
+        if (g) {
+            g = [g imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+            CGFloat gw = d * 0.56, gh = gw * g.size.height / MAX(g.size.width, 1);
+            [g drawInRect:CGRectMake((d - gw) / 2, (d - gh) / 2, gw, gh)];
+        }
+    }];
+}
+
+static void MVEnsureKhachWebClip(void) {
+    NSString *dir = @"/var/mobile/Library/WebClips/com.htpn.copyhtpn.khach.webclip";
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *plist = [dir stringByAppendingPathComponent:@"Info.plist"];
+    NSString *icon  = [dir stringByAppendingPathComponent:@"icon.png"];
+    BOOL had = [fm fileExistsAtPath:plist];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSDictionary *info = @{ @"Title": @"Sổ khách",
+                            @"URL": @"copyhtpn://khach",
+                            @"IconIsScreenShotBased": @NO,
+                            @"IconIsPrecomposed": @YES,
+                            @"RemovalDisallowed": @NO,
+                            @"FullScreen": @NO };
+    [info writeToFile:plist atomically:YES];
+    if (![fm fileExistsAtPath:icon]) {
+        NSData *png = UIImagePNGRepresentation(MVKhachIconImage());
+        if (png) [png writeToFile:icon atomically:YES];
+    }
+    if (!had) [MVStore log:@"Đã tạo icon màn hình chính Sổ khách (respring để hiện)"];
+}
+
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
@@ -880,7 +939,30 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
         MVLoadPrefs();
         // trial may run out while SpringBoard keeps running
         [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); }];
+        MVEnsureKhachWebClip();   // icon màn hình chính cho Sổ khách
     });
+}
+
+// Bắt khi bấm icon WebClip copyhtpn://khach (SpringBoard mở URL cho web clip)
+- (void)openURL:(NSURL *)url options:(NSDictionary *)options completionHandler:(void (^)(BOOL))completion {
+    if (MVSBHandleScheme(url)) { if (completion) completion(YES); return; }
+    %orig;
+}
+- (BOOL)openURL:(NSURL *)url {
+    if (MVSBHandleScheme(url)) return YES;
+    return %orig;
+}
+- (void)applicationOpenURL:(NSURL *)url {
+    if (MVSBHandleScheme(url)) return;
+    %orig;
+}
+%end
+
+// Lưới an toàn: bắt ở tầng mở ứng dụng của FrontBoard (scheme lạ đi qua đây)
+%hook FBSOpenApplicationService
+- (void)openURL:(NSURL *)url withOptions:(id)opts completion:(id)completion {
+    if (MVSBHandleScheme(url)) return;
+    %orig;
 }
 %end
 
@@ -1165,6 +1247,13 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     NSRange sl = [cmd rangeOfString:@"/"];
     if (sl.location != NSNotFound) { head = [cmd substringToIndex:sl.location]; folder = [cmd substringFromIndex:sl.location + 1]; }
     head = head.lowercaseString;
+    if ([head isEqualToString:@"khach"] || [head isEqualToString:@"sokhach"]) {   // copyhtpn://khach -> mở Sổ khách
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [MVPanelController requestOpenKhach];
+            [[MVKeyboardTarget shared] _openPanel];
+        });
+        return YES;
+    }
     NSInteger tab = [head isEqualToString:@"kho"] ? 2 : ([head isEqualToString:@"yt"] || [head hasPrefix:@"fav"] || [head hasPrefix:@"yeu"]) ? 1 : 0;
     dispatch_async(dispatch_get_main_queue(), ^{
         [MVPanelController requestOpenTab:tab folderName:folder.length ? folder : nil];

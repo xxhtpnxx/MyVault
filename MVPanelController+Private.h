@@ -327,6 +327,7 @@ extern CGPoint gMVListTouch;   // chỗ chạm cuối vào danh sách (vùng dá
 - (void)_compactStyleTabs;
 - (UIView *)_compactPinsRow;
 - (void)_compactJump:(UIButton *)b;
+- (void)_compactScrollTop:(BOOL)animated;
 - (void)_compactStyleJump;
 - (void)_compactSearchTapped;
 - (void)_compactPickFolder:(MVFolder *)f;

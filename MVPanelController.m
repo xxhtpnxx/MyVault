@@ -879,6 +879,10 @@ void MVRememberPicked(MVPanelController *pc, NSString *uid) {
     if ([key isEqualToString:gShownKey]) return;                // vẫn ở chỗ cũ: giữ nguyên vị trí cuộn
     gShownKey = key;
     if (_searchMode || _searchBar.text.length) return;
+    if (![self _isFavorites]) {                                   // Lịch sử: mở là lên tin mới nhất
+        dispatch_async(dispatch_get_main_queue(), ^{ [self _compactScrollTop:NO]; });
+        return;
+    }
     NSString *uid = MVLastPicked()[key];
     if (!uid) return;
     NSUInteger k = [_data indexOfObjectPassingTest:^BOOL(MVItem *i, NSUInteger idx, BOOL *stop) { return [i.uid isEqualToString:uid]; }];

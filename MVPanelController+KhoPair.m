@@ -96,7 +96,10 @@ static NSMutableDictionary<NSString *, NSValue *> *gTabScroll;
     [self _applyMode];
     [self _updateTabButtons];
     NSValue *saved = gTabScroll[[self _tabScrollKey]];
-    if (saved) {
+    if (t == 0) {                                   // Lịch sử: luôn lên tin mới nhất
+        __weak typeof(self) ws = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [ws _compactScrollTop:NO]; });
+    } else if (saved) {
         __weak typeof(self) ws = self;
         void (^restore)(void) = ^{
             typeof(self) s = ws;

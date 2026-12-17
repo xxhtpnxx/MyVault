@@ -379,6 +379,23 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     }
 }
 
+// lên hẳn đầu danh sách: chiều cao ô ước lượng làm lần cuộn đầu dừng sớm (sót 1–2 tin) → đặt lại vài lần khi ô đã đo xong
+- (void)_compactScrollTop:(BOOL)animated {
+    UITableView *tv = _list;
+    if (!tv) return;
+    void (^top)(BOOL) = ^(BOOL anim) {
+        if (tv.isDragging || tv.isDecelerating) return;
+        CGFloat y = -tv.adjustedContentInset.top;
+        if (!anim && fabs(tv.contentOffset.y - y) < 0.5) return;
+        [tv setContentOffset:CGPointMake(tv.contentOffset.x, y) animated:anim];
+    };
+    if (animated && [tv numberOfSections] && [tv numberOfRowsInSection:0]) {
+        [tv scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0] atScrollPosition:UITableViewScrollPositionTop animated:YES];
+    } else top(animated);
+    for (NSNumber *d in @[ @0.35, @0.6, @0.9 ])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [tv layoutIfNeeded]; top(NO); });
+}
+
 // ⤒ tin đầu · ½ tin giữa · ⤓ tin cuối
 - (void)_compactJump:(UIButton *)b {
     UITableView *tv = _list;
@@ -390,7 +407,7 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
     }
     if (!all.count) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    if (b.tag == 0) { [tv setContentOffset:CGPointMake(0, -tv.adjustedContentInset.top) animated:YES]; return; }
+    if (b.tag == 0) { [self _compactScrollTop:YES]; return; }
     if (b.tag == 2) { [tv scrollToRowAtIndexPath:all.lastObject atScrollPosition:UITableViewScrollPositionBottom animated:YES]; return; }
     // giữa: hàng ở giữa của mục có nhiều tin nhất
     NSInteger best = 0, bestN = 0;

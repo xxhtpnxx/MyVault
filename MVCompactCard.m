@@ -1765,7 +1765,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
     // 📞 gọi: chỉ tin có SĐT
     _phones = (gMVCallBtn && mode == 0 && hasText) ? [MVStore phoneNumbersInText:text.text] : nil;
     _call.hidden = _phones.count == 0;
-    MVCCTint(_call, MVColorIconCheck);
+    MVCCTint(_call, MVColorMoveBtn);                       // cùng màu ▲ 👁 ▼
     [_call setImage:MVCCSym(@"phone.fill", _ic * 0.5, UIImageSymbolWeightBold) forState:UIControlStateNormal];
     _call.layer.borderWidth = gMVBorderW; _call.layer.cornerRadius = gMVRadius;
     noBorder(@[ _call ], MVBorderMove);

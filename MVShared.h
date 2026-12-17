@@ -540,7 +540,8 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Câu mẫu 3 (riêng của chân bàn phím)", @"ellipsis.bubble.fill", @"snip3"],
              @[@"Câu mẫu 4 (riêng của chân bàn phím)", @"quote.bubble.fill", @"snip4"],
              @[@"Mở thư mục CHUNG CƯ", @"building.2.fill", @"fcc"],
-             @[@"Mở thư mục NGUYÊN CĂN", @"house.fill", @"fnc"]];   // > 31 loại: bit thứ 6 của từng ô nằm ở dockorder2 << 22 (MVDecodeDockAll)
+             @[@"Mở thư mục NGUYÊN CĂN", @"house.fill", @"fnc"],
+             @[@"Gọi SĐT trong tin chữ mới nhất (2 số trở lên thì chọn)", @"phone.arrow.up.right", @"call"]];   // > 31 loại: bit thứ 6 của từng ô nằm ở dockorder2 << 22 (MVDecodeDockAll)
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20

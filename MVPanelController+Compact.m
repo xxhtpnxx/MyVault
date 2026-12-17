@@ -1,5 +1,6 @@
 // Giao diện gọn: thư mục trên thanh tiêu đề (chạm = mở cây thư mục), tab + tìm kiếm 1 hàng,
 // 3 thư mục ⭐ hay dùng + thư mục con 1 hàng, thẻ tin gọn chọn riêng ảnh. Màu theo "Màu riêng".
+#import "MVPhonePicker.h"
 #import "MVPhotoEnhance.h"
 #import "MVToast.h"
 #import "MVPanelController+Private.h"
@@ -1291,23 +1292,14 @@ static NSString *MVDayTitle(NSDate *d) {
 
 - (void)_compactCall:(NSArray<NSString *> *)phones from:(UIView *)src {
     if (!phones.count) return;
-    __weak typeof(self) ws = self;
-    void (^dial)(NSString *) = ^(NSString *p) {
-        NSURL *u = [NSURL URLWithString:[@"tel:" stringByAppendingString:p]];
-        if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
-        [ws _close];
-    };
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    if (phones.count == 1) { dial(phones.firstObject); return; }
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Gọi số nào?" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *p in phones) {
-        NSString *pretty = p.length == 10 ? [NSString stringWithFormat:@"%@ %@ %@", [p substringToIndex:4], [p substringWithRange:NSMakeRange(4, 3)], [p substringFromIndex:7]] : p;
-        [a addAction:[UIAlertAction actionWithTitle:[@"📞  " stringByAppendingString:pretty] style:UIAlertActionStyleDefault handler:^(id _) { dial(p); }]];
-    }
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    a.popoverPresentationController.sourceView = src ?: self.view;
-    a.popoverPresentationController.sourceRect = (src ?: self.view).bounds;
-    [self presentViewController:a animated:YES completion:nil];
+    // không tắt bảng: ô chọn số nổi ngay trong bảng (1 số cũng hiện để chọn Gọi / Chép)
+    UIView *host = self.view;
+    UIView *card = src;
+    while (card && ![card isKindOfClass:UITableViewCell.class]) card = card.superview;
+    CGRect r = [(src ?: host) convertRect:(src ?: host).bounds toView:host];
+    if (card) { CGRect c = [card convertRect:card.bounds toView:host]; r = CGRectMake(CGRectGetMinX(c), CGRectGetMinY(r), CGRectGetWidth(c) - 8, CGRectGetHeight(r)); }
+    [MVPhonePicker showPhones:phones header:nil inView:host anchor:r preferAbove:NO];
 }
 
 #pragma mark - Vùng chạm để dán

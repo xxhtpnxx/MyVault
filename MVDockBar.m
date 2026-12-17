@@ -1,5 +1,6 @@
 #import "MVDockBar.h"
 #import "MVToast.h"
+#import "MVPhonePicker.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVStore.h"
@@ -64,7 +65,7 @@ static UIColor *MVDockColor(NSString *a, UIColor *tint) {
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
                    @"snip": @0x97C459, @"snip2": @0x97C459, @"snip3": @0x97C459, @"snip4": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
-                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB, @"fcc": @0x64D2FF, @"fnc": @0xFF9F0A };
+                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB, @"fcc": @0x64D2FF, @"fnc": @0xFF9F0A, @"call": @0x7CF2B0 };
     NSNumber *n = c[a];
     return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
 }
@@ -75,7 +76,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"snip2": @"Mẫu 2", @"snip3": @"Mẫu 3", @"snip4": @"Mẫu 4", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC", @"call": @"Gọi" };
     return d[a] ?: @"";
 }
 
@@ -637,6 +638,18 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
     if ([a isEqualToString:@"emoji"]) { MVDockEmoji(); return; }
     if ([a isEqualToString:@"again"]) { (void)app; if (![MVSnipPopup editorAction:@"paste"]) MVSmartPaste(nil); return; }
     if ([a isEqualToString:@"myphone"]) { [MVKeyBar insertText:MVDockMyPhone()]; return; }
+    if ([a isEqualToString:@"call"]) {      // gọi SĐT trong tin chữ mới nhất ở Lịch sử
+        if (!MVDockStore()) { [MVKeyBar performAction:@"ls"]; return; }
+        MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && x.text.length; });
+        NSArray *ph = t ? [MVStore phoneNumbersInText:t.text] : nil;
+        if (!ph.count) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; [MVToast showMessage:@"Tin mới nhất không có SĐT"]; return; }
+        if (ph.count == 1) { [MVPhonePicker dial:ph.firstObject]; return; }
+        UIView *host = b.window ?: b.superview;
+        if (!host) { [MVPhonePicker dial:ph.firstObject]; return; }
+        NSString *head = [NSString stringWithFormat:@"Tin mới nhất: \"%@\"", MVDockHead(t)];
+        [MVPhonePicker showPhones:ph header:head inView:host anchor:[b convertRect:b.bounds toView:host] preferAbove:YES];
+        return;
+    }
     if ([a isEqualToString:@"newline"]) { [MVKeyBar insertText:@"\n"]; return; }
     if ([a isEqualToString:@"scr"]) { [MVKeyBar runScriptAuto]; return; }
     if ([a isEqualToString:@"search"]) {

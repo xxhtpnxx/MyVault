@@ -1638,6 +1638,12 @@ static void MVFBSweep(void) {
             BOOL hit = MVFBMatch(txt) || (shape && xb && (recent || MVFBIsCloseLabel(xb.accessibilityLabel) || txt.length == 0 || [txt rangeOfString:@"duy" options:NSCaseInsensitiveSearch].location != NSNotFound));
             if (dump && dump.length < 6000) [dump appendString:MVFBDescribe(v, 0, 3)];
             if (!hit) continue;
+            // Bỏ qua các bảng Facebook đang mở (Thêm nhóm, Chia sẻ lên…): không chạm X / ẩn gì trong đó,
+            // nếu không sẽ làm hỏng thao tác tick nhóm của người dùng.
+            UIViewController *ownerVC = nil;
+            for (UIResponder *rr = v; rr; rr = rr.nextResponder)
+                if ([rr isKindOfClass:UIViewController.class]) { ownerVC = (UIViewController *)rr; break; }
+            if (ownerVC && (ownerVC.presentingViewController || ownerVC.navigationController.presentingViewController)) continue;
             UIView *x = xb ?: MVFBFindClose(v);
             MVFBActivate(x);
             __weak UIView *wv = v;

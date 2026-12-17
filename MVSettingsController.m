@@ -8,12 +8,13 @@
 #import "MVCompactPreview.h"
 #import "MVCopyVaultUI.h"
 #import "MVScriptRunner.h"
+#import "MVScriptArea.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Buttons of the Settings app that also work here (the rest are skipped)
 static NSSet<NSString *> *MVKnownActions(void) {
     return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
-                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"clearDebugLog:", @"importScript:", @"manageScripts:",
+                                 @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"clearDebugLog:", @"importScript:", @"manageScripts:", @"editAreas:",
                                  @"clearHistory:", @"contactAuthor:"]];
 }
 // Read-only rows: getter → preference holding the value
@@ -734,6 +735,11 @@ static NSString *MVSliderText(double v) {
     MVStore *store = [MVStore shared];
     __weak typeof(self) ws = self;
 
+    if ([a isEqualToString:@"editAreas:"]) {                              // sửa nhanh khu vực / chung cư / cụm nổi bật
+        MVScriptAreaController *vc = [MVScriptAreaController new];
+        if (self.navigationController) [self.navigationController pushViewController:vc animated:YES];
+        return;
+    }
     if ([a isEqualToString:@"manageScripts:"]) {                          // Script đã thêm · nút CC / NC · xoá
         NSArray<NSString *> *list = [MVScriptRunner availableScripts];
         NSString *ccS = [MVScriptRunner buttonScript:YES], *ncS = [MVScriptRunner buttonScript:NO];

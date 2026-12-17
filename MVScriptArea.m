@@ -58,7 +58,7 @@
     NSString *name = self.keys[ip.row];
     c.textLabel.text = name;
     if (self.mode == 1) c.detailTextLabel.text = [MVScriptRunner titleAreaFor:name inText:self.text] ?: @"Hà Đông";
-    c.detailTextLabel.textColor = MVHex(0x85B7EB);
+    c.detailTextLabel.textColor = [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1];
     c.selectionStyle = UITableViewCellSelectionStyleNone;
     return c;
 }

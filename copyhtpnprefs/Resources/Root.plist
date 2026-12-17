@@ -5739,6 +5739,16 @@
 			<string>tools</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>editAreas:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>🗺 Khu vực NC · Chung cư CC · Nổi bật…</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>

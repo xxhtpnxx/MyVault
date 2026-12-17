@@ -840,6 +840,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
                 notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, bid].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyCmd]) {
             [MVSnapshot processCommands];
+        } else if ([n isEqualToString:@kMVNotifyOpenKhachSB]) {   // icon màn hình chính: mở bảng + Sổ khách
+            [MVPanelController requestOpenKhach];
+            [[MVBubbleWindow shared] showPanelPasting:NO];
         }
     });
 }
@@ -1301,11 +1304,13 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     NSRange sl = [cmd rangeOfString:@"/"];
     if (sl.location != NSNotFound) { head = [cmd substringToIndex:sl.location]; folder = [cmd substringFromIndex:sl.location + 1]; }
     head = head.lowercaseString;
-    if ([head isEqualToString:@"khach"] || [head isEqualToString:@"sokhach"]) {   // copyhtpn://khach -> mở Sổ khách
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [MVPanelController requestOpenKhach];
-            [[MVKeyboardTarget shared] _openPanel];
-        });
+    if ([head isEqualToString:@"khach"] || [head isEqualToString:@"sokhach"]) {   // copyhtpn://khach (icon màn hình chính)
+        NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+        if ([bid isEqualToString:@"com.apple.springboard"]) {   // chính SpringBoard: mở bảng tại chỗ
+            dispatch_async(dispatch_get_main_queue(), ^{ [MVPanelController requestOpenKhach]; [[MVBubbleWindow shared] showPanelPasting:NO]; });
+        } else {                                                 // trong app (kể cả Safari): báo SB mở
+            notify_post(kMVNotifyOpenKhachSB);
+        }
         return YES;
     }
     NSInteger tab = [head isEqualToString:@"kho"] ? 2 : ([head isEqualToString:@"yt"] || [head hasPrefix:@"fav"] || [head hasPrefix:@"yeu"]) ? 1 : 0;
@@ -1392,6 +1397,30 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     %orig;
 }
 - (BOOL)openURL:(NSURL *)url {
+    if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) return YES;
+    return %orig;
+}
+%end
+
+// Web clip nạp copyhtpn:// vào WebView của Safari như một trang -> bắt ngay tại đây (chắc nhất cho web clip)
+%hook WKWebView
+- (id)loadRequest:(NSURLRequest *)request {
+    if ([request.URL.scheme.lowercaseString isEqualToString:@"copyhtpn"]) { MVHandleOpenCommand(request.URL.absoluteString); return nil; }
+    return %orig;
+}
+%end
+
+// Safari mở web clip copyhtpn:// -> thường đi qua LaunchServices, bắt luôn ở đây
+%hook LSApplicationWorkspace
+- (BOOL)openURL:(NSURL *)url {
+    if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) return YES;
+    return %orig;
+}
+- (BOOL)openURL:(NSURL *)url withOptions:(NSDictionary *)options {
+    if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) return YES;
+    return %orig;
+}
+- (BOOL)openSensitiveURL:(NSURL *)url withOptions:(NSDictionary *)options {
     if ([url.scheme.lowercaseString isEqualToString:@"copyhtpn"] && MVHandleOpenCommand(url.absoluteString)) return YES;
     return %orig;
 }
@@ -2126,6 +2155,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyClosed), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenInApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKhachSB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

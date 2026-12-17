@@ -8,6 +8,7 @@
 #define kMVNotifyPrefs      "com.htpn.copyhtpn/prefs"    // Settings changed      (Settings -> SpringBoard)
 #define kMVNotifyClear      "com.htpn.copyhtpn/clear"    // Clear history button  (Settings -> SpringBoard)
 #define kMVNotifyOpenKB     "com.htpn.copyhtpn/open-kb"  // Keyboard button tap   (App -> SpringBoard)
+#define kMVNotifyOpenKhachSB "com.htpn.copyhtpn/open-khach-sb" // icon copyhtpn://khach bắt trong app -> SB mở Sổ khách
 #define kMVNotifyPaste      "com.htpn.copyhtpn/paste"    // Item picked, paste it (SpringBoard -> App)
 #define kMVNotifyKBState    "com.htpn.copyhtpn/kbstate"  // Keyboard settings carried in notify state (SpringBoard -> Apps)
 

@@ -1885,12 +1885,15 @@ static void MVAppSetup(void) {
     %init(Keyboard);
     BOOL userApp = [main.bundlePath containsString:@"/containers/Bundle/Application/"];   // chỉ app cài từ App Store, không đụng app hệ thống / bảng Chia sẻ
     if (!isSB && userApp && MVAppWantsHiFPS()) { gMVMainCF = CFBundleGetMainBundle(); gMVMainNS = main; %init(HiFPS); }   // SpringBoard đã có sẵn 120Hz
-    if (!isSB && [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) {
-        %init(FBSnack);
+    BOOL isFBApp = [main.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];
+    BOOL isMsgApp = [main.bundleIdentifier isEqualToString:@"com.facebook.Messenger"];
+    if (!isSB && (isFBApp || isMsgApp)) {
+        if (isFBApp) %init(FBSnack);
         NSString *sp = [NSHomeDirectory() stringByAppendingPathComponent:@"tmp/CopyHTPN/settings.plist"];
         NSDictionary *pr = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
         if (![pr isKindOfClass:NSDictionary.class]) pr = nil;
-        id on = pr[@"fbSpoofOS"];
+        // Messenger: cùng kiểu chặn với Facebook (Meta thấy iOS 16 → bắt "Cập nhật ứng dụng để tiếp tục gọi điện")
+        id on = pr[isMsgApp ? @"msgSpoofOS" : @"fbSpoofOS"];
         NSString *ver = [pr[@"fbSpoofVer"] isKindOfClass:NSString.class] ? [pr[@"fbSpoofVer"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
         if (!ver.length || ![[NSScanner scannerWithString:ver] scanInt:NULL]) ver = @"18.5";
         if (!on || [on boolValue]) {

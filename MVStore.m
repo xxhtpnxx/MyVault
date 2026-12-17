@@ -17,6 +17,7 @@
 @end
 #import "MVShared.h"
 #import "MVScriptRunner.h"
+#import "MVSnapshot.h"
 #import "MVPhotoEnhance.h"
 #import "MVBackup.h"
 

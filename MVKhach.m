@@ -277,6 +277,26 @@ static void KHOpenURL(NSString *u) {
     if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
+// Rút tên đăng nhập (hoặc id) để mở Messenger: facebook.com/<tên> | facebook.com/profile.php?id=<id>.
+// Trả nil cho link không phải trang cá nhân (bài viết, nhóm, share, photo…).
+static NSString *KHMessengerUserFromFB(NSString *link) {
+    NSURLComponents *cp = [NSURLComponents componentsWithString:link];
+    NSString *host = cp.host.lowercaseString ?: @"";
+    if (![host containsString:@"facebook.com"] && ![host containsString:@"fb.com"]) return nil;
+    NSString *path = cp.path ?: @"";                       // ví dụ "/john.doe" hoặc "/profile.php"
+    while ([path hasPrefix:@"/"]) path = [path substringFromIndex:1];
+    while ([path hasSuffix:@"/"]) path = [path substringToIndex:path.length - 1];
+    // profile.php?id=<id>
+    if ([path.lowercaseString isEqualToString:@"profile.php"]) {
+        for (NSURLQueryItem *q in cp.queryItems) if ([q.name isEqualToString:@"id"] && q.value.length) return q.value;
+        return nil;
+    }
+    if (!path.length || [path containsString:@"/"]) return nil;   // chỉ nhận đúng 1 đoạn = tên trang cá nhân
+    NSArray *skip = @[ @"profile.php", @"groups", @"watch", @"share", @"photo", @"photo.php", @"story.php", @"events", @"marketplace", @"pages", @"messages", @"people", @"pg", @"reel", @"gaming", @"help", @"settings" ];
+    if ([skip containsObject:path.lowercaseString]) return nil;
+    return path;
+}
+
 // Mess: mở theo link FB đã lưu, ÉP vào Facebook CHÍNH (không để FB clone giành).
 // Mẹo: clone giành universal link https (m.me / facebook.com), nhưng app chính giữ scheme fb://.
 // Nên đổi link https -> fb://facewebmodal/f?href=<link> để iOS mở bằng FB chính, vào đúng người.
@@ -293,15 +313,18 @@ static void KHOpenMess(NSDictionary *c) {
     // m.me / messenger.com: mở thẳng link -> Messenger mở ĐÚNG cuộc trò chuyện với khách
     if ([low containsString:@"m.me/"] || [low containsString:@"messenger.com"]) { KHOpenURL(link); return; }
 
+    // facebook.com/<tên> hoặc facebook.com/profile.php?id=<id> -> đổi sang m.me/<tên|id> để vào thẳng chat Messenger chính
+    NSString *mess = KHMessengerUserFromFB(link);
+    if (mess.length) { KHOpenURL([@"https://m.me/" stringByAppendingString:mess]); return; }
+
     BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
     if (isFB) {
-        // Mã hoá chặt (chỉ giữ chữ-số) để href không vỡ khi FB chính phân tích
+        // Không rút được tên (link bài viết / nhóm / share…) -> mở trang trong FB CHÍNH
         NSCharacterSet *safe = [NSCharacterSet alphanumericCharacterSet];
         NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:safe] ?: link;
         NSURL *u = [NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]];
         [UIApplication.sharedApplication openURL:u options:@{} completionHandler:^(BOOL ok) {
             if (ok) return;
-            // fb:// không ăn -> ép mở app FB CHÍNH theo bundle id (không để clone com.facebook.Facebooky giành)
             id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
             SEL openApp = NSSelectorFromString(@"openApplicationWithBundleID:");
             if ([ws respondsToSelector:openApp] && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, openApp, @"com.facebook.Facebook")) return;

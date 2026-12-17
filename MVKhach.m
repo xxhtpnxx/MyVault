@@ -276,16 +276,31 @@ static void KHOpenURL(NSString *u) {
     if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
-// Mess: mở theo link FB đã lưu (m.me / facebook.com/... -> app FB/Messenger mở đúng người); chưa có link thì mở app Messenger
+// Mess: mở theo link FB đã lưu, ÉP vào Facebook CHÍNH (không để FB clone giành).
+// Mẹo: clone giành universal link https (m.me / facebook.com), nhưng app chính giữ scheme fb://.
+// Nên đổi link https -> fb://facewebmodal/f?href=<link> để iOS mở bằng FB chính, vào đúng người.
 static void KHOpenMess(NSDictionary *c) {
     NSString *link = [c[@"fbLink"] isKindOfClass:NSString.class] ? [c[@"fbLink"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
-    if (link.length) {
-        if (![link hasPrefix:@"http"] && ![link hasPrefix:@"fb"] && ![link hasPrefix:@"messenger"]) link = [@"https://" stringByAppendingString:link];
+    if (!link.length) { KHOpenURL(@"fb-messenger://"); return; }
+
+    NSString *low = link.lowercaseString;
+    // Đã là scheme tùy biến (fb://, fb-messenger://) thì mở thẳng — vốn đã vào app chính
+    if ([low hasPrefix:@"fb://"] || [low hasPrefix:@"fb-messenger://"]) { KHOpenURL(link); return; }
+
+    if (![low hasPrefix:@"http"]) { link = [@"https://" stringByAppendingString:link]; low = link.lowercaseString; }
+
+    BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"m.me/"] || [low containsString:@"messenger.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
+    if (isFB) {
         NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet] ?: link;
-        KHOpenURL(enc);
+        NSString *deep = [@"fb://facewebmodal/f?href=" stringByAppendingString:enc];
+        NSURL *u = [NSURL URLWithString:deep];
+        // Mở bằng FB chính; nếu máy không có fb:// (chưa cài FB chính) thì mới dùng link gốc
+        [UIApplication.sharedApplication openURL:u options:@{} completionHandler:^(BOOL ok) {
+            if (!ok) KHOpenURL(link);
+        }];
         return;
     }
-    KHOpenURL(@"fb-messenger://");
+    KHOpenURL(link);
 }
 
 // Thư mục ảnh đính kèm của khách

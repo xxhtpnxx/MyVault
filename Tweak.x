@@ -966,6 +966,43 @@ static void MVEnsureKhachWebClip(void) {
 }
 %end
 
+// Bắt ngay khi chạm icon WebClip: web clip bị SpringBoard ném URL copyhtpn:// cho Safari,
+// nên phải chặn ở tầng chạm icon. Chỉ xử lý web clip có scheme copyhtpn:// — icon khác chạy %orig như thường.
+static id MVCallID(id obj, NSString *sel) {
+    if (!obj) return nil;
+    SEL s = NSSelectorFromString(sel);
+    if (![obj respondsToSelector:s]) return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(obj, s);
+}
+static NSURL *MVWebClipURLOfIcon(id icon) {
+    id wc = MVCallID(icon, @"webClip");
+    if (!wc) return nil;
+    for (NSString *sel in @[ @"pageURL", @"URL", @"url", @"applicationURL" ]) {
+        id u = MVCallID(wc, sel);
+        if ([u isKindOfClass:NSURL.class]) return u;
+        if ([u isKindOfClass:NSString.class]) return [NSURL URLWithString:u];
+    }
+    return nil;
+}
+static BOOL MVHandleIconTap(id iconView) {
+    id icon = MVCallID(iconView, @"icon");
+    NSURL *u = MVWebClipURLOfIcon(icon);
+    if ([u.scheme.lowercaseString isEqualToString:@"copyhtpn"]) return MVSBHandleScheme(u);
+    // Dự phòng: nhận icon qua mã định danh (web clip của mình)
+    for (NSString *sel in @[ @"nodeIdentifier", @"leafIdentifier", @"applicationBundleIdentifier", @"webClipIdentifier" ]) {
+        id v = MVCallID(icon, sel);
+        if ([v isKindOfClass:NSString.class] && [[v lowercaseString] containsString:@"com.htpn.copyhtpn.khach"])
+            return MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]);
+    }
+    return NO;
+}
+%hook SBIconController
+- (void)iconTapped:(id)iconView { if (MVHandleIconTap(iconView)) return; %orig; }
+%end
+%hook SBIconView
+- (void)iconTapped:(id)gr { if (MVHandleIconTap(self)) return; %orig; }
+%end
+
 %end // SB
 
 // ============================================================================

@@ -265,4 +265,70 @@ static NSString *MVScriptBase(NSString *name) {
     }
 }
 
+
+#pragma mark - Sửa nhanh khu vực / tên chung cư
+
++ (NSString *)readScriptText:(NSString *)name {
+    if (!name.length) return nil;
+    return [NSString stringWithContentsOfFile:[[self scriptsDirectory] stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil];
+}
+
+static NSRange MVDictRange(NSString *text, NSString *dict) {
+    NSRange d = [text rangeOfString:[NSString stringWithFormat:@"const %@", dict]];
+    if (d.location == NSNotFound) return NSMakeRange(NSNotFound, 0);
+    NSRange open = [text rangeOfString:@"{" options:0 range:NSMakeRange(d.location, text.length - d.location)];
+    if (open.location == NSNotFound) return NSMakeRange(NSNotFound, 0);
+    NSRange close = [text rangeOfString:@"\n};" options:0 range:NSMakeRange(open.location, text.length - open.location)];
+    if (close.location == NSNotFound) return NSMakeRange(NSNotFound, 0);
+    return NSMakeRange(open.location, NSMaxRange(close) - open.location);   // từ "{" đến "\n};"
+}
+
++ (NSArray<NSString *> *)keysInText:(NSString *)text dict:(NSString *)dict {
+    NSRange r = MVDictRange(text, dict);
+    if (r.location == NSNotFound) return @[];
+    NSString *block = [text substringWithRange:r];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"\"([^\"]+)\"\\s*:" options:0 error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSTextCheckingResult *m in [re matchesInString:block options:0 range:NSMakeRange(0, block.length)])
+        [out addObject:[block substringWithRange:[m rangeAtIndex:1]]];
+    return out;
+}
+
+static NSString *MVNoDia(NSString *s) {
+    s = [s stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    s = [s stringByReplacingOccurrencesOfString:@"Đ" withString:@"D"];
+    s = [[s stringByApplyingTransform:NSStringTransformStripCombiningMarks reverse:NO] lowercaseString];
+    return [s stringByReplacingOccurrencesOfString:@"  " withString:@" "];
+}
+
++ (NSString *)text:(NSString *)text addKey:(NSString *)name dict:(NSString *)dict cc:(BOOL)cc {
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!name.length) return nil;
+    NSRange r = MVDictRange(text, dict);
+    if (r.location == NSNotFound) return nil;
+    for (NSString *k in [self keysInText:text dict:dict])
+        if ([MVNoDia(k) isEqualToString:MVNoDia(name)]) return nil;              // đã có
+    NSString *nd = MVNoDia(name);
+    NSMutableArray *syn = [NSMutableArray array];
+    [syn addObject:nd];
+    if (![nd isEqualToString:name.lowercaseString]) [syn addObject:name.lowercaseString];
+    if (cc) { [syn addObject:[@"chung cu " stringByAppendingString:nd]]; [syn addObject:[@"cc " stringByAppendingString:nd]]; [syn addObject:[@"toa " stringByAppendingString:nd]]; }
+    else    { [syn addObject:[@"pho " stringByAppendingString:nd]]; [syn addObject:[@"ngo " stringByAppendingString:nd]]; [syn addObject:[@"duong " stringByAppendingString:nd]]; }
+    NSMutableArray *q = [NSMutableArray array];
+    for (NSString *s in syn) [q addObject:[NSString stringWithFormat:@"\"%@\"", [s stringByReplacingOccurrencesOfString:@"\"" withString:@""]]];
+    NSString *line = [NSString stringWithFormat:@"\n    \"%@\": [%@],", [name stringByReplacingOccurrencesOfString:@"\"" withString:@""], [q componentsJoinedByString:@", "]];
+    NSUInteger insertAt = r.location + 1;                                        // ngay sau dấu "{"
+    return [text stringByReplacingCharactersInRange:NSMakeRange(insertAt, 0) withString:line];
+}
+
++ (NSString *)text:(NSString *)text removeKey:(NSString *)name dict:(NSString *)dict {
+    NSRange r = MVDictRange(text, dict);
+    if (r.location == NSNotFound) return text;
+    NSString *esc = [NSRegularExpression escapedPatternForString:name];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"\\n[ \\t]*\"%@\"\\s*:\\s*(?:\\[[^\\]]*\\]|\"[^\"]*\")\\s*,?", esc] options:0 error:nil];
+    NSTextCheckingResult *m = [re firstMatchInString:text options:0 range:r];
+    if (!m) return text;
+    return [text stringByReplacingCharactersInRange:m.range withString:@""];
+}
+
 @end

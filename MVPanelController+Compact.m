@@ -2,6 +2,7 @@
 // 3 thư mục ⭐ hay dùng + thư mục con 1 hàng, thẻ tin gọn chọn riêng ảnh. Màu theo "Màu riêng".
 #import "MVPhonePicker.h"
 #import "MVPhotoEnhance.h"
+#import "MVScriptArea.h"
 #import "MVToast.h"
 #import "MVPanelController+Private.h"
 #import "MVCompactCard.h"
@@ -308,6 +309,7 @@ static BOOL gQuickEdit = NO;
         @{ @"k": @"enh",    @"i": @"wand.and.stars",          @"t": @"Làm sáng YT", @"c": @0x5DCAA5 },
         @{ @"k": @"gom",    @"i": @"sparkles",                @"t": @"Gom Kho HH", @"c": @0xEF9F27 },
         @{ @"k": @"nhatky", @"i": @"book.closed.fill",        @"t": @"Nhật ký",    @"c": @0xED93B1 },
+        @{ @"k": @"area",   @"i": @"map.fill",                @"t": @"Khu vực/CC", @"c": @0x85B7EB },
     ];
 }
 + (NSDictionary *)_quickInfo:(NSString *)key {
@@ -444,6 +446,11 @@ static BOOL gQuickEdit = NO;
     if ([key isEqualToString:@"stats"])  { [self _showStats]; return; }
     if ([key isEqualToString:@"gom"])    { [self _autoGomKho]; return; }
     if ([key isEqualToString:@"enh"])    { [MVPhotoEnhance presentAllFavoritesFrom:self]; return; }
+    if ([key isEqualToString:@"area"]) {
+        MVScriptAreaController *vc = [MVScriptAreaController new];
+        [self.navigationController pushViewController:vc animated:YES];
+        return;
+    }
     if ([key isEqualToString:@"nhatky"]) {
         if ([self respondsToSelector:@selector(_showNhatKy)]) [self performSelector:@selector(_showNhatKy)];
         else [MVToast showMessage:@"Nhật ký đăng xem trong app Facebook"];

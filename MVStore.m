@@ -653,6 +653,14 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     else if ([op isEqualToString:@"folderScript"]) { if (folder) [self setScript:c[@"name"] forFolder:folder]; }
     else if ([op isEqualToString:@"scriptUsed"])  { [MVScriptRunner recordOutput:c[@"text"] forItemUID:c[@"uid"]]; }
     else if ([op isEqualToString:@"setButtonScript"]) { [MVScriptRunner setButtonScript:c[@"name"] cc:[c[@"cc"] boolValue]]; }
+    else if ([op isEqualToString:@"saveScriptText"]) {   // app sửa khu vực/chung cư → ghi vào Scripts gốc, đồng bộ lại
+        NSString *nm = c[@"name"], *tx = c[@"text"];
+        if ([nm isKindOfClass:NSString.class] && nm.length && [tx isKindOfClass:NSString.class]) {
+            NSString *e = nil;
+            [MVScriptRunner importScriptText:tx name:nm error:&e];
+            [MVSnapshot syncScriptsToAllApps];
+        }
+    }
     else if ([op isEqualToString:@"deleteScript"]) { [MVScriptRunner deleteScript:c[@"name"]]; }
     else if ([op isEqualToString:@"importScript"]) {
         NSString *err = nil;

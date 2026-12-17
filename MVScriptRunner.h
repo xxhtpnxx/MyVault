@@ -27,6 +27,11 @@
 + (BOOL)deleteScript:(NSString *)name;
 // Nút CC / NC trên bàn phím: script được chọn riêng (lưu ở Scripts/_nut.plist, chép theo sang app). nil = chưa chọn
 + (NSString *)buttonScript:(BOOL)cc;
+// Sửa nhanh danh sách khu vực (NC) / tên chung cư (CC) trong file script
++ (NSString *)readScriptText:(NSString *)name;                                   // nội dung file
++ (NSArray<NSString *> *)keysInText:(NSString *)text dict:(NSString *)dict;      // tên các mục đang có
++ (NSString *)text:(NSString *)text addKey:(NSString *)name dict:(NSString *)dict cc:(BOOL)cc;     // nil nếu trùng / không thấy dict
++ (NSString *)text:(NSString *)text removeKey:(NSString *)name dict:(NSString *)dict;
 + (void)setButtonScript:(NSString *)name cc:(BOOL)cc;
 + (void)publishList;
 @end

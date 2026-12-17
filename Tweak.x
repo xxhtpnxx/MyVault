@@ -486,14 +486,17 @@ static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
         NSString *n = NSStringFromClass(v.class);
         if ([n hasPrefix:@"MV"]) return NO;                                     // nút / bảng của tweak
         if ([n containsString:@"KeyboardLayout"] || [n containsString:@"UIKBKeyView"] || [n containsString:@"KBKeyplane"]) return YES;
+        if ([n isEqualToString:@"UIKeyboardImpl"] || [n containsString:@"InputSetHost"]) break;
     }
-    return NO;
+    // chạm trên phần phím (không phải thanh nút / icon chân bàn phím)
+    return ![NSStringFromClass(t.view.class) containsString:@"Dock"];
 }
 - (BOOL)gestureRecognizerShouldBegin:(UIPanGestureRecognizer *)g {
-    if (![MVKeyBar prefBool:@"kbSwipeCursor" def:YES]) return NO;
-    CGPoint v = [g translationInView:g.view];
-    return hypot(v.x, v.y) >= 12;
+    return [MVKeyBar prefBool:@"kbSwipeCursor" def:YES];   // pan tự bắt đầu sau ~10pt: chạm gõ không tới
 }
+// bàn phím có cử chỉ riêng (nhấn giữ phím cách, gõ lướt…): cho chạy cùng, không để chúng giành mất
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)o { return YES; }
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)o { return NO; }
 - (id<UITextInput>)_input {
     UIResponder *r = [MVKeyBar currentResponder];
     return [r conformsToProtocol:@protocol(UITextInput)] ? (id<UITextInput>)r : nil;
@@ -501,6 +504,7 @@ static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
 - (void)pan:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:g.view];
     if (g.state == UIGestureRecognizerStateBegan) {
+        static int logged; if (logged++ < 3) [MVStore log:@"vuốt con trỏ: bắt đầu, ô=%@", NSStringFromClass([[MVKeyBar currentResponder] class])];
         self.last = CGPointZero; self.accX = self.accY = 0;
         self.fb = [UISelectionFeedbackGenerator new]; [self.fb prepare];
         id<UITextInput> ti = [self _input];
@@ -553,6 +557,7 @@ static void MVSwipeAttach(UIView *impl) {
     pg.delaysTouchesBegan = NO; pg.delaysTouchesEnded = NO;
     [impl addGestureRecognizer:pg];
     objc_setAssociatedObject(impl, &kMVCurSwipeKey, pg, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [MVStore log:@"vuốt con trỏ: gắn vào %@", NSStringFromClass(impl.class)];
 }
 
 static void MVKBInstallInsideHooks(void) {

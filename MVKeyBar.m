@@ -878,6 +878,8 @@ static BOOL MVKBInHopDong(UIResponder *r) {
 }
 
 + (UIResponder *)_responder {
+    UITextView *ev = [MVSnipPopup editingView];   // đang thêm / sửa câu mẫu: chữ và nút Dán vào ô đó
+    if (ev) return ev;
     gResp = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvkb_capture:) to:nil from:nil forEvent:nil];
     return gResp;
@@ -952,7 +954,7 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
     if (!raw.length && first) raw = MVKeyBarDefaultSnippets();
     NSMutableArray *o = [NSMutableArray array];
     for (NSString *x in [raw componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"|\n"]]) {
-        NSString *t = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSString *t = [[x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
         if (t.length) [o addObject:t];
     }
     return o;
@@ -968,8 +970,13 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 + (void)saveSnippets:(NSArray<NSString *> *)list forKey:(NSString *)key {
     NSMutableArray *clean = [NSMutableArray array];
     for (NSString *x in list) {   // mỗi câu 1 dòng (dấu | và xuống dòng là ký tự tách câu)
-        NSString *t = [[[x stringByReplacingOccurrencesOfString:@"|" withString:@"/"] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
-        t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        // câu có nhiều dòng: giữ xuống dòng (lưu dạng \n, đọc ra lại thành xuống dòng)
+        NSMutableArray *ls = [NSMutableArray array];
+        for (NSString *l in [[x stringByReplacingOccurrencesOfString:@"|" withString:@"/"] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+            NSString *q = [l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (q.length) [ls addObject:q];
+        }
+        NSString *t = [ls componentsJoinedByString:@"\\n"];
         if (t.length) [clean addObject:t];
     }
     NSString *raw = [clean componentsJoinedByString:@" | "];   // cùng dạng với Cài đặt

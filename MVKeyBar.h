@@ -39,7 +39,6 @@
 + (NSArray<NSString *> *)snippetsForKey:(NSString *)key;   // keyBarSnippets / keyBarSnippets2–4
 + (void)saveSnippets:(NSArray<NSString *> *)list forKey:(NSString *)key;   // lưu (SpringBoard ghi cài đặt; trong app gửi lệnh)
 + (void)insertText:(NSString *)text;
-+ (UIResponder *)currentResponder;
 + (void)clearField;
 + (void)runScriptAuto;
 + (UIButton *)make3DButton;   // nút phím 3D (theo cài đặt 3D của thanh nút)
@@ -47,4 +46,7 @@
 + (void)set3DButton:(UIButton *)b corner:(CGFloat)r;   // bo góc riêng (pt), < 0 = theo cài đặt 3D
 + (NSString *)buttonScriptName:(BOOL)cc;   // script nút CC / NC (đã chọn, hoặc file tên giống cc / nc)
 + (BOOL)prefBool:(NSString *)key def:(BOOL)def;   // cài đặt thanh bàn phím (snapshot trong app)
++ (void)transformText:(NSString *)mode;   // up / low / title / sent / tidy / nolines
++ (UIView *)barView;
++ (UIResponder *)currentResponder;
 @end

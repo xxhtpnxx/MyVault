@@ -515,6 +515,7 @@ static NSString *gWantFolder;
 
 // Số hàng đổi -> chiều cao thanh đổi: báo bàn phím đo lại thanh phụ
 + (BOOL)prefBool:(NSString *)key def:(BOOL)def { return MVKB3DBool(key, def); }
++ (UIView *)barView { return gBar; }
 
 + (void)_relayoutAccessory {
     UIView *h = gBar.superview;
@@ -577,6 +578,17 @@ static NSString *gWantFolder;
             } else {
                 [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
             }
+        } else if ([b[2] isEqualToString:@"case"]) {       // Aa: biến đổi chữ đoạn đang chọn (không chọn = cả ô)
+            NSArray *opts = @[@[@"VIẾT HOA", @"textformat.size.larger", @"up"], @[@"viết thường", @"textformat.size.smaller", @"low"],
+                              @[@"Viết Hoa Đầu Từ", @"textformat", @"title"], @[@"Viết hoa đầu câu", @"text.cursor", @"sent"],
+                              @[@"Gọn khoảng trắng & dòng thừa", @"text.justify.left", @"tidy"], @[@"Xoá hết dòng trống", @"text.append", @"nolines"]];
+            NSMutableArray *acts = [NSMutableArray array];
+            for (NSArray *o in opts) {
+                NSString *mode = o[2];
+                [acts addObject:[UIAction actionWithTitle:o[0] image:[UIImage systemImageNamed:o[1]] identifier:nil handler:^(id _) { [MVKeyBar transformText:mode]; }]];
+            }
+            btn.menu = [UIMenu menuWithTitle:@"Biến đổi đoạn đang chọn (không chọn = cả ô)" children:acts];
+            btn.showsMenuAsPrimaryAction = YES;
         } else if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
             UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_clearHold:)];
             lp.minimumPressDuration = 0.5;
@@ -885,6 +897,64 @@ static BOOL MVKBInHopDong(UIResponder *r) {
     gResp = nil;
     [[UIApplication sharedApplication] sendAction:@selector(mvkb_capture:) to:nil from:nil forEvent:nil];
     return gResp;
+}
+
+// ---- Biến đổi chữ ----
+static NSString *MVTCWords(NSString *s, BOOL titleCase) {
+    NSLocale *vi = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    NSMutableString *o = [s mutableCopy];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:titleCase ? @"\\S+" : @"(^|[.!?…]\\s+|\\n\\s*)(\\S+)" options:0 error:nil];
+    for (NSTextCheckingResult *m in [[re matchesInString:s options:0 range:NSMakeRange(0, s.length)] reverseObjectEnumerator]) {
+        NSRange r = titleCase ? m.range : [m rangeAtIndex:2];
+        NSString *w = [s substringWithRange:r];
+        if ([w rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location != NSNotFound) continue;   // 2PN, 5tr…: giữ nguyên
+        if (titleCase && ([w hasPrefix:@"http"] || [w containsString:@"@"] || [w hasPrefix:@"#"])) continue;
+        NSRange f = [w rangeOfComposedCharacterSequenceAtIndex:0];
+        NSString *first = [[w substringWithRange:f] uppercaseStringWithLocale:vi];
+        NSString *rest = [w substringFromIndex:NSMaxRange(f)];
+        if (titleCase) rest = [rest lowercaseStringWithLocale:vi];
+        [o replaceCharactersInRange:r withString:[first stringByAppendingString:rest]];
+    }
+    return o;
+}
+static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
+    NSMutableArray *lines = [NSMutableArray array];
+    NSRegularExpression *sp = [NSRegularExpression regularExpressionWithPattern:@"[ \\t\\u00A0\\u2009\\u200B]+" options:0 error:nil];
+    s = [s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+    for (NSString *ln in [s componentsSeparatedByString:@"\n"]) {
+        NSString *t = [sp stringByReplacingMatchesInString:ln options:0 range:NSMakeRange(0, ln.length) withTemplate:@" "];
+        t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!t.length && (dropBlank || !lines.count || ![lines.lastObject length])) continue;   // bỏ dòng trống đầu / liền nhau
+        [lines addObject:t];
+    }
+    while (lines.count && ![lines.lastObject length]) [lines removeLastObject];
+    return [lines componentsJoinedByString:@"\n"];
+}
++ (void)transformText:(NSString *)mode {
+    UIResponder *r = [self _responder];
+    if (![r conformsToProtocol:@protocol(UITextInput)]) { [self _flash:@"Chưa có ô đang gõ"]; return; }
+    id<UITextInput> ti = (id<UITextInput>)r;
+    UITextRange *sel = ti.selectedTextRange;
+    BOOL whole = !sel || sel.isEmpty;
+    UITextRange *rg = whole ? [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument] : sel;
+    NSString *s = rg ? [ti textInRange:rg] : nil;
+    if (!s.length) { [self _flash:@"Ô đang trống"]; return; }
+    NSLocale *vi = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    NSString *out = s;
+    if ([mode isEqualToString:@"up"]) out = [s uppercaseStringWithLocale:vi];
+    else if ([mode isEqualToString:@"low"]) out = [s lowercaseStringWithLocale:vi];
+    else if ([mode isEqualToString:@"title"]) out = MVTCWords(s, YES);
+    else if ([mode isEqualToString:@"sent"]) out = MVTCWords([s lowercaseStringWithLocale:vi], NO);
+    else if ([mode isEqualToString:@"tidy"]) out = MVTCTidy(s, NO);
+    else if ([mode isEqualToString:@"nolines"]) out = MVTCTidy(s, YES);
+    if ([out isEqualToString:s]) { [self _flash:@"Không có gì để đổi"]; return; }
+    NSInteger start = [ti offsetFromPosition:ti.beginningOfDocument toPosition:rg.start];
+    [ti replaceRange:rg withText:out];
+    UITextPosition *a = [ti positionFromPosition:ti.beginningOfDocument offset:start];
+    UITextPosition *b = a ? [ti positionFromPosition:a offset:(NSInteger)out.length] : nil;
+    if (a && b && !whole) ti.selectedTextRange = [ti textRangeFromPosition:a toPosition:b];   // vẫn chọn đoạn vừa đổi
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self _flash:whole ? @"Đã đổi cả ô" : @"Đã đổi đoạn đang chọn"];
 }
 
 + (void)_flash:(NSString *)msg {

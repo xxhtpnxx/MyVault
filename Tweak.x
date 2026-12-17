@@ -418,10 +418,12 @@ MV_SIZE_HOOK(kbSize3)
 MV_SIZE_HOOK(kbSize4)
 MV_SIZE_HOOK(kbSize5)
 CGFloat MVKBBaseHeight(void) { return gKBBaseH; }
+static void MVSwipeAttach(UIView *impl);
 static void (*orig_kbImplLayout)(id, SEL);
 static void mv_kbImplLayout(id self, SEL _cmd) {
     orig_kbImplLayout(self, _cmd);
     [MVKeyBar placeInsideKeyboard:(UIView *)self];
+    MVSwipeAttach((UIView *)self);
 }
 // Giữ bàn số: iOS tự quay về bàn chữ sau khi gõ 1 số / dấu. Chặn lần tự quay đó; chỉ về bàn chữ khi bấm nút ABC.
 static CFAbsoluteTime gKPTouchT;
@@ -466,6 +468,91 @@ static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
         if ([cur isKindOfClass:NSString.class] && MVKPIsNumbers(cur) && MVKPIsLetters(name) && [MVKeyBar prefBool:@"kbKeepNumbers" def:YES]) return;
     }
     orig_kpSetName(self, _cmd, name);
+}
+
+// Vuốt trên bàn phím để di con trỏ (trái/phải theo ký tự, lên/xuống theo dòng). Chạm gõ bình thường không ảnh hưởng.
+@interface MVSwipeCursor : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic) CGPoint last;
+@property (nonatomic) CGFloat accX, accY;
+@property (nonatomic, strong) UISelectionFeedbackGenerator *fb;
++ (instancetype)shared;
+@end
+@implementation MVSwipeCursor
++ (instancetype)shared { static MVSwipeCursor *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [MVSwipeCursor new]; }); return s; }
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
+    UIView *bar = [MVKeyBar barView];
+    if (bar && [t.view isDescendantOfView:bar]) return NO;                    // thanh nút CopyHTPN
+    for (UIView *v = t.view; v; v = v.superview) {
+        NSString *n = NSStringFromClass(v.class);
+        if ([n hasPrefix:@"MV"]) return NO;                                     // nút / bảng của tweak
+        if ([n containsString:@"KeyboardLayout"] || [n containsString:@"UIKBKeyView"] || [n containsString:@"KBKeyplane"]) return YES;
+    }
+    return NO;
+}
+- (BOOL)gestureRecognizerShouldBegin:(UIPanGestureRecognizer *)g {
+    if (![MVKeyBar prefBool:@"kbSwipeCursor" def:YES]) return NO;
+    CGPoint v = [g translationInView:g.view];
+    return hypot(v.x, v.y) >= 12;
+}
+- (id<UITextInput>)_input {
+    UIResponder *r = [MVKeyBar currentResponder];
+    return [r conformsToProtocol:@protocol(UITextInput)] ? (id<UITextInput>)r : nil;
+}
+- (void)pan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:g.view];
+    if (g.state == UIGestureRecognizerStateBegan) {
+        self.last = CGPointZero; self.accX = self.accY = 0;
+        self.fb = [UISelectionFeedbackGenerator new]; [self.fb prepare];
+        id<UITextInput> ti = [self _input];
+        UITextRange *sel = ti.selectedTextRange;
+        if (sel && !sel.isEmpty) ti.selectedTextRange = [ti textRangeFromPosition:(t.x < 0 || t.y < 0 ? sel.start : sel.end) toPosition:(t.x < 0 || t.y < 0 ? sel.start : sel.end)];
+    }
+    if (g.state != UIGestureRecognizerStateBegan && g.state != UIGestureRecognizerStateChanged) return;
+    self.accX += t.x - self.last.x; self.accY += t.y - self.last.y; self.last = t;
+    const CGFloat stepX = 9, stepY = 24;
+    NSInteger nx = (NSInteger)(self.accX / stepX), ny = (NSInteger)(self.accY / stepY);
+    if (!nx && !ny) return;
+    // đang vuốt ngang thì bỏ rung lên xuống nhỏ (và ngược lại)
+    if (labs(nx) && fabs(self.accY) < stepY * 1.2) ny = 0;
+    if (labs(ny) && fabs(self.accX) < stepX * 2.5) nx = 0;
+    self.accX -= nx * stepX; self.accY -= ny * stepY;
+    id<UITextInput> ti = [self _input];
+    UITextRange *sel = ti.selectedTextRange;
+    if (!ti || !sel) return;
+    UITextPosition *p = sel.end, *q = nil;
+    if (nx) {
+        q = [ti positionFromPosition:p offset:nx];
+        if (!q) q = nx < 0 ? ti.beginningOfDocument : ti.endOfDocument;
+        // không đứng giữa ký tự ghép (emoji, dấu tiếng Việt tổ hợp)
+        NSInteger off = [ti offsetFromPosition:ti.beginningOfDocument toPosition:q];
+        UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+        NSString *txt = all ? [ti textInRange:all] : nil;
+        if (txt.length && off > 0 && off < (NSInteger)txt.length) {
+            NSRange cr = [txt rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)off];
+            if ((NSInteger)cr.location != off) q = [ti positionFromPosition:ti.beginningOfDocument offset:(NSInteger)(nx > 0 ? NSMaxRange(cr) : cr.location)] ?: q;
+        }
+        p = q;
+    }
+    if (ny) {
+        q = [ti positionFromPosition:p inDirection:(ny < 0 ? UITextLayoutDirectionUp : UITextLayoutDirectionDown) offset:labs(ny)];
+        if (!q) q = ny < 0 ? ti.beginningOfDocument : ti.endOfDocument;
+        p = q;
+    }
+    if ([ti comparePosition:p toPosition:sel.end] == NSOrderedSame && sel.isEmpty) return;
+    ti.selectedTextRange = [ti textRangeFromPosition:p toPosition:p];
+    [self.fb selectionChanged]; [self.fb prepare];
+}
+@end
+static const char kMVCurSwipeKey = 0;
+static void MVSwipeAttach(UIView *impl) {
+    if (!impl || objc_getAssociatedObject(impl, &kMVCurSwipeKey)) return;
+    UIPanGestureRecognizer *pg = [[UIPanGestureRecognizer alloc] initWithTarget:[MVSwipeCursor shared] action:@selector(pan:)];
+    pg.delegate = [MVSwipeCursor shared];
+    pg.maximumNumberOfTouches = 1;
+    pg.cancelsTouchesInView = YES;       // đã vuốt thì phím dưới tay không gõ ra chữ
+    pg.delaysTouchesBegan = NO; pg.delaysTouchesEnded = NO;
+    [impl addGestureRecognizer:pg];
+    objc_setAssociatedObject(impl, &kMVCurSwipeKey, pg, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void MVKBInstallInsideHooks(void) {

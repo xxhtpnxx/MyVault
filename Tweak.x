@@ -423,7 +423,59 @@ static void mv_kbImplLayout(id self, SEL _cmd) {
     orig_kbImplLayout(self, _cmd);
     [MVKeyBar placeInsideKeyboard:(UIView *)self];
 }
+// Giữ bàn số: iOS tự quay về bàn chữ sau khi gõ 1 số / dấu. Chặn lần tự quay đó; chỉ về bàn chữ khi bấm nút ABC.
+static CFAbsoluteTime gKPTouchT;
+static BOOL gKPTouchChar;              // lần chạm vừa rồi là phím ký tự (số, dấu, cách)
+static BOOL MVKPIsNumbers(NSString *n) {
+    n = n.lowercaseString;
+    return [n containsString:@"number"] || [n containsString:@"symbol"] || [n containsString:@"punctuation"] || [n containsString:@"alternate"];
+}
+static BOOL MVKPIsLetters(NSString *n) {
+    n = n.lowercaseString;
+    return !MVKPIsNumbers(n) && ([n containsString:@"letter"] || [n containsString:@"capital"] || [n containsString:@"small"]);
+}
+static void (*orig_kpTouchesBegan)(id, SEL, NSSet *, UIEvent *);
+static void mv_kpTouchesBegan(UIView *self, SEL _cmd, NSSet *touches, UIEvent *e) {
+    gKPTouchT = CFAbsoluteTimeGetCurrent();
+    gKPTouchChar = NO;
+    @try {
+        UITouch *t = touches.anyObject;
+        CGPoint p = [t locationInView:self];
+        id key = nil;
+        if ([self respondsToSelector:@selector(keyHitTest:)]) key = ((id (*)(id, SEL, CGPoint))objc_msgSend)(self, @selector(keyHitTest:), p);
+        NSString *name = [key respondsToSelector:@selector(name)] ? [[key valueForKey:@"name"] description] : nil;
+        NSString *rep = [key respondsToSelector:@selector(representedString)] ? [key valueForKey:@"representedString"] : nil;
+        if (key) {
+            NSString *ln = name.lowercaseString ?: @"";
+            BOOL modifier = [ln containsString:@"more"] || [ln containsString:@"shift"] || [ln containsString:@"international"]
+                         || [ln containsString:@"dictation"] || [ln containsString:@"delete"] || [ln containsString:@"return"]
+                         || [ln containsString:@"keyplane"] || [ln containsString:@"emoji"] || [ln containsString:@"dismiss"];
+            gKPTouchChar = !modifier && [rep isKindOfClass:NSString.class] && rep.length > 0;
+        } else {
+            // không đọc được phím: coi là phím ký tự trừ góc dưới bên trái (nút ABC)
+            CGSize s = self.bounds.size;
+            gKPTouchChar = !(p.x < s.width * 0.26 && p.y > s.height * 0.75);
+        }
+    } @catch (__unused id x) { gKPTouchChar = NO; }
+    orig_kpTouchesBegan(self, _cmd, touches, e);
+}
+static void (*orig_kpSetName)(id, SEL, NSString *);
+static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
+    if (gKPTouchChar && CFAbsoluteTimeGetCurrent() - gKPTouchT < 1.2 && [self respondsToSelector:@selector(keyplaneName)]) {
+        NSString *cur = [self valueForKey:@"keyplaneName"];
+        if ([cur isKindOfClass:NSString.class] && MVKPIsNumbers(cur) && MVKPIsLetters(name) && [MVKeyBar prefBool:@"kbKeepNumbers" def:YES]) return;
+    }
+    orig_kpSetName(self, _cmd, name);
+}
+
 static void MVKBInstallInsideHooks(void) {
+    Class star = NSClassFromString(@"UIKeyboardLayoutStar");
+    if (star) {
+        if (class_getInstanceMethod(star, @selector(setKeyplaneName:)))
+            MSHookMessageEx(star, @selector(setKeyplaneName:), (IMP)mv_kpSetName, (IMP *)&orig_kpSetName);
+        if (class_getInstanceMethod(star, @selector(touchesBegan:withEvent:)))
+            MSHookMessageEx(star, @selector(touchesBegan:withEvent:), (IMP)mv_kpTouchesBegan, (IMP *)&orig_kpTouchesBegan);
+    }
     Class impl = NSClassFromString(@"UIKeyboardImpl");
     if (!impl) return;
     Class meta = object_getClass(impl), kmeta = object_getClass(NSClassFromString(@"UIKeyboard"));

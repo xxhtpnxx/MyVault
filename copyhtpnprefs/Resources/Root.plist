@@ -4160,6 +4160,22 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>kbKeepNumbers</string>
+			<key>label</key>
+			<string>Giữ bàn số (gõ số không tự về bàn chữ, bấm ABC mới về)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
 			<false/>
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>

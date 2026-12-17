@@ -514,6 +514,8 @@ static NSString *gWantFolder;
 }
 
 // Số hàng đổi -> chiều cao thanh đổi: báo bàn phím đo lại thanh phụ
++ (BOOL)prefBool:(NSString *)key def:(BOOL)def { return MVKB3DBool(key, def); }
+
 + (void)_relayoutAccessory {
     UIView *h = gBar.superview;
     if (!h) return;

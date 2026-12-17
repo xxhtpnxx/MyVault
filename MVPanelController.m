@@ -291,6 +291,7 @@ static CFAbsoluteTime gMVOpenT0;   // đo thời gian mở bảng (ghi vào Nh�
     // ô tìm kiếm dài hết phần danh sách, tên thư mục nằm ngay dưới
     _fDays = -1;
     _fPlaces = [NSMutableArray array];
+    _fFolderIDs = [NSMutableArray array];
     _cancelSearch = [UIButton buttonWithType:UIButtonTypeSystem];
     [_cancelSearch setTitle:@"Huỷ" forState:UIControlStateNormal];
     _cancelSearch.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
@@ -900,7 +901,7 @@ void MVRememberPicked(MVPanelController *pc, NSString *uid) {
         _folderTitle.text = [NSString stringWithFormat:@"   📁 %@ · %lu tin", folder.name ?: @"Tất cả",
                              (unsigned long)[store itemsWithFilter:(folder ? MVFilterFolder : MVFilterAll) folder:folder favoritesOnly:YES query:nil].count];
         MVFilterKind kind = folder ? MVFilterFolder : MVFilterAll;
-        if (_searchMode && _fAllFolders) kind = MVFilterAll;    // bộ lọc "Tất cả thư mục"
+        if (_searchMode && (_fAllFolders || _fFolderIDs.count)) kind = MVFilterAll;    // bộ lọc "Tất cả thư mục" / thư mục đã chọn
         // Yêu thích: ordered and numbered by when each item was put into its folder
         when = ^NSDate *(MVItem *i) { return i.favoritedAt ?: i.date; };
         scope = [store itemsWithFilter:kind folder:folder favoritesOnly:YES query:nil];
@@ -955,7 +956,8 @@ void MVRememberPicked(MVPanelController *pc, NSString *uid) {
         _data = [self _withPartners:_data scope:scope];
     if (_searchMode) {
         MVFolder *folder = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;
-        NSString *where = ![self _isFavorites] ? @"Lịch sử" : (_fAllFolders || !folder ? @"tất cả thư mục" : [@"📁 " stringByAppendingString:folder.name]);
+        NSString *where = ![self _isFavorites] ? @"Lịch sử" : (_fFolderIDs.count ? [NSString stringWithFormat:@"%lu thư mục", (unsigned long)_fFolderIDs.count]
+                                                     : (_fAllFolders || !folder ? @"tất cả thư mục" : [@"📁 " stringByAppendingString:folder.name]));
         _folderTitle.text = [NSString stringWithFormat:@"   🔍 %lu tin · %@", (unsigned long)_data.count, where];
     }
 

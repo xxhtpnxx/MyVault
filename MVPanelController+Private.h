@@ -111,6 +111,7 @@ NSString *MVStripFolderPrefix(NSString *name);
     double _fPMin, _fPMax, _fAMin, _fAMax;
     NSInteger _fFloors;
     NSMutableArray<NSString *> *_fPlaces;
+    NSMutableArray<NSString *> *_fFolderIDs;      // tìm trong Yêu thích: chỉ các thư mục này (kể cả thư mục con)
     NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
     id _kbObserver;
@@ -305,6 +306,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 @end
 
 // MVPanelController+Menus.m — Menu nhấn giữ, preview tối, kéo thả tin vào thư mục
+extern BOOL gMVMenuNoCustom;
 @interface MVPanelController (Menus) <UITableViewDragDelegate, UITableViewDropDelegate>
 - (UITargetedPreview *)_previewIn:(UITableView *)tv configuration:(UIContextMenuConfiguration *)config;
 - (void)_dropFolder:(MVFolder *)m at:(NSIndexPath *)ip into:(BOOL)into;

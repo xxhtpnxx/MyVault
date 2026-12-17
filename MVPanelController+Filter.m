@@ -77,7 +77,7 @@ static NSString *MVFmt(double v) {
 
 - (BOOL)_filterOn:(NSString *)k {
     if ([k isEqualToString:@"time"])  return _fDays >= 0;
-    if ([k isEqualToString:@"scope"]) return _fAllFolders;
+    if ([k isEqualToString:@"scope"]) return _fAllFolders || _fFolderIDs.count > 0;
     if ([k isEqualToString:@"place"]) return _fPlaces.count > 0;
     if ([k isEqualToString:@"price"]) return _fPOn;
     if ([k isEqualToString:@"area"])  return _fAOn;
@@ -94,7 +94,7 @@ static NSString *MVFmt(double v) {
 
 - (void)_clearFilter:(NSString *)k {
     if ([k isEqualToString:@"time"])  _fDays = -1;
-    if ([k isEqualToString:@"scope"]) _fAllFolders = NO;
+    if ([k isEqualToString:@"scope"]) { _fAllFolders = NO; [_fFolderIDs removeAllObjects]; }
     if ([k isEqualToString:@"place"]) [_fPlaces removeAllObjects];
     if ([k isEqualToString:@"price"]) _fPOn = NO;
     if ([k isEqualToString:@"area"])  _fAOn = NO;
@@ -107,7 +107,13 @@ static NSString *MVFmt(double v) {
     BOOL on = [self _filterOn:k];
     if ([k isEqualToString:@"time"])
         return !on ? @"⏱ Thời gian" : (_fDays == 0 ? @"⏱ Hôm nay" : [NSString stringWithFormat:@"⏱ %ld ngày", (long)_fDays]);
-    if ([k isEqualToString:@"scope"]) return on ? @"📁 Tất cả" : @"📁 Thư mục này";
+    if ([k isEqualToString:@"scope"]) {
+        if (_fFolderIDs.count) {
+            NSString *n = MVStripFolderPrefix([[MVStore shared] folderWithID:_fFolderIDs[0]].name) ?: @"?";
+            return _fFolderIDs.count == 1 ? [@"📁 " stringByAppendingString:n] : [NSString stringWithFormat:@"📁 %@ +%lu", n, (unsigned long)_fFolderIDs.count - 1];
+        }
+        return on ? @"📁 Tất cả" : @"📁 Thư mục này";
+    }
     if ([k isEqualToString:@"place"]) {
         if (!on) return @"📍 Khu vực";
         return _fPlaces.count == 1 ? [@"📍 " stringByAppendingString:_fPlaces[0]]
@@ -166,8 +172,27 @@ static NSString *MVFmt(double v) {
         return [UIMenu menuWithTitle:@"Thời gian lưu tin" children:els];
     }
     if ([k isEqualToString:@"scope"]) {
-        [els addObject:[self _opt:@"Thư mục đang mở" on:!_fAllFolders handler:^{ __strong typeof(ws) s = ws; if (s) s->_fAllFolders = NO; }]];
-        [els addObject:[self _opt:@"Tất cả thư mục" on:_fAllFolders handler:^{ __strong typeof(ws) s = ws; if (s) s->_fAllFolders = YES; }]];
+        BOOL picked = _fFolderIDs.count > 0;
+        [els addObject:[self _opt:@"Thư mục đang mở" on:!_fAllFolders && !picked handler:^{ __strong typeof(ws) s = ws; if (s) { s->_fAllFolders = NO; [s->_fFolderIDs removeAllObjects]; } }]];
+        [els addObject:[self _opt:@"Tất cả thư mục" on:_fAllFolders && !picked handler:^{ __strong typeof(ws) s = ws; if (s) { s->_fAllFolders = YES; [s->_fFolderIDs removeAllObjects]; } }]];
+        // chọn 1 hay nhiều thư mục riêng (thư mục cha = cả thư mục con)
+        MVStore *store = [MVStore shared];
+        NSMutableArray *pick = [NSMutableArray array];
+        void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *title) {
+            NSUInteger cnt = [store itemsWithFilter:MVFilterFolder folder:f favoritesOnly:YES query:nil].count;
+            UIAction *a = [self _opt:[NSString stringWithFormat:@"%@  (%lu)", title, (unsigned long)cnt] on:[self->_fFolderIDs containsObject:f.uid] handler:^{
+                __strong typeof(ws) s = ws; if (!s) return;
+                if ([s->_fFolderIDs containsObject:f.uid]) [s->_fFolderIDs removeObject:f.uid]; else [s->_fFolderIDs addObject:f.uid];
+                s->_fAllFolders = s->_fFolderIDs.count > 0;
+            }];
+            if (@available(iOS 16.0, *)) a.attributes |= UIMenuElementAttributesKeepsMenuPresented;   // chọn nhiều liền tay
+            [pick addObject:a];
+        };
+        for (MVFolder *top in [store childrenOfFolder:nil]) {
+            add(top, MVStripFolderPrefix(top.name) ?: top.name);
+            for (MVFolder *c in [store childrenOfFolder:top]) add(c, [@"    ↳ " stringByAppendingString:(MVStripFolderPrefix(c.name) ?: c.name)]);
+        }
+        if (pick.count) [els addObject:[UIMenu menuWithTitle:@"Chọn thư mục (chọn được nhiều)" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:pick]];
         return [UIMenu menuWithTitle:@"Tìm trong" children:els];
     }
     if ([k isEqualToString:@"place"]) {
@@ -328,6 +353,13 @@ static NSString *MVFmt(double v) {
 }
 
 - (BOOL)_passesFilters:(MVItem *)i favorites:(BOOL)fav {
+    if (fav && _fFolderIDs.count) {                     // thư mục đã chọn (thư mục cha gồm cả thư mục con)
+        MVFolder *f = [[MVStore shared] folderWithID:i.folderID];
+        BOOL in = NO;
+        for (MVFolder *x = f; x && !in; x = x.parentID ? [[MVStore shared] folderWithID:x.parentID] : nil)
+            if ([_fFolderIDs containsObject:x.uid]) in = YES;
+        if (!in) return NO;
+    }
     if (_fDays >= 0) {
         NSDate *d = fav ? (i.favoritedAt ?: i.date) : i.date;
         NSDate *from = _fDays == 0 ? [NSCalendar.currentCalendar startOfDayForDate:NSDate.date]

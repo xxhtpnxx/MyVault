@@ -35,7 +35,7 @@ BOOL gMVHDPicker = YES;
 BOOL gMVSendPicker = YES;
 NSInteger gMVCardLayout = 1;
 BOOL gMVCardSlim = YES;
-BOOL gMVPlainText = YES, gMVStrip4 = YES, gMVCallBtn = YES, gMVFlatMove = YES, gMVPasteZone = YES, gMVBigIcons = YES, gMVSkipOwnCopy = YES;
+BOOL gMVPlainText = YES, gMVStrip4 = YES, gMVCallBtn = YES, gMVFlatMove = YES, gMVPasteZone = YES, gMVBigIcons = YES, gMVSkipOwnCopy = YES, gMVCustomMenu = YES;
 BOOL gMVHeader2 = YES;
 BOOL gMVKhoFull = YES;
 BOOL gMVGomMergePairs = YES;

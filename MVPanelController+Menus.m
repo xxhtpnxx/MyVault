@@ -3,6 +3,10 @@
 #import "MVPanelController+Private.h"
 #import "MVPhotoEnhance.h"
 #import "MVHopDong.h"
+#import "MVPriceChange.h"
+#import "MVItemMenu.h"
+
+BOOL gMVMenuNoCustom = NO;   // đang chỉ lấy UIMenu (nút ⋯ trên thẻ): không mở menu riêng
 
 @implementation MVPanelController (Menus)
 
@@ -134,7 +138,7 @@
         };
         [[MVStore shared] requestFullImagesForItem:item];
     }
-    return [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:preview
+    UIContextMenuConfiguration *itemCfg = [UIContextMenuConfiguration configurationWithIdentifier:ip previewProvider:preview
         actionProvider:^UIMenu *(NSArray *s) {
             UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"]
                 identifier:nil handler:^(id _) { [[MVStore shared] copyItemToPasteboard:item]; }];
@@ -238,7 +242,7 @@
                         dispatch_async(dispatch_get_main_queue(), ^{ [s _moveItemSheet:item fromView:[s->_list cellForRowAtIndexPath:ip2]]; });
                     }]];
             }
-            if (item.type != MVItemTypeImage) [children addObject:[ws _phoneMenuFor:item]];
+            UIMenu *phoneMenu = item.type != MVItemTypeImage ? [ws _phoneMenuFor:item] : nil;
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
             NSMutableArray *more = [NSMutableArray array];
@@ -295,8 +299,30 @@
                 identifier:nil handler:^(id _) { [[MVStore shared] deleteItem:item]; }];
             del.attributes = UIMenuElementAttributesDestructive;
             [children addObject:del];
+            // lên đầu: Lưu vào Yêu thích · Tách số điện thoại · Đổi giá
+            [children removeObject:move];
+            NSMutableArray *topGroup = [NSMutableArray arrayWithObject:move];
+            if (phoneMenu) [topGroup addObject:phoneMenu];
+            if (item.type != MVItemTypeImage && item.text.length) {
+                [topGroup addObject:[UIAction actionWithTitle:@"Đổi giá" image:[UIImage systemImageNamed:@"dollarsign.circle"]
+                    identifier:nil handler:^(id _) { dispatch_async(dispatch_get_main_queue(), ^{ [MVPriceChange presentForItem:item from:ws]; }); }]];
+            }
+            [children insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:topGroup] atIndex:0];
             return [UIMenu menuWithTitle:@"" children:children];
         }];
+    // menu riêng (icon màu bên trái, nằm giữa màn hình) thay menu iOS
+    if (gMVCustomMenu && !gMVMenuNoCustom && tv == _list) {
+        UIMenu *(^prov)(NSArray *) = nil;
+        @try { prov = [itemCfg valueForKey:@"actionProvider"]; } @catch (id e) { prov = nil; }
+        UIMenu *m = prov ? prov(@[]) : nil;
+        if (m) {
+            UITableViewCell *cell = [tv cellForRowAtIndexPath:ip];
+            UIView *src = [cell isKindOfClass:MVCompactCard.class] ? (((MVCompactCard *)cell).cardView ?: cell.contentView) : cell.contentView;
+            dispatch_async(dispatch_get_main_queue(), ^{ [MVItemMenu showMenu:m preview:src inView:ws.view]; });
+            return nil;
+        }
+    }
+    return itemCfg;
 }
 
 #pragma mark - Long-press preview (dark background instead of iOS's white platter)

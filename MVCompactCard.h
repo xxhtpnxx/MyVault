@@ -48,7 +48,8 @@ typedef NS_ENUM(NSInteger, MVCompactAction) {
 @property (nonatomic, copy) void (^onMerge)(void);
 @property (nonatomic) BOOL plainWithPhotos;   // Lịch sử: tin có ảnh cũng hiện chữ thường, không thông số
 @property (nonatomic, copy) void (^onCall)(NSArray<NSString *> *phones, UIView *source);   // 📞 (tin có SĐT)
-- (BOOL)pasteZoneContainsPoint:(CGPoint)p;   // p theo toạ độ ô: chạm ở đây mới dán (chữ dòng 1–3 / vùng ảnh / cột trống hàng nút)
+- (BOOL)pasteZoneContainsPoint:(CGPoint)p;
+- (UIView *)cardView;   // khung thẻ (để chụp làm ảnh xem trước của menu nhấn giữ)   // p theo toạ độ ô: chạm ở đây mới dán (chữ dòng 1–3 / vùng ảnh / cột trống hàng nút)
 - (void)setStripCount:(NSInteger)count;   // 0 = ẩn thanh, n = số tin đang tick
 - (void)setAllTicked:(BOOL)on;            // nấc ✓✓ "tất cả" (cả chữ + ảnh đã vào nhóm Gom)
 - (void)setTickText:(BOOL)t photo:(BOOL)p; // phần chữ / phần ảnh đang nằm trong nhóm Gom

@@ -239,7 +239,8 @@ extern BOOL gMVCallBtn;    // nút 📞 khi tin có SĐT ("ccCallBtn")
 extern BOOL gMVFlatMove;   // ▲ 👁 ▼ 📞 không khung, vùng chạm rộng ("ccFlatMove")
 extern BOOL gMVPasteZone;
 extern BOOL gMVBigIcons;
-extern BOOL gMVSkipOwnCopy;   // không ghi Lịch sử các lần CopyHTPN tự chép (Gửi căn / Gửi HD / dán) ("ccSkipOwnCopy")
+extern BOOL gMVSkipOwnCopy;
+extern BOOL gMVCustomMenu;   // menu nhấn giữ tự vẽ: icon màu bên trái, giữa màn hình ("ccCustomMenu")   // không ghi Lịch sử các lần CopyHTPN tự chép (Gửi căn / Gửi HD / dán) ("ccSkipOwnCopy")
 extern NSString *const kMVOwnPBType;   // icon hàng nút thẻ to hơn, cách xa hơn ("ccBigIcons")  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
 extern BOOL gMVCardSlim;   // thẻ gọn kiểu mới: # trên ảnh, 1 hàng nút, tin chữ / tin ảnh thu nhỏ, nhóm theo ngày ("ccCardSlim")
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
@@ -292,6 +293,8 @@ static inline void MVApplyCompactPrefs(id (^get)(NSString *key)) {
     gMVPasteZone = num(@"ccPasteZone", 1, 0, 1) > 0.5;
     gMVBigIcons = num(@"ccBigIcons", 1, 0, 1) > 0.5;
     gMVSkipOwnCopy = num(@"ccSkipOwnCopy", 1, 0, 1) > 0.5;
+    gMVCustomMenu = num(@"ccCustomMenu", 1, 0, 1) > 0.5;
+    { id ph = get(@"priceHist"); extern NSDictionary *gMVPriceHist; gMVPriceHist = [ph isKindOfClass:NSDictionary.class] ? ph : nil; }
     gMVHeader2 = num(@"ccHeader2", 1, 0, 1) > 0.5;
     gMVKhoFull = num(@"ccKhoFull", 1, 0, 1) > 0.5;
     gMVGomMergePairs = num(@"ccGomMergePairs", 1, 0, 1) > 0.5;

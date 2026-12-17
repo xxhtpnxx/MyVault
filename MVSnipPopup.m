@@ -14,6 +14,16 @@ static id MVSPPref(NSString *key) {
     }
     return [all isKindOfClass:NSDictionary.class] ? all[key] : nil;
 }
+// ---- bộ mẫu 1–4 (tab đầu bảng), tên đổi được (cài đặt "snipNames") ----
+static NSArray<NSString *> *MVSPKeys(void) { return @[ @"keyBarSnippets", @"keyBarSnippets2", @"keyBarSnippets3", @"keyBarSnippets4" ]; }
+static NSMutableDictionary *gSPNames;   // tên vừa đổi (chưa kịp về settings.plist)
+static NSString *MVSPName(NSString *key) {
+    NSString *n = gSPNames[key];
+    if (!n.length) { id all = MVSPPref(@"snipNames"); n = [all isKindOfClass:NSDictionary.class] ? all[key] : nil; }
+    if ([n isKindOfClass:NSString.class] && n.length) return n;
+    NSUInteger i = [MVSPKeys() indexOfObject:key];
+    return [NSString stringWithFormat:@"Mẫu %lu", (unsigned long)(i == NSNotFound ? 1 : i + 1)];
+}
 static uint32_t MVSPColor(NSString *key, uint32_t def) {
     uint32_t c = MVParseHexColor(MVSPPref(key));
     return c ? (c & 0xFFFFFF) : def;
@@ -90,7 +100,7 @@ static __weak UITextView *gSPEditView;
 
 + (void)showKey:(NSString *)key title:(NSString *)title fromView:(UIView *)anchor {
     gSPKey = key ?: @"keyBarSnippets";
-    gSPTitle = title ?: @"Mẫu câu";
+    gSPTitle = @"Mẫu câu";
     gSPList = [[MVKeyBar snippetsForKey:gSPKey] mutableCopy] ?: [NSMutableArray array];
     gSPAnchor = anchor;
     gSPSorting = NO;
@@ -210,6 +220,37 @@ static __weak UITextView *gSPEditView;
             x += bw + bg;
         }
         headH = 40;
+    }
+
+    // ---- tab bộ mẫu: Mẫu 1–4 (chạm = đổi bộ, nhấn giữ = đổi tên) ----
+    if (gSPEdit == -2) {
+        NSArray *keys = MVSPKeys();
+        CGFloat tg = 6, tx = pad, th = 30, ty = headH;
+        UIScrollView *tabs = [[UIScrollView alloc] initWithFrame:CGRectMake(0, ty, PW, th)];
+        tabs.showsHorizontalScrollIndicator = NO;
+        for (NSUInteger k = 0; k < keys.count; k++) {
+            NSString *kk = keys[k];
+            BOOL on = [kk isEqualToString:gSPKey];
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+            NSUInteger c = [MVKeyBar snippetsForKey:kk].count;
+            [b setTitle:[NSString stringWithFormat:@"%@%@", MVSPName(kk), c && !on ? [NSString stringWithFormat:@" · %lu", (unsigned long)c] : @""] forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+            [b setTitleColor:on ? UIColor.whiteColor : MVSPHex(0xAEAEB2) forState:UIControlStateNormal];
+            b.backgroundColor = on ? MVSPHex(0x0A84FF) : MVSPHex(0x2c2c2e);
+            b.layer.cornerRadius = 10;
+            b.layer.borderWidth = 1;
+            b.layer.borderColor = (on ? MVSPHex(0x0A84FF) : MVSPHex(0x3a3a3c)).CGColor;
+            CGFloat w = ceil([b.currentTitle sizeWithAttributes:@{ NSFontAttributeName: b.titleLabel.font }].width) + 22;
+            b.frame = CGRectMake(tx, 0, MAX(w, 58), th);
+            b.tag = k;
+            [b addTarget:self action:@selector(_tabTap:) forControlEvents:UIControlEventTouchUpInside];
+            [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_tabHold:)]];
+            [tabs addSubview:b];
+            tx += b.frame.size.width + tg;
+        }
+        tabs.contentSize = CGSizeMake(tx + pad - tg, th);
+        [panel addSubview:tabs];
+        headH += th + 8;
     }
 
     if (gSPEdit != -2) {   // ---- ô nhập ngay trong bảng (Thêm / Sửa): bàn phím chuyển sang ô này, không đóng/mở lại ----
@@ -385,6 +426,54 @@ static __weak UITextView *gSPEditView;
             if (!tv.isFirstResponder) [tv becomeFirstResponder];
         }];
     });
+}
+
++ (void)_tabTap:(UIButton *)b {
+    NSArray *keys = MVSPKeys();
+    if (b.tag < 0 || b.tag >= (NSInteger)keys.count || [keys[b.tag] isEqualToString:gSPKey]) return;
+    gSPKey = keys[b.tag];
+    gSPList = [[MVKeyBar snippetsForKey:gSPKey] mutableCopy] ?: [NSMutableArray array];
+    gSPSorting = NO;
+    gSPSel = -1;
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _build:NO];
+}
+
++ (void)_tabHold:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSArray *keys = MVSPKeys();
+    NSInteger k = g.view.tag;
+    if (k < 0 || k >= (NSInteger)keys.count) return;
+    NSString *key = keys[k];
+    UIViewController *top = g.view.window.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+    if (!top) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    gSPAdding = YES;   // bàn phím ẩn/hiện khi gõ tên: không đóng bảng
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Đổi tên bộ mẫu" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *t) {
+        t.text = MVSPName(key);
+        t.clearButtonMode = UITextFieldViewModeAlways;
+        t.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    __weak UIAlertController *wa = a;
+    void (^finish)(NSString *) = ^(NSString *name) {
+        gSPAdding = NO;
+        if (name) {
+            if (!gSPNames) gSPNames = [NSMutableDictionary dictionary];
+            NSMutableDictionary *all = [([MVSPPref(@"snipNames") isKindOfClass:NSDictionary.class] ? MVSPPref(@"snipNames") : @{}) mutableCopy];
+            [all addEntriesFromDictionary:gSPNames];
+            if (name.length) { all[key] = name; gSPNames[key] = name; }
+            else { [all removeObjectForKey:key]; [gSPNames removeObjectForKey:key]; gSPNames[key] = @""; }
+            [[MVStore shared] setSharedPref:@"snipNames" value:all];
+        }
+        [self _build:NO];
+    };
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(id _) { finish(nil); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        finish([wa.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] ?: @"");
+    }]];
+    [top presentViewController:a animated:YES completion:nil];
 }
 
 + (void)_backTap {

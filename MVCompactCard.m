@@ -1,4 +1,5 @@
 #import "MVCompactCard.h"
+#import "MVPriceChange.h"
 #import "MVCardCell.h"
 #import "MVStore.h"
 #import "MVShared.h"
@@ -950,6 +951,7 @@ static UIColor *MVCCColorFor(NSString *kind) {
 #pragma mark Actions
 
 - (void)_thumbTapped { if (self.onThumb) self.onThumb(); }
+- (UIView *)cardView { return _card; }
 - (void)_callTapped { if (self.onCall && _phones.count) self.onCall(_phones, _call); }
 
 // Vùng chạm để dán (toạ độ ô): từ gần đầu chữ (cách ~14pt) sang hết bên phải, từ mép trên thẻ
@@ -1698,6 +1700,17 @@ static UIColor *MVCCColorFor(NSString *kind) {
     if (folderName.length) addBit([@"▪︎ " stringByAppendingString:folderName.uppercaseString], sub);
     if (main.date && gMVShowDate && !(_slim && self.dayGrouped)) addBit([dfm stringFromDate:main.date], MVColorMetaDate);
     if (main.date) addBit([tf stringFromDate:main.date], MVColorMetaTime);
+    // nhãn đổi giá gần đây (💰 Đổi giá): 🔻 giảm 500k · 17/12
+    {
+        BOOL up = NO;
+        NSString *pl = [MVPriceChange recentChangeLabelForUID:(text ?: photos).uid up:&up];
+        if (pl.length && mode == 0) {
+            if (meta.length) [meta appendAttributedString:[[NSAttributedString alloc] initWithString:@"  "]];
+            [meta appendAttributedString:[[NSAttributedString alloc] initWithString:pl attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy],
+                NSForegroundColorAttributeName: up ? UIColor.systemOrangeColor : [UIColor colorWithRed:1 green:0.45 blue:0.42 alpha:1] }]];
+        }
+    }
     _meta.attributedText = meta;
     _meta.hidden = meta.length == 0;
     _metaLine.hidden = _meta.hidden;

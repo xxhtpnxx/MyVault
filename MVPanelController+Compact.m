@@ -650,7 +650,9 @@ static UIImage *MVFolderGlyph(UIColor *c, CGFloat pt) {
 - (UIMenu *)_compactMenuForCell:(UITableViewCell *)cell {
     NSIndexPath *ip = cell ? [_list indexPathForCell:cell] : nil;
     if (!ip) return nil;
+    gMVMenuNoCustom = YES;
     UIContextMenuConfiguration *cfg = [self tableView:_list contextMenuConfigurationForRowAtIndexPath:ip point:CGPointZero];
+    gMVMenuNoCustom = NO;
     UIMenu *(^prov)(NSArray *) = nil;
     @try { prov = [cfg valueForKey:@"actionProvider"]; } @catch (id e) { prov = nil; }
     return prov ? prov(@[]) : nil;

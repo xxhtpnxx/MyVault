@@ -276,6 +276,26 @@ static void KHOpenURL(NSString *u) {
     if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
+// Mess: mở theo link FB đã lưu (m.me / facebook.com/... -> app FB/Messenger mở đúng người); chưa có link thì mở app Messenger
+static void KHOpenMess(NSDictionary *c) {
+    NSString *link = [c[@"fbLink"] isKindOfClass:NSString.class] ? [c[@"fbLink"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
+    if (link.length) {
+        if (![link hasPrefix:@"http"] && ![link hasPrefix:@"fb"] && ![link hasPrefix:@"messenger"]) link = [@"https://" stringByAppendingString:link];
+        NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet] ?: link;
+        KHOpenURL(enc);
+        return;
+    }
+    KHOpenURL(@"fb-messenger://");
+}
+
+// Thư mục ảnh đính kèm của khách
+static NSString *KHPhotoDir(void) {
+    NSString *d = [[MVStore dataDirectory] stringByAppendingPathComponent:@"KhachPhotos"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    return d;
+}
+static NSString *KHPhotoPath(NSString *name) { return [KHPhotoDir() stringByAppendingPathComponent:name]; }
+
 @implementation MVKhach
 
 + (void)setBook:(id)raw {
@@ -706,6 +726,7 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
 
 @implementation KHCustomerCell {
     UIView *_card;
+    NSDictionary *_cust;
 }
 + (UIImage *)avatar:(NSString *)name size:(CGFloat)d {
     NSString *ini = @"?";
@@ -754,6 +775,7 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
     if (card) for (UIView *v in pv) [card addSubview:v];
     y += KHFlow(pv, x0, y, iw + 40, 5);
     y = MAX(y + pad, pad + 46 + pad);
+    y += 44 + 8;                         // chừa chỗ cho hàng nút Mess / Zalo / Gọi
     if (card) card.frame = CGRectMake(12, 5, cw, y);
     return y + 10;
 }
@@ -769,8 +791,37 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
     return self;
 }
 - (void)configure:(NSDictionary *)c count:(NSUInteger)n {
+    _cust = c;
     for (UIView *v in _card.subviews.copy) [v removeFromSuperview];
-    [KHCustomerCell _build:c width:self.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width into:_card count:n];
+    CGFloat w = self.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width;
+    [KHCustomerCell _build:c width:w into:_card count:n];
+    // hàng nút Mess / Zalo / Gọi ở đáy thẻ
+    CGFloat pad = 12, cw = _card.bounds.size.width, iw = cw - 2 * pad;
+    CGFloat bw = (iw - 16) / 3, by = _card.bounds.size.height - 44 - 10;
+    NSArray *titles = @[ @"Mess", @"Zalo", @"Gọi" ];
+    NSArray *cols = @[ UIColor.systemPurpleColor, UIColor.systemBlueColor, [UIColor colorWithRed:0.18 green:0.64 blue:0.42 alpha:1] ];
+    NSArray *syms = @[ @"ellipsis.bubble.fill", @"message.fill", @"phone.fill" ];
+    for (NSUInteger k = 0; k < 3; k++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.tag = (NSInteger)k;
+        [b setTitle:[@" " stringByAppendingString:titles[k]] forState:UIControlStateNormal];
+        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        [b setTitleColor:cols[k] forState:UIControlStateNormal];
+        b.tintColor = cols[k];
+        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+        b.backgroundColor = [cols[k] colorWithAlphaComponent:0.14];
+        b.layer.cornerRadius = 10; b.layer.borderWidth = 1; b.layer.borderColor = [cols[k] colorWithAlphaComponent:0.5].CGColor;
+        b.frame = CGRectMake(pad + k * (bw + 8), by, bw, 44);
+        [b addTarget:self action:@selector(_linkTap:) forControlEvents:UIControlEventTouchUpInside];
+        [_card addSubview:b];
+    }
+}
+- (void)_linkTap:(UIButton *)b {
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    NSString *phone = _cust[@"phone"];
+    if (b.tag == 0) KHOpenMess(_cust);
+    else if (b.tag == 1) [MVKho zalo:phone];
+    else [MVKho call:phone];
 }
 @end
 
@@ -897,12 +948,12 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 // 0 khách (tên, SĐT, nhắn qua) | 1 khu (chips + ô gõ) | 2 loại | 3 mục đích (chips + ghi chú) | 4 giá, m², tầng | 5 cần trước | 6 ghi chú
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 7; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [@[ @3, @2, @1, @2, @4, @1, @1 ][s] integerValue]; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [@[ @4, @2, @1, @2, @4, @1, @1 ][s] integerValue]; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     return @[ @"Khách", @"Khu vực", @"Loại nhà (bắt buộc khớp)", @"Mục đích thuê", @"Ngân sách & diện tích", @"Thời gian", @"Ghi chú" ][s];
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    return s == 1 ? @"Chạm khu để chọn / bỏ. Gõ thêm khu khác, cách nhau bằng dấu phẩy." : s == 4 ? @"Giá theo triệu/tháng. Bỏ trống = không giới hạn." : nil;
+    return s == 0 ? @"Link FB: dán link Messenger (m.me/…) hoặc trang cá nhân của khách — bấm nút Mess là mở đúng người. Zalo mở theo SĐT." : s == 1 ? @"Chạm khu để chọn / bỏ. Gõ thêm khu khác, cách nhau bằng dấu phẩy." : s == 4 ? @"Giá theo triệu/tháng. Bỏ trống = không giới hạn." : nil;
 }
 
 - (NSArray<NSString *> *)_areaNames {
@@ -954,7 +1005,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
 - (void)_reload:(NSInteger)s { [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:s] withRowAnimation:UITableViewRowAnimationNone]; }
 
 - (BOOL)_isChips:(NSIndexPath *)ip {
-    return (ip.section == 0 && ip.row == 2) || (ip.section == 1 && ip.row == 0) || ip.section == 2 || (ip.section == 3 && ip.row == 0);
+    return (ip.section == 0 && ip.row == 3) || (ip.section == 1 && ip.row == 0) || ip.section == 2 || (ip.section == 3 && ip.row == 0);
 }
 
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
@@ -1010,8 +1061,11 @@ static NSMutableDictionary *KHNewCustomer(void) {
         return c;
     }
     if (s == 0) {
-        c.textLabel.text = r == 0 ? @"Tên" : @"SĐT";
-        c.accessoryView = [self _field:r == 0 ? @"name" : @"phone" placeholder:r == 0 ? @"Anh Long" : @"09xx xxx xxx" number:NO];
+        c.textLabel.text = r == 0 ? @"Tên" : r == 1 ? @"SĐT" : @"Link FB";
+        UITextField *f = [self _field:r == 0 ? @"name" : r == 1 ? @"phone" : @"fbLink"
+                        placeholder:r == 0 ? @"Anh Long" : r == 1 ? @"09xx xxx xxx" : @"m.me/... hoặc link trang cá nhân" number:NO];
+        if (r == 2) { f.keyboardType = UIKeyboardTypeURL; f.autocapitalizationType = UITextAutocapitalizationTypeNone; }
+        c.accessoryView = f;
     } else if (s == 1) {
         c.textLabel.text = @"Khu khác";
         c.accessoryView = [self _field:@"areasExtra" placeholder:@"Phú Lương, Kiến Hưng" number:NO];
@@ -1146,7 +1200,68 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 #pragma mark - Chi tiết khách
 
-@interface MVKhachDetailController : UITableViewController
+// ===== Thư viện ảnh đính kèm của khách (xem + xoá) =====
+@interface KHPhotoGallery : UIViewController <UIScrollViewDelegate>
+@property (nonatomic, copy) NSArray<NSString *> *names;
+@property (nonatomic, copy) void (^onDelete)(NSString *name);
+@end
+@implementation KHPhotoGallery {
+    UIScrollView *_sv;
+    NSMutableArray<NSString *> *_names;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _names = [self.names mutableCopy] ?: [NSMutableArray array];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.title = @"Ảnh đính kèm";
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(_done)];
+    _sv = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+    _sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _sv.alwaysBounceVertical = YES;
+    [self.view addSubview:_sv];
+    [self _reload];
+}
+- (void)_done { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_reload {
+    for (UIView *v in _sv.subviews.copy) [v removeFromSuperview];
+    CGFloat W = self.view.bounds.size.width, pad = 12, y = pad;
+    for (NSUInteger i = 0; i < _names.count; i++) {
+        NSString *name = _names[i];
+        UIImage *im = [UIImage imageWithContentsOfFile:KHPhotoPath(name)];
+        if (!im) continue;
+        CGFloat iw = W - 2 * pad, ih = iw * im.size.height / MAX(im.size.width, 1);
+        UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(pad, y, iw, ih)];
+        iv.image = im; iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES;
+        iv.layer.cornerRadius = 12;
+        [_sv addSubview:iv];
+        UIButton *del = [UIButton buttonWithType:UIButtonTypeSystem];
+        [del setImage:[UIImage systemImageNamed:@"trash.circle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        del.tintColor = UIColor.systemRedColor;
+        del.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.35];
+        del.layer.cornerRadius = 18; del.clipsToBounds = YES;
+        del.frame = CGRectMake(pad + iw - 44, y + 8, 36, 36);
+        del.tag = (NSInteger)i;
+        [del addTarget:self action:@selector(_del:) forControlEvents:UIControlEventTouchUpInside];
+        [_sv addSubview:del];
+        y += ih + pad;
+    }
+    _sv.contentSize = CGSizeMake(W, y);
+}
+- (void)_del:(UIButton *)b {
+    if (b.tag < 0 || (NSUInteger)b.tag >= _names.count) return;
+    NSString *name = _names[b.tag];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá ảnh này?" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        [_names removeObject:name];
+        if (self.onDelete) self.onDelete(name);
+        [self _reload];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+@end
+
+@interface MVKhachDetailController : UITableViewController <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property (nonatomic, strong) NSMutableDictionary *c;
 @end
 
@@ -1162,7 +1277,10 @@ static NSMutableDictionary *KHNewCustomer(void) {
     _picked = [NSMutableOrderedSet orderedSet];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Sửa" style:UIBarButtonItemStylePlain target:self action:@selector(_edit)];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithTitle:@"Sửa" style:UIBarButtonItemStylePlain target:self action:@selector(_edit)],
+        [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"photo.on.rectangle"] style:UIBarButtonItemStylePlain target:self action:@selector(_photos)]
+    ];
     _sendBar = [UIButton buttonWithType:UIButtonTypeSystem];
     _sendBar.backgroundColor = KHGreen(); _sendBar.layer.cornerRadius = 14;
     [_sendBar setTitleColor:[UIColor colorWithRed:0.03 green:0.18 blue:0.11 alpha:1] forState:UIControlStateNormal];
@@ -1193,6 +1311,52 @@ static NSMutableDictionary *KHNewCustomer(void) {
     self.tableView.contentInset = UIEdgeInsetsMake(0, 0, _picked.count ? 70 : 0, 0);
 }
 
+- (NSMutableArray *)_photoList {
+    id p = self.c[@"photos"];
+    return [p isKindOfClass:NSArray.class] ? [p mutableCopy] : [NSMutableArray array];
+}
+- (void)_photos {
+    NSUInteger n = [self _photoList].count;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ảnh đính kèm" message:n ? [NSString stringWithFormat:@"Đang có %lu ảnh", (unsigned long)n] : @"Chưa có ảnh" preferredStyle:UIAlertControllerStyleActionSheet];
+    if ([UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera])
+        [a addAction:[UIAlertAction actionWithTitle:@"📷 Chụp ảnh" style:UIAlertActionStyleDefault handler:^(id _) { [self _pick:UIImagePickerControllerSourceTypeCamera]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🖼 Chọn từ thư viện" style:UIAlertActionStyleDefault handler:^(id _) { [self _pick:UIImagePickerControllerSourceTypePhotoLibrary]; }]];
+    if (n) [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"👁 Xem %lu ảnh", (unsigned long)n] style:UIAlertActionStyleDefault handler:^(id _) { [self _viewPhotos]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItems.lastObject;
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)_pick:(UIImagePickerControllerSourceType)src {
+    UIImagePickerController *p = [UIImagePickerController new];
+    p.sourceType = src; p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+}
+- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary *)info {
+    UIImage *im = info[UIImagePickerControllerOriginalImage];
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (!im) return;
+    NSData *d = UIImageJPEGRepresentation(im, 0.85);
+    if (!d) return;
+    NSString *name = [NSString stringWithFormat:@"%@_%.0f.jpg", self.c[@"id"] ?: @"k", [NSDate date].timeIntervalSince1970 * 1000];
+    [d writeToFile:KHPhotoPath(name) atomically:YES];
+    NSMutableArray *ps = [self _photoList];
+    [ps addObject:name];
+    self.c[@"photos"] = ps;
+    [self _persist];
+    KHToast([NSString stringWithFormat:@"📷 Đã lưu ảnh (%lu)", (unsigned long)ps.count]);
+}
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker { [picker dismissViewControllerAnimated:YES completion:nil]; }
+- (void)_viewPhotos {
+    KHPhotoGallery *g = [KHPhotoGallery new];
+    g.names = [self _photoList];
+    g.onDelete = ^(NSString *name) {
+        [[NSFileManager defaultManager] removeItemAtPath:KHPhotoPath(name) error:nil];
+        NSMutableArray *ps = [self _photoList]; [ps removeObject:name];
+        self.c[@"photos"] = ps; [self _persist];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:g];
+    [self presentViewController:nav animated:YES completion:nil];
+}
 - (void)_edit {
     MVKhachEditController *e = [MVKhachEditController new];
     e.c = self.c;
@@ -1207,7 +1371,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
     [self _persist];
     if (how == 0) [MVKho call:phone];
     else if (how == 1) [MVKho zalo:phone];
-    else KHOpenURL(@"fb-messenger://");
+    else KHOpenMess(self.c);
     [self.tableView reloadData];
 }
 
@@ -1591,23 +1755,23 @@ static NSMutableDictionary *KHNewCustomer(void) {
     });
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? _alerts.count : MAX(_rows.count, (NSUInteger)1); }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }   // 0 = khách (lên trước), 1 = cần làm
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 1 ? _alerts.count : MAX(_rows.count, (NSUInteger)1); }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    if (s == 0) return _alerts.count ? @"Cần làm" : nil;
-    return [NSString stringWithFormat:@"%lu khách", (unsigned long)_rows.count];
+    if (s == 1) return _alerts.count ? @"🔔 Căn gợi ý cần làm" : nil;
+    return [NSString stringWithFormat:@"👥 %lu khách", (unsigned long)_rows.count];
 }
-- (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s { return s == 0 && !_alerts.count ? 0.1 : 32; }
+- (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s { return s == 1 && !_alerts.count ? 0.1 : 32; }
 - (CGFloat)tableView:(UITableView *)tv heightForFooterInSection:(NSInteger)s { return 0.1; }
 
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
-    if (ip.section == 0) return KHAlertHeight(_alerts[ip.row], tv.bounds.size.width);
+    if (ip.section == 1) return KHAlertHeight(_alerts[ip.row], tv.bounds.size.width);
     if (!_rows.count) return 60;
     return [KHCustomerCell heightFor:_rows[ip.row] width:tv.bounds.size.width];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    if (ip.section == 0) return KHAlertCell(_alerts[ip.row], tv.bounds.size.width);
+    if (ip.section == 1) return KHAlertCell(_alerts[ip.row], tv.bounds.size.width);
     if (!_rows.count) {
         UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
         c.backgroundColor = UIColor.clearColor;
@@ -1625,7 +1789,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
-    NSMutableDictionary *c = ip.section == 0 ? _alerts[ip.row][@"c"] : (_rows.count ? _rows[ip.row] : nil);
+    NSMutableDictionary *c = ip.section == 1 ? _alerts[ip.row][@"c"] : (_rows.count ? _rows[ip.row] : nil);
     if (!c) return;
     MVKhachDetailController *d = [MVKhachDetailController new];
     d.c = c;
@@ -1633,7 +1797,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
-    if (ip.section != 1 || !_rows.count) return nil;
+    if (ip.section != 0 || !_rows.count) return nil;
     NSMutableDictionary *c = _rows[ip.row];
     __weak typeof(self) ws = self;
     UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Xoá" handler:^(id a, id v, void (^done)(BOOL)) {

@@ -290,7 +290,10 @@ static void KHOpenMess(NSDictionary *c) {
 
     if (![low hasPrefix:@"http"]) { link = [@"https://" stringByAppendingString:link]; low = link.lowercaseString; }
 
-    BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"m.me/"] || [low containsString:@"messenger.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
+    // m.me / messenger.com: mở thẳng link -> Messenger mở ĐÚNG cuộc trò chuyện với khách
+    if ([low containsString:@"m.me/"] || [low containsString:@"messenger.com"]) { KHOpenURL(link); return; }
+
+    BOOL isFB = [low containsString:@"facebook.com"] || [low containsString:@"fb.com"] || [low containsString:@"fb.watch"];
     if (isFB) {
         // Mã hoá chặt (chỉ giữ chữ-số) để href không vỡ khi FB chính phân tích
         NSCharacterSet *safe = [NSCharacterSet alphanumericCharacterSet];
@@ -351,6 +354,12 @@ static NSString *KHPhotoPath(NSString *name) { return [KHPhotoDir() stringByAppe
     NSMutableArray *plain = [NSMutableArray array];
     for (NSDictionary *d in gBook) [plain addObject:[d copy]];
     [[MVStore shared] setSharedPref:@"khachBook" value:plain];
+}
+
++ (UIViewController *)appHome {
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[MVKhachController new]];
+    nav.navigationBar.prefersLargeTitles = NO;
+    return nav;
 }
 
 + (NSDictionary *)summary {

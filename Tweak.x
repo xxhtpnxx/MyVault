@@ -738,6 +738,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
         } else if ([n isEqualToString:@kMVNotifyHDApp]) {               // app Hợp Đồng vừa mở: chép tin + cài đặt sang cho nó
             if ([MVSnapshot exportForBundleID:kMVHopDongAppID settings:MVPanelSettings()])
                 notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVHopDongAppID].UTF8String);
+        } else if ([n isEqualToString:@kMVNotifyKhachApp]) {            // app Sổ khách vừa mở: chép tin + cài đặt (gồm khachBook)
+            if ([MVSnapshot exportForBundleID:kMVKhachAppID settings:MVPanelSettings()])
+                notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVKhachAppID].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyCopyVault]) {
             static BOOL running = NO;
             if (running) return;
@@ -2160,6 +2163,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyHDApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyKhachApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVaultList), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

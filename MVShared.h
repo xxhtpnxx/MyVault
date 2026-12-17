@@ -20,6 +20,8 @@
 #define kMVNotifyOpenInApp  "com.htpn.copyhtpn/open-inapp" // app opened its panel from its own snapshot (App -> SpringBoard)
 #define kMVNotifyRefreshedPrefix "com.htpn.copyhtpn/refreshed" // + "/<bundle id>": fresh snapshot written (SpringBoard -> app)
 #define kMVHopDongAppID     @"com.htpn.hopdong"           // app "Hợp Đồng" riêng ngoài màn hình chính
+#define kMVKhachAppID       @"com.htpn.copyhtpn.khach"    // app "Sổ khách" riêng ngoài màn hình chính
+#define kMVNotifyKhachApp   "com.htpn.copyhtpn/khach-app" // app Sổ khách mở: SpringBoard chép dữ liệu sang
 #define kMVNotifyHDApp      "com.htpn.copyhtpn/hdapp"     // app Hợp Đồng mở: SpringBoard chép dữ liệu sang
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
 // Thư mục "nhà" của app mà SpringBoard ghi bảng vào (<container>/tmp/CopyHTPN).

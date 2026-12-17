@@ -15,5 +15,5 @@ CopyHTPN_FRAMEWORKS = UIKit CoreImage Vision CoreText UniformTypeIdentifiers Sec
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
-SUBPROJECTS += copyhtpnprefs hopdongapp
+SUBPROJECTS += copyhtpnprefs hopdongapp khachapp
 include $(THEOS_MAKE_PATH)/aggregate.mk

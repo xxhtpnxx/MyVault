@@ -9,6 +9,7 @@
 + (void)saveBook:(NSArray<NSDictionary *> *)book;
 + (NSDictionary *)parseNeed:(NSString *)chat;
 + (NSDictionary *)summary;                    // {active, paused, done, views (sắp tới), listings}  // đọc nhu cầu từ đoạn chat (khu, giá, m², tầng, loại, SĐT)
++ (UIViewController *)appHome;                 // app Sổ khách riêng: màn chính bọc navigation
 @end
 
 @interface MVKhach (Quick)

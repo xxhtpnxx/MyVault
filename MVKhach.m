@@ -143,14 +143,17 @@ static NSDictionary *KHMatch(NSDictionary *c, NSDictionary *L) {
         for (NSString *a in areas) { NSString *fa = KHFold(a); if (fa.length && [L[@"hay"] containsString:fa]) { hit = a; break; } }
         if (hit) { score += 35; [why addObject:@[ @0, hit ]]; } else [why addObject:@[ @2, @"khác khu" ]];
     } else score += 35;
-    // giá 30
+    // giá 30 — tôn trọng cả cận dưới (khoảng 12–15 thì 10tr / dưới 10 / chưa rõ KHÔNG được full điểm)
     double pmin = [c[@"pmin"] doubleValue], pmax = [c[@"pmax"] doubleValue], p = [L[@"price"] doubleValue];
     if (pmax > 0 || pmin > 0) {
         double hi = pmax > 0 ? pmax : 1e9;
-        if (p <= 0) { score += 15; [why addObject:@[ @1, @"chưa rõ giá" ]]; }
-        else if (p <= hi) { score += 30; [why addObject:@[ @0, [NSString stringWithFormat:@"giá %@ tr", KHNumStr(p)] ]]; }
-        else if (p <= hi * 1.1) { score += 15; [why addObject:@[ @1, [NSString stringWithFormat:@"giá %@ tr (vượt ít)", KHNumStr(p)] ]]; }
-        else [why addObject:@[ @2, [NSString stringWithFormat:@"%@ tr vượt ngân sách", KHNumStr(p)] ]];
+        double lo = pmin > 0 ? pmin : 0;
+        if (p <= 0) { score += 4; [why addObject:@[ @1, @"chưa rõ giá" ]]; }               // chưa rõ: điểm thấp, xuống cuối
+        else if (p >= lo && p <= hi) { score += 30; [why addObject:@[ @0, [NSString stringWithFormat:@"giá %@ tr", KHNumStr(p)] ]]; }   // trong khoảng ✓
+        else if (p > hi && p <= hi * 1.1) { score += 15; [why addObject:@[ @1, [NSString stringWithFormat:@"giá %@ tr (vượt ít)", KHNumStr(p)] ]]; }
+        else if (p > hi) [why addObject:@[ @2, [NSString stringWithFormat:@"%@ tr vượt ngân sách", KHNumStr(p)] ]];
+        else if (p >= lo * 0.9) { score += 18; [why addObject:@[ @1, [NSString stringWithFormat:@"giá %@ tr (dưới khoảng)", KHNumStr(p)] ]]; }   // rẻ hơn 1 chút
+        else { score += 6; [why addObject:@[ @1, [NSString stringWithFormat:@"giá %@ tr (thấp hơn khoảng)", KHNumStr(p)] ]]; }               // rẻ hơn nhiều: khác phân khúc
     } else score += 30;
     // m² 15
     double m = [c[@"m2"] doubleValue], lm = [L[@"m2"] doubleValue];
@@ -338,13 +341,30 @@ static void KHOpenMess(NSDictionary *c) {
     KHOpenURL(link);
 }
 
-// Thư mục ảnh đính kèm của khách
+// Thư mục ảnh đính kèm của khách. Ưu tiên /var/mobile (SB + app no-sandbox dùng chung);
+// nếu app bị chặn ghi thì lùi về thư mục riêng của app để vẫn chụp/xem được.
+static NSArray<NSString *> *KHPhotoDirs(void) {
+    return @[ @"/var/mobile/Library/CopyHTPN/KhachPhotos",
+              [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/KhachPhotos"] ];
+}
 static NSString *KHPhotoDir(void) {
-    NSString *d = [[MVStore dataDirectory] stringByAppendingPathComponent:@"KhachPhotos"];
-    [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *d in KHPhotoDirs()) {
+        [fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+        if ([fm isWritableFileAtPath:d]) return d;
+    }
+    NSString *d = KHPhotoDirs().lastObject;
+    [fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
     return d;
 }
-static NSString *KHPhotoPath(NSString *name) { return [KHPhotoDir() stringByAppendingPathComponent:name]; }
+static NSString *KHPhotoPath(NSString *name) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *d in KHPhotoDirs()) {   // đọc: tìm ở mọi chỗ có thể đã lưu
+        NSString *q = [d stringByAppendingPathComponent:name];
+        if ([fm fileExistsAtPath:q]) return q;
+    }
+    return [KHPhotoDir() stringByAppendingPathComponent:name];   // chưa có: trả chỗ ghi được
+}
 
 @implementation MVKhach
 
@@ -874,9 +894,10 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
 }
 - (void)_linkTap:(UIButton *)b {
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    NSString *phone = _cust[@"phone"];
-    if (b.tag == 0) KHOpenMess(_cust);
-    else if (b.tag == 1) [MVKho zalo:phone];
+    NSString *phone = [_cust[@"phone"] isKindOfClass:NSString.class] ? _cust[@"phone"] : nil;
+    if (b.tag == 0) { KHOpenMess(_cust); return; }
+    if (!phone.length) { KHToast(@"Khách chưa có SĐT — thêm số ở nút Sửa"); return; }
+    if (b.tag == 1) [MVKho zalo:phone];
     else [MVKho call:phone];
 }
 @end
@@ -1394,7 +1415,11 @@ static NSMutableDictionary *KHNewCustomer(void) {
     NSData *d = UIImageJPEGRepresentation(im, 0.85);
     if (!d) return;
     NSString *name = [NSString stringWithFormat:@"%@_%.0f.jpg", self.c[@"id"] ?: @"k", [NSDate date].timeIntervalSince1970 * 1000];
-    [d writeToFile:KHPhotoPath(name) atomically:YES];
+    NSString *path = [KHPhotoDir() stringByAppendingPathComponent:name];
+    if (![d writeToFile:path atomically:YES] || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        KHToast(@"⚠️ Không lưu được ảnh (không ghi được vào bộ nhớ)");
+        return;
+    }
     NSMutableArray *ps = [self _photoList];
     [ps addObject:name];
     self.c[@"photos"] = ps;
@@ -1423,6 +1448,8 @@ static NSMutableDictionary *KHNewCustomer(void) {
 
 - (void)_contact:(NSInteger)how {
     NSString *phone = self.c[@"phone"];
+    if ((how == 0 || how == 1) && ![phone isKindOfClass:NSString.class]) phone = nil;
+    if ((how == 0 || how == 1) && !phone.length) { KHToast(@"Khách chưa có SĐT — thêm số ở nút Sửa"); return; }
     self.c[@"contact"] = @(KHNow());
     [self _persist];
     if (how == 0) [MVKho call:phone];

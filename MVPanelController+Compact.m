@@ -385,9 +385,9 @@ static BOOL gQuickEdit = NO;
 - (void)_addQuickButtons {
     for (NSString *key in [self _quickKeys]) {
         UIButton *b = [self _quickButton:key];
-        if (b) [_pinsStack addArrangedSubview:b];
+        if (b) [_quickStack addArrangedSubview:b];
     }
-    [_pinsStack addArrangedSubview:[self _quickAddButton]];
+    [_quickStack addArrangedSubview:[self _quickAddButton]];
 }
 
 - (void)_quickTapped:(UIButton *)b {
@@ -513,12 +513,41 @@ static BOOL gQuickEdit = NO;
     all.layer.cornerRadius = gMVRadius + 2;
     all.layer.cornerCurve = kCACornerCurveContinuous;
     all.backgroundColor = [MVColorAccent colorWithAlphaComponent:0.15];
+    _compactAllBtn = all;
     all.hidden = !gMVHeader2;
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ all, sv, _jumpStack ]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ sv, _jumpStack ]];
     row.spacing = 6;
     row.alignment = UIStackViewAlignmentCenter;
     _pinsRow = row;
     [self _compactStyleJump];
+    return row;
+}
+
+// Hàng nút tắt riêng (trên hàng NC/CC): [📁▾ chọn thư mục] + [Kho · Sổ khách · Thống kê … ＋]
+- (UIView *)_compactQuickRow {
+    UIScrollView *sv = [UIScrollView new];
+    sv.showsHorizontalScrollIndicator = NO;
+    sv.alwaysBounceHorizontal = YES;
+    sv.translatesAutoresizingMaskIntoConstraints = NO;
+    UIStackView *st = [UIStackView new];
+    st.spacing = 5;
+    st.alignment = UIStackViewAlignmentCenter;
+    st.translatesAutoresizingMaskIntoConstraints = NO;
+    [sv addSubview:st];
+    [NSLayoutConstraint activateConstraints:@[
+        [sv.heightAnchor constraintEqualToConstant:32],
+        [st.leadingAnchor constraintEqualToAnchor:sv.contentLayoutGuide.leadingAnchor constant:2],
+        [st.trailingAnchor constraintEqualToAnchor:sv.contentLayoutGuide.trailingAnchor constant:-2],
+        [st.topAnchor constraintEqualToAnchor:sv.contentLayoutGuide.topAnchor],
+        [st.bottomAnchor constraintEqualToAnchor:sv.contentLayoutGuide.bottomAnchor],
+        [st.heightAnchor constraintEqualToAnchor:sv.frameLayoutGuide.heightAnchor],
+    ]];
+    _quickScroll = sv;
+    _quickStack = st;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:(_compactAllBtn ? @[ _compactAllBtn, sv ] : @[ sv ])];
+    row.spacing = 6;
+    row.alignment = UIStackViewAlignmentCenter;
+    _quickRow = row;
     return row;
 }
 
@@ -634,7 +663,9 @@ static BOOL gQuickEdit = NO;
     [self _compactStyleTabs];
     if (!_pinsStack) return;
     for (UIView *v in _pinsStack.arrangedSubviews) { [_pinsStack removeArrangedSubview:v]; [v removeFromSuperview]; }
-    [self _addQuickButtons];                      // nút tắt tự chọn (Kho · Sổ khách…) đứng đầu hàng
+    for (UIView *v in _quickStack.arrangedSubviews) { [_quickStack removeArrangedSubview:v]; [v removeFromSuperview]; }
+    [self _addQuickButtons];                      // nút tắt tự chọn (Kho · Sổ khách…) ở hàng riêng phía trên
+    _quickRow.hidden = _searchMode;
     MVStore *store = [MVStore shared];
     MVFolder *kho = [self _khoFolder];
     MVFolder *cur = [self _isFavorites] ? [store folderWithID:gLastFolderID] : nil;

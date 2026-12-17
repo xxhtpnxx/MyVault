@@ -127,6 +127,10 @@ NSString *MVStripFolderPrefix(NSString *name);
     UIView *_searchRow;                       // hàng ô tìm (đầu bảng 2 hàng: chỉ hiện khi đang tìm)                         // hàng chứa _pinsScroll + 3 nút ⤒ ½ ⤓
     UIStackView *_jumpStack;
     UIStackView *_pinsStack;
+    UIButton *_compactAllBtn;
+    UIView *_quickRow;                         // hàng nút tắt (Kho · Sổ khách…) trên hàng NC/CC
+    UIScrollView *_quickScroll;
+    UIStackView *_quickStack;
     NSMutableDictionary<NSString *, NSNumber *> *_photoMode;            // uid -> 1 chọn cả ảnh · 2 chọn từng ảnh
     NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *_photoPicked;   // uid -> ảnh đã tick (thứ tự dán)
     NSArray<NSNumber *> *_pasteIdx;           // dán vài ảnh của _pasteItem
@@ -326,6 +330,7 @@ extern CGPoint gMVListTouch;   // chỗ chạm cuối vào danh sách (vùng dá
 - (void)_compactSearchMode:(BOOL)on;
 - (void)_compactStyleTabs;
 - (UIView *)_compactPinsRow;
+- (UIView *)_compactQuickRow;
 - (void)_compactJump:(UIButton *)b;
 - (void)_compactScrollTop:(BOOL)animated;
 - (void)_compactStyleJump;

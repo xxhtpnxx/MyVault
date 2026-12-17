@@ -326,7 +326,9 @@ static CFAbsoluteTime gMVOpenT0;   // đo thời gian mở bảng (ghi vào Nh�
     _titleRow.spacing = 6;
     _titleRow.layoutMarginsRelativeArrangement = YES;
     _titleRow.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 0, 2, 8);
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[searchRow, _filterGrid, [self _compactPinsRow], _titleRow]
+    UIView *pinsRowV = gMVCompactUI ? [self _compactPinsRow] : nil;         // dựng trước (đặt _compactAllBtn)
+    UIView *quickRowV = gMVCompactUI ? [self _compactQuickRow] : nil;       // hàng nút tắt nằm TRÊN hàng NC/CC
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:(gMVCompactUI ? @[searchRow, _filterGrid, quickRowV, pinsRowV, _titleRow]
                                                                                        : @[searchRow, _filterGrid, _titleRow])];
     header.axis = UILayoutConstraintAxisVertical;
     header.alignment = UIStackViewAlignmentFill;

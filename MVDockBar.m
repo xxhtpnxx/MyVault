@@ -1,4 +1,5 @@
 #import "MVDockBar.h"
+#import "MVToast.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVStore.h"
@@ -586,7 +587,6 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
             MVFolder *sug = [st suggestedFolderForItem:t];
             if (sug) [top addObject:[UIAction actionWithTitle:[@"✨ Gợi ý: " stringByAppendingString:sug.name] image:nil identifier:nil handler:^(__kindof UIAction *x) { done(sug); }]];
         }
-        [top addObject:[UIAction actionWithTitle:@"Chỉ gộp, không lưu vào thư mục" image:[UIImage systemImageNamed:@"link"] identifier:nil handler:^(__kindof UIAction *x) { done(nil); }]];
         NSString *title = [NSString stringWithFormat:@"Gộp %@ + ảnh → lưu vào…", MVDockHead(t)];
         return @[[UIMenu menuWithTitle:title image:nil identifier:nil options:UIMenuOptionsDisplayInline children:top],
                  [UIMenu menuWithTitle:@"Thư mục khác" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:MVDockFolderTree(st, done)]];
@@ -664,8 +664,42 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && !x.isBundle && x.text.length; });
         MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
         if (!t || !im) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
-        MVDockMerge([MVStore shared], im, t);
-        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        MVStore *st = [MVStore shared];
+        // gộp xong đưa luôn vào thư mục (tin gộp không nằm lại ở Lịch sử): thư mục gợi ý tốt nhất, không có thì hỏi
+        MVFolder *best = nil;
+        for (NSDictionary *g in [MVAutoSort suggestionsFor:t limit:1]) if ([g[@"folder"] isKindOfClass:MVFolder.class]) { best = g[@"folder"]; break; }
+        if (!best) best = [st suggestedFolderForItem:t];
+        if (best) {
+            MVDockMerge(st, im, t);
+            [MVAutoSort moveItem:t toFolder:best];
+            [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            [MVToast showMessage:[NSString stringWithFormat:@"🔗 Đã gộp → 📁 %@", best.name]];
+            return;
+        }
+        UIWindow *kw = nil;
+        for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+            if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) kw = w;
+        UIViewController *top = kw.rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        UIAlertController *a2 = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Gộp %@ + ảnh", MVDockHead(t)]
+                                                                     message:@"Lưu tin gộp vào thư mục nào?" preferredStyle:UIAlertControllerStyleActionSheet];
+        void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *name) {
+            [a2 addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(id _) {
+                MVDockMerge(st, im, t);
+                [MVAutoSort moveItem:t toFolder:f];
+                [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            }]];
+        };
+        for (MVFolder *g in [st childrenOfFolder:nil]) {
+            NSArray *kids = [st childrenOfFolder:g];
+            if (!kids.count) { add(g, [@"📁 " stringByAppendingString:g.name]); continue; }
+            for (MVFolder *c in kids) add(c, [NSString stringWithFormat:@"📁 %@ › %@", g.name, c.name]);
+        }
+        [a2 addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        if (!top || a2.actions.count < 2) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
+        a2.popoverPresentationController.sourceView = top.view;
+        a2.popoverPresentationController.sourceRect = CGRectMake(top.view.bounds.size.width / 2, top.view.bounds.size.height / 2, 1, 1);
+        [top presentViewController:a2 animated:YES completion:nil];
         return;
     }
     // dán tin từ lịch sử / Thích

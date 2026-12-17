@@ -269,7 +269,7 @@ static void KHToast(NSString *msg) {
     }];
 }
 
-static void KHCopy(NSString *s) { UIPasteboard.generalPasteboard.string = s; }
+static void KHCopy(NSString *s) { MVOwnSetString(s); }
 
 static void KHOpenURL(NSString *u) {
     NSURL *url = [NSURL URLWithString:u];

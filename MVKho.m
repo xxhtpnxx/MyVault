@@ -232,7 +232,7 @@ static NSTextAttachment *MVKPill(NSString *s, unsigned int fg, unsigned int bg, 
 + (void)zalo:(NSString *)phone {
     if (!phone.length) return;
     MVStore *store = [MVStore shared];
-    UIPasteboard.generalPasteboard.string = phone;        // có sẵn số để dán nếu Zalo chưa tự mở đúng cuộc trò chuyện
+    MVOwnSetString(phone);        // có sẵn số để dán nếu Zalo chưa tự mở đúng cuộc trò chuyện
     [store syncChangeCount];
     if (store.isClient) { [store sendCommand:@{ @"op": @"openZalo", @"phone": phone }]; return; }
     [self openZaloInSpringBoard:phone];
@@ -597,7 +597,7 @@ static NSAttributedString *MVKRawText(NSString *text, CGFloat size) {
         UIButton *cp = MVKBtn(@"📋", 0x1D1A35, 0x5B4FD6, 0xC9C2FF);
         [c addAction:[UIAction actionWithHandler:^(UIAction *a) { [MVKho call:p]; }] forControlEvents:UIControlEventTouchUpInside];
         [z addAction:[UIAction actionWithHandler:^(UIAction *a) { [MVKho zalo:p]; }] forControlEvents:UIControlEventTouchUpInside];
-        [cp addAction:[UIAction actionWithHandler:^(UIAction *a) { [[MVStore shared] syncChangeCount]; UIPasteboard.generalPasteboard.string = p; [[MVStore shared] syncChangeCount]; }] forControlEvents:UIControlEventTouchUpInside];
+        [cp addAction:[UIAction actionWithHandler:^(UIAction *a) { [[MVStore shared] syncChangeCount]; MVOwnSetString(p); [[MVStore shared] syncChangeCount]; }] forControlEvents:UIControlEventTouchUpInside];
         UIStackView *r = [[UIStackView alloc] initWithArrangedSubviews:@[ol, c, z, cp]];
         r.spacing = 6; r.alignment = UIStackViewAlignmentCenter;
         [st addArrangedSubview:r];

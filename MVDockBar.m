@@ -651,7 +651,7 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
         NSString *t = all ? [ti textInRange:all] : nil;
         if (!t.length) return;
-        if ([a isEqualToString:@"copyall"]) { [UIPasteboard generalPasteboard].string = t; return; }
+        if ([a isEqualToString:@"copyall"]) { MVOwnSetString(t); return; }
         NSMutableArray *keep = [NSMutableArray array];   // bỏ dòng trống
         for (NSString *l in [t componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
             if ([l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) [keep addObject:l];

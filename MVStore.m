@@ -341,6 +341,24 @@ static void MVSetPasteboardText(NSString *t) {
     pb.items = rtf ? @[ @{ @"public.utf8-plain-text": t, @"public.rtf": rtf, kMVOwnPBType: own } ] : @[ @{ @"public.utf8-plain-text": t, kMVOwnPBType: own } ];
 }
 
+// Mọi lần CopyHTPN tự ghi bộ nhớ tạm (nút Chép, script, AI viết lại, số điện thoại, đóng dấu ảnh…):
+// báo SpringBoard + gắn dấu "của CopyHTPN" → Lịch sử không ghi thêm tin
+void MVOwnSetString(NSString *s) {
+    [[MVStore shared] noteOwnCopy];
+    MVSetPasteboardText(s ?: @"");
+    if (!gClient) [[MVStore shared] syncChangeCount];
+}
+void MVOwnSetItems(NSArray<NSDictionary *> *items) {
+    if (!items.count) return;
+    [[MVStore shared] noteOwnCopy];
+    NSMutableArray *m = [items mutableCopy];
+    NSMutableDictionary *first = [m[0] mutableCopy];
+    first[kMVOwnPBType] = [@"1" dataUsingEncoding:NSUTF8StringEncoding];
+    m[0] = first;
+    UIPasteboard.generalPasteboard.items = m;
+    if (!gClient) [[MVStore shared] syncChangeCount];
+}
+
 - (void)pasteLocally:(MVItem *)item text:(NSString *)text {
     if (!gClient || !item) return;
     NSString *t = text ?: item.text ?: @"";

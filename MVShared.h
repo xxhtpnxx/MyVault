@@ -241,7 +241,9 @@ extern BOOL gMVPasteZone;
 extern BOOL gMVBigIcons;
 extern BOOL gMVSkipOwnCopy;
 extern BOOL gMVCustomMenu;   // menu nhấn giữ tự vẽ: icon màu bên trái, giữa màn hình ("ccCustomMenu")   // không ghi Lịch sử các lần CopyHTPN tự chép (Gửi căn / Gửi HD / dán) ("ccSkipOwnCopy")
-extern NSString *const kMVOwnPBType;   // icon hàng nút thẻ to hơn, cách xa hơn ("ccBigIcons")  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
+extern NSString *const kMVOwnPBType;
+void MVOwnSetString(NSString *s);                       // CopyHTPN tự chép chữ (không ghi Lịch sử)
+void MVOwnSetItems(NSArray<NSDictionary *> *items);      // CopyHTPN tự chép nhiều mục / ảnh (không ghi Lịch sử)   // icon hàng nút thẻ to hơn, cách xa hơn ("ccBigIcons")  // chỉ dán khi chạm vùng chữ / ảnh / cột trống ("ccPasteZone")
 extern BOOL gMVCardSlim;   // thẻ gọn kiểu mới: # trên ảnh, 1 hàng nút, tin chữ / tin ảnh thu nhỏ, nhóm theo ngày ("ccCardSlim")
 extern NSInteger gMVCardLayout;   // thẻ gọn: 0 kiểu cũ (▲👁▼ cột phải) · 1 kiểu A (▲👁▼ dưới ảnh) ("ccCardLayout")
 extern BOOL gMVHeader2;

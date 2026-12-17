@@ -746,13 +746,13 @@ static MVItem *MVTextOnly(MVItem *text) {
             [self _compactSetMode:0 forKey:key photos:nil];
             [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
             if (self.pasteOnSelect) { _pasteMulti = @[ MVTextOnly(text) ]; [self _closePasting:YES]; return; }
-            if (store.isClient) [UIPasteboard generalPasteboard].string = text.text;
+            if (store.isClient) MVOwnSetString(text.text);
             else [store copyItemToPasteboard:MVTextOnly(text) text:nil];
             [self _closePasting:NO];
             break;
         }
         case MVCompactActionShare: {                       // Sao chép, bảng vẫn mở
-            if (store.isClient) [UIPasteboard generalPasteboard].string = text.text;
+            if (store.isClient) MVOwnSetString(text.text);
             else [store copyItemToPasteboard:MVTextOnly(text) text:nil];
             [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
             [self _compactSetMode:0 forKey:key photos:nil];
@@ -1067,7 +1067,7 @@ static NSString *MVDayTitle(NSDate *d) {
         [ws _close];
     };
     void (^copy)(NSString *, NSString *) = ^(NSString *t, NSString *msg) {
-        [UIPasteboard generalPasteboard].string = t;
+        MVOwnSetString(t);
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
         (void)msg; [MVToast showCopyText:t images:0];
     };

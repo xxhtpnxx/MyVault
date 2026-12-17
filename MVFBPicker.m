@@ -88,8 +88,7 @@ BOOL MVFBHandlePaste(void) {
     gMultiUntil = 0;
     [imgs enumerateObjectsUsingBlock:^(UIImage *img, NSUInteger i, __unused BOOL *stop) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((0.05 + 0.8 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [[MVStore shared] noteOwnCopy];
-            pb.image = img;
+            MVOwnSetItems(@[ @{ @"public.png": img } ]);
             [[UIApplication sharedApplication] sendAction:@selector(paste:) to:nil from:nil forEvent:nil];
         });
     }];

@@ -22,7 +22,7 @@ static void MVPasteMany(NSArray<MVItem *> *items, BOOL client) {
     double t = 0;
     if (texts.count) {
         if (client) [store pasteLocally:firstText text:joined];
-        else { [UIPasteboard generalPasteboard].string = joined; notify_post(kMVNotifyPaste); }
+        else { MVOwnSetString(joined); notify_post(kMVNotifyPaste); }
         t = 1.2;
     }
     for (MVItem *img in photos) {
@@ -445,7 +445,7 @@ static BOOL MVIsPhotoItem(MVItem *i) { return i.type == MVItemTypeImage; }
     for (NSString *p in phones) {
         NSString *pretty = p.length == 10 ? [NSString stringWithFormat:@"%@ %@ %@", [p substringToIndex:4], [p substringWithRange:NSMakeRange(4, 3)], [p substringFromIndex:7]] : p;
         UIAction *copy = [UIAction actionWithTitle:@"Sao chép" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(id _) {
-            [UIPasteboard generalPasteboard].string = p;
+            MVOwnSetString(p);
         }];
         UIAction *call = [UIAction actionWithTitle:@"Gọi" image:[UIImage systemImageNamed:@"phone"] identifier:nil handler:^(id _) {
             [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"tel:" stringByAppendingString:p]] options:@{} completionHandler:nil];

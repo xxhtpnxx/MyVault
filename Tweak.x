@@ -1036,7 +1036,7 @@ static void MVEditRequested(CFNotificationCenterRef c, void *o, CFStringRef name
         NSString *text = [UIPasteboard generalPasteboard].string ?: @"";
         [MVEditorController presentInOwnWindowWithText:text
             onSave:^(NSString *t) {
-                [UIPasteboard generalPasteboard].string = t; // send the edited text back
+                MVOwnSetString(t); // send the edited text back
                 notify_post(kMVNotifyEditSaved);
             }
             onCancel:^{ notify_post(kMVNotifyEditCancel); }];

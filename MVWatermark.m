@@ -456,7 +456,7 @@ static void WMPixelate(CGContextRef cx, CGImageRef src, CGRect r, CGSize S) {
             if (j) [items addObject:@{ @"public.jpeg": j }];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIPasteboard.generalPasteboard.items = items;
+            MVOwnSetItems(items);
             UIAlertController *a = [UIAlertController alertControllerWithTitle:@"✅ Đã chép ảnh đã đóng dấu"
                 message:[NSString stringWithFormat:@"%lu ảnh đang ở bộ nhớ tạm và được lưu thành tin ảnh mới trong Lịch sử. Dán vào bài đăng hoặc kéo vào thư mục.", (unsigned long)items.count]
                 preferredStyle:UIAlertControllerStyleAlert];

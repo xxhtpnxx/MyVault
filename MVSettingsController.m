@@ -776,7 +776,7 @@ static NSString *MVSliderText(double v) {
         NSString *code = [_values[@"deviceCode"] isKindOfClass:NSString.class] ? _values[@"deviceCode"] : nil;
         if (!code.length) { [self _message:@"Chưa có mã máy" text:@"Hãy respring một lần rồi mở lại."]; return; }
         [store syncChangeCount];
-        [UIPasteboard generalPasteboard].string = code;
+        MVOwnSetString(code);
         [store syncChangeCount];   // not a new history item
         [self _message:@"Đã sao chép mã máy" text:[NSString stringWithFormat:@"%@\nGửi mã này cho người bán để nhận key.", code]];
 
@@ -899,7 +899,7 @@ static NSString *MVSliderText(double v) {
             [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:phone]] options:@{} completionHandler:nil];
         }]];
         [s addAction:[UIAlertAction actionWithTitle:@"Sao chép số" style:UIAlertActionStyleDefault handler:^(id _) {
-            [UIPasteboard generalPasteboard].string = phone;
+            MVOwnSetString(phone);
         }]];
         [s addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
         s.popoverPresentationController.sourceView = source;

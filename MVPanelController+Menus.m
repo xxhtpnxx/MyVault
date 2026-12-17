@@ -251,7 +251,7 @@ BOOL gMVMenuNoCustom = NO;   // đang chỉ lấy UIMenu (nút ⋯ trên thẻ):
                 [more addObject:[UIAction actionWithTitle:@"Chỉ copy ảnh" image:[UIImage systemImageNamed:@"photo.on.rectangle"]
                     identifier:nil handler:^(id _) { [[MVStore shared] copyImagesOfItem:item]; }]];
                 [more addObject:[UIAction actionWithTitle:@"Chỉ copy chữ" image:[UIImage systemImageNamed:@"text.alignleft"]
-                    identifier:nil handler:^(id _) { [UIPasteboard generalPasteboard].string = item.text ?: @"";
+                    identifier:nil handler:^(id _) { MVOwnSetString(item.text ?: @"");
                         if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount]; }]];
                 if (fav) [more addObject:[UIAction actionWithTitle:@"Gộp thêm ảnh…" image:[UIImage systemImageNamed:@"photo.badge.plus"]
                     identifier:nil handler:^(id _) { [ws _attachFor:item fromView:cellView]; }]];

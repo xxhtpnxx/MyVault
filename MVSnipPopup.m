@@ -561,7 +561,7 @@ static uint32_t MVSPNeonAt(NSUInteger i) { return kMVSPNeon[i % (sizeof(kMVSPNeo
     }
     if ([act isEqualToString:@"copy"]) {
         NSString *t = sel.length ? [text substringWithRange:sel] : text;
-        if (t.length) UIPasteboard.generalPasteboard.string = t;
+        if (t.length) MVOwnSetString(t);
         return YES;
     }
     if ([act isEqualToString:@"all"]) {

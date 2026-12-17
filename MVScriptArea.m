@@ -35,10 +35,39 @@
 - (void)_switch:(UISegmentedControl *)s { self.mode = s.selectedSegmentIndex; [self _reload]; }
 
 - (void)_reload {
-    self.scriptName = [MVKeyBar buttonScriptName:[self _cc]];   // Nổi bật dùng script CC
+    if (self.mode == 2) {                                   // Nổi bật: áp cho cả NC lẫn CC
+        NSString *cc = [MVScriptRunner readScriptText:[MVKeyBar buttonScriptName:YES]];
+        NSString *nc = [MVScriptRunner readScriptText:[MVKeyBar buttonScriptName:NO]];
+        NSMutableArray *k = [[MVScriptRunner keysInText:(cc ?: @"") dict:@"HL_EXTRA"] mutableCopy];
+        for (NSString *x in [MVScriptRunner keysInText:(nc ?: @"") dict:@"HL_EXTRA"]) if (![k containsObject:x]) [k addObject:x];
+        self.scriptName = nil;
+        self.text = (cc || nc) ? @"ok" : nil;
+        self.keys = k;
+        [self.tableView reloadData];
+        return;
+    }
+    self.scriptName = [MVKeyBar buttonScriptName:[self _cc]];
     self.text = self.scriptName ? [MVScriptRunner readScriptText:self.scriptName] : nil;
     self.keys = self.text ? [MVScriptRunner keysInText:self.text dict:[self _dict]] : @[];
     [self.tableView reloadData];
+}
+
+// ghi 1 script: móc hook + thêm/bớt cụm nổi bật, lưu + đồng bộ
+- (BOOL)_applyHighlight:(NSString *)scriptName add:(BOOL)add name:(NSString *)name syn:(NSArray *)syn {
+    NSString *txt = [MVScriptRunner readScriptText:scriptName];
+    if (!txt) return NO;
+    if (add) {
+        NSString *hooked = [MVScriptRunner ensureHighlightHook:txt];
+        if (!hooked) return NO;
+        NSString *r = [MVScriptRunner text:hooked insertKey:name dict:@"HL_EXTRA" syn:syn];
+        txt = r ?: hooked;                                 // r nil = đã có; vẫn lưu hook
+    } else {
+        txt = [MVScriptRunner text:txt removeKey:name dict:@"HL_EXTRA"];
+    }
+    NSString *e = nil;
+    [MVScriptRunner importScriptText:txt name:scriptName error:&e];
+    [[MVStore shared] sendCommand:@{ @"op": @"saveScriptText", @"name": scriptName ?: @"", @"text": txt }];
+    return YES;
 }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)self.keys.count; }
@@ -50,7 +79,7 @@
     if (!self.text) return @"Chưa gán script cho nút này. Vào ⚙︎ › Script để chọn file, rồi quay lại.";
     if (self.mode == 0) return @"Tên phố. Script tự nhận: phố X, ngõ X, đường X. Vuốt trái để xoá.";
     if (self.mode == 1) return @"Tên chung cư kèm khu vực hiện trên tiêu đề (vd Mỗ Lao). Vuốt trái để xoá.";
-    return @"Cụm hiện trên tiêu đề (vd Có PCCC) + chữ để nhận (vd pccc, phong chay). Vuốt trái để xoá.";
+    return @"Cụm hiện trên tiêu đề (vd Có PCCC) + chữ để nhận (vd pccc, phong chay). Áp cho cả NC và CC. Vuốt trái để xoá.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -67,6 +96,13 @@
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)e forRowAtIndexPath:(NSIndexPath *)ip {
     if (e != UITableViewCellEditingStyleDelete) return;
     NSString *name = self.keys[ip.row];
+    if (self.mode == 2) {
+        [self _applyHighlight:[MVKeyBar buttonScriptName:YES] add:NO name:name syn:nil];
+        [self _applyHighlight:[MVKeyBar buttonScriptName:NO] add:NO name:name syn:nil];
+        [MVToast showMessage:[@"Đã bỏ: " stringByAppendingString:name]];
+        [self _reload];
+        return;
+    }
     NSString *nt = [MVScriptRunner text:self.text removeKey:name dict:[self _dict]];
     if (self.mode == 1) nt = [MVScriptRunner text:nt removeKey:name dict:@"PROJECT_TITLE_AREAS"];
     [self _save:nt note:[@"Đã bỏ: " stringByAppendingString:name]];
@@ -91,17 +127,19 @@
 
 - (void)_add:(NSString *)name second:(NSString *)second {
     NSString *nt = self.text;
-    if (self.mode == 2) {                                  // Nổi bật: cần móc HL_EXTRA vào script
-        nt = [MVScriptRunner ensureHighlightHook:nt];
-        if (!nt) { [MVToast showMessage:@"Script này chưa hỗ trợ cụm nổi bật (chỉ dùng cho script Chung cư)"]; return; }
+    if (self.mode == 2) {                                  // Nổi bật: áp cho cả NC lẫn CC
         NSMutableArray *syn = [NSMutableArray array];
         for (NSString *p in [(second.length ? second : name) componentsSeparatedByString:@","]) {
             NSString *s = [p stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
             if (s.length) [syn addObject:s];
         }
-        NSString *r = [MVScriptRunner text:nt insertKey:name dict:@"HL_EXTRA" syn:syn];
-        if (!r) { [MVToast showMessage:[name stringByAppendingString:@" đã có"]]; return; }
-        [self _save:r note:[@"Đã thêm: " stringByAppendingString:name]];
+        BOOL any = NO;
+        any |= [self _applyHighlight:[MVKeyBar buttonScriptName:YES] add:YES name:name syn:syn];
+        any |= [self _applyHighlight:[MVKeyBar buttonScriptName:NO] add:YES name:name syn:syn];
+        if (!any) { [MVToast showMessage:@"Chưa gán script NC/CC để thêm cụm nổi bật"]; return; }
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [MVToast showMessage:[@"Đã thêm: " stringByAppendingString:name]];
+        [self _reload];
         return;
     }
     NSString *r = [MVScriptRunner text:nt addKey:name dict:[self _dict] cc:[self _cc]];

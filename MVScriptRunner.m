@@ -355,19 +355,33 @@ static NSString *MVNoDia(NSString *s) {
 + (NSString *)ensureHighlightHook:(NSString *)text {
     if (![text containsString:@"function buildContent(rawInput)"]) return nil;
     NSString *t = text;
+    BOOL cc = [t containsString:@"if (hasCarSlot) {"];                 // script CC
+    BOOL nc = !cc && [t containsString:@"function ncBuildTitle"];      // script NC
+    if (!cc && !nc) return nil;
     if (![t containsString:@"const HL_EXTRA"]) {
         NSRange f = [t rangeOfString:@"function buildContent(rawInput) {"];
         if (f.location == NSNotFound) return nil;
-        t = [t stringByReplacingCharactersInRange:NSMakeRange(f.location, 0) withString:@"const HL_EXTRA = {\n};\n\n"];
+        NSString *decl = nc ? @"const HL_EXTRA = {\n};\nvar NC_HL_ACTIVE = [];\n\n" : @"const HL_EXTRA = {\n};\n\n";
+        t = [t stringByReplacingCharactersInRange:NSMakeRange(f.location, 0) withString:decl];
     }
-    if (![t containsString:@"/*HLSCAN*/"]) {
+    if ([t containsString:@"/*HLSCAN*/"]) return t;
+    if (cc) {
         NSString *anchor = @"const normClean = removeVietnamese(strippedInput);";
-        if (![t containsString:anchor]) return nil;   // chỉ script CC có dòng này
+        if (![t containsString:anchor]) return nil;
         t = [t stringByReplacingOccurrencesOfString:anchor
                 withString:[anchor stringByAppendingString:@"\n    /*HLSCAN*/ if (typeof HL_EXTRA === \"object\") { for (const k in HL_EXTRA) { for (const s of HL_EXTRA[k]) { if (normClean.includes(removeVietnamese(s))) { highlightTag = k; break; } } if (highlightTag) break; } }"]];
         t = [t stringByReplacingOccurrencesOfString:@"    if (hasCarSlot) {\n        highlightTag = \"Có Slot Oto\";"
                 withString:@"    if (highlightTag) {\n        /* uu tien cum noi bat nguoi dung them */\n    } else if (hasCarSlot) {\n        highlightTag = \"Có Slot Oto\";"];
+        return t;
     }
+    // NC: quét rawInput -> NC_HL_ACTIVE, đẩy vào details tiêu đề (tránh lặp nếu đã có trong tên)
+    NSString *scanAnchor = @"const strippedInput = stripIconsAndEmojis(rawInput);";
+    NSString *pushAnchor = @"if (isElevator) details.push(\"Có Thang Máy\");";
+    if (![t containsString:scanAnchor] || ![t containsString:pushAnchor]) return nil;
+    t = [t stringByReplacingOccurrencesOfString:scanAnchor
+            withString:[scanAnchor stringByAppendingString:@"\n    /*HLSCAN*/ NC_HL_ACTIVE = []; if (typeof HL_EXTRA === \"object\") { var _nhl = removeVietnamese(String(rawInput||\"\")); for (var _k in HL_EXTRA) { for (var _i=0;_i<HL_EXTRA[_k].length;_i++){ if(_nhl.includes(removeVietnamese(HL_EXTRA[_k][_i]))){ NC_HL_ACTIVE.push(_k); break; } } } }"]];
+    t = [t stringByReplacingOccurrencesOfString:pushAnchor
+            withString:[pushAnchor stringByAppendingString:@"\n    /*HLPUSH*/ (typeof NC_HL_ACTIVE!==\"undefined\"?NC_HL_ACTIVE:[]).forEach(function(h){ if(h && base.indexOf(h)===-1) details.push(h); });"]];
     return t;
 }
 

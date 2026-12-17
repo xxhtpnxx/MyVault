@@ -542,6 +542,36 @@ static uint32_t MVSPNeonAt(NSUInteger i) { return kMVSPNeon[i % (sizeof(kMVSPNeo
 
 + (UITextView *)editingView { return gSPEdit != -2 && gSPEditView.window ? gSPEditView : nil; }
 
+// Dán / Chép / Chọn hết của thanh bàn phím khi đang ở ô nhập câu mẫu: làm thẳng trên ô này
+// (không gửi lệnh qua bàn phím, vì app có thể vẫn giữ bàn phím ở ô của nó)
++ (BOOL)editorAction:(NSString *)act {
+    UITextView *tv = [self editingView];
+    if (!tv) return NO;
+    NSString *text = tv.text ?: @"";
+    NSRange sel = tv.selectedRange;
+    if (sel.location == NSNotFound || NSMaxRange(sel) > text.length) sel = NSMakeRange(text.length, 0);
+    if ([act isEqualToString:@"paste"] || [act isEqualToString:@"again"]) {
+        NSString *p = UIPasteboard.generalPasteboard.string;
+        if (!p.length) return YES;
+        tv.text = [text stringByReplacingCharactersInRange:sel withString:p];
+        tv.selectedRange = NSMakeRange(sel.location + p.length, 0);
+        [[MVSPEditDelegate shared] textViewDidChange:tv];
+        [tv scrollRangeToVisible:tv.selectedRange];
+        return YES;
+    }
+    if ([act isEqualToString:@"copy"]) {
+        NSString *t = sel.length ? [text substringWithRange:sel] : text;
+        if (t.length) UIPasteboard.generalPasteboard.string = t;
+        return YES;
+    }
+    if ([act isEqualToString:@"all"]) {
+        if (!tv.isFirstResponder) [tv becomeFirstResponder];
+        tv.selectedRange = NSMakeRange(0, text.length);
+        return YES;
+    }
+    return NO;
+}
+
 + (void)_tabTap:(UIButton *)b {
     NSArray *keys = MVSPKeys();
     if (b.tag < 0 || b.tag >= (NSInteger)keys.count || [keys[b.tag] isEqualToString:gSPKey]) return;

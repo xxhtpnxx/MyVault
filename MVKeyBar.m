@@ -1116,6 +1116,7 @@ static NSString *MVFold(NSString *s) {
 
 + (void)performAction:(NSString *)act {
     UIApplication *app = UIApplication.sharedApplication;
+    if (([act isEqualToString:@"paste"] || [act isEqualToString:@"all"] || [act isEqualToString:@"copy"]) && [MVSnipPopup editorAction:act]) return;   // đang thêm câu mẫu
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }

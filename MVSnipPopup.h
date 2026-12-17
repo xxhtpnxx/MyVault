@@ -6,5 +6,6 @@
 @interface MVSnipPopup : UIView
 + (void)showKey:(NSString *)key title:(NSString *)title fromView:(UIView *)anchor;   // key: keyBarSnippets / keyBarSnippets2–4
 + (void)dismiss;
-+ (UITextView *)editingView;   // ô nhập câu mẫu đang mở (nút Dán / chèn chữ của thanh bàn phím vào ô này)
++ (UITextView *)editingView;
++ (BOOL)editorAction:(NSString *)act;   // paste / copy / all trên ô nhập câu mẫu (YES = đã làm)   // ô nhập câu mẫu đang mở (nút Dán / chèn chữ của thanh bàn phím vào ô này)
 @end

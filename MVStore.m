@@ -242,7 +242,22 @@ static __weak UIResponder *gMVFirstResp;
 - (void)mv_findFirst:(id)sender { gMVFirstResp = self; }
 @end
 
+// Đang thêm câu mẫu (bảng Mẫu câu): chữ dán vào ô nhập của bảng, không vào ô của app
+static BOOL MVInsertIntoSnipEditor(NSString *t) {
+    Class sp = NSClassFromString(@"MVSnipPopup");
+    UITextView *ev = [sp respondsToSelector:@selector(editingView)] ? [sp performSelector:@selector(editingView)] : nil;
+    if (!ev || !t.length) return NO;
+    NSString *cur = ev.text ?: @"";
+    NSRange sel = ev.selectedRange;
+    if (sel.location == NSNotFound || NSMaxRange(sel) > cur.length) sel = NSMakeRange(cur.length, 0);
+    ev.text = [cur stringByReplacingCharactersInRange:sel withString:t];
+    ev.selectedRange = NSMakeRange(sel.location + t.length, 0);
+    [[NSNotificationCenter defaultCenter] postNotificationName:UITextViewTextDidChangeNotification object:ev];
+    return YES;
+}
+
 void MVSmartPaste(NSString *text) {
+    if (MVInsertIntoSnipEditor(text ?: [UIPasteboard generalPasteboard].string)) return;
     UIApplication *app = [UIApplication sharedApplication];
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     BOOL fb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"];

@@ -3,6 +3,7 @@
 // -> thư mục (CC - Mỗ Lao) -> căn (tin chữ + tin ảnh ngay sau) -> dán chữ rồi ảnh
 // -> báo FBMagic ("com.htpn.fbmagic/picked") để nó mở "Thêm nhóm" và tích nhóm.
 
+#import "MVZaloShare.h"
 #import "MVAITemplates.h"
 #import "MVShared.h"
 #import "MVStore.h"
@@ -1959,7 +1960,10 @@ static BOOL MVFindSendButton(CGPoint *out) {
         [self _next:^{ [[MVStore shared] pasteLocally:text text:str]; }];
     }
     if (!imgs.count) return;
-    if (name.length && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) MVWriteShareTarget(name);
+    if (name.length && [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp]) {
+        MVWriteShareTarget(name);
+        [MVZaloShare rememberChat:name];   // màn Chia sẻ của Zalo (MVZaloShare) đọc tên ở đây để tự chạm ô Tìm kiếm + gõ tên + tick
+    }
     for (MVItem *img in imgs) [[MVStore shared] requestFullImagesForItem:img];   // 2. xin ảnh gốc từ SpringBoard
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Đang chuẩn bị ảnh…" message:nil preferredStyle:UIAlertControllerStyleAlert];

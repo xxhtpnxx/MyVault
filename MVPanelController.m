@@ -1,5 +1,6 @@
 #import "MVPanelController+Private.h"
 #import "MVPhotoEnhance.h"
+#import "MVScriptArea.h"
 #import "MVHopDong.h"
 
 // Two tabs:

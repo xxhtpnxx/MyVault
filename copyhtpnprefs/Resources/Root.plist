@@ -4206,6 +4206,42 @@
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>kbFx</string>
+			<key>label</key>
+			<string>Hiệu ứng khi bấm phím</string>
+			<key>page</key>
+			<string>keybar</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tắt</string>
+				<string>Gợn sóng</string>
+				<string>Sao lấp lánh</string>
+				<string>Chữ bay lên</string>
+				<string>Bong bóng</string>
+				<string>Ngẫu nhiên (mỗi lần mở bàn phím)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<true/>

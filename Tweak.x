@@ -7,6 +7,7 @@
 #import "MVShared.h"
 #import "MVSettingsController.h"
 #import "MVStore.h"
+#import "MVKeyFx.h"
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
 #import "MVCardCell.h"
@@ -460,6 +461,25 @@ static void mv_kpTouchesBegan(UIView *self, SEL _cmd, NSSet *touches, UIEvent *e
         }
     } @catch (__unused id x) { gKPTouchChar = NO; }
     orig_kpTouchesBegan(self, _cmd, touches, e);
+    // hiệu ứng khi bấm phím (gợn sóng / sao / chữ bay / bong bóng)
+    NSInteger fx = [MVKeyBar prefInt:@"kbFx" def:0];
+    if (fx > 0) for (UITouch *t in touches) {
+        @try {
+            CGPoint p = [t locationInView:self];
+            id key = [self respondsToSelector:@selector(keyHitTest:)] ? ((id (*)(id, SEL, CGPoint))objc_msgSend)(self, @selector(keyHitTest:), p) : nil;
+            CGPoint at = p;
+            if ([key respondsToSelector:@selector(frame)]) {
+                CGRect kf = ((CGRect (*)(id, SEL))objc_msgSend)(key, @selector(frame));
+                if (kf.size.width > 4 && CGRectContainsPoint(CGRectInset(kf, -6, -6), p)) at = CGPointMake(CGRectGetMidX(kf), CGRectGetMidY(kf));
+            }
+            NSString *name = [key respondsToSelector:@selector(name)] ? [[key valueForKey:@"name"] description] : @"";
+            NSString *rep = [key respondsToSelector:@selector(representedString)] ? [key valueForKey:@"representedString"] : nil;
+            BOOL ret = [name.lowercaseString containsString:@"return"];
+            NSString *txt = [rep isKindOfClass:NSString.class] && rep.length && ![rep isEqualToString:@" "] ? rep : nil;
+            if (!txt && [name.lowercaseString containsString:@"space"]) txt = @"␣";
+            MVKeyFxPlay(self, at, txt, ret, fx);
+        } @catch (__unused id x) {}
+    }
 }
 static void (*orig_kpSetName)(id, SEL, NSString *);
 static void mv_kpSetName(id self, SEL _cmd, NSString *name) {

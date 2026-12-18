@@ -65,7 +65,7 @@ static UIColor *MVDockColor(NSString *a, UIColor *tint) {
     if (!c) c = @{ @"pimg": @0xF0997B, @"ptext": @0x85B7EB, @"again": @0x85B7EB, @"myphone": @0x97C459, @"scr": @0xFAC775,
                    @"clear": @0xF09595, @"search": @0x85B7EB, @"fav": @0xFAC775, @"kho": @0xC0DD97, @"bundle": @0xED93B1,
                    @"snip": @0x97C459, @"snip2": @0x97C459, @"snip3": @0x97C459, @"snip4": @0x97C459, @"all": @0x85B7EB, @"copyall": @0x5DCAA5, @"ls": @0xFAC775, @"yt": @0xFAC775,
-                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB, @"fcc": @0x64D2FF, @"fnc": @0xFF9F0A, @"call": @0x7CF2B0 };
+                   @"next": @0xF0997B, @"clean": @0xED93B1, @"merge": @0xEF9F27, @"gom": @0x5DCAA5, @"pfolder": @0x85B7EB, @"fcc": @0x64D2FF, @"fnc": @0xFF9F0A, @"call": @0x7CF2B0, @"mergeall": @0xEF9F27 };
     NSNumber *n = c[a];
     return n ? MVDockHex(n.unsignedIntValue) : (tint ?: UIColor.labelColor);
 }
@@ -76,7 +76,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"snip2": @"Mẫu 2", @"snip3": @"Mẫu 3", @"snip4": @"Mẫu 4", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC", @"call": @"Gọi" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC", @"call": @"Gọi", @"mergeall": @"Gộp hết" };
     return d[a] ?: @"";
 }
 
@@ -695,21 +695,36 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
         if (![clean isEqualToString:t]) [ti replaceRange:all withText:clean];
         return;
     }
-    if ([a isEqualToString:@"merge"]) {      // gộp tin chữ mới nhất + tin ảnh mới nhất thành 1 tin
+    if ([a isEqualToString:@"merge"] || [a isEqualToString:@"mergeall"]) {   // gộp tin chữ mới nhất + ảnh (mới nhất / tất cả ảnh chép sau nó)
         if (!MVDockStore()) { [MVKeyBar performAction:@"ls"]; return; }
         MVItem *t = MVDockNewest(^BOOL(MVItem *x) { return x.type != MVItemTypeImage && !x.isBundle && x.text.length; });
-        MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
-        if (!t || !im) { [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning]; return; }
+        NSMutableArray<MVItem *> *ims = [NSMutableArray array];
+        if ([a isEqualToString:@"mergeall"]) {
+            for (MVItem *x in MVDockStore().items)
+                if (t && x.type == MVItemTypeImage && !x.folderID.length && [x.date compare:t.date] == NSOrderedDescending) [ims addObject:x];
+            [ims sortUsingComparator:^NSComparisonResult(MVItem *p, MVItem *q) { return [p.date compare:q.date]; }];   // đúng thứ tự đã chép
+        } else {
+            MVItem *im = MVDockNewest(^BOOL(MVItem *x) { return x.type == MVItemTypeImage; });
+            if (im) [ims addObject:im];
+        }
+        if (!t || !ims.count) {
+            [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning];
+            [MVToast showMessage:!t ? @"Chưa có tin chữ để gộp" : @"Không có tin ảnh nào chép sau tin chữ mới nhất"];
+            return;
+        }
         MVStore *st = [MVStore shared];
+        NSUInteger nImg = 0;
+        for (MVItem *x in ims) nImg += MAX((NSUInteger)1, x.imageCount);
+        void (^mergeAll)(void) = ^{ for (MVItem *x in ims) MVDockMerge(st, x, t); };
         // gộp xong đưa luôn vào thư mục (tin gộp không nằm lại ở Lịch sử): thư mục gợi ý tốt nhất, không có thì hỏi
         MVFolder *best = nil;
         for (NSDictionary *g in [MVAutoSort suggestionsFor:t limit:1]) if ([g[@"folder"] isKindOfClass:MVFolder.class]) { best = g[@"folder"]; break; }
         if (!best) best = [st suggestedFolderForItem:t];
         if (best) {
-            MVDockMerge(st, im, t);
+            mergeAll();
             [MVAutoSort moveItem:t toFolder:best];
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-            [MVToast showMessage:[NSString stringWithFormat:@"🔗 Đã gộp → 📁 %@", best.name]];
+            [MVToast showMessage:[NSString stringWithFormat:@"🔗 Đã gộp chữ + %lu ảnh → 📁 %@", (unsigned long)nImg, best.name]];
             return;
         }
         UIWindow *kw = nil;
@@ -717,11 +732,11 @@ static NSArray<UIMenuElement *> *MVDockFolderTree(MVStore *st, void (^pick)(MVFo
             if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) kw = w;
         UIViewController *top = kw.rootViewController;
         while (top.presentedViewController) top = top.presentedViewController;
-        UIAlertController *a2 = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Gộp %@ + ảnh", MVDockHead(t)]
+        UIAlertController *a2 = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Gộp %@ + %lu ảnh", MVDockHead(t), (unsigned long)nImg]
                                                                      message:@"Lưu tin gộp vào thư mục nào?" preferredStyle:UIAlertControllerStyleActionSheet];
         void (^add)(MVFolder *, NSString *) = ^(MVFolder *f, NSString *name) {
             [a2 addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(id _) {
-                MVDockMerge(st, im, t);
+                mergeAll();
                 [MVAutoSort moveItem:t toFolder:f];
                 [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
             }]];

@@ -8,6 +8,7 @@
 #import "MVSettingsController.h"
 #import "MVStore.h"
 #import "MVKeyFx.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import "MVBubbleWindow.h"
 #import "MVItemCell.h"
 #import "MVCardCell.h"
@@ -461,25 +462,6 @@ static void mv_kpTouchesBegan(UIView *self, SEL _cmd, NSSet *touches, UIEvent *e
         }
     } @catch (__unused id x) { gKPTouchChar = NO; }
     orig_kpTouchesBegan(self, _cmd, touches, e);
-    // hiệu ứng khi bấm phím (gợn sóng / sao / chữ bay / bong bóng)
-    NSInteger fx = [MVKeyBar prefInt:@"kbFx" def:0];
-    if (fx > 0) for (UITouch *t in touches) {
-        @try {
-            CGPoint p = [t locationInView:self];
-            id key = [self respondsToSelector:@selector(keyHitTest:)] ? ((id (*)(id, SEL, CGPoint))objc_msgSend)(self, @selector(keyHitTest:), p) : nil;
-            CGPoint at = p;
-            if ([key respondsToSelector:@selector(frame)]) {
-                CGRect kf = ((CGRect (*)(id, SEL))objc_msgSend)(key, @selector(frame));
-                if (kf.size.width > 4 && CGRectContainsPoint(CGRectInset(kf, -6, -6), p)) at = CGPointMake(CGRectGetMidX(kf), CGRectGetMidY(kf));
-            }
-            NSString *name = [key respondsToSelector:@selector(name)] ? [[key valueForKey:@"name"] description] : @"";
-            NSString *rep = [key respondsToSelector:@selector(representedString)] ? [key valueForKey:@"representedString"] : nil;
-            BOOL ret = [name.lowercaseString containsString:@"return"];
-            NSString *txt = [rep isKindOfClass:NSString.class] && rep.length && ![rep isEqualToString:@" "] ? rep : nil;
-            if (!txt && [name.lowercaseString containsString:@"space"]) txt = @"␣";
-            MVKeyFxPlay(self, at, txt, ret, fx);
-        } @catch (__unused id x) {}
-    }
 }
 static void (*orig_kpSetName)(id, SEL, NSString *);
 static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
@@ -654,6 +636,41 @@ static BOOL MVKBIsDeleteTouch(UITouch *t) { return [MVKBKeyNameAt(t).lowercaseSt
     [self.fb selectionChanged]; [self.fb prepare];
 }
 @end
+// Hiệu ứng bấm phím: nhận dạng cử chỉ chỉ để "nghe" lần chạm (không giành, không huỷ chạm của bàn phím)
+@interface MVFxTouchGR : UIGestureRecognizer <UIGestureRecognizerDelegate>
+@end
+@implementation MVFxTouchGR
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)e {
+    NSInteger fx = [MVKeyBar prefInt:@"kbFx" def:0];
+    if (fx > 0) for (UITouch *t in touches) {
+        @try {
+            UIView *star = nil;
+            for (UIView *v = t.view; v; v = v.superview) if ([NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) { star = v; break; }
+            if (!star) continue;                                    // chỉ phím (không phải thanh nút / icon chân)
+            CGPoint p = [t locationInView:star];
+            id key = [star respondsToSelector:@selector(keyHitTest:)] ? ((id (*)(id, SEL, CGPoint))objc_msgSend)(star, @selector(keyHitTest:), p) : nil;
+            CGPoint at = p;
+            if ([key respondsToSelector:@selector(frame)]) {
+                CGRect kf = ((CGRect (*)(id, SEL))objc_msgSend)(key, @selector(frame));
+                if (kf.size.width > 4 && CGRectContainsPoint(CGRectInset(kf, -8, -8), p)) at = CGPointMake(CGRectGetMidX(kf), CGRectGetMidY(kf));
+            }
+            NSString *name = [key respondsToSelector:@selector(name)] ? [[key valueForKey:@"name"] description] : @"";
+            NSString *rep = [key respondsToSelector:@selector(representedString)] ? [key valueForKey:@"representedString"] : nil;
+            BOOL ret = [name.lowercaseString containsString:@"return"];
+            NSString *txt = [rep isKindOfClass:NSString.class] && rep.length && ![rep isEqualToString:@" "] ? rep : nil;
+            if (!txt && [name.lowercaseString containsString:@"space"]) txt = @"␣";
+            static int logged;
+            if (logged++ < 2) [MVStore log:@"hiệu ứng phím: kiểu %ld, phím %@", (long)fx, name];
+            MVKeyFxPlay(self.view, [star convertPoint:at toView:self.view], txt, ret, fx);
+        } @catch (__unused id x) {}
+    }
+    self.state = UIGestureRecognizerStateFailed;               // không bao giờ "nhận" cử chỉ
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)o { return YES; }
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)o { return NO; }
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)o { return NO; }
+@end
+
 static const char kMVCurSwipeKey = 0;
 static void MVSwipeAttach(UIView *impl) {
     if (!impl || objc_getAssociatedObject(impl, &kMVCurSwipeKey)) return;
@@ -664,6 +681,10 @@ static void MVSwipeAttach(UIView *impl) {
     pg.delaysTouchesBegan = NO; pg.delaysTouchesEnded = NO;
     [impl addGestureRecognizer:pg];
     objc_setAssociatedObject(impl, &kMVCurSwipeKey, pg, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    MVFxTouchGR *fxg = [[MVFxTouchGR alloc] initWithTarget:nil action:nil];
+    fxg.delegate = fxg;
+    fxg.cancelsTouchesInView = NO; fxg.delaysTouchesBegan = NO; fxg.delaysTouchesEnded = NO;
+    [impl addGestureRecognizer:fxg];
     UIPanGestureRecognizer *dg = [[UIPanGestureRecognizer alloc] initWithTarget:[MVDelSelect shared] action:@selector(pan:)];
     dg.delegate = [MVDelSelect shared];
     dg.maximumNumberOfTouches = 1;

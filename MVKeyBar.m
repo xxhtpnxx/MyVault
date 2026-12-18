@@ -525,8 +525,31 @@ static NSString *gWantFolder;
 }
 
 // Số hàng đổi -> chiều cao thanh đổi: báo bàn phím đo lại thanh phụ
-+ (BOOL)prefBool:(NSString *)key def:(BOOL)def { return MVKB3DBool(key, def); }
-+ (NSInteger)prefInt:(NSString *)key def:(NSInteger)def { return (NSInteger)MVKB3DNum(key, def); }
+// cài đặt chung của CopyHTPN (⚙︎): SpringBoard đọc thẳng, trong app đọc bản chụp settings.plist (đọc lại sau 2 giây)
+static id MVKBGeneralPref(NSString *key) {
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+        CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.htpn.copyhtpn"));
+        return v ? CFBridgingRelease(v) : nil;
+    }
+    static NSDictionary *cache; static CFAbsoluteTime at;
+    if (!cache || CFAbsoluteTimeGetCurrent() - at > 2) {
+        NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
+        id all = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"];
+        cache = [all isKindOfClass:NSDictionary.class] ? all : @{};
+        at = CFAbsoluteTimeGetCurrent();
+    }
+    return cache[key];
+}
++ (BOOL)prefBool:(NSString *)key def:(BOOL)def {
+    id v = MVKBGeneralPref(key);
+    if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class]) return [v boolValue];
+    return MVKB3DBool(key, def);
+}
++ (NSInteger)prefInt:(NSString *)key def:(NSInteger)def {
+    id v = MVKBGeneralPref(key);
+    if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class]) return [v integerValue];
+    return (NSInteger)MVKB3DNum(key, def);
+}
 + (UIView *)barView { return gBar; }
 
 + (void)_relayoutAccessory {
@@ -906,8 +929,8 @@ static NSString *gClipSig;
 static NSArray *gClipItems;
 
 + (BOOL)_clipWanted:(NSArray *)items {
-    if (!MVKB3DBool(@"kbClipRow", YES) || !items.count) return NO;
-    if (MVKB3DBool(@"kbClipRecent", NO)) {                       // chỉ hiện khi có tin chép trong 10 phút
+    if (![self prefBool:@"kbClipRow" def:YES] || !items.count) return NO;
+    if ([self prefBool:@"kbClipRecent" def:NO]) {                       // chỉ hiện khi có tin chép trong 10 phút
         MVItem *n = items.firstObject;
         if (!n.date || -[n.date timeIntervalSinceNow] > 600) return NO;
     }

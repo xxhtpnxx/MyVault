@@ -646,7 +646,15 @@ static BOOL MVKBIsDeleteTouch(UITouch *t) { return [MVKBKeyNameAt(t).lowercaseSt
         @try {
             UIView *star = nil;
             for (UIView *v = t.view; v; v = v.superview) if ([NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) { star = v; break; }
-            if (!star) continue;                                    // chỉ phím (không phải thanh nút / icon chân)
+            if (!star) {   // chạm không đi qua view phím: tìm phần phím trong bàn phím, chỉ nhận chạm nằm trên đó
+                NSMutableArray *q = [NSMutableArray arrayWithObject:self.view];
+                while (q.count && !star) {
+                    UIView *v = q.firstObject; [q removeObjectAtIndex:0];
+                    if ([NSStringFromClass(v.class) containsString:@"KeyboardLayoutStar"]) star = v; else [q addObjectsFromArray:v.subviews];
+                }
+                UIView *bar = [MVKeyBar barView];
+                if (!star || ![star pointInside:[t locationInView:star] withEvent:nil] || (bar && [t.view isDescendantOfView:bar])) continue;
+            }
             CGPoint p = [t locationInView:star];
             id key = [star respondsToSelector:@selector(keyHitTest:)] ? ((id (*)(id, SEL, CGPoint))objc_msgSend)(star, @selector(keyHitTest:), p) : nil;
             CGPoint at = p;

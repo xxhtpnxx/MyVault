@@ -87,6 +87,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)markOwnCopy;   // SpringBoard: vài giây tới, bộ nhớ tạm đổi là do CopyHTPN tự chép → không ghi Lịch sử
 - (void)noteOwnCopy;   // app hoặc SpringBoard: sắp tự ghi bộ nhớ tạm (không phải bạn chép)
 - (void)setSharedPref:(NSString *)key value:(id)value;        // writes a CopyHTPN setting (via SpringBoard in client)
+- (void)setSharedPrefs:(NSDictionary *)prefs;                 // nhiều cài đặt một lần (khôi phục cài đặt đã lưu)
 // SpringBoard side
 @property (nonatomic, readonly) NSUInteger version;           // bumps on every change
 - (MVItem *)itemWithUID:(NSString *)uid;

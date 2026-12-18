@@ -15,7 +15,7 @@
 static NSSet<NSString *> *MVKnownActions(void) {
     return [NSSet setWithArray:@[@"copyDeviceCode:", @"activate:", @"pickColor:", @"resetColors:", @"resetKeyBarColors:", @"backupNow:", @"restoreFromFile:",
                                  @"importCopyVault:", @"importCopyVaultFolders:", @"icloudNow:", @"shareDebugLog:", @"clearDebugLog:", @"importScript:", @"manageScripts:", @"editAreas:",
-                                 @"clearHistory:", @"contactAuthor:"]];
+                                 @"clearHistory:", @"contactAuthor:", @"saveSettings:", @"restoreSettings:"]];
 }
 // Read-only rows: getter → preference holding the value
 static NSDictionary<NSString *, NSString *> *MVKnownGetters(void) {
@@ -286,6 +286,37 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in [MVKeyBarAllButtons() 
 
 static NSString *MVClientSettingsPath(void) {
     return [[MVStore clientRoot] stringByAppendingPathComponent:@"settings.plist"];
+}
+
+// Lưu cài đặt: bỏ dữ liệu riêng của máy (key, mã máy, iCloud…) và chính các bản lưu
+static BOOL MVSavableSetting(NSString *k) {
+    if (![k isKindOfClass:NSString.class]) return NO;
+    NSString *l = k.lowercaseString;
+    for (NSString *bad in @[@"license", @"devicecode", @"icloud", @"trial", @"savedsettings", @"pricehist", @"activat"])
+        if ([l containsString:bad]) return NO;
+    return YES;
+}
+static NSDictionary *MVSavedSettings(NSDictionary *values) {
+    id v = values[@"savedSettings"];
+    return [v isKindOfClass:NSDictionary.class] ? v : @{};
+}
+
+- (NSMutableDictionary *)values { return _values; }
+
+- (void)_setKey:(NSString *)key value:(id)value { [self _set:value for:@{ @"key": key }]; }
+
+// sau khi khôi phục: cập nhật bản sao trong app + bảng cài đặt đang mở
+- (void)_applyLocalPrefs:(NSDictionary *)snap {
+    [_values addEntriesFromDictionary:snap];
+    if ([MVStore shared].isClient) {
+        NSMutableDictionary *s = [[NSDictionary dictionaryWithContentsOfFile:MVClientSettingsPath()] mutableCopy] ?: [NSMutableDictionary dictionary];
+        NSMutableDictionary *all = [([s[@"allPrefs"] isKindOfClass:NSDictionary.class] ? s[@"allPrefs"] : @{}) mutableCopy];
+        [all addEntriesFromDictionary:snap];
+        s[@"allPrefs"] = all;
+        [s writeToFile:MVClientSettingsPath() atomically:YES];
+    }
+    if (self.onChange) for (NSString *k in snap) self.onChange(k, snap[k]);
+    [self.tableView reloadData];
 }
 
 - (void)_load {
@@ -766,6 +797,58 @@ static NSString *MVSliderText(double v) {
                         } else [MVScriptRunner deleteScript:name];
                         [ws _message:@"Script" text:[@"🗑 Đã xoá " stringByAppendingString:name]];
                     }];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+                c.popoverPresentationController.sourceView = source ?: ws.view;
+                [ws presentViewController:c animated:YES completion:nil];
+            }]];
+        }
+        [sh addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+        sh.popoverPresentationController.sourceView = source ?: self.view;
+        [self presentViewController:sh animated:YES completion:nil];
+        return;
+    }
+
+    if ([a isEqualToString:@"saveSettings:"]) {                           // 💾 lưu toàn bộ cài đặt đang dùng thành 1 bản
+        NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"dd/MM HH:mm";
+        [self _ask:@"Lưu cài đặt hiện tại" message:@"Đặt tên cho bản lưu" value:[@"Cài đặt " stringByAppendingString:[df stringFromDate:NSDate.date]] secure:NO number:NO then:^(NSString *name) {
+            name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (!name.length) return;
+            NSMutableDictionary *snap = [NSMutableDictionary dictionary];
+            for (NSString *k in ws.values) if (MVSavableSetting(k)) snap[k] = ws.values[k];
+            NSMutableDictionary *all = [MVSavedSettings(ws.values) mutableCopy];
+            all[name] = @{ @"date": NSDate.date, @"prefs": snap };
+            [ws _setKey:@"savedSettings" value:all];
+            [ws _message:@"💾 Đã lưu" text:[NSString stringWithFormat:@"%@\n%lu mục cài đặt.\nVào \"Khôi phục cài đặt đã lưu\" để quay lại bản này bất cứ lúc nào.", name, (unsigned long)snap.count]];
+        }];
+        return;
+    }
+    if ([a isEqualToString:@"restoreSettings:"]) {                        // ↩︎ quay lại 1 bản đã lưu / gửi file / xoá
+        NSDictionary *all = MVSavedSettings(_values);
+        if (!all.count) { [self _message:@"Chưa có bản lưu" text:@"Bấm \"Lưu cài đặt hiện tại\" trước."]; return; }
+        UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Cài đặt đã lưu" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+        NSArray *names = [all keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary *x, NSDictionary *y) { return [y[@"date"] compare:x[@"date"]]; }];
+        for (NSString *name in names) {
+            NSDictionary *snap = [all[name][@"prefs"] isKindOfClass:NSDictionary.class] ? all[name][@"prefs"] : @{};
+            [sh addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(id _) {
+                UIAlertController *c = [UIAlertController alertControllerWithTitle:name message:[NSString stringWithFormat:@"%lu mục cài đặt", (unsigned long)snap.count] preferredStyle:UIAlertControllerStyleActionSheet];
+                [c addAction:[UIAlertAction actionWithTitle:@"↩︎  Khôi phục bản này" style:UIAlertActionStyleDefault handler:^(id _) {
+                    [ws _confirm:@"Khôi phục cài đặt?" text:@"Mọi cài đặt trở về như lúc lưu bản này. Tắt mở lại app đang dùng để áp dụng hết." button:@"Khôi phục" destructive:NO then:^{
+                        [[MVStore shared] setSharedPrefs:snap];
+                        [ws _applyLocalPrefs:snap];
+                        [ws _message:@"↩︎ Đã khôi phục" text:name];
+                    }];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"📤  Gửi file cài đặt" style:UIAlertActionStyleDefault handler:^(id _) {
+                    NSString *safe = [[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/:\\ "]] componentsJoinedByString:@"-"];
+                    NSString *p = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"CopyHTPN-%@.plist", safe]];
+                    NSData *d = [NSPropertyListSerialization dataWithPropertyList:snap format:NSPropertyListXMLFormat_v1_0 options:0 error:nil];
+                    if (d && [d writeToFile:p atomically:YES]) [ws _share:[NSURL fileURLWithPath:p] from:source];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá bản lưu" style:UIAlertActionStyleDestructive handler:^(id _) {
+                    NSMutableDictionary *m = [MVSavedSettings(ws.values) mutableCopy];
+                    [m removeObjectForKey:name];
+                    [ws _setKey:@"savedSettings" value:m];
                 }]];
                 [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
                 c.popoverPresentationController.sourceView = source ?: ws.view;

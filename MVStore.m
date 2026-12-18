@@ -606,6 +606,15 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     notify_post(kMVNotifyPrefs);   // SpringBoard reloads its settings (same as a change in the Settings app)
 }
 
+- (void)setSharedPrefs:(NSDictionary *)prefs {
+    if (![prefs isKindOfClass:NSDictionary.class] || !prefs.count) return;
+    if (gClient) { [self _send:@{ @"op": @"prefsBulk", @"prefs": prefs }]; return; }
+    for (NSString *k in prefs)
+        if ([k isKindOfClass:NSString.class]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)prefs[k], (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyPrefs);
+}
+
 // SpringBoard: apply a change made in the in-app panel
 - (void)applyCommand:(NSDictionary *)c {
     // lệnh cũ (gửi lúc máy khoá / SpringBoard bận, giờ mới đọc): làm nhưng không hiện thông báo đảo
@@ -758,6 +767,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     }
     else if ([op isEqualToString:@"moveFolder"])  { [self moveFolderFromIndex:[c[@"from"] integerValue] toIndex:[c[@"to"] integerValue]]; }
     else if ([op isEqualToString:@"pref"])        { if (c[@"key"] && c[@"value"]) [self setSharedPref:c[@"key"] value:c[@"value"]]; }
+    else if ([op isEqualToString:@"prefsBulk"])   { [self setSharedPrefs:c[@"prefs"]]; }
 }
 
 // The app's view of folders + favourites when its panel closed. Anything SpringBoard

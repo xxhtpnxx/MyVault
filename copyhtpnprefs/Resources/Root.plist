@@ -6434,6 +6434,26 @@
 		</dict>
 		<dict>
 			<key>action</key>
+			<string>saveSettings:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>💾 Lưu cài đặt hiện tại</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>restoreSettings:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>↩︎ Khôi phục cài đặt đã lưu</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>action</key>
 			<string>backupNow:</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>

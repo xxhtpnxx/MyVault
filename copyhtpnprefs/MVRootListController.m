@@ -321,6 +321,16 @@ static id MVPrefValue(NSString *key) {
 }
 
 // "Sao lưu ngay": SpringBoard writes the file, then we offer the share sheet
+// Lưu / khôi phục cài đặt: làm trong ⚙︎ của bảng CopyHTPN
+- (void)_onlyInPanel {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Dùng trong bảng CopyHTPN"
+        message:@"Mở bảng CopyHTPN → ⚙︎ → Sao lưu & khôi phục để lưu / khôi phục cài đặt." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)saveSettings:(PSSpecifier *)spec { [self _onlyInPanel]; }
+- (void)restoreSettings:(PSSpecifier *)spec { [self _onlyInPanel]; }
+
 - (void)backupNow:(PSSpecifier *)spec {
     [self _showProgress:@"Đang sao lưu"];
     notify_post(kMVNotifyBackup);

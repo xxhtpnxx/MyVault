@@ -149,6 +149,30 @@ static void MVDockPaste(MVItem *it) {
 
 @implementation MVDockBar
 
++ (NSArray *)recentHistory:(NSUInteger)n {
+    MVStore *st = MVDockStore();
+    if (!st) return @[];
+    NSMutableArray *a = [NSMutableArray array];
+    for (MVItem *it in st.items) if (!it.folderID.length && (it.text.length || it.imageCount)) [a addObject:it];
+    [a sortUsingComparator:^NSComparisonResult(MVItem *x, MVItem *y) { return [y.date compare:x.date]; }];
+    return a.count > n ? [a subarrayWithRange:NSMakeRange(0, n)] : a;
+}
++ (void)pasteItem:(id)item { if ([item isKindOfClass:MVItem.class]) MVDockPaste(item); }
++ (UIMenu *)clipMenuForItem:(id)item {
+    MVStore *st = MVDockStore();
+    if (!st || ![item isKindOfClass:MVItem.class]) return nil;
+    MVItem *it = item;
+    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (t.length > 160) t = [[t substringToIndex:160] stringByAppendingString:@"…"];
+    if (it.imageCount) t = [NSString stringWithFormat:@"%@%@🖼 %lu ảnh", t ?: @"", t.length ? @"\n" : @"", (unsigned long)it.imageCount];
+    UIAction *paste = [UIAction actionWithTitle:@"Dán" image:[UIImage systemImageNamed:@"doc.on.clipboard"] identifier:nil handler:^(id _) { MVDockPaste(it); }];
+    UIMenu *fav = [UIMenu menuWithTitle:@"★ Thích (lưu vào thư mục)" image:[UIImage systemImageNamed:@"star"] identifier:nil options:0
+                               children:MVDockFolderTree(st, ^(MVFolder *f) { [MVAutoSort moveItem:it toFolder:f]; [MVToast showMessage:[@"★ Đã lưu vào 📁 " stringByAppendingString:f.name]]; })];
+    UIAction *del = [UIAction actionWithTitle:@"Xoá khỏi Lịch sử" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(id _) { [st deleteItems:@[it]]; }];
+    del.attributes = UIMenuElementAttributesDestructive;
+    return [UIMenu menuWithTitle:t ?: @"" children:@[paste, fav, del]];
+}
+
 static BOOL gFull = NO;
 static void (^gOpenPanel)(void);
 static __weak UIView *gEmojiBtn;

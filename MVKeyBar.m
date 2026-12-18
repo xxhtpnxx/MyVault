@@ -3,6 +3,7 @@
 #import "MVSendScript.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
+#import "MVDockBar.h"
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
 #import "MVAutoSort.h"
@@ -35,7 +36,8 @@ static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt �
 static NSInteger MVKBCount(void) { return gOrder.count ? (NSInteger)gOrder.count : 10; }
 static NSInteger MVKBRows(void) { return MVKBCount() <= 1 ? 1 : 2; }   // luôn 2 hàng, nút tự co giãn theo số lượng
 static NSInteger MVKBCols(void) { NSInteger n = MVKBCount(), r = MVKBRows(); return MAX(1, (n + r - 1) / r); }
-#define kBarH (MVKBRows() * (gBtnH + 5) + 5)
+static CGFloat gClipH = 0;       // hàng tin vừa chép trên cùng (0 = ẩn)
+#define kBarH (gClipH + MVKBRows() * (gBtnH + 5) + 5)
 
 @interface UIResponder (MVKeyBar)
 - (void)mvkb_capture:(id)sender;
@@ -539,6 +541,7 @@ static NSString *gWantFolder;
     [self _makeButtons];
     [self _layout];
     [self _applyColors];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self refreshClips]; });
 }
 
 + (void)_makeButtons {
@@ -875,8 +878,119 @@ static BOOL MVKBInHopDong(UIResponder *r) {
     CGFloat x0 = floor((W - (cols * w + (cols - 1) * gap)) / 2);
     for (NSUInteger i = 0; i < gBtns.count; i++) {
         NSUInteger col = i % cols, row = i / cols;
-        gBtns[i].frame = CGRectMake(x0 + col * (w + gap), pad + row * (h + gap), w, h);
+        gBtns[i].frame = CGRectMake(x0 + col * (w + gap), gClipH + pad + row * (h + gap), w, h);
     }
+    [self _layoutClips];
+}
+
+#pragma mark - Hàng tin vừa chép
+
+static UIScrollView *gClipRow;
+static NSString *gClipSig;
+static NSArray *gClipItems;
+static const CGFloat kClipRowH = 30;
+
++ (BOOL)_clipWanted:(NSArray *)items {
+    if (!MVKB3DBool(@"kbClipRow", YES) || !items.count) return NO;
+    if (MVKB3DBool(@"kbClipRecent", NO)) {                       // chỉ hiện khi có tin chép trong 10 phút
+        MVItem *n = items.firstObject;
+        if (!n.date || -[n.date timeIntervalSinceNow] > 600) return NO;
+    }
+    return YES;
+}
+
+// đọc lại Lịch sử; đổi chiều cao (hiện / ẩn hàng) chỉ khi cần — báo bàn phím đo lại
++ (void)refreshClips {
+    if (!gBar || [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
+    NSArray *items = [MVDockBar recentHistory:14];
+    BOOL want = [self _clipWanted:items];
+    CGFloat nh = want ? kClipRowH : 0;
+    NSMutableString *sig = [NSMutableString string];
+    for (MVItem *it in items) [sig appendFormat:@"%@/%lu,", it.uid, (unsigned long)it.imageCount];
+    BOOL changedH = nh != gClipH;
+    gClipH = nh;
+    if (want && (![sig isEqualToString:gClipSig ?: @""] || !gClipRow.subviews.count)) { gClipSig = sig; gClipItems = items; [self _buildClips]; }
+    gClipRow.hidden = !want;
+    if (changedH) [self _relayoutAccessory];
+    [self _layout];
+}
+
++ (void)_buildClips {
+    if (!gClipRow) {
+        gClipRow = [[UIScrollView alloc] init];
+        gClipRow.showsHorizontalScrollIndicator = NO;
+        gClipRow.alwaysBounceHorizontal = YES;
+        gClipRow.clipsToBounds = YES;
+        [gBar addSubview:gClipRow];
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIPasteboardChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            for (NSNumber *d in @[ @1.2, @3.0 ])   // SpringBoard ghi Lịch sử + ảnh chụp dữ liệu xong mới đọc được
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVKeyBar refreshClips]; });
+        }];
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { [MVKeyBar refreshClips]; }];
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVKeyBar refreshClips]; });
+        }];
+    }
+    for (UIView *v in gClipRow.subviews.copy) [v removeFromSuperview];
+    UIFont *font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+    CGFloat x = 6, ch = kClipRowH - 8;
+    NSUInteger i = 0;
+    for (MVItem *it in gClipItems) {
+        UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
+        c.tag = (NSInteger)i;
+        c.backgroundColor = MVKBHex(0x22303a, 1);
+        c.layer.cornerRadius = ch / 2;
+        c.layer.borderWidth = 1;
+        c.layer.borderColor = (i == 0 ? MVKBHex(0xFFD54A, 1) : MVKBHex(0x3d6b8a, 1)).CGColor;
+        c.clipsToBounds = YES;
+        NSString *t = [[it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+                       stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+        if (t.length > 40) t = [t substringToIndex:40];
+        if (!t.length) t = [NSString stringWithFormat:@"%lu ảnh", (unsigned long)it.imageCount];
+        else if (it.imageCount) t = [NSString stringWithFormat:@"%@", t];
+        CGFloat tx = 9;
+        if (it.imageCount) {
+            UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(4, 3, ch - 6, ch - 6)];
+            iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 4;
+            iv.backgroundColor = MVKBHex(0x3d6b8a, 1); iv.userInteractionEnabled = NO;
+            MVItem *ii = it;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                UIImage *im = ii.image;
+                if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
+            });
+            [c addSubview:iv];
+            tx = ch + 2;
+            if (it.text.length && it.imageCount > 1) t = [NSString stringWithFormat:@"%lu · %@", (unsigned long)it.imageCount, t];
+        }
+        UILabel *l = [[UILabel alloc] init];
+        l.text = t; l.font = font; l.textColor = MVKBHex(0xe8f4ff, 1); l.userInteractionEnabled = NO;
+        l.lineBreakMode = NSLineBreakByTruncatingTail;
+        CGFloat tw = MIN(ceil([t sizeWithAttributes:@{NSFontAttributeName: font}].width), 128);
+        l.frame = CGRectMake(tx, 0, tw, ch);
+        [c addSubview:l];
+        c.frame = CGRectMake(x, 4, tx + tw + 9, ch);
+        [c addTarget:self action:@selector(_clipTap:) forControlEvents:UIControlEventTouchUpInside];
+        c.menu = [MVDockBar clipMenuForItem:it];          // nhấn giữ: xem trước + Dán / ★ Thích / Xoá
+        c.showsMenuAsPrimaryAction = NO;
+        [gClipRow addSubview:c];
+        x += c.frame.size.width + 5;
+        i++;
+    }
+    gClipRow.contentSize = CGSizeMake(x + 2, kClipRowH);
+    gClipRow.contentOffset = CGPointZero;
+}
+
++ (void)_clipTap:(UIButton *)b {
+    if (b.tag < 0 || b.tag >= (NSInteger)gClipItems.count) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [MVDockBar pasteItem:gClipItems[b.tag]];
+}
+
++ (void)_layoutClips {
+    if (!gClipRow) return;
+    CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+    gClipRow.frame = CGRectMake(0, 0, W, kClipRowH);
+    gClipRow.hidden = gClipH <= 0;
 }
 
 + (void)_clearTap { [self _flash:@"Giữ lâu nút Xoá để xoá hết chữ"]; }

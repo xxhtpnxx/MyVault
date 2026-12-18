@@ -14,5 +14,9 @@
 + (void)layoutInDock:(UIView *)dock left:(CGRect)left rightX:(CGFloat)rightX tint:(UIColor *)tint;
 + (void)hideInDock:(UIView *)dock;
 + (BOOL)dock:(UIView *)dock containsPoint:(CGPoint)p;
+// hàng tin vừa chép (thanh nút trên bàn phím)
++ (NSArray *)recentHistory:(NSUInteger)n;          // MVItem trong Lịch sử, mới nhất trước (trong app)
++ (void)pasteItem:(id)item;                         // dán như icon chân bàn phím (chữ / ảnh / cả bộ)
++ (UIMenu *)clipMenuForItem:(id)item;               // nhấn giữ: Dán · ★ Thích vào thư mục · Xoá khỏi Lịch sử
 + (UIView *)hitInView:(UIView *)v point:(CGPoint)p;   // nút chân bàn phím dưới điểm chạm (ưu tiên hơn mọi lớp)   // hàng icon nằm (một phần) ngoài khung chân bàn phím vẫn chạm được
 @end

@@ -470,6 +470,92 @@ static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
     orig_kpSetName(self, _cmd, name);
 }
 
+// tên phím dưới ngón tay ("Delete-Key", "More-Key"…), nil nếu không đọc được
+static NSString *MVKBKeyNameAt(UITouch *t) {
+    UIView *star = nil;
+    for (UIView *v = t.view; v; v = v.superview) if ([NSStringFromClass(v.class) containsString:@"KeyboardLayoutStar"]) { star = v; break; }
+    if (!star || ![star respondsToSelector:@selector(keyHitTest:)]) return nil;
+    @try {
+        id key = ((id (*)(id, SEL, CGPoint))objc_msgSend)(star, @selector(keyHitTest:), [t locationInView:star]);
+        id n = [key respondsToSelector:@selector(name)] ? [key valueForKey:@"name"] : nil;
+        return [n isKindOfClass:NSString.class] ? n : nil;
+    } @catch (__unused id x) { return nil; }
+}
+static BOOL MVKBIsDeleteTouch(UITouch *t) { return [MVKBKeyNameAt(t).lowercaseString containsString:@"delete"]; }
+
+// Giữ ⌫ rồi kéo: chọn dần đoạn chữ phía trước con trỏ (trái: từng chữ, kéo nhanh: từng từ, lên: thêm dòng). Không kéo = xoá như thường.
+@interface MVDelSelect : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, copy) NSString *before;     // chữ trong ô lúc chạm ⌫ (để trả lại ký tự iOS vừa xoá)
+@property (nonatomic) NSInteger caret;            // vị trí con trỏ lúc chạm
+@property (nonatomic) NSInteger lastLen;
+@property (nonatomic, strong) UISelectionFeedbackGenerator *fb;
++ (instancetype)shared;
+@end
+@implementation MVDelSelect
++ (instancetype)shared { static MVDelSelect *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [MVDelSelect new]; }); return s; }
+- (id<UITextInput>)_input {
+    UIResponder *r = [MVKeyBar currentResponder];
+    return [r conformsToProtocol:@protocol(UITextInput)] ? (id<UITextInput>)r : nil;
+}
+- (NSString *)_all:(id<UITextInput>)ti {
+    UITextRange *a = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+    return a ? ([ti textInRange:a] ?: @"") : @"";
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
+    if (![MVKeyBar prefBool:@"kbDelSelect" def:YES] || !MVKBIsDeleteTouch(t)) return NO;
+    id<UITextInput> ti = [self _input];
+    UITextRange *sel = ti.selectedTextRange;
+    if (!ti || !sel || !sel.isEmpty) return NO;                    // đang chọn sẵn: để ⌫ xoá đoạn đó
+    self.before = [self _all:ti];
+    self.caret = [ti offsetFromPosition:ti.beginningOfDocument toPosition:sel.start];
+    return YES;
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)o { return NO; }
+- (void)pan:(UIPanGestureRecognizer *)g {
+    id<UITextInput> ti = [self _input];
+    if (!ti) return;
+    if (g.state == UIGestureRecognizerStateBegan) {
+        // iOS xoá 1 ký tự ngay lúc chạm ⌫ (có thể thêm vài ký tự nếu giữ lâu): trả lại đúng phần đó
+        NSString *now = [self _all:ti], *b = self.before ?: @"";
+        NSInteger lost = (NSInteger)b.length - (NSInteger)now.length;
+        if (lost > 0 && lost <= self.caret && self.caret <= (NSInteger)b.length
+            && [now hasPrefix:[b substringToIndex:(NSUInteger)(self.caret - lost)]] && [now hasSuffix:[b substringFromIndex:(NSUInteger)self.caret]]) {
+            NSString *back = [b substringWithRange:NSMakeRange((NSUInteger)(self.caret - lost), (NSUInteger)lost)];
+            UITextPosition *p = [ti positionFromPosition:ti.beginningOfDocument offset:self.caret - lost];
+            if (p) [ti replaceRange:[ti textRangeFromPosition:p toPosition:p] withText:back];
+        }
+        self.lastLen = 0;
+        self.fb = [UISelectionFeedbackGenerator new];
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    }
+    if (g.state != UIGestureRecognizerStateBegan && g.state != UIGestureRecognizerStateChanged) return;
+    UITextPosition *anchor = [ti positionFromPosition:ti.beginningOfDocument offset:self.caret];
+    if (!anchor) return;
+    CGPoint t = [g translationInView:g.view];
+    NSInteger chars = (NSInteger)MAX(0, floor(-t.x / 8.0));
+    UITextPosition *start = chars ? ([ti positionFromPosition:anchor offset:-chars] ?: ti.beginningOfDocument) : anchor;
+    NSInteger lines = (NSInteger)MAX(0, floor(-t.y / 26.0));
+    if (lines) start = [ti positionFromPosition:start inDirection:UITextLayoutDirectionUp offset:lines] ?: ti.beginningOfDocument;
+    if (fabs([g velocityInView:g.view].x) > 520 && [start isKindOfClass:UITextPosition.class] && chars) {   // kéo nhanh: bắt theo từ
+        UITextPosition *w = [ti.tokenizer positionFromPosition:start toBoundary:UITextGranularityWord inDirection:UITextStorageDirectionBackward];
+        if (w && [ti comparePosition:w toPosition:anchor] != NSOrderedDescending) start = w;
+    }
+    // không cắt đôi ký tự ghép (emoji, dấu tổ hợp)
+    NSString *all = self.before ?: @"";
+    NSInteger so = [ti offsetFromPosition:ti.beginningOfDocument toPosition:start];
+    if (so > 0 && so < (NSInteger)all.length) {
+        NSRange cr = [all rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)so];
+        if ((NSInteger)cr.location != so) start = [ti positionFromPosition:ti.beginningOfDocument offset:(NSInteger)cr.location] ?: start;
+    }
+    if ([ti comparePosition:start toPosition:anchor] == NSOrderedDescending) start = anchor;
+    NSInteger len = [ti offsetFromPosition:start toPosition:anchor];
+    if (len == self.lastLen && g.state != UIGestureRecognizerStateBegan) return;
+    self.lastLen = len;
+    ti.selectedTextRange = [ti textRangeFromPosition:start toPosition:anchor];
+    [self.fb selectionChanged]; [self.fb prepare];
+}
+@end
+
 // Vuốt trên bàn phím để di con trỏ (trái/phải theo ký tự, lên/xuống theo dòng). Chạm gõ bình thường không ảnh hưởng.
 @interface MVSwipeCursor : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic) CGPoint last;
@@ -482,6 +568,7 @@ static void mv_kpSetName(id self, SEL _cmd, NSString *name) {
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
     UIView *bar = [MVKeyBar barView];
     if (bar && [t.view isDescendantOfView:bar]) return NO;                    // thanh nút CopyHTPN
+    if (MVKBIsDeleteTouch(t)) return NO;                                      // ⌫: kéo để chọn chữ (MVDelSelect)
     for (UIView *v = t.view; v; v = v.superview) {
         NSString *n = NSStringFromClass(v.class);
         if ([n hasPrefix:@"MV"]) return NO;                                     // nút / bảng của tweak
@@ -557,6 +644,12 @@ static void MVSwipeAttach(UIView *impl) {
     pg.delaysTouchesBegan = NO; pg.delaysTouchesEnded = NO;
     [impl addGestureRecognizer:pg];
     objc_setAssociatedObject(impl, &kMVCurSwipeKey, pg, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIPanGestureRecognizer *dg = [[UIPanGestureRecognizer alloc] initWithTarget:[MVDelSelect shared] action:@selector(pan:)];
+    dg.delegate = [MVDelSelect shared];
+    dg.maximumNumberOfTouches = 1;
+    dg.cancelsTouchesInView = YES;       // đã kéo: phím ⌫ ngừng xoá
+    dg.delaysTouchesBegan = NO; dg.delaysTouchesEnded = NO;
+    [impl addGestureRecognizer:dg];
     [MVStore log:@"vuốt con trỏ: gắn vào %@", NSStringFromClass(impl.class)];
 }
 

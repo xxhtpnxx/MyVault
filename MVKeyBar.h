@@ -49,4 +49,5 @@
 + (void)transformText:(NSString *)mode;   // up / low / title / sent / tidy / nolines
 + (UIView *)barView;
 + (UIResponder *)currentResponder;
++ (void)refreshClips;   // hàng tin vừa chép trên cùng
 @end

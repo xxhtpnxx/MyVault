@@ -35,11 +35,17 @@ static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 
 static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt → Sắp xếp nút)
 // Tự co giãn: luôn 2 hàng, số cột = nửa số nút (làm tròn lên)
 static NSInteger MVKBCount(void) { return gOrder.count ? (NSInteger)gOrder.count : 10; }
-static NSInteger MVKBRows(void) { return MVKBCount() <= 1 ? 1 : 2; }   // luôn 2 hàng, nút tự co giãn theo số lượng
+static id MVKBGeneralPref(NSString *key);
+// số hàng nút: 2 (mặc định) hoặc 3 (⚙︎ → Thanh nút 3 hàng, nút nhỏ hơn)
+static NSInteger MVKBRowPref(void) { id v = MVKBGeneralPref(@"kbBarRows"); NSInteger r = [v respondsToSelector:@selector(integerValue)] ? [v integerValue] : 2; return r == 3 ? 3 : 2; }
+static NSInteger MVKBRows(void) { NSInteger n = MVKBCount(); if (n <= 1) return 1; return MIN(MVKBRowPref(), n); }
 static NSInteger MVKBCols(void) { NSInteger n = MVKBCount(), r = MVKBRows(); return MAX(1, (n + r - 1) / r); }
+static CGFloat MVKBBtnH(void);
 static CGFloat gClipH = 0;       // hàng tin vừa chép trên cùng (0 = ẩn)
 static const CGFloat kClipRowH = 36;
-#define kBarH (gClipH + MVKBRows() * (gBtnH + 5) + 5)
+#define kBarH (gClipH + MVKBRows() * (MVKBBtnH() + MVKBGap()) + 5)
+static CGFloat MVKBGap(void) { return MVKBRows() >= 3 ? 4 : 5; }
+static CGFloat MVKBBtnH(void) { return MVKBRows() >= 3 ? round(gBtnH * 0.72) : gBtnH; }   // 3 hàng: nút thấp hơn ~28%
 
 @interface UIResponder (MVKeyBar)
 - (void)mvkb_capture:(id)sender;
@@ -156,7 +162,7 @@ static id MVKBFromBroad(NSString *k) {
     NSDictionary *b = MVKBBroadPrefs();
     id (^num)(NSString *) = ^id(NSString *x) { id v = b[x]; return [v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class] ? @([v doubleValue]) : nil; };
     // phím bàn phím cao ~46pt, nút thanh chỉ ~32pt: thu nhỏ độ dày theo tỉ lệ cho cân
-    CGFloat sc = gBtnH / 46.0;
+    CGFloat sc = MVKBBtnH() / 46.0;
     if ([k isEqualToString:@"kb3dDepth"]) { NSNumber *v = num(@"depth"); return v ? @(v.doubleValue * sc) : nil; }
     if ([k isEqualToString:@"kb3dRing"]) { NSNumber *v = num(@"ring"); return v ? @(v.doubleValue * sc) : nil; }
     if ([k isEqualToString:@"kb3dPress"]) { NSNumber *v = num(@"press"); return v ? @(v.doubleValue * sc) : nil; }
@@ -211,7 +217,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     CAShapeLayer *_inner;
     CALayer *_decoL;
 }
-#define kDepth MIN(MVKB3DNum(@"kb3dDepth", 3), round(gBtnH * 0.16))   // thân phím không quá 16% chiều cao nút
+#define kDepth MIN(MVKB3DNum(@"kb3dDepth", 3), round(MVKBBtnH() * 0.16))   // thân phím không quá 16% chiều cao nút
 // mặc định bo góc theo cài đặt 3D (nút thanh trên giữ nguyên như cũ)
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) _cornerOverride = -1;
@@ -361,8 +367,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
     if (h == gBtnH) return;
     gBtnH = h;
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold];
+        UIFont *f = [UIFont systemFontOfSize:MAX(MVKBRows() >= 3 ? 8 : 10, round(MVKBBtnH() * 0.38)) weight:UIFontWeightSemibold];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:MAX(MVKBRows() >= 3 ? 8 : 10, round(MVKBBtnH() * 0.38)) weight:UIImageSymbolWeightSemibold];
         NSArray *defs = [self _buttons];
         for (UIButton *b in gBtns) {
             b.titleLabel.font = f;
@@ -415,8 +421,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         NSInteger fi = (NSInteger)MVKB3DNum(@"kb3dFont", 0);
         NSString *fname = fi == 1 ? @"Georgia-Bold" : fi == 2 ? @"AvenirNext-Bold" : fi == 3 ? @"Menlo-Bold" : nil;
         if (fi == 4) { id bf = MVKBBroadPrefs()[@"font"]; fname = [bf isKindOfClass:NSString.class] && [bf length] ? bf : @"Georgia"; }
-        CGFloat fs = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
-        CGFloat is = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
+        CGFloat fs = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
+        CGFloat is = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
         UIFont *font = fname ? ([UIFont fontWithName:fname size:fs] ?: [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold]) : [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold];
         BOOL icons = MVKB3DBool(@"kb3dIcons", YES);
         NSArray *defs = [self _buttons];
@@ -439,8 +445,8 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         if ([b isKindOfClass:MVKB3DButton.class]) { ((MVKB3DButton *)b).deco = NO; b.contentEdgeInsets = UIEdgeInsetsZero; }
         [b setTitleColor:nil forState:UIControlStateNormal];
         {   // cỡ chữ / icon cũng áp cho kiểu phẳng
-            CGFloat fs2 = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
-            CGFloat is2 = MAX(8, round(gBtnH * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
+            CGFloat fs2 = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
+            CGFloat is2 = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
             b.titleLabel.font = [UIFont systemFontOfSize:fs2 weight:UIFontWeightSemibold];
             NSArray *defs2 = [self _buttons];
             if (b.tag < (NSInteger)defs2.count)
@@ -596,12 +602,12 @@ static id MVKBGeneralPref(NSString *key) {
     UIView *root = gBar;
     gBtns = [NSMutableArray array];
     NSInteger tag = 0;
-    UIFont *f = [UIFont systemFontOfSize:MAX(10, round(gBtnH * 0.38)) weight:UIFontWeightSemibold];
+    UIFont *f = [UIFont systemFontOfSize:MAX(MVKBRows() >= 3 ? 8 : 10, round(MVKBBtnH() * 0.38)) weight:UIFontWeightSemibold];
     for (NSArray *b in [self _buttons]) {
         UIButton *btn = [MVKB3DButton buttonWithType:UIButtonTypeSystem];
         btn.tag = tag++;
         [btn setTitle:[@" " stringByAppendingString:b[0]] forState:UIControlStateNormal];
-        [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:MAX(10, round(gBtnH * 0.38)) weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        [btn setImage:[UIImage systemImageNamed:b[1] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:MAX(MVKBRows() >= 3 ? 8 : 10, round(MVKBBtnH() * 0.38)) weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
         btn.titleLabel.font = f;
         btn.titleLabel.adjustsFontSizeToFitWidth = YES;
         btn.titleLabel.minimumScaleFactor = 0.6;
@@ -926,7 +932,7 @@ static BOOL MVKBInHopDong(UIResponder *r) {
 
 + (void)_layout {          // lưới đều: 5 cột, 2 hàng
     CGFloat W = gBar.bounds.size.width > 0 ? gBar.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
-    CGFloat pad = 5, gap = 5, h = gBtnH;
+    CGFloat pad = 5, gap = MVKBGap(), h = MVKBBtnH();
     NSUInteger cols = (NSUInteger)MVKBCols();
     CGFloat w = floor(((W - 2 * pad) * gWidthPct - (cols - 1) * gap) / cols);
     CGFloat x0 = floor((W - (cols * w + (cols - 1) * gap)) / 2);

@@ -4,6 +4,7 @@
 #import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVDockBar.h"
+#import "MVClipList.h"
 #import "MVScriptRunner.h"
 #import "MVAppHost.h"
 #import "MVAutoSort.h"
@@ -526,7 +527,9 @@ static NSString *gWantFolder;
 
 // Số hàng đổi -> chiều cao thanh đổi: báo bàn phím đo lại thanh phụ
 // cài đặt chung của CopyHTPN (⚙︎): SpringBoard đọc thẳng, trong app đọc bản chụp settings.plist (đọc lại sau 2 giây)
+static NSMutableDictionary *gKBPrefOverride;
 static id MVKBGeneralPref(NSString *key) {
+    if (gKBPrefOverride[key]) return gKBPrefOverride[key];
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
         CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.htpn.copyhtpn"));
         return v ? CFBridgingRelease(v) : nil;
@@ -540,6 +543,12 @@ static id MVKBGeneralPref(NSString *key) {
     }
     return cache[key];
 }
++ (NSString *)prefString:(NSString *)key { id v = MVKBGeneralPref(key); return [v isKindOfClass:NSString.class] ? v : nil; }
++ (void)rememberPref:(NSString *)key value:(id)value {
+    if (!gKBPrefOverride) gKBPrefOverride = [NSMutableDictionary dictionary];
+    if (key && value) gKBPrefOverride[key] = value;
+}
++ (void)rebuildButtons { if (!gBar) return; [self _makeButtons]; [self _layout]; [self _applyColors]; }
 + (BOOL)prefBool:(NSString *)key def:(BOOL)def {
     id v = MVKBGeneralPref(key);
     if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class]) return [v boolValue];
@@ -620,6 +629,11 @@ static id MVKBGeneralPref(NSString *key) {
             } else {
                 [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
             }
+        } else if ([b[2] isEqualToString:@"fold"]) {       // 📁 thư mục tự chọn: bấm = xem tin, nhấn giữ = đổi thư mục
+            NSString *ft = [MVClipList folderButtonTitle];
+            [btn setTitle:[@" " stringByAppendingString:[ft substringFromIndex:MIN((NSUInteger)3, ft.length)]] forState:UIControlStateNormal];
+            btn.menu = [MVClipList folderPickMenu];
+            btn.showsMenuAsPrimaryAction = NO;
         } else if ([b[2] isEqualToString:@"case"]) {       // Aa: biến đổi chữ đoạn đang chọn (không chọn = cả ô)
             NSArray *opts = @[@[@"VIẾT HOA", @"textformat.size.larger", @"up"], @[@"viết thường", @"textformat.size.smaller", @"low"],
                               @[@"Viết Hoa Đầu Từ", @"textformat", @"title"], @[@"Viết hoa đầu câu", @"text.cursor", @"sent"],
@@ -1371,6 +1385,15 @@ static NSString *MVFold(NSString *s) {
 + (void)performAction:(NSString *)act {
     UIApplication *app = UIApplication.sharedApplication;
     if (([act isEqualToString:@"paste"] || [act isEqualToString:@"all"] || [act isEqualToString:@"copy"]) && [MVSnipPopup editorAction:act]) return;   // đang thêm câu mẫu
+    if ([act isEqualToString:@"rtext"] || [act isEqualToString:@"rimg"] || [act isEqualToString:@"fold"]) {
+        UIResponder *r = gBar ?: [self _responder];
+        if (![r isKindOfClass:UIView.class]) return;
+        UIView *anchor = (UIView *)r;
+        if ([act isEqualToString:@"rtext"]) [MVClipList showRecentText:anchor];
+        else if ([act isEqualToString:@"rimg"]) [MVClipList showRecentImages:anchor];
+        else [MVClipList showFolder:nil from:anchor];
+        return;
+    }
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }

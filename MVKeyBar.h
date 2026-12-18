@@ -46,7 +46,10 @@
 + (void)set3DButton:(UIButton *)b corner:(CGFloat)r;   // bo góc riêng (pt), < 0 = theo cài đặt 3D
 + (NSString *)buttonScriptName:(BOOL)cc;   // script nút CC / NC (đã chọn, hoặc file tên giống cc / nc)
 + (BOOL)prefBool:(NSString *)key def:(BOOL)def;
-+ (NSInteger)prefInt:(NSString *)key def:(NSInteger)def;   // cài đặt thanh bàn phím (snapshot trong app)
++ (NSInteger)prefInt:(NSString *)key def:(NSInteger)def;
++ (NSString *)prefString:(NSString *)key;
++ (void)rememberPref:(NSString *)key value:(id)value;   // ghi đè tạm trong app (tới khi bản chụp cập nhật)
++ (void)rebuildButtons;   // cài đặt thanh bàn phím (snapshot trong app)
 + (void)transformText:(NSString *)mode;   // up / low / title / sent / tidy / nolines
 + (UIView *)barView;
 + (UIResponder *)currentResponder;

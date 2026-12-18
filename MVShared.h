@@ -480,7 +480,10 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Gửi căn", MVSendIcon(), @"send"],                 // chọn thư mục → căn: dán chữ + ảnh để gửi (Messenger…)
              @[@"Mẫu 2", @"text.bubble.fill", @"snip2"], @[@"Mẫu 3", @"ellipsis.bubble", @"snip3"],
              @[@"Mẫu 4", @"quote.bubble", @"snip4"],
-             @[@"Aa", @"textformat", @"case"]];      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
+             @[@"Aa", @"textformat", @"case"],
+             @[@"5 chữ", @"text.alignleft", @"rtext"],
+             @[@"5 ảnh", @"photo.on.rectangle", @"rimg"],
+             @[@"Thư mục", @"folder", @"fold"]];      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";

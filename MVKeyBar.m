@@ -946,14 +946,14 @@ static NSArray *gClipItems;
         }];
     }
     for (UIView *v in gClipRow.subviews.copy) [v removeFromSuperview];
-    // kiểu "phím nổi": thẻ bo góc, nổi khối như phím 3D; ảnh nhỏ / icon Aa; tin mới nhất viền xanh lá
+    // kiểu "phím nổi": thẻ bo góc, nổi khối như phím 3D; ảnh nhỏ / icon Aa
     UIFont *font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
     CGFloat x = 6, ch = kClipRowH - 8, th = ch - 8;
     NSUInteger i = 0;
     for (MVItem *it in gClipItems) {
         UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
         c.tag = (NSInteger)i;
-        BOOL newest = i == 0;
+        BOOL newest = NO;                 // tin mới nhất đã nằm đầu hàng: không cần viền riêng
         CAGradientLayer *bg = [CAGradientLayer layer];
         bg.colors = @[(id)MVKBHex(0x29292c, 1).CGColor, (id)MVKBHex(0x141416, 1).CGColor];
         bg.cornerRadius = 9;

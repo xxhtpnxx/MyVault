@@ -634,6 +634,7 @@ static id MVKBGeneralPref(NSString *key) {
             [btn setTitle:[@" " stringByAppendingString:[ft substringFromIndex:MIN((NSUInteger)3, ft.length)]] forState:UIControlStateNormal];
             btn.menu = [MVClipList folderPickMenu];
             btn.showsMenuAsPrimaryAction = NO;
+            [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];   // bấm = xem tin trong thư mục
         } else if ([b[2] isEqualToString:@"case"]) {       // Aa: biến đổi chữ đoạn đang chọn (không chọn = cả ô)
             NSArray *opts = @[@[@"VIẾT HOA", @"textformat.size.larger", @"up"], @[@"viết thường", @"textformat.size.smaller", @"low"],
                               @[@"Viết Hoa Đầu Từ", @"textformat", @"title"], @[@"Viết hoa đầu câu", @"text.cursor", @"sent"],

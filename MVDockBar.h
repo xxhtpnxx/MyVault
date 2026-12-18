@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+@class MVStore;
 
 // Dải icon chân bàn phím: nằm giữa nút 😊 (trái) và nút CopyHTPN / micro (phải), chỉ có hình.
 // 2–10 icon chọn trong Cài đặt, căn giữa đều hai bên. Chạy trong app (bàn phím của app).
@@ -18,6 +19,7 @@
 + (NSArray *)recentHistory:(NSUInteger)n;          // MVItem trong Lịch sử, mới nhất trước (trong app)
 + (void)pasteItem:(id)item;                         // dán như icon chân bàn phím (chữ / ảnh / cả bộ)
 + (UIMenu *)clipMenuForItem:(id)item;
++ (MVStore *)clientStore;                         // dữ liệu trong app (đọc lại bản chụp nếu đổi)
 + (UIMenu *)folderMenuPick:(void (^)(id folder))pick;   // cây thư mục để chọn (nút 📁 trên thanh)               // nhấn giữ: Dán · ★ Thích vào thư mục · Xoá khỏi Lịch sử
 + (UIView *)hitInView:(UIView *)v point:(CGPoint)p;   // nút chân bàn phím dưới điểm chạm (ưu tiên hơn mọi lớp)   // hàng icon nằm (một phần) ngoài khung chân bàn phím vẫn chạm được
 @end

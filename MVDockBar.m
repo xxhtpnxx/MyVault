@@ -158,6 +158,7 @@ static void MVDockPaste(MVItem *it) {
     return a.count > n ? [a subarrayWithRange:NSMakeRange(0, n)] : a;
 }
 + (void)pasteItem:(id)item { if ([item isKindOfClass:MVItem.class]) MVDockPaste(item); }
++ (MVStore *)clientStore { return MVDockStore() ?: [MVStore shared]; }
 + (UIMenu *)folderMenuPick:(void (^)(id folder))pick {
     MVStore *st = MVDockStore() ?: [MVStore shared];
     return [UIMenu menuWithTitle:@"Chọn thư mục cho nút 📁" children:MVDockFolderTree(st, ^(MVFolder *f) { if (pick) pick(f); })];

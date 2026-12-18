@@ -1,4 +1,5 @@
 #import "MVClipList.h"
+#import <objc/runtime.h>
 #import "MVStore.h"
 #import "MVDockBar.h"
 #import "MVKeyBar.h"
@@ -29,8 +30,8 @@ static NSString *CLAgo(NSDate *d) {
 @implementation MVClipList
 
 + (MVStore *)_store {
-    // bàn phím trong app: dùng dữ liệu chụp từ SpringBoard (giống icon chân bàn phím)
-    return [MVStore shared];
+    // bàn phím trong app: dùng dữ liệu chụp từ SpringBoard (đọc lại nếu vừa đổi, giống icon chân bàn phím)
+    return [MVDockBar clientStore];
 }
 
 + (NSArray<MVItem *> *)_history {
@@ -147,34 +148,66 @@ static NSString *CLAgo(NSDate *d) {
     [card addSubview:sc];
 
     UIFont *tf = [UIFont systemFontOfSize:14.5];
-    CGFloat y = 0, tw = W - 28;
+    CGFloat y = 8, cw = W - 16, tw = cw - 24;
     if (!items.count) {
-        UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 20, tw, 40)];
+        UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 20, W - 28, 40)];
         e.text = empty; e.textColor = CLHex(0x8e8e93, 1); e.font = [UIFont systemFontOfSize:14]; e.textAlignment = NSTextAlignmentCenter;
         [sc addSubview:e];
     }
+    NSUInteger idx = 0;
     for (MVItem *it in items) {
+        idx++;
+        // thẻ tách rời: [số] thời gian ............ [Dán]  /  nội dung đầy đủ  /  dải ảnh
         MVCLRow *row = [MVCLRow buttonWithType:UIButtonTypeCustom];
         row.item = it;
-        CGFloat ry = 10;
+        row.backgroundColor = CLHex(0x1b1b1f, 1);
+        row.layer.cornerRadius = 13;
+        row.layer.borderWidth = 1; row.layer.borderColor = CLHex(0x34343a, 1).CGColor;
+        CGFloat ry = 9;
+        UILabel *num = [[UILabel alloc] initWithFrame:CGRectMake(11, ry, 22, 22)];
+        num.text = [NSString stringWithFormat:@"%lu", (unsigned long)idx];
+        num.textAlignment = NSTextAlignmentCenter; num.textColor = CLHex(0x7CF2B0, 1);
+        num.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
+        num.backgroundColor = CLHex(0x13261b, 1); num.layer.cornerRadius = 11; num.clipsToBounds = YES;
+        num.layer.borderWidth = 1; num.layer.borderColor = CLHex(0x2f6b47, 1).CGColor;
+        num.userInteractionEnabled = NO;
+        [row addSubview:num];
+        NSUInteger n = it.imageCount;
+        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(40, ry, cw - 40 - 74, 22)];
+        meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0x8e8e93, 1);
+        meta.text = n ? [NSString stringWithFormat:@"🖼 %lu ảnh · %@", (unsigned long)n, CLAgo(it.date)] : CLAgo(it.date);
+        meta.userInteractionEnabled = NO;
+        [row addSubview:meta];
+        UIButton *paste = [UIButton buttonWithType:UIButtonTypeCustom];
+        [paste setTitle:@"Dán" forState:UIControlStateNormal];
+        [paste setTitleColor:CLHex(0x0b0b0c, 1) forState:UIControlStateNormal];
+        paste.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+        paste.backgroundColor = CLHex(0x7CF2B0, 1);
+        paste.layer.cornerRadius = 12;
+        paste.layer.shadowColor = CLHex(0x1d5a38, 1).CGColor; paste.layer.shadowOpacity = 1; paste.layer.shadowRadius = 0; paste.layer.shadowOffset = CGSizeMake(0, 2);
+        paste.frame = CGRectMake(cw - 66, ry - 1, 56, 24);
+        paste.tag = (NSInteger)idx - 1;
+        objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:paste];
+        ry += 22 + 7;
         NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (t.length) {
             UILabel *l = [[UILabel alloc] init];
             l.numberOfLines = 0; l.font = tf; l.textColor = CLHex(0xe8e8ea, 1);
             l.text = t;
             CGFloat lh = ceil([l sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height);
-            l.frame = CGRectMake(14, ry, tw, lh);
+            l.frame = CGRectMake(12, ry, tw, lh);
             l.userInteractionEnabled = NO;
             [row addSubview:l];
-            ry += lh + 6;
+            ry += lh + 7;
         }
-        NSUInteger n = it.imageCount;
         if (n) {
-            CGFloat s = MIN(64, (tw - 4 * 5) / 5);
+            CGFloat s2 = MIN(66, (tw - 3 * 6) / 4);
             NSUInteger show = MIN((NSUInteger)4, n);
             for (NSUInteger k = 0; k < show; k++) {
-                UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(14 + k * (s + 5), ry, s, s)];
-                iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 7;
+                UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(12 + k * (s2 + 6), ry, s2, s2)];
+                iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 8;
                 iv.backgroundColor = CLHex(0x2c3440, 1); iv.userInteractionEnabled = NO;
                 [row addSubview:iv];
                 MVItem *ii = it;
@@ -183,32 +216,26 @@ static NSString *CLAgo(NSDate *d) {
                     if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
                 });
             }
-            if (n > show) {
-                UILabel *more = [[UILabel alloc] initWithFrame:CGRectMake(14 + show * (s + 5), ry, s, s)];
+            if (n > show) {   // ô cuối đè "+N"
+                UILabel *more = [[UILabel alloc] initWithFrame:CGRectMake(12 + (show - 1) * (s2 + 6), ry, s2, s2)];
                 more.text = [NSString stringWithFormat:@"+%lu", (unsigned long)(n - show)];
-                more.textAlignment = NSTextAlignmentCenter; more.textColor = CLHex(0xaaaaaa, 1);
-                more.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-                more.backgroundColor = CLHex(0x2a2a2e, 1); more.layer.cornerRadius = 7; more.clipsToBounds = YES;
+                more.textAlignment = NSTextAlignmentCenter; more.textColor = UIColor.whiteColor;
+                more.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+                more.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55]; more.layer.cornerRadius = 8; more.clipsToBounds = YES;
+                more.userInteractionEnabled = NO;
                 [row addSubview:more];
             }
-            ry += s + 6;
+            ry += s2 + 8;
         }
-        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(14, ry, tw, 15)];
-        meta.font = [UIFont systemFontOfSize:11]; meta.textColor = CLHex(0x8e8e93, 1);
-        meta.text = n ? [NSString stringWithFormat:@"%lu ảnh · %@", (unsigned long)n, CLAgo(it.date)] : CLAgo(it.date);
-        [row addSubview:meta];
-        ry += 15 + 10;
-        row.frame = CGRectMake(0, y, W, ry);
-        UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(12, ry - 0.5, W - 24, 0.5)];
-        sep.backgroundColor = CLHex(0x262629, 1); sep.userInteractionEnabled = NO;
-        [row addSubview:sep];
+        ry += 3;
+        row.frame = CGRectMake(8, y, cw, ry);
         [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
         [row addTarget:self action:@selector(_rowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
         [row addTarget:self action:@selector(_rowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
         row.menu = [MVDockBar clipMenuForItem:it];      // nhấn giữ: xem trước + Dán / ★ / Xoá
         row.showsMenuAsPrimaryAction = NO;
         [sc addSubview:row];
-        y += ry;
+        y += ry + 8;
     }
     sc.contentSize = CGSizeMake(W, y + 8);
     [win addSubview:ov];
@@ -217,6 +244,7 @@ static NSString *CLAgo(NSDate *d) {
     card.transform = CGAffineTransformMakeTranslation(0, 14);
     [UIView animateWithDuration:0.18 animations:^{ ov.alpha = 1; card.transform = CGAffineTransformIdentity; }];
 }
-+ (void)_rowDown:(UIButton *)b { b.backgroundColor = CLHex(0x22252a, 1); }
-+ (void)_rowUp:(UIButton *)b { b.backgroundColor = UIColor.clearColor; }
++ (void)_rowDown:(UIButton *)b { b.backgroundColor = CLHex(0x25262b, 1); }
++ (void)_rowUp:(UIButton *)b { b.backgroundColor = CLHex(0x1b1b1f, 1); }
++ (void)_pasteBtn:(UIButton *)b { MVCLRow *r = objc_getAssociatedObject(b, "row"); if (r) [self _rowTap:r]; }
 @end

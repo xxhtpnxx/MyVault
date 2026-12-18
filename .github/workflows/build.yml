@@ -3,6 +3,7 @@ name: Build .deb
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ 'kb17/**', '.github/workflows/kb17.yml' ]
   workflow_dispatch:
 
 permissions:

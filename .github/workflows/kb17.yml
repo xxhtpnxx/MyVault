@@ -1,0 +1,36 @@
+name: Build bàn phím CopyHTPN (.ipa)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'kb17/**', '.github/workflows/kb17.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ldid
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
+          brew install ldid
+
+      - name: Build .ipa
+        run: bash kb17/build.sh
+
+      - name: Publish release "kb17"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(tr -d ' \n' < kb17/VERSION)
+          IPA="kb17/build/CopyHTPN-KB_${VER}.ipa"
+          gh release delete kb17 --yes --cleanup-tag || true
+          gh release create kb17 "$IPA" --title "CopyHTPN Bàn phím $VER (iPhone không jailbreak)" \
+            --notes "File .ipa chưa ký: cài bằng Sideloadly / eSign (bật App Group). Sau đó Cài đặt → Ứng dụng → CopyHTPN → Bàn phím → bật CopyHTPN + Cho phép truy cập đầy đủ." \
+            --prerelease --target "${GITHUB_SHA}"

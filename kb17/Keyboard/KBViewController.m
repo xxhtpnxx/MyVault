@@ -240,13 +240,27 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [_inputBox addSubview:x];
     [self.view addSubview:_inputBox];
 
-    _heightC = [self.view.heightAnchor constraintEqualToConstant:[self _height]];
-    _heightC.priority = 999;
-    _heightC.active = YES;
+    // bàn phím tự quyết chiều cao (cao hơn bàn phím chuẩn vì có hàng tin + 2 hàng nút)
+    if ([self.inputView respondsToSelector:@selector(setAllowsSelfSizing:)]) self.inputView.allowsSelfSizing = YES;
+}
+
+- (void)_ensureHeight {
+    if (!_heightC) {
+        _heightC = [self.view.heightAnchor constraintEqualToConstant:[self _height]];
+        _heightC.priority = UILayoutPriorityRequired - 1;
+        _heightC.active = YES;
+    }
+    if (_heightC.constant != [self _height]) _heightC.constant = [self _height];
+}
+
+- (void)updateViewConstraints {
+    [super updateViewConstraints];
+    [self _ensureHeight];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self _ensureHeight];
     [_st reload];
     [self _applySettings];
     [self _closeAll];
@@ -323,7 +337,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [super viewWillLayoutSubviews];
     CGFloat W = self.view.bounds.size.width;
     CGFloat keysH = 4 * [KBKeysView rowHeight];
-    _heightC.constant = [self _height];
+    if (_heightC && _heightC.constant != [self _height]) _heightC.constant = [self _height];
     _info.frame = CGRectMake(0, 0, W, kTopH);
     _infoLbl.frame = CGRectMake(12, 0, W - 24 - [_infoActs systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width - 8, kTopH);
     CGSize as = [_infoActs systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];

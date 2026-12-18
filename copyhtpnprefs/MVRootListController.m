@@ -627,7 +627,7 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 - (NSString *)pageID { return [self.specifier propertyForKey:@"pageLink"] ?: @"root"; }
 @end
 
-// Sắp xếp nút trên bàn phím: kéo để đổi thứ tự, bật/tắt từng nút (1–15 nút; 5 nút mỗi hàng)
+// Sắp xếp nút trên bàn phím: kéo để đổi thứ tự, bật/tắt từng nút (1–24 nút; 5 nút mỗi hàng)
 @interface MVKeyOrderController : PSViewController <UITableViewDataSource, UITableViewDelegate>
 @end
 @implementation MVKeyOrderController {
@@ -638,9 +638,9 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 + (NSArray *)_def { return MVKeyBarDefaultOrder(); }
 + (NSString *)_key { return @"keyBarOrder"; }
 + (NSUInteger)_min { return 1; }
-+ (NSUInteger)_max { return 15; }
++ (NSUInteger)_max { return 24; }
 + (NSString *)_title { return @"Sắp xếp nút"; }
-+ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. Luôn 2 hàng, nút tự co giãn: %lu nút → %lu nút mỗi hàng. Tối đa 15 nút.", (unsigned long)n, (unsigned long)((n + 1) / 2)]; }
++ (NSString *)_footer:(NSUInteger)n { return [NSString stringWithFormat:@"Kéo ≡ để đổi thứ tự, chạm ⊖ để ẩn. %lu nút → %lu nút mỗi hàng (theo Số hàng thanh nút). Tối đa 24 nút.", (unsigned long)n, (unsigned long)MVKBPerRow(n)]; }
 - (void)loadView {
     _tv = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     _tv.dataSource = self; _tv.delegate = self;

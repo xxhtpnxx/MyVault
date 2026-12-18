@@ -511,6 +511,12 @@ static inline NSArray<NSString *> *MVDecodeKeyBarOrder(uint64_t v, uint64_t v2) 
     }
     return o;
 }
+// số nút mỗi hàng của thanh nút (cài đặt kbBarRows: 2 hoặc 3 hàng)
+static inline NSUInteger MVKBPerRow(NSUInteger n) {
+    CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("kbBarRows"), CFSTR("com.htpn.copyhtpn"));
+    NSInteger r = 2; if (v) { id o = CFBridgingRelease(v); if ([o respondsToSelector:@selector(integerValue)] && [o integerValue] == 3) r = 3; }
+    if (n <= 1) return n; r = MIN(r, (NSInteger)n); return (n + r - 1) / r;
+}
 static inline NSArray<NSString *> *MVKeyBarDefaultOrder(void) { return @[@"ls", @"yt", @"kho", @"cc", @"nc", @"paste", @"all", @"copy", @"clear", @"hide"]; }
 
 // Dải icon chân bàn phím (giữa nút 😊 và nút CopyHTPN): chỉ hình, 2–10 icon, căn giữa

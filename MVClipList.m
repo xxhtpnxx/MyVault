@@ -150,7 +150,32 @@ static NSString *CLNorm(NSString *s) {
     [chg addTarget:self action:group ? @selector(_openFull) : @selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:chg];
     UILabel *hl = (UILabel *)card.subviews[0];
-    if ([hl isKindOfClass:UILabel.class]) { hl.frame = CGRectMake(14, 0, W - (group ? 192 : 160), 44); hl.adjustsFontSizeToFitWidth = YES; hl.minimumScaleFactor = 0.75; }
+    if ([hl isKindOfClass:UILabel.class]) {   // tên thư mục + ▾: chạm để chọn thư mục khác
+        CGFloat hw = W - (group ? 192 : 160);
+        hl.hidden = YES;
+        UIButton *tb = [UIButton buttonWithType:UIButtonTypeCustom];
+        tb.frame = CGRectMake(10, 4, hw, 36);
+        tb.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        tb.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        tb.titleLabel.adjustsFontSizeToFitWidth = YES; tb.titleLabel.minimumScaleFactor = 0.7;
+        tb.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        [tb setTitle:[hl.text stringByAppendingString:@"  ▾"] forState:UIControlStateNormal];
+        [tb setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        tb.backgroundColor = CLHex(0x1f1f24, 1); tb.layer.cornerRadius = 10;
+        tb.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
+        MVFolder *grp = group;
+        tb.menu = [MVDockBar folderMenuPick:^(MVFolder *nf) {
+            if (!nf) return;
+            MVFolder *g = nf.parentID ? [MVClipList _folder:nf.parentID] : nil;
+            if (grp && g && [g.uid isEqualToString:grp.uid]) {   // cùng nhóm CC / NC: nhớ làm thư mục lần trước
+                NSString *k = [CLNorm(grp.name) containsString:@"chung cu"] ? @"kbLastCC" : @"kbLastNC";
+                [[MVStore shared] setSharedPref:k value:nf.uid]; [MVKeyBar rememberPref:k value:nf.uid];
+                [MVClipList _listFolder:nf from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:grp];
+            } else [MVClipList _listFolder:nf from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:nil];
+        }];
+        tb.showsMenuAsPrimaryAction = YES;
+        [card addSubview:tb];
+    }
     CGFloat top = 45;
     if (group) {   // hàng chip: đổi nhanh sang thư mục con khác cùng nhóm
         UIScrollView *chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50, W, 32)];
@@ -194,7 +219,7 @@ static NSString *CLNorm(NSString *s) {
         [sc addSubview:e];
     }
     NSUInteger total = items.count, idx = 0;
-    UIFont *tf = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    UIFont *tf = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];   // chữ thường cho dễ đọc
     for (MVItem *it in items) {
         idx++;
         MVCLRow *row = [MVCLRow buttonWithType:UIButtonTypeCustom];
@@ -302,8 +327,11 @@ static NSString *CLNorm(NSString *s) {
 
 + (void)_shareTap:(UIButton *)b {
     MVCLRow *r = objc_getAssociatedObject(b, "row");
-    MVItem *it = r.item;
-    if (!it) return;
+    [self shareItem:r.item];
+}
+
++ (void)shareItem:(MVItem *)it {
+    if (![it isKindOfClass:MVItem.class]) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
     [self dismiss];
     MVStore *st = [self _store] ?: [MVStore shared];
@@ -636,7 +664,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 // đổ các thẻ tin vào 1 cột cuộn. grid = ảnh xếp lưới 2 cột (cột hẹp), blue = số thứ tự màu xanh dương (cột ảnh)
 + (void)_fill:(UIScrollView *)sc items:(NSArray<MVItem *> *)items empty:(NSString *)empty grid:(BOOL)grid blue:(BOOL)blue {
     CGFloat W = sc.bounds.size.width, pad = grid ? 4 : 8;
-    UIFont *tf = [UIFont systemFontOfSize:grid ? 13.5 : 14.5 weight:UIFontWeightMedium];
+    UIFont *tf = [UIFont systemFontOfSize:grid ? 13.5 : 14.5 weight:UIFontWeightRegular];
     CGFloat y = grid ? 4 : 8, cw = W - 2 * pad, tw = cw - 22;
     if (!items.count) {
         UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(6, 20, W - 12, 40)];

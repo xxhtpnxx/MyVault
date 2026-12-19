@@ -194,6 +194,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];
+    if (s[@"hideMergedInHistory"]) [MVPanelController setHideMergedInHistory:[s[@"hideMergedInHistory"] boolValue]];
     if (s[@"heightRatio"]) [MVCardContainer setHeightRatio:[s[@"heightRatio"] doubleValue]];
     [MVPanelController setLockPIN:s[@"lockPIN"]];
 }

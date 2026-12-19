@@ -131,6 +131,7 @@ static void MVLoadPrefs(void) {
     [MVItemCell setTitleHeight:[MVPref(@"titleHeight", @22) doubleValue]];
     [MVItemCell setTitleOpacity:[MVPref(@"titleOpacity", @72) doubleValue]];
     [MVPanelController setHideFavoritesInHistory:[MVPref(@"hideFavoritesInHistory", @YES) boolValue]];
+    [MVPanelController setHideMergedInHistory:[MVPref(@"hideMergedInHistory", @YES) boolValue]];
     [MVPanelController setAutoPair:[MVPref(@"autoPair", @YES) boolValue]];
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
     [MVAutoSort setFolderKeywords:MVPref(@"folderKeywords", @{})];
@@ -349,6 +350,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"colorField":   MVPref(@"colorField", @""),
         @"colorItem":    MVPref(@"colorItem", @""),
         @"hideFavoritesInHistory": MVPref(@"hideFavoritesInHistory", @YES),
+        @"hideMergedInHistory": MVPref(@"hideMergedInHistory", @YES),
         @"autoPair": MVPref(@"autoPair", @YES),
         @"khoOwners": MVPref(@"khoOwners", @[]),
         @"folderKeywords": MVPref(@"folderKeywords", @{}),

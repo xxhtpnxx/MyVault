@@ -20,6 +20,7 @@ BOOL         gSidebarHidden = NO;
 static CGFloat      gSidebarWidth = 140;
 static CGFloat      gSidebarRowHeight = 46;   // "Chiều cao dòng thư mục"
 static BOOL         gHideFavoritesInHistory = YES; // items saved to a folder leave Lịch sử
+static BOOL         gHideMergedInHistory = YES;    // tin gộp (chữ + ảnh) không hiện ở Lịch sử
 static const CGFloat kSidebarMin = 90, kSidebarMax = 260;
 
 // Folder row: the name gets all the width left of the count, aligned as set in Settings
@@ -59,6 +60,7 @@ NSArray<MVFolder *> *MVStarFolders(void) {
 @implementation MVPanelController
 
 + (void)setHideFavoritesInHistory:(BOOL)hide { gHideFavoritesInHistory = hide; }
++ (void)setHideMergedInHistory:(BOOL)hide { gHideMergedInHistory = hide; }
 
 + (void)setSidebarTextAlignment:(NSInteger)a { gSidebarAlign = MIN(MAX(a, 0), 2); }
 
@@ -931,6 +933,12 @@ void MVRememberPicked(MVPanelController *pc, NSString *uid) {
             NSPredicate *notSaved = [NSPredicate predicateWithFormat:@"folderID == nil"];
             scope = [scope filteredArrayUsingPredicate:notSaved];
             _data = [_data filteredArrayUsingPredicate:notSaved];
+        }
+        if (gHideMergedInHistory) {
+            // tin gộp (có cả chữ lẫn ảnh) không hiện ở Lịch sử: chỉ còn tin chữ / tin ảnh gốc
+            NSPredicate *notMerged = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return i.type == MVItemTypeImage || i.imageCount == 0 || !i.text.length; }];
+            scope = [scope filteredArrayUsingPredicate:notMerged];
+            _data = [_data filteredArrayUsingPredicate:notMerged];
         }
     }
 

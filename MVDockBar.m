@@ -1,4 +1,5 @@
 #import "MVDockBar.h"
+#import "MVClipList.h"
 #import "MVToast.h"
 #import "MVPhonePicker.h"
 #import "MVShared.h"
@@ -173,9 +174,10 @@ static void MVDockPaste(MVItem *it) {
     UIAction *paste = [UIAction actionWithTitle:@"Dán" image:[UIImage systemImageNamed:@"doc.on.clipboard"] identifier:nil handler:^(id _) { MVDockPaste(it); }];
     UIMenu *fav = [UIMenu menuWithTitle:@"★ Thích (lưu vào thư mục)" image:[UIImage systemImageNamed:@"star"] identifier:nil options:0
                                children:MVDockFolderTree(st, ^(MVFolder *f) { [MVAutoSort moveItem:it toFolder:f]; [MVToast showMessage:[@"★ Đã lưu vào 📁 " stringByAppendingString:f.name]]; })];
+    UIAction *share = [UIAction actionWithTitle:@"Chia sẻ" image:[UIImage systemImageNamed:@"square.and.arrow.up"] identifier:nil handler:^(id _) { [MVClipList shareItem:it]; }];
     UIAction *del = [UIAction actionWithTitle:@"Xoá khỏi Lịch sử" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(id _) { [st deleteItems:@[it]]; }];
     del.attributes = UIMenuElementAttributesDestructive;
-    return [UIMenu menuWithTitle:t ?: @"" children:@[paste, fav, del]];
+    return [UIMenu menuWithTitle:t ?: @"" children:@[paste, share, fav, del]];
 }
 
 static BOOL gFull = NO;

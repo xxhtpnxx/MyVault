@@ -13,6 +13,7 @@
 
 static UIView *gCLOverlay;
 static __weak UIView *gCLAnchor;
+static BOOL gCLBrowse;   // bảng chọn thư mục: YES = chọn để xem (▾ ở tên thư mục), NO = gán cho nút 📁
 
 static UIColor *CLHex(uint32_t h, CGFloat a) {
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:a];
@@ -85,7 +86,7 @@ static NSString *CLAgo(NSDate *d) {
 + (void)showFolder:(NSString *)fid from:(UIView *)anchor {
     if (!fid) fid = [self _folderID];
     MVFolder *f = [self _folder:fid];
-    if (!f) { [self showFolderPicker:anchor]; return; }   // chưa chọn: mở luôn bảng chọn thư mục
+    if (!f) { gCLBrowse = NO; [self showFolderPicker:anchor]; return; }   // chưa chọn: mở luôn bảng chọn thư mục
     [self _listFolder:f from:anchor picking:NO];
 }
 
@@ -163,17 +164,7 @@ static NSString *CLNorm(NSString *s) {
         [tb setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
         tb.backgroundColor = CLHex(0x1f1f24, 1); tb.layer.cornerRadius = 10;
         tb.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
-        MVFolder *grp = group;
-        tb.menu = [MVDockBar folderMenuPick:^(MVFolder *nf) {
-            if (!nf) return;
-            MVFolder *g = nf.parentID ? [MVClipList _folder:nf.parentID] : nil;
-            if (grp && g && [g.uid isEqualToString:grp.uid]) {   // cùng nhóm CC / NC: nhớ làm thư mục lần trước
-                NSString *k = [CLNorm(grp.name) containsString:@"chung cu"] ? @"kbLastCC" : @"kbLastNC";
-                [[MVStore shared] setSharedPref:k value:nf.uid]; [MVKeyBar rememberPref:k value:nf.uid];
-                [MVClipList _listFolder:nf from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:grp];
-            } else [MVClipList _listFolder:nf from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:nil];
-        }];
-        tb.showsMenuAsPrimaryAction = YES;
+        [tb addTarget:self action:@selector(_browse) forControlEvents:UIControlEventTouchUpInside];   // ▾: bảng chọn thư mục để xem
         [card addSubview:tb];
     }
     CGFloat top = 45;
@@ -404,7 +395,8 @@ static NSString *CLNorm(NSString *s) {
 
 static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 
-+ (void)_openPicker:(UIButton *)b { [self showFolderPicker:objc_getAssociatedObject(b, "anchor") ?: gCLAnchor]; }
++ (void)_openPicker:(UIButton *)b { gCLBrowse = NO; [self showFolderPicker:objc_getAssociatedObject(b, "anchor") ?: gCLAnchor]; }
++ (void)_browse { gCLBrowse = YES; [[UISelectionFeedbackGenerator new] selectionChanged]; [self showFolderPicker:gCLAnchor ?: [MVKeyBar barView]]; }
 
 + (NSArray<NSString *> *)_recentFolders {
     id v = [MVKeyBar prefString:@"kbFolderRecent"];
@@ -419,7 +411,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
     NSString *cur = [self _folderID];
     MVFolder *curF = [self _folder:cur];
     if (curF.parentID) [gCLOpen addObject:curF.parentID];
-    UIView *card = [self _cardWithTitle:@"📁 Chọn thư mục cho nút" from:anchor];
+    UIView *card = [self _cardWithTitle:gCLBrowse ? @"📁 Chọn thư mục để xem" : @"📁 Chọn thư mục cho nút" from:anchor];
     if (!card) return;
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 45, W, H - 45)];
@@ -513,14 +505,14 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
                             : [NSString stringWithFormat:@"%lu tin%@", (unsigned long)its.count, newest ? [@" · mới nhất " stringByAppendingString:CLAgo(newest.favoritedAt ?: newest.date)] : @""];
             sb.font = [UIFont systemFontOfSize:11.5]; sb.textColor = CLHex(0xb4b4bc, 1); sb.userInteractionEnabled = NO;
             [row addSubview:sb];
-            if ([f.uid isEqualToString:cur]) {
+            if (!gCLBrowse && [f.uid isEqualToString:cur]) {
                 UILabel *on = [[UILabel alloc] initWithFrame:CGRectMake(box.bounds.size.width - 80, 17, 70, 24)];
                 on.text = @"đang dùng"; on.textAlignment = NSTextAlignmentCenter; on.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
                 on.textColor = CLHex(0x7CF2B0, 1); on.layer.borderWidth = 1; on.layer.borderColor = CLHex(0x2f6b47, 1).CGColor; on.layer.cornerRadius = 9;
                 on.userInteractionEnabled = NO;
                 [row addSubview:on];
             } else {
-                UIButton *pick = [self _pill:@"Chọn" color:0x7CF2B0];
+                UIButton *pick = [self _pill:gCLBrowse ? @"Mở" : @"Chọn" color:0x7CF2B0];
                 pick.frame = CGRectMake(box.bounds.size.width - 72, 16, 60, 26);
                 pick.accessibilityIdentifier = f.uid;
                 [pick addTarget:self action:@selector(_choose:) forControlEvents:UIControlEventTouchUpInside];
@@ -552,14 +544,27 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
         [self showFolderPicker:gCLAnchor];
         return;
     }
-    if ([[self _store] isFolderLocked:f]) { [self _choose:b]; return; }   // thư mục khoá: không xem trước, chỉ chọn
+    if (gCLBrowse || [[self _store] isFolderLocked:f]) { [self _choose:b]; return; }   // chọn để xem: mở luôn; thư mục khoá: chỉ chọn
     [self _listFolder:f from:gCLAnchor picking:YES];
 }
 
 + (void)_choose:(UIButton *)b {
     NSString *fid = b.accessibilityIdentifier;
-    if (![self _folder:fid]) return;
+    MVFolder *nf = [self _folder:fid];
+    if (!nf) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
+    if (gCLBrowse) {   // ▾ ở tên thư mục: chỉ mở thư mục đó (trong nhóm CC / NC thì nhớ làm thư mục lần trước)
+        gCLBrowse = NO;
+        MVFolder *g = nf.parentID ? [self _folder:nf.parentID] : nil;
+        NSString *gn = CLNorm(g.name);
+        BOOL cc = [gn containsString:@"chung cu"], nc = [gn containsString:@"nguyen can"];
+        if (g && (cc || nc)) {
+            NSString *k = cc ? @"kbLastCC" : @"kbLastNC";
+            [[MVStore shared] setSharedPref:k value:nf.uid]; [MVKeyBar rememberPref:k value:nf.uid];
+        }
+        [self _listFolder:nf from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:(g && (cc || nc)) ? g : nil];
+        return;
+    }
     [[MVStore shared] setSharedPref:@"kbFolderBtn" value:fid];
     [MVKeyBar rememberPref:@"kbFolderBtn" value:fid];
     NSMutableArray *rec = [[self _recentFolders] mutableCopy];
@@ -581,6 +586,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 }
 
 + (void)dismiss {
+    gCLBrowse = NO;
     UIView *o = gCLOverlay; gCLOverlay = nil;
     [UIView animateWithDuration:0.15 animations:^{ o.alpha = 0; } completion:^(BOOL d) { [o removeFromSuperview]; }];
 }

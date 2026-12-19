@@ -30,6 +30,8 @@ static UIView *gBar;            // thanh nút: gắn thẳng lên khung bàn ph�
 static NSMutableArray<UIButton *> *gBtns;
 static __weak UIResponder *gResp;
 static void (^gOpenTab)(NSInteger);
+static __weak UIButton *gLastBtn;     // nút vừa bấm: thông báo nổi ngay phía trên
+static __weak UILabel *gFlashLabel;
 static CGFloat gBtnH = 32;
 static CGFloat gWidthPct = 1.0;     // phần bề ngang màn hình dành cho 5 nút (Cài đặt → Bề ngang nút)          // cao mỗi nút (Cài đặt → Cỡ nút)
 static NSArray<NSString *> *gOrder;  // mã nút theo thứ tự (Cài đặt → Sắp xếp nút)
@@ -660,11 +662,8 @@ static id MVKBGeneralPref(NSString *key) {
             }
             btn.menu = [UIMenu menuWithTitle:@"Biến đổi đoạn đang chọn (không chọn = cả ô)" children:acts];
             btn.showsMenuAsPrimaryAction = YES;
-        } else if ([b[2] isEqualToString:@"clear"]) {      // Xoá: phải giữ lâu, tránh lỡ tay
-            UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_clearHold:)];
-            lp.minimumPressDuration = 0.5;
-            [btn addGestureRecognizer:lp];
-            [btn addTarget:self action:@selector(_clearTap) forControlEvents:UIControlEventTouchUpInside];
+        } else if ([b[2] isEqualToString:@"clear"]) {      // Xoá: bấm là xoá hết chữ trong ô
+            [btn addTarget:self action:@selector(_clearTap:) forControlEvents:UIControlEventTouchUpInside];
         } else {
             [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
             if ([b[2] isEqualToString:@"send"]) MVSendScriptAttach(btn);   // nhấn giữ: bật / tắt script khi gửi
@@ -1090,7 +1089,15 @@ static NSArray *gClipItems;
     gClipRow.hidden = gClipH <= 0;
 }
 
-+ (void)_clearTap { [self _flash:@"Giữ lâu nút Xoá để xoá hết chữ"]; }
++ (void)_clearTap:(UIButton *)b {   // bấm là xoá hết chữ trong ô
+    gLastBtn = b;
+    UIResponder *r = [self _responder];
+    if (![r conformsToProtocol:@protocol(UITextInput)]) return;
+    id<UITextInput> ti = (id<UITextInput>)r;
+    UITextRange *all = [ti textRangeFromPosition:ti.beginningOfDocument toPosition:ti.endOfDocument];
+    if (all) [ti replaceRange:all withText:@""];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+}
 
 + (void)_clearHold:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
@@ -1168,16 +1175,34 @@ static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
     [self _flash:whole ? @"Đã đổi cả ô" : @"Đã đổi đoạn đang chọn"];
 }
 
+// thông báo nhỏ nổi ngay phía trên nút vừa bấm (không có nút thì giữa mép trên thanh)
 + (void)_flash:(NSString *)msg {
-    UIView *root = gBar;
-    UILabel *l = [[UILabel alloc] initWithFrame:root.bounds];
-    l.backgroundColor = (gCBar == 2 && !gXBar) ? MVKBHex(0x1c1c1e, 0.9) : [self _barColor];
-    l.textColor = [self _textColor];
-    l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    l.textAlignment = NSTextAlignmentCenter;
-    l.text = msg;
-    [root addSubview:l];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [l removeFromSuperview]; });
+    UIView *bar = gBar;
+    if (!bar || !msg.length) return;
+    UIView *host = bar.window ?: bar;
+    [gFlashLabel removeFromSuperview];
+    UILabel *l = [UILabel new];
+    l.text = msg; l.numberOfLines = 2; l.textAlignment = NSTextAlignmentCenter;
+    l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    l.textColor = UIColor.whiteColor;
+    l.backgroundColor = MVKBHex(0x1c1c1e, 0.96);
+    l.layer.cornerRadius = 12; l.layer.borderWidth = 1; l.layer.borderColor = MVKBHex(0x7CF2B0, 0.8).CGColor; l.clipsToBounds = YES;
+    CGFloat maxW = MIN(host.bounds.size.width - 16, 320);
+    CGSize sz = [l sizeThatFits:CGSizeMake(maxW - 24, 60)];
+    CGFloat w = MIN(maxW, ceil(sz.width) + 24), h = ceil(sz.height) + 14;
+    UIButton *b = gLastBtn;
+    CGRect ref = (b && b.window == bar.window && !b.hidden) ? [b convertRect:b.bounds toView:host] : [bar convertRect:CGRectMake(0, 0, bar.bounds.size.width, 1) toView:host];
+    CGFloat x = MAX(8, MIN(CGRectGetMidX(ref) - w / 2, host.bounds.size.width - w - 8));
+    CGFloat y = CGRectGetMinY(ref) - h - 6;
+    if (y < 8) y = CGRectGetMaxY(ref) + 6;
+    l.frame = CGRectMake(x, y, w, h);
+    l.alpha = 0;
+    [host addSubview:l];
+    gFlashLabel = l;
+    [UIView animateWithDuration:0.15 animations:^{ l.alpha = 1; }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [UIView animateWithDuration:0.2 animations:^{ l.alpha = 0; } completion:^(BOOL d) { [l removeFromSuperview]; }];
+    });
 }
 
 + (NSString *)_scriptLike:(NSArray<NSString *> *)keys {
@@ -1203,6 +1228,7 @@ static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
     if (g.state != UIGestureRecognizerStateBegan) return;
     UIButton *b = (UIButton *)g.view;
     [b cancelTrackingWithEvent:nil];   // không tính thành 1 lần bấm khi nhả tay
+    [MVClipList dismiss];
     [MVClipList showFolderPicker:gBar ?: b];
 }
 
@@ -1350,6 +1376,7 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 }
 
 + (void)_tap:(UIButton *)b {
+    gLastBtn = b;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     [self performAction:[self _buttons][b.tag][2]];
 }

@@ -638,8 +638,9 @@ static id MVKBGeneralPref(NSString *key) {
         } else if ([b[2] isEqualToString:@"fold"]) {       // 📁 thư mục tự chọn: bấm = xem tin, nhấn giữ = đổi thư mục
             NSString *ft = [MVClipList folderButtonTitle];
             [btn setTitle:[@" " stringByAppendingString:[ft substringFromIndex:MIN((NSUInteger)3, ft.length)]] forState:UIControlStateNormal];
-            btn.menu = [MVClipList folderPickMenu];
-            btn.showsMenuAsPrimaryAction = NO;
+            UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_foldLong:)];
+            lp.minimumPressDuration = 0.4;
+            [btn addGestureRecognizer:lp];                                                                // nhấn giữ = bảng chọn thư mục
             [btn addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];   // bấm = xem tin trong thư mục
         } else if ([b[2] isEqualToString:@"case"]) {       // Aa: biến đổi chữ đoạn đang chọn (không chọn = cả ô)
             NSArray *opts = @[@[@"VIẾT HOA", @"textformat.size.larger", @"up"], @[@"viết thường", @"textformat.size.smaller", @"low"],
@@ -1189,6 +1190,13 @@ static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
     return [MVScriptRunner buttonScript:cc] ?:
            (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]]
                : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
+}
+
++ (void)_foldLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    UIButton *b = (UIButton *)g.view;
+    [b cancelTrackingWithEvent:nil];   // không tính thành 1 lần bấm khi nhả tay
+    [MVClipList showFolderPicker:gBar ?: b];
 }
 
 // bàn phím vừa hiện: nạp sẵn script nút CC / NC (đọc file + biên dịch JS) để bấm là chạy ngay

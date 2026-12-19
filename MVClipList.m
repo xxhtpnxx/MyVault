@@ -4,6 +4,12 @@
 #import "MVDockBar.h"
 #import "MVKeyBar.h"
 
+// màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
+#define kCLCardBG  0x101012
+#define kCLRowBG   0x2e2e35
+#define kCLRowDown 0x3a3a43
+#define kCLRowLine 0x4b4b55
+
 static UIView *gCLOverlay;
 
 static UIColor *CLHex(uint32_t h, CGFloat a) {
@@ -65,16 +71,322 @@ static NSString *CLAgo(NSDate *d) {
     return f ? [@"📁 " stringByAppendingString:f.name] : @"📁 Chọn thư mục";
 }
 
-+ (void)showFolder:(NSString *)fid from:(UIView *)anchor {
-    if (!fid) fid = [self _folderID];
-    MVFolder *f = [self _folder:fid];
-    if (!f) { [self _show:@"📁 Chưa chọn thư mục" items:@[] from:anchor empty:@"Nhấn giữ nút 📁 để chọn thư mục"]; return; }
++ (NSArray<MVItem *> *)_itemsInFolder:(MVFolder *)f {
     NSMutableSet *ids = [NSMutableSet setWithObject:f.uid];
     for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:f.uid]) [ids addObject:c.uid];   // gồm cả thư mục con
     NSMutableArray *a = [NSMutableArray array];
     for (MVItem *it in [self _store].items) if (it.folderID && [ids containsObject:it.folderID]) [a addObject:it];
     [a sortUsingComparator:^NSComparisonResult(MVItem *x, MVItem *y) { return [(y.favoritedAt ?: y.date) compare:(x.favoritedAt ?: x.date)]; }];
-    [self _show:[NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)a.count] items:a from:anchor empty:@"Thư mục trống"];
+    return a;
+}
+
++ (void)showFolder:(NSString *)fid from:(UIView *)anchor {
+    if (!fid) fid = [self _folderID];
+    MVFolder *f = [self _folder:fid];
+    if (!f) { [self showFolderPicker:anchor]; return; }   // chưa chọn: mở luôn bảng chọn thư mục
+    [self _listFolder:f from:anchor picking:NO];
+}
+
+// tin trong 1 thư mục, kiểu FBMagic: ảnh đầu bên trái (số thứ tự + số ảnh), chữ bên phải, Dán + ⋯
++ (void)_listFolder:(MVFolder *)f from:(UIView *)anchor picking:(BOOL)picking {
+    NSArray<MVItem *> *items = [self _itemsInFolder:f];
+    UIView *card = [self _cardWithTitle:[NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
+    if (!card) return;
+    CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
+    // nút trên đầu: ‹ Thư mục (đổi thư mục)
+    UIButton *chg = [self _pill:picking ? @"‹ Quay lại" : @"Đổi 📁" color:0x0A84FF];
+    chg.frame = CGRectMake(W - 50 - 86, 9, 80, 26);
+    objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
+    [chg addTarget:self action:@selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:chg];
+    UILabel *hl = (UILabel *)card.subviews[0];
+    if ([hl isKindOfClass:UILabel.class]) hl.frame = CGRectMake(14, 0, W - 160, 44);
+    CGFloat bottomBtn = picking ? 58 : 0;
+    UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 45, W, H - 45 - bottomBtn)];
+    sc.alwaysBounceVertical = YES; sc.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+    [card addSubview:sc];
+    CGFloat y = 8, cw = W - 16;
+    if (!items.count) {
+        UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 24, W - 28, 40)];
+        e.text = @"Thư mục trống"; e.textColor = CLHex(0xb4b4bc, 1); e.font = [UIFont systemFontOfSize:14]; e.textAlignment = NSTextAlignmentCenter;
+        [sc addSubview:e];
+    }
+    NSUInteger total = items.count, idx = 0;
+    UIFont *tf = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    for (MVItem *it in items) {
+        idx++;
+        MVCLRow *row = [MVCLRow buttonWithType:UIButtonTypeCustom];
+        row.item = it;
+        row.backgroundColor = CLHex(kCLRowBG, 1);
+        row.layer.cornerRadius = 13; row.layer.borderWidth = 1; row.layer.borderColor = CLHex(kCLRowLine, 1).CGColor;
+        NSUInteger n = it.imageCount;
+        CGFloat th = 78, x0 = 10;
+        if (n) {   // ảnh đầu + số thứ tự (số lớn = mới hơn) + "N ảnh"
+            UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(10, 10, th, th)];
+            iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 10;
+            iv.backgroundColor = CLHex(0x3a3f4a, 1); iv.userInteractionEnabled = NO;
+            [row addSubview:iv];
+            MVItem *ii = it;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                UIImage *im = [ii imageAtIndex:0];
+                if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
+            });
+            UILabel *no = [self _badge:[NSString stringWithFormat:@"%lu", (unsigned long)(total - idx + 1)]];
+            no.frame = CGRectMake(14, 14, MAX(20, no.bounds.size.width), 18);
+            [row addSubview:no];
+            UILabel *cnt = [self _badge:[NSString stringWithFormat:@"%lu ảnh", (unsigned long)n]];
+            cnt.frame = CGRectMake(10 + th - cnt.bounds.size.width - 4, 10 + th - 22, cnt.bounds.size.width, 18);
+            [row addSubview:cnt];
+            x0 = 10 + th + 10;
+        }
+        CGFloat tw = cw - x0 - 10;
+        // dòng trên: (số) thời gian ......... [⋯] [Dán]
+        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(x0, 9, tw - 104, 22)];
+        meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0xb4b4bc, 1);
+        meta.text = n ? CLAgo(it.date) : [NSString stringWithFormat:@"#%lu · %@", (unsigned long)(total - idx + 1), CLAgo(it.date)];
+        meta.userInteractionEnabled = NO;
+        [row addSubview:meta];
+        UIButton *paste = [self _pill:@"Dán" color:0x7CF2B0];
+        paste.frame = CGRectMake(cw - 66, 8, 56, 24);
+        objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:paste];
+        UIButton *dots = [UIButton buttonWithType:UIButtonTypeSystem];
+        [dots setTitle:@"⋯" forState:UIControlStateNormal];
+        dots.tintColor = UIColor.whiteColor; dots.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+        dots.backgroundColor = CLHex(0x3a3a43, 1); dots.layer.cornerRadius = 12;
+        dots.frame = CGRectMake(cw - 66 - 40, 8, 34, 24);
+        dots.menu = [MVDockBar clipMenuForItem:it]; dots.showsMenuAsPrimaryAction = YES;   // Dán / ★ Thích / Xoá
+        [row addSubview:dots];
+        CGFloat ry = 38;
+        NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length) {
+            UILabel *l = [UILabel new];
+            l.numberOfLines = 4; l.lineBreakMode = NSLineBreakByTruncatingTail;
+            NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new]; ps.lineSpacing = 2;
+            l.attributedText = [[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: tf, NSForegroundColorAttributeName: CLHex(0xf7f7f9, 1), NSParagraphStyleAttributeName: ps }];
+            CGFloat lh = ceil([l sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height);
+            l.frame = CGRectMake(x0, ry, tw, lh); l.userInteractionEnabled = NO;
+            [row addSubview:l];
+            ry += lh + 8;
+        }
+        CGFloat rh = MAX(ry, n ? th + 20 : 46);
+        row.frame = CGRectMake(8, y, cw, rh);
+        [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
+        [row addTarget:self action:@selector(_rowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+        [row addTarget:self action:@selector(_rowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+        row.menu = [MVDockBar clipMenuForItem:it];
+        row.showsMenuAsPrimaryAction = NO;
+        [sc addSubview:row];
+        y += rh + 8;
+    }
+    sc.contentSize = CGSizeMake(W, y + 8);
+    if (picking) {   // nút xanh: chọn thư mục này cho nút 📁
+        UIButton *ok = [self _pill:[NSString stringWithFormat:@"✓ Chọn \"%@\" cho nút 📁", f.name] color:0x7CF2B0];
+        ok.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightHeavy];
+        ok.layer.cornerRadius = 13;
+        ok.frame = CGRectMake(10, H - 52, W - 20, 44);
+        ok.accessibilityIdentifier = f.uid;
+        [ok addTarget:self action:@selector(_choose:) forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:ok];
+    }
+    [self _present:card];
+}
+
++ (UILabel *)_badge:(NSString *)t {
+    UILabel *b = [UILabel new];
+    b.text = t; b.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold]; b.textColor = UIColor.whiteColor;
+    b.textAlignment = NSTextAlignmentCenter;
+    b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.62]; b.layer.cornerRadius = 6; b.clipsToBounds = YES;
+    [b sizeToFit]; b.bounds = CGRectMake(0, 0, b.bounds.size.width + 10, 18);
+    b.userInteractionEnabled = NO;
+    return b;
+}
+
++ (UIButton *)_pill:(NSString *)title color:(uint32_t)c {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    [b setTitle:title forState:UIControlStateNormal];
+    BOOL green = c == 0x7CF2B0;
+    [b setTitleColor:green ? CLHex(0x0b0b0c, 1) : CLHex(c, 1) forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+    b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
+    b.backgroundColor = green ? CLHex(c, 1) : CLHex(0x1c2a3d, 1);
+    b.layer.cornerRadius = 12;
+    if (green) { b.layer.shadowColor = CLHex(0x1d5a38, 1).CGColor; b.layer.shadowOpacity = 1; b.layer.shadowRadius = 0; b.layer.shadowOffset = CGSizeMake(0, 2); }
+    return b;
+}
+
+#pragma mark Bảng chọn thư mục (giữ nút 📁)
+
+static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
+static __weak UIView *gCLAnchor;
+
++ (void)_openPicker:(UIButton *)b { [self showFolderPicker:objc_getAssociatedObject(b, "anchor") ?: gCLAnchor]; }
+
++ (NSArray<NSString *> *)_recentFolders {
+    id v = [MVKeyBar prefString:@"kbFolderRecent"];
+    return [v isKindOfClass:NSString.class] && [v length] ? [v componentsSeparatedByString:@"|"] : @[];
+}
+
++ (void)showFolderPicker:(UIView *)anchor {
+    if (!anchor) return;
+    gCLAnchor = anchor;
+    if (!gCLOpen) gCLOpen = [NSMutableSet set];
+    MVStore *st = [self _store];
+    NSString *cur = [self _folderID];
+    MVFolder *curF = [self _folder:cur];
+    if (curF.parentID) [gCLOpen addObject:curF.parentID];
+    UIView *card = [self _cardWithTitle:@"📁 Chọn thư mục cho nút" from:anchor];
+    if (!card) return;
+    CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
+    UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 45, W, H - 45)];
+    sc.alwaysBounceVertical = YES; sc.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+    [card addSubview:sc];
+    // số tin + tin mới nhất (gồm cả thư mục con) cho từng thư mục
+    NSMutableDictionary<NSString *, NSMutableArray *> *byF = [NSMutableDictionary dictionary];
+    for (MVItem *it in st.items) if (it.folderID) { NSMutableArray *a = byF[it.folderID] ?: (byF[it.folderID] = [NSMutableArray array]); [a addObject:it]; }
+    NSMutableDictionary<NSString *, NSArray *> *kids = [NSMutableDictionary dictionary];
+    NSMutableArray<MVFolder *> *tops = [NSMutableArray array];
+    for (MVFolder *f in st.folders) {
+        if (f.parentID && [self _folder:f.parentID]) { NSMutableArray *k = [kids[f.parentID] mutableCopy] ?: [NSMutableArray array]; [k addObject:f]; kids[f.parentID] = k; }
+        else [tops addObject:f];
+    }
+    NSArray *(^itemsOf)(MVFolder *) = ^NSArray *(MVFolder *f) {
+        NSMutableArray *a = [NSMutableArray arrayWithArray:byF[f.uid] ?: @[]];
+        for (MVFolder *k in kids[f.uid]) [a addObjectsFromArray:byF[k.uid] ?: @[]];
+        [a sortUsingComparator:^NSComparisonResult(MVItem *x, MVItem *y) { return [(y.favoritedAt ?: y.date) compare:(x.favoritedAt ?: x.date)]; }];
+        return a;
+    };
+    CGFloat y = 8;
+    // hàng thư mục vừa dùng
+    NSMutableArray *chipIDs = [NSMutableArray array];
+    if (curF) [chipIDs addObject:curF.uid];
+    for (NSString *x in [self _recentFolders]) if ([self _folder:x] && ![chipIDs containsObject:x]) [chipIDs addObject:x];
+    if (chipIDs.count) {
+        UIScrollView *chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, y, W, 32)];
+        chips.showsHorizontalScrollIndicator = NO;
+        CGFloat cx = 10;
+        for (NSString *x in chipIDs) {
+            MVFolder *f = [self _folder:x];
+            BOOL on = [x isEqualToString:cur];
+            UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
+            [c setTitle:[(on ? @"✓ " : @"🕘 ") stringByAppendingString:f.name] forState:UIControlStateNormal];
+            [c setTitleColor:on ? CLHex(0x7CF2B0, 1) : UIColor.whiteColor forState:UIControlStateNormal];
+            c.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+            c.backgroundColor = on ? CLHex(0x13261b, 1) : CLHex(0x2c2c32, 1);
+            c.layer.cornerRadius = 15; c.layer.borderWidth = on ? 1 : 0; c.layer.borderColor = CLHex(0x2f6b47, 1).CGColor;
+            c.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
+            [c sizeToFit];
+            c.frame = CGRectMake(cx, 0, c.bounds.size.width, 30);
+            c.accessibilityIdentifier = x;
+            [c addTarget:self action:@selector(_choose:) forControlEvents:UIControlEventTouchUpInside];
+            [chips addSubview:c];
+            cx += c.bounds.size.width + 8;
+        }
+        chips.contentSize = CGSizeMake(cx + 4, 30);
+        [sc addSubview:chips];
+        y += 40;
+    }
+    UIView *box = nil;
+    CGFloat by = 0;
+    for (MVFolder *top in tops) {
+        NSArray *k = kids[top.uid];
+        NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ top, @0 ]];
+        if (k.count && [gCLOpen containsObject:top.uid]) for (MVFolder *c in k) [rows addObject:@[ c, @1 ]];
+        // mỗi nhóm 1 khối bo góc
+        box = [[UIView alloc] initWithFrame:CGRectMake(8, y, W - 16, 10)];
+        box.backgroundColor = CLHex(kCLRowBG, 1); box.layer.cornerRadius = 13; box.clipsToBounds = YES;
+        box.layer.borderWidth = 1; box.layer.borderColor = CLHex(kCLRowLine, 1).CGColor;
+        by = 0;
+        for (NSArray *r in rows) {
+            MVFolder *f = r[0]; BOOL sub = [r[1] boolValue];
+            BOOL group = !sub && k.count;
+            NSArray *its = itemsOf(f);
+            MVItem *withImg = nil; for (MVItem *it in its) if (it.imageCount) { withImg = it; break; }
+            UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
+            row.frame = CGRectMake(0, by, box.bounds.size.width, 58);
+            row.accessibilityIdentifier = f.uid;
+            row.tag = group ? 1 : 0;
+            [row addTarget:self action:@selector(_folderRow:) forControlEvents:UIControlEventTouchUpInside];
+            if (by > 0) { UIView *ln = [[UIView alloc] initWithFrame:CGRectMake(sub ? 40 : 12, 0, box.bounds.size.width, 0.5)]; ln.backgroundColor = CLHex(0x45454e, 1); ln.userInteractionEnabled = NO; [row addSubview:ln]; }
+            CGFloat lx = sub ? 40 : 10;
+            UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(lx, 9, 40, 40)];
+            iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 8;
+            iv.backgroundColor = CLHex(0x3a3f4a, 1); iv.userInteractionEnabled = NO;
+            [row addSubview:iv];
+            if (withImg) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                UIImage *im = [withImg imageAtIndex:0];
+                if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
+            });
+            BOOL locked = [st isFolderLocked:f];
+            UILabel *nm = [[UILabel alloc] initWithFrame:CGRectMake(lx + 50, 10, box.bounds.size.width - lx - 50 - 84, 20)];
+            nm.text = [NSString stringWithFormat:@"%@%@%@", group ? ([gCLOpen containsObject:f.uid] ? @"▾ " : @"▸ ") : @"", locked ? @"🔒 " : @"", f.name];
+            nm.font = [UIFont systemFontOfSize:14.5 weight:group ? UIFontWeightBold : UIFontWeightSemibold]; nm.textColor = UIColor.whiteColor;
+            nm.userInteractionEnabled = NO;
+            [row addSubview:nm];
+            UILabel *sb = [[UILabel alloc] initWithFrame:CGRectMake(lx + 50, 31, nm.bounds.size.width, 16)];
+            MVItem *newest = its.firstObject;
+            sb.text = group ? [NSString stringWithFormat:@"%lu thư mục · %lu tin", (unsigned long)k.count, (unsigned long)its.count]
+                            : [NSString stringWithFormat:@"%lu tin%@", (unsigned long)its.count, newest ? [@" · mới nhất " stringByAppendingString:CLAgo(newest.favoritedAt ?: newest.date)] : @""];
+            sb.font = [UIFont systemFontOfSize:11.5]; sb.textColor = CLHex(0xb4b4bc, 1); sb.userInteractionEnabled = NO;
+            [row addSubview:sb];
+            if ([f.uid isEqualToString:cur]) {
+                UILabel *on = [[UILabel alloc] initWithFrame:CGRectMake(box.bounds.size.width - 80, 17, 70, 24)];
+                on.text = @"đang dùng"; on.textAlignment = NSTextAlignmentCenter; on.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+                on.textColor = CLHex(0x7CF2B0, 1); on.layer.borderWidth = 1; on.layer.borderColor = CLHex(0x2f6b47, 1).CGColor; on.layer.cornerRadius = 9;
+                on.userInteractionEnabled = NO;
+                [row addSubview:on];
+            } else {
+                UIButton *pick = [self _pill:@"Chọn" color:0x7CF2B0];
+                pick.frame = CGRectMake(box.bounds.size.width - 72, 16, 60, 26);
+                pick.accessibilityIdentifier = f.uid;
+                [pick addTarget:self action:@selector(_choose:) forControlEvents:UIControlEventTouchUpInside];
+                [row addSubview:pick];
+            }
+            [box addSubview:row];
+            by += 58;
+        }
+        box.frame = CGRectMake(8, y, W - 16, by);
+        [sc addSubview:box];
+        y += by + 10;
+    }
+    if (!tops.count) {
+        UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, y + 16, W - 28, 40)];
+        e.text = @"Chưa có thư mục nào"; e.textColor = CLHex(0xb4b4bc, 1); e.textAlignment = NSTextAlignmentCenter;
+        [sc addSubview:e];
+    }
+    sc.contentSize = CGSizeMake(W, y + 10);
+    [self _present:card];
+}
+
+// chạm dòng: nhóm = mở / đóng; thư mục = xem tin bên trong (có nút Chọn dưới cùng)
++ (void)_folderRow:(UIButton *)b {
+    NSString *fid = b.accessibilityIdentifier;
+    MVFolder *f = [self _folder:fid];
+    if (!f) return;
+    if (b.tag == 1) {
+        if ([gCLOpen containsObject:fid]) [gCLOpen removeObject:fid]; else [gCLOpen addObject:fid];
+        [self showFolderPicker:gCLAnchor];
+        return;
+    }
+    if ([[self _store] isFolderLocked:f]) { [self _choose:b]; return; }   // thư mục khoá: không xem trước, chỉ chọn
+    [self _listFolder:f from:gCLAnchor picking:YES];
+}
+
++ (void)_choose:(UIButton *)b {
+    NSString *fid = b.accessibilityIdentifier;
+    if (![self _folder:fid]) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [[MVStore shared] setSharedPref:@"kbFolderBtn" value:fid];
+    [MVKeyBar rememberPref:@"kbFolderBtn" value:fid];
+    NSMutableArray *rec = [[self _recentFolders] mutableCopy];
+    [rec removeObject:fid]; [rec insertObject:fid atIndex:0];
+    while (rec.count > 6) [rec removeLastObject];
+    NSString *rs = [rec componentsJoinedByString:@"|"];
+    [[MVStore shared] setSharedPref:@"kbFolderRecent" value:rs];
+    [MVKeyBar rememberPref:@"kbFolderRecent" value:rs];
+    [MVKeyBar rebuildButtons];
+    [self _listFolder:[self _folder:fid] from:gCLAnchor picking:NO];   // chọn xong: hiện luôn tin của thư mục
 }
 
 + (UIMenu *)folderPickMenu {
@@ -103,11 +415,6 @@ static NSString *CLAgo(NSDate *d) {
     if (it) [MVDockBar pasteItem:it];
 }
 
-// màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
-#define kCLCardBG  0x101012
-#define kCLRowBG   0x2e2e35
-#define kCLRowDown 0x3a3a43
-#define kCLRowLine 0x4b4b55
 
 // khung nổi chung: trả về thẻ chứa (đã gắn vào overlay), y bắt đầu nội dung = 45
 + (UIView *)_cardWithTitle:(NSString *)title from:(UIView *)anchor {
@@ -227,11 +534,21 @@ static NSString *CLAgo(NSDate *d) {
             l.numberOfLines = 0; l.font = tf; l.textColor = CLHex(0xf7f7f9, 1);
             NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new]; ps.lineSpacing = 2.5;
             l.attributedText = [[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: tf, NSForegroundColorAttributeName: CLHex(0xf7f7f9, 1), NSParagraphStyleAttributeName: ps, NSKernAttributeName: @0.15 }];
+            CGFloat fullH = ceil([l sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height);
+            l.numberOfLines = (grid && n) ? 3 : 4;            // tin chữ tối đa 4 dòng, còn lại …
+            l.lineBreakMode = NSLineBreakByTruncatingTail;
             CGFloat lh = ceil([l sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height);
             l.frame = CGRectMake(11, ry, tw, lh);
             l.userInteractionEnabled = NO;
             [row addSubview:l];
             ry += lh + 7;
+            if (fullH > lh + 2 && !(grid && n)) {
+                UILabel *more = [[UILabel alloc] initWithFrame:CGRectMake(11, ry - 4, tw, 16)];
+                more.text = @"… nhấn giữ để xem hết"; more.font = [UIFont systemFontOfSize:11]; more.textColor = CLHex(0x7CF2B0, 1);
+                more.userInteractionEnabled = NO;
+                [row addSubview:more];
+                ry += 15;
+            }
         }
         if (n) {
             NSUInteger per = grid ? 2 : 4, show = MIN((NSUInteger)4, n);

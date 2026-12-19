@@ -1261,7 +1261,7 @@ static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
     NSString *err = nil;
     NSString *out = [MVScriptRunner run:name input:input error:&err];
     if (!out.length) { [self _flash:err.length ? err : @"Script không trả về nội dung"]; return; }
-    if (ti && all) { [ti replaceRange:all withText:out]; [self _flash:[NSString stringWithFormat:@"%@ · %@", cc ? @"CC" : @"NC", name]]; }
+    if (ti && all) { [ti replaceRange:all withText:out]; [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred]; }   // chạy xong: không hiện thông báo
     else { MVOwnSetString(out); [self _flash:@"Đã chép bài viết lại vào bộ nhớ tạm"]; }
 }
 

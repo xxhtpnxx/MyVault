@@ -3,6 +3,7 @@
 #import "MVStore.h"
 #import "MVDockBar.h"
 #import "MVKeyBar.h"
+#import "MVToast.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
 #define kCLCardBG  0x101012
@@ -141,7 +142,7 @@ static NSString *CLAgo(NSDate *d) {
         }
         CGFloat tw = cw - x0 - 10;
         // dòng trên: (số) thời gian ......... [⋯] [Dán]
-        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(x0, 9, tw - 104, 22)];
+        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(x0, 9, tw - 144, 22)];
         meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0xb4b4bc, 1);
         meta.text = n ? CLAgo(it.date) : [NSString stringWithFormat:@"#%lu · %@", (unsigned long)(total - idx + 1), CLAgo(it.date)];
         meta.userInteractionEnabled = NO;
@@ -156,6 +157,9 @@ static NSString *CLAgo(NSDate *d) {
         dots.tintColor = UIColor.whiteColor; dots.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
         dots.backgroundColor = CLHex(0x3a3a43, 1); dots.layer.cornerRadius = 12;
         dots.frame = CGRectMake(cw - 66 - 40, 8, 34, 24);
+        UIButton *shr = [self _shareBtnFor:row];
+        shr.frame = CGRectMake(cw - 66 - 40 - 40, 8, 34, 24);
+        [row addSubview:shr];
         dots.menu = [MVDockBar clipMenuForItem:it]; dots.showsMenuAsPrimaryAction = YES;   // Dán / ★ Thích / Xoá
         [row addSubview:dots];
         CGFloat ry = 38;
@@ -191,6 +195,77 @@ static NSString *CLAgo(NSDate *d) {
         [card addSubview:ok];
     }
     [self _present:card];
+}
+
+// nút ↗ chia sẻ (bảng chia sẻ mặc định của iOS)
++ (UIButton *)_shareBtnFor:(MVCLRow *)row {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setImage:[UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    b.tintColor = UIColor.whiteColor;
+    b.backgroundColor = CLHex(0x3a3a43, 1); b.layer.cornerRadius = 12;
+    b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x55555f, 1).CGColor;
+    objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
+    [b addTarget:self action:@selector(_shareTap:) forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
++ (UIViewController *)_appTopVC {
+    UIWindow *w = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *x in ((UIWindowScene *)sc).windows)
+            if (!x.hidden && x.windowLevel == UIWindowLevelNormal && ![NSStringFromClass(x.class) hasPrefix:@"MV"] && (x.isKeyWindow || !w)) w = x;
+    UIViewController *top = w.rootViewController;
+    while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
+    return top;
+}
+
++ (void)_shareTap:(UIButton *)b {
+    MVCLRow *r = objc_getAssociatedObject(b, "row");
+    MVItem *it = r.item;
+    if (!it) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self dismiss];
+    MVStore *st = [self _store] ?: [MVStore shared];
+    NSUInteger n = it.imageCount;
+    if (n) { [st requestFullImagesForItem:it]; [MVToast showMessage:@"Đang chuẩn bị ảnh…"]; }
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"CopyHTPN-share"];
+    [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    __block NSInteger tries = 0;
+    __block void (^step)(void);
+    __block __weak void (^weakStep)(void);
+    step = ^{
+        NSMutableArray *files = [NSMutableArray array];
+        BOOL ready = YES;
+        for (NSUInteger k = 0; k < n && ready; k++) @autoreleasepool {
+            NSString *p = [dir stringByAppendingFormat:@"/anh-%02lu.jpg", (unsigned long)k + 1];
+            if (![[NSFileManager defaultManager] fileExistsAtPath:p]) {
+                UIImage *img = [st fullImageForItem:it index:k];
+                if (!img && ++tries < 60) { ready = NO; break; }          // chờ SpringBoard gửi ảnh gốc (tối đa ~15 giây)
+                if (!img) img = [it imageAtIndex:k];                       // quá lâu: dùng ảnh nhỏ
+                if (img) [UIImageJPEGRepresentation(img, 0.9) writeToFile:p atomically:YES];
+            }
+            if ([[NSFileManager defaultManager] fileExistsAtPath:p]) [files addObject:[NSURL fileURLWithPath:p]];
+        }
+        if (!ready) {
+            void (^again)(void) = weakStep;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (again) again(); });
+            return;
+        }
+        NSMutableArray *things = [NSMutableArray array];
+        NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length) [things addObject:t];
+        [things addObjectsFromArray:files];
+        if (!things.count) { [MVToast showMessage:@"Tin này không có gì để chia sẻ"]; return; }
+        UIViewController *top = [self _appTopVC];
+        if (!top) return;
+        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
+        sh.popoverPresentationController.sourceView = top.view;
+        sh.popoverPresentationController.sourceRect = CGRectMake(top.view.bounds.size.width / 2, top.view.bounds.size.height - 40, 1, 1);
+        [top presentViewController:sh animated:YES completion:nil];
+    };
+    weakStep = step;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), step);   // đợi khung đóng xong
 }
 
 + (UILabel *)_badge:(NSString *)t {
@@ -510,7 +585,7 @@ static __weak UIView *gCLAnchor;
         [row addSubview:num];
         NSUInteger n = it.imageCount;
         CGFloat pw = grid ? 46 : 56;
-        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(37, ry, cw - 37 - pw - 14, 22)];
+        UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(37, ry, cw - 37 - pw - 14 - 36, 22)];
         meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0xb4b4bc, 1);
         meta.adjustsFontSizeToFitWidth = YES; meta.minimumScaleFactor = 0.8;
         meta.text = (n && !grid) ? [NSString stringWithFormat:@"🖼 %lu ảnh · %@", (unsigned long)n, CLAgo(it.date)] : CLAgo(it.date);
@@ -527,6 +602,9 @@ static __weak UIView *gCLAnchor;
         objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
         [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];
         [row addSubview:paste];
+        UIButton *shr = [self _shareBtnFor:row];
+        shr.frame = CGRectMake(cw - pw - 9 - 36, ry - 1, 30, 24);
+        [row addSubview:shr];
         ry += 22 + 7;
         NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (t.length) {

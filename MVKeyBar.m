@@ -544,7 +544,14 @@ static id MVKBGeneralPref(NSString *key) {
     if (!cache || CFAbsoluteTimeGetCurrent() - at > 2) {
         NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];
         id all = [NSDictionary dictionaryWithContentsOfFile:p][@"allPrefs"];
-        cache = [all isKindOfClass:NSDictionary.class] ? all : @{};
+        NSMutableDictionary *m = [NSMutableDictionary dictionary];
+        static int tf;   // app chưa có settings.plist (chưa mở bảng lần nào): lấy công tắc SpringBoard đăng qua notify
+        if (!tf) notify_register_check(kMVNotifyKBFlags, &tf);
+        uint64_t fv = 0; notify_get_state(tf, &fv);
+        NSDictionary *fl = MVKBFlagsDecode(fv);
+        if ([all isKindOfClass:NSDictionary.class]) [m addEntriesFromDictionary:all];
+        if (fl) [m addEntriesFromDictionary:fl];   // trạng thái notify luôn mới nhất: đè lên bản chụp cũ
+        cache = m;
         at = CFAbsoluteTimeGetCurrent();
     }
     return cache[key];

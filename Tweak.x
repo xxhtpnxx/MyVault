@@ -230,6 +230,11 @@ static void MVLoadPrefs(void) {
         }
         [[NSFileManager defaultManager] createDirectoryAtPath:@"/var/jb/Library/CopyHTPN" withIntermediateDirectories:YES attributes:nil error:nil];
         [k3 writeToFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist" atomically:YES];
+        {   // công tắc thanh nút (số hàng, khung dài…) cho mọi app, kể cả app chưa từng mở bảng (chưa có settings.plist)
+            static int tf;
+            if (!tf) notify_register_check(kMVNotifyKBFlags, &tf);
+            notify_set_state(tf, MVKBFlagsEncode(^id(NSString *k) { return MVPref(k, nil); }));
+        }
         [MVKeyBar setCustomColors:(uint32_t)c[0] button:(uint32_t)c[1] border:(uint32_t)c[2] text:(uint32_t)c[3]];
     }
     {   // thứ tự + số nút trên thanh

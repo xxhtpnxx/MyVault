@@ -643,6 +643,24 @@ static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorB
 #define kMVNotifyKB3DB "com.htpn.copyhtpn/kb3d-b"     // màu nền | mặt sáng
 #define kMVNotifyKB3DC "com.htpn.copyhtpn/kb3d-c"     // mặt tối | viền sáng
 #define kMVNotifyKB3DD "com.htpn.copyhtpn/kb3d-d"     // viền tối | thân phím | vệt sáng cao / độ sáng
+#define kMVNotifyKBFlags "com.htpn.copyhtpn/kb-flags"  // công tắc thanh nút cho app chưa có settings.plist (số hàng, khung dài…)
+// các công tắc gói vào kMVNotifyKBFlags: mỗi mục 2 bit (0 = chưa đặt, 1 = tắt, 2 = bật); kbBarRows, kbFx lưu số + 1 (3 bit)
+static inline NSArray<NSString *> *MVKBFlagKeys(void) {
+    return @[ @"kbClipFull", @"kbClipRow", @"kbClipRecent", @"kbSwipeCursor", @"kbDelSelect", @"kbKeepNumbers", @"zaloTextFirst", @"keyBarHideLandscape" ];
+}
+static inline uint64_t MVKBFlagsEncode(id (^get)(NSString *)) {
+    uint64_t v = 1ULL << 63; int s = 0;
+    for (NSString *k in MVKBFlagKeys()) { id o = get(k); if ([o respondsToSelector:@selector(boolValue)]) v |= (uint64_t)([o boolValue] ? 2 : 1) << s; s += 2; }
+    for (NSString *k in @[ @"kbBarRows", @"kbFx" ]) { id o = get(k); if ([o respondsToSelector:@selector(integerValue)]) v |= (uint64_t)(MIN(6, MAX(0, [o integerValue])) + 1) << s; s += 3; }
+    return v;
+}
+static inline NSDictionary *MVKBFlagsDecode(uint64_t v) {
+    if (!(v >> 63)) return nil;
+    NSMutableDictionary *o = [NSMutableDictionary dictionary]; int s = 0;
+    for (NSString *k in MVKBFlagKeys()) { uint64_t x = (v >> s) & 3; if (x) o[k] = @(x == 2); s += 2; }
+    for (NSString *k in @[ @"kbBarRows", @"kbFx" ]) { uint64_t x = (v >> s) & 7; if (x) o[k] = @((NSInteger)x - 1); s += 3; }
+    return o;
+}
 
 static inline NSArray<NSString *> *MVGroupColorNames(void) {
     return @[@"Xanh ngọc", @"Cam san hô", @"Tím", @"Vàng hổ phách", @"Hồng", @"Xanh dương", @"Xanh lá", @"Đỏ"];

@@ -4,6 +4,7 @@
 @interface MVClipList : NSObject
 + (void)showRecentText:(UIView *)anchor;
 + (void)showRecentImages:(UIView *)anchor;
++ (void)showRecentBoth:(UIView *)anchor;     // nút "Gần đây": 2 cột chữ | ảnh
 + (void)showFolder:(NSString *)folderID from:(UIView *)anchor;
 + (NSString *)folderButtonTitle;            // "📁 tên thư mục" (hoặc "📁 Chọn thư mục")
 + (UIMenu *)folderPickMenu;                 // nhấn giữ nút thư mục: chọn thư mục

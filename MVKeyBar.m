@@ -1392,12 +1392,13 @@ static NSString *MVFold(NSString *s) {
 + (void)performAction:(NSString *)act {
     UIApplication *app = UIApplication.sharedApplication;
     if (([act isEqualToString:@"paste"] || [act isEqualToString:@"all"] || [act isEqualToString:@"copy"]) && [MVSnipPopup editorAction:act]) return;   // đang thêm câu mẫu
-    if ([act isEqualToString:@"rtext"] || [act isEqualToString:@"rimg"] || [act isEqualToString:@"fold"]) {
+    if ([act isEqualToString:@"rtext"] || [act isEqualToString:@"rimg"] || [act isEqualToString:@"rboth"] || [act isEqualToString:@"fold"]) {
         UIResponder *r = gBar ?: [self _responder];
         if (![r isKindOfClass:UIView.class]) return;
         UIView *anchor = (UIView *)r;
         if ([act isEqualToString:@"rtext"]) [MVClipList showRecentText:anchor];
         else if ([act isEqualToString:@"rimg"]) [MVClipList showRecentImages:anchor];
+        else if ([act isEqualToString:@"rboth"]) [MVClipList showRecentBoth:anchor];
         else [MVClipList showFolder:nil from:anchor];
         return;
     }

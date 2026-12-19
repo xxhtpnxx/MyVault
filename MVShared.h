@@ -483,7 +483,8 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Aa", @"textformat", @"case"],
              @[@"5 chữ", @"text.alignleft", @"rtext"],
              @[@"5 ảnh", @"photo.on.rectangle", @"rimg"],
-             @[@"Thư mục", @"folder", @"fold"]];      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
+             @[@"Thư mục", @"folder", @"fold"],
+             @[@"Gần đây", @"clock.arrow.2.circlepath", @"rboth"]];      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";

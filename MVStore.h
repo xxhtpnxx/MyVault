@@ -81,6 +81,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 @property (nonatomic, readonly) BOOL isClient;
 - (void)reloadFromSnapshot;                                   // client
 - (BOOL)reloadFromSnapshotIfChanged;                          // client: only when the file is newer
+- (void)preloadSnapshot;                                      // client: đọc sẵn bản mới ở luồng nền
 - (void)pasteLocally:(MVItem *)item text:(NSString *)text;    // client: text pasted by the app itself (instant)
 @property (nonatomic, copy) void (^beforeCapture)(void);      // SpringBoard: run before reading a new clipboard
 - (void)pasteItem:(MVItem *)item;                             // client: SpringBoard copies it, then the app pastes

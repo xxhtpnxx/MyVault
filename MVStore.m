@@ -320,12 +320,48 @@ void MVSmartPaste(NSString *text) {
 
 static NSDate *gSnapshotDate;   // client: modification date of the snapshot last read
 
+// Đọc sẵn snapshot ở luồng nền (mỗi khi SpringBoard ghi bản mới) → bấm mở bảng chỉ cần gắn dữ liệu đã đọc
+static NSDate *gPreDate; static NSArray *gPreItems, *gPreFolders, *gPreTrash; static BOOL gPreBusy;
+static dispatch_queue_t MVPreQueue(void) { static dispatch_queue_t q; static dispatch_once_t o; dispatch_once(&o, ^{ q = dispatch_queue_create("copyhtpn.snapshot", DISPATCH_QUEUE_SERIAL); }); return q; }
+- (void)preloadSnapshot {
+    if (!gClient || gPreBusy) return;
+    NSString *path = [gClientRoot stringByAppendingPathComponent:@"snapshot.plist"];
+    NSDate *mod = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate;
+    if (!mod || (gSnapshotDate && [mod isEqualToDate:gSnapshotDate]) || (gPreDate && [mod isEqualToDate:gPreDate])) return;
+    gPreBusy = YES;
+    dispatch_async(MVPreQueue(), ^{
+        CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        NSDictionary *snap = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
+        NSMutableArray *items = [NSMutableArray array], *folders = [NSMutableArray array];
+        for (NSDictionary *d in snap[@"items"]) { MVItem *it = [MVItem itemWithDictionary:d]; if (it) [items addObject:it]; }
+        for (NSDictionary *d in snap[@"folders"]) { MVFolder *f = [MVFolder folderWithDictionary:d]; if (f) [folders addObject:f]; }
+        NSArray *trash = [snap[@"trash"] isKindOfClass:NSArray.class] ? snap[@"trash"] : @[];
+        double ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            gPreBusy = NO;
+            if (!snap) return;
+            gPreDate = mod; gPreItems = items; gPreFolders = folders; gPreTrash = trash;
+            [MVStore log:@"đọc sẵn snapshot: %lu tin, %.0f ms (luồng nền)", (unsigned long)items.count, ms];
+        });
+    });
+}
+
 - (BOOL)reloadFromSnapshotIfChanged {
     if (!gClient) return NO;
     NSString *path = [gClientRoot stringByAppendingPathComponent:@"snapshot.plist"];
     NSDate *mod = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil].fileModificationDate;
     if (mod && gSnapshotDate && [mod isEqualToDate:gSnapshotDate]) return NO;
+    if (mod && gPreDate && [mod isEqualToDate:gPreDate] && gPreItems) {   // đã đọc sẵn: gắn ngay
+        gSnapshotDate = gPreDate;
+        _items = [gPreItems mutableCopy]; _folders = [gPreFolders mutableCopy]; _trash = [gPreTrash mutableCopy];
+        gPreDate = nil; gPreItems = gPreFolders = gPreTrash = nil;
+        [self _notify];
+        return YES;
+    }
+    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
     [self reloadFromSnapshot];
+    [MVStore log:@"đọc snapshot ngay lúc mở: %lu tin, %.0f ms", (unsigned long)_items.count, (CFAbsoluteTimeGetCurrent() - t0) * 1000];
     return YES;
 }
 

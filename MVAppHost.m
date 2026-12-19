@@ -216,6 +216,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     MVStore *store = [MVStore shared];
     if (!store.isClient) return;
     [self _applySettings];
+    if (!gHostWindow) { [store preloadSnapshot]; return; }   // bảng chưa mở: đọc sẵn ở luồng nền
     [store reloadFromSnapshotIfChanged];   // the open panel updates through the store notification
 }
 
@@ -224,10 +225,12 @@ static void MVHideKeyboardWindows(BOOL hide) {
     if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;   // SpringBoard dùng bảng riêng
     [MVStore log:@"show (instant=%d)", (int)[MVStore shared].isClient];
 
+    CFAbsoluteTime tShow = CFAbsoluteTimeGetCurrent();
     MVStore *store = [MVStore shared];
     if (!store.isClient) [MVStore enterClientModeWithRoot:[self _root]];
     else [store reloadFromSnapshotIfChanged];
     [self _applySettings];
+    double msData = (CFAbsoluteTimeGetCurrent() - tShow) * 1000;
 
     // Remember where the user was typing so we can paste back into it
     gSavedResponder = nil;
@@ -268,6 +271,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     card.onWillHide = ^{ MVHideKeyboardWindows(NO); };
     // bàn phím ẩn đúng lúc bảng đã vẽ xong (cùng một khung hình): không thấy khoảng trắng nháy
     [root presentViewController:card animated:NO completion:^{
+        [MVStore log:@"mở bảng: dữ liệu %.0f ms · tổng %.0f ms", msData, (CFAbsoluteTimeGetCurrent() - tShow) * 1000];
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         MVHideKeyboardWindows(YES);
@@ -288,7 +292,8 @@ static void MVHideKeyboardWindows(BOOL hide) {
 
 // Mở sẵn dữ liệu (snapshot) lúc bàn phím vừa hiện, để bấm mở bảng là hiện ngay
 + (void)warmUp {
-    if ([MVStore shared].isClient || gHostWindow) return;
+    if (gHostWindow) return;
+    if ([MVStore shared].isClient) { [[MVStore shared] preloadSnapshot]; return; }
     if (![self canShowInstantly]) return;
     [MVStore enterClientModeWithRoot:[self _root]];
     [self _applySettings];

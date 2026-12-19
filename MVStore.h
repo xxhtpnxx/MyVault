@@ -48,6 +48,7 @@ FOUNDATION_EXPORT void MVSmartPaste(NSString *text);
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 @property (nonatomic, copy) NSString *note;       // private note, never pasted
 @property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
+@property (nonatomic, strong) NSDate *mergedAt;   // tin gộp (chữ + ảnh) tạo lúc nào: chưa vào thư mục sau 5 phút → Thùng rác
 - (BOOL)isBundle;            // text with photos attached ("cả bộ tin")
 - (NSArray<NSString *> *)templateFields; // {ô} names in the text, in order, unique
 - (NSDictionary *)dictionary;
@@ -104,7 +105,8 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)removeImagesAtIndexes:(NSIndexSet *)indexes fromItem:(MVItem *)item;
 - (void)moveImageOfItem:(MVItem *)item from:(NSUInteger)from to:(NSUInteger)to;   // đổi thứ tự ảnh (◀ ▶)   // xoá bớt ảnh chép nhầm (giữ lại ít nhất 1)
 - (void)clearUnpinned;
-- (void)deleteItems:(NSArray<MVItem *> *)items;              // "Chọn nhiều" → Xoá (all go to the trash)
+- (void)deleteItems:(NSArray<MVItem *> *)items;
+- (void)sweepMergedUnfiled;                                  // tin gộp chưa vào thư mục sau 5 phút → Thùng rác              // "Chọn nhiều" → Xoá (all go to the trash)
 - (void)deleteFolders:(NSArray<MVFolder *> *)folders deleteContent:(BOOL)content; // content NO = items back to Lịch sử
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder; // folder nil = remove from folder
 - (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"

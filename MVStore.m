@@ -187,6 +187,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.pixelSize.width > 0) { d[@"pw"] = @(self.pixelSize.width); d[@"ph"] = @(self.pixelSize.height); }
     if (self.note.length) d[@"note"] = self.note;
     if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
+    if (self.mergedAt) d[@"mergedAt"] = self.mergedAt;
     return d;
 }
 
@@ -207,6 +208,7 @@ static NSString *MVNormalize(NSString *s) {
     i.pixelSize = CGSizeMake([d[@"pw"] doubleValue], [d[@"ph"] doubleValue]);
     i.note = d[@"note"];
     i.shortcut = d[@"shortcut"];
+    i.mergedAt = [d[@"mergedAt"] isKindOfClass:NSDate.class] ? d[@"mergedAt"] : nil;
     return i;
 }
 
@@ -1094,6 +1096,7 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
 - (void)pollNow { [self _poll]; }
 
 - (void)startMonitoring {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self sweepMergedUnfiled]; });   // sau respring
     _lastChangeCount = [UIPasteboard generalPasteboard].changeCount;
     CFNotificationCenterRef dc = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(dc, NULL, MVPBChanged, CFSTR("com.apple.pasteboard.notify.changed"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
@@ -1656,8 +1659,24 @@ static NSData *MVFreshJPEG(NSData *src) {
         NSString *from = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", img.uid];
         NSString *to = [MVThumbDir() stringByAppendingFormat:@"/%@.jpg", text.uid];
         if (![fm fileExistsAtPath:to]) [fm copyItemAtPath:from toPath:to error:nil];
+        text.mergedAt = [NSDate date];   // tin gộp: 5 phút sau chưa vào thư mục nào → Thùng rác (⚙︎ mergeTrashUnfiled)
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(302 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self sweepMergedUnfiled]; });
     }
     [self _saveItems];
+}
+
+// SpringBoard: tin gộp không được lưu vào thư mục nào sau 5 phút → Thùng rác (tự xoá sau 7 ngày, lấy lại được)
+- (void)sweepMergedUnfiled {
+    if (gClient) return;
+    CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("mergeTrashUnfiled"), (__bridge CFStringRef)kMVPrefsDomain);
+    id on = v ? CFBridgingRelease(v) : nil;
+    if ([on respondsToSelector:@selector(boolValue)] && ![on boolValue]) return;
+    NSMutableArray *drop = [NSMutableArray array];
+    for (MVItem *i in _items)
+        if (i.mergedAt && !i.folderID && !i.pinned && -[i.mergedAt timeIntervalSinceNow] >= 300) [drop addObject:i];
+    if (!drop.count) return;
+    [MVStore log:@"tin gộp chưa vào thư mục: chuyển %lu tin vào Thùng rác", (unsigned long)drop.count];
+    [self deleteItems:drop];
 }
 
 // Kho hàng: thêm ảnh vào tin (JPEG nén nhẹ, cạnh dài tối đa 1600)
@@ -2052,6 +2071,7 @@ static NSSet *MVFolderStopWords(void) {
         MVItem *i = [MVItem itemWithDictionary:e[@"item"]];
         if (![self itemWithUID:i.uid]) {
             if (i.folderID && ![self folderWithID:i.folderID]) i.folderID = nil;   // its folder is gone
+            i.mergedAt = nil;                                                       // lấy lại từ Thùng rác: không tự bỏ lần nữa
             [_items addObject:i];
             [self _saveItems];
         }

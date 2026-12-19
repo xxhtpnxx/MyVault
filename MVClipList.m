@@ -117,7 +117,9 @@ static NSString *CLAgo(NSDate *d) {
     [[UIImpactFeedbackGenerator new] impactOccurred];
     // khung: từ dưới tai thỏ xuống sát thanh nút
     UIView *bar = [MVKeyBar barView] ?: anchor;
-    CGFloat bottom = [bar convertRect:bar.bounds toView:win].origin.y - 6;
+    BOOL full = [MVKeyBar prefBool:@"kbClipFull" def:YES];   // mở dài: đè lên cả thanh nút + bàn phím
+    CGFloat bottom = full ? win.bounds.size.height - MAX(win.safeAreaInsets.bottom, 6) - 4
+                          : [bar convertRect:bar.bounds toView:win].origin.y - 6;
     CGFloat top = MAX(win.safeAreaInsets.top, 20) + 2;
     if (bottom - top < 160) bottom = top + 160;
     UIView *ov = [[UIView alloc] initWithFrame:CGRectMake(0, 0, win.bounds.size.width, bottom + 6)];
@@ -148,6 +150,15 @@ static NSString *CLAgo(NSDate *d) {
     UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, 44, W, 0.5)];
     line.backgroundColor = CLHex(0x2a2a2d, 1);
     [card addSubview:line];
+    if (full) {   // vạch kéo + vuốt xuống ở đầu khung để đóng
+        UIView *grab = [[UIView alloc] initWithFrame:CGRectMake(W / 2 - 18, 4, 36, 4)];
+        grab.backgroundColor = CLHex(0x5a5a60, 1); grab.layer.cornerRadius = 2;
+        [card addSubview:grab];
+        UIView *drag = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W - 60, 44)];
+        [drag addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(_drag:)]];
+        [card addSubview:drag];
+        ov.frame = win.bounds;
+    }
     [win addSubview:ov];
     gCLOverlay = ov;
     return card;
@@ -308,6 +319,15 @@ static NSString *CLAgo(NSDate *d) {
         [self _fill:sc items:d[1] empty:d[2] grid:YES blue:[d[3] boolValue]];
     }
     [self _present:card];
+}
++ (void)_drag:(UIPanGestureRecognizer *)g {
+    UIView *card = g.view.superview;
+    CGFloat dy = MAX(0, [g translationInView:card.superview].y);
+    if (g.state == UIGestureRecognizerStateChanged) card.transform = CGAffineTransformMakeTranslation(0, dy);
+    else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+        if (dy > 90 || [g velocityInView:card].y > 700) [self dismiss];
+        else [UIView animateWithDuration:0.2 animations:^{ card.transform = CGAffineTransformIdentity; }];
+    }
 }
 + (void)_rowDown:(UIButton *)b { b.backgroundColor = CLHex(kCLRowDown, 1); }
 + (void)_rowUp:(UIButton *)b { b.backgroundColor = CLHex(kCLRowBG, 1); }

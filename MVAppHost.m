@@ -1,5 +1,6 @@
 #import <objc/message.h>
 #import "MVAppHost.h"
+#import "MVKeyBar.h"
 #import "MVCompactCard.h"
 #import "MVStore.h"
 #import "MVShared.h"
@@ -330,7 +331,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
         }];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *n) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVAppHost warmUp]; });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVAppHost warmUp]; [MVKeyBar warmScripts]; });
         }];
     });
 }

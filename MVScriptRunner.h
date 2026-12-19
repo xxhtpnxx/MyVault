@@ -14,6 +14,7 @@
 + (NSString *)scriptForFolder:(MVFolder *)folder;
 // Runs the script on text. nil + error when the script fails or returns an error message.
 + (NSString *)run:(NSString *)scriptName input:(NSString *)text error:(NSString **)error;
++ (void)preload:(NSString *)scriptName;              // nạp + biên dịch sẵn (nút CC / NC bấm là chạy ngay)
 // Runs it until the result differs from the last 10 pastes of this item (max 8 tries).
 + (NSString *)freshOutputForItem:(MVItem *)item error:(NSString **)error;
 // Remember a pasted output (SpringBoard writes it; the app sends a command).

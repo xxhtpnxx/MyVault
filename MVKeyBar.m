@@ -1191,6 +1191,19 @@ static NSString *MVTCTidy(NSString *s, BOOL dropBlank) {
                : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
 }
 
+// bàn phím vừa hiện: nạp sẵn script nút CC / NC (đọc file + biên dịch JS) để bấm là chạy ngay
++ (void)warmScripts {
+    BOOL want = NO;
+    for (NSArray *d in [self _buttons]) if ([d[2] isEqualToString:@"cc"] || [d[2] isEqualToString:@"nc"]) want = YES;
+    if (!want) return;
+    [MVAppHost prepareScripts];
+    for (NSNumber *c in @[ @YES, @NO ]) {
+        BOOL cc = c.boolValue;
+        NSString *name = [MVScriptRunner buttonScript:cc] ?: (cc ? [self _scriptLike:@[@"cc", @"chung cu", @"chungcu", @"apartment"]] : [self _scriptLike:@[@"nc", @"nguyen can", @"nguyencan", @"rental"]]);
+        [MVScriptRunner preload:name];
+    }
+}
+
 + (void)_runScript:(BOOL)cc {
     [MVAppHost prepareScripts];
     NSString *name = [MVScriptRunner buttonScript:cc] ?:                // chọn riêng trong Cài đặt › Script đã thêm

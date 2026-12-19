@@ -71,6 +71,14 @@ static NSMutableDictionary<NSString *, NSDictionary *> *MVContexts(void) {
     return ctx;
 }
 
++ (void)preload:(NSString *)name {
+    if (!name.length) return;
+    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+    BOOL had = MVContexts()[name] != nil;
+    [self _contextFor:name error:NULL];
+    if (!had && MVContexts()[name]) [MVStore log:@"nạp sẵn script %@: %.0f ms", name, (CFAbsoluteTimeGetCurrent() - t0) * 1000];
+}
+
 + (NSString *)run:(NSString *)name input:(NSString *)text error:(NSString **)error {
     if (!name.length || !text.length) return nil;
     JSContext *ctx = [self _contextFor:name error:error];

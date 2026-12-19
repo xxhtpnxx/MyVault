@@ -12,6 +12,7 @@
 #define kCLRowLine 0x4b4b55
 
 static UIView *gCLOverlay;
+static __weak UIView *gCLAnchor;
 
 static UIColor *CLHex(uint32_t h, CGFloat a) {
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:a];
@@ -89,21 +90,101 @@ static NSString *CLAgo(NSDate *d) {
 }
 
 // tin trong 1 thư mục, kiểu FBMagic: ảnh đầu bên trái (số thứ tự + số ảnh), chữ bên phải, Dán + ⋯
-+ (void)_listFolder:(MVFolder *)f from:(UIView *)anchor picking:(BOOL)picking {
++ (void)_listFolder:(MVFolder *)f from:(UIView *)anchor picking:(BOOL)picking { [self _listFolder:f from:anchor picking:picking group:nil]; }
+
+static void (^gCLOpenFull)(void);
+static NSString *CLNorm(NSString *s) {
+    s = [[s ?: @"" stringByReplacingOccurrencesOfString:@"đ" withString:@"d"] stringByReplacingOccurrencesOfString:@"Đ" withString:@"d"];
+    return [[s stringByApplyingTransform:NSStringTransformStripCombiningMarks reverse:NO] lowercaseString];
+}
+
+// nút T.mục CC / T.mục NC: mở nhanh thư mục con xem lần trước trong nhóm CHUNG CƯ / NGUYÊN CĂN
++ (BOOL)showGroup:(BOOL)cc from:(UIView *)anchor openFull:(void (^)(void))openFull {
+    gCLOpenFull = [openFull copy];
+    NSString *want = cc ? @"chung cu" : @"nguyen can";
+    MVFolder *group = nil;
+    for (MVFolder *f in [self _store].folders) if (!f.parentID && [CLNorm(f.name) containsString:want]) { group = f; break; }
+    if (!group) for (MVFolder *f in [self _store].folders) if ([CLNorm(f.name) containsString:want]) { group = f; break; }
+    if (!group) return NO;                                   // không thấy nhóm: để nút mở bảng như cũ
+    NSMutableArray<MVFolder *> *kids = [NSMutableArray array];
+    for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:group.uid]) [kids addObject:c];
+    MVFolder *pick = [self _folder:[MVKeyBar prefString:cc ? @"kbLastCC" : @"kbLastNC"]];
+    if (pick && ![pick.parentID isEqualToString:group.uid] && pick != group) pick = nil;
+    if (!pick) {   // chưa mở lần nào: thư mục con có tin mới nhất
+        NSDate *best = nil;
+        for (MVFolder *c in kids) { MVItem *n = [self _itemsInFolder:c].firstObject; NSDate *d = n.favoritedAt ?: n.date; if (d && (!best || [d compare:best] == NSOrderedDescending)) { best = d; pick = c; } }
+    }
+    [self _listFolder:pick ?: group from:anchor picking:NO group:group];
+    return YES;
+}
+
++ (void)_groupChip:(UIButton *)b {
+    MVFolder *f = [self _folder:b.accessibilityIdentifier];
+    MVFolder *g = [self _folder:f.parentID];
+    if (!f || !g) return;
+    BOOL cc = [CLNorm(g.name) containsString:@"chung cu"];
+    NSString *k = cc ? @"kbLastCC" : @"kbLastNC";
+    [[MVStore shared] setSharedPref:k value:f.uid];
+    [MVKeyBar rememberPref:k value:f.uid];
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _listFolder:f from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:g];
+}
+
++ (void)_openFull {
+    void (^b)(void) = gCLOpenFull;
+    [self dismiss];
+    if (b) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), b);
+}
+
++ (void)_listFolder:(MVFolder *)f from:(UIView *)anchor picking:(BOOL)picking group:(MVFolder *)group {
+    if (!f) return;
+    gCLAnchor = anchor;
     NSArray<MVItem *> *items = [self _itemsInFolder:f];
     UIView *card = [self _cardWithTitle:[NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
     if (!card) return;
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     // nút trên đầu: ‹ Thư mục (đổi thư mục)
-    UIButton *chg = [self _pill:picking ? @"‹ Quay lại" : @"Đổi 📁" color:0x0A84FF];
-    chg.frame = CGRectMake(W - 50 - 86, 9, 80, 26);
+    UIButton *chg = [self _pill:group ? @"Mở bảng đầy đủ" : (picking ? @"‹ Quay lại" : @"Đổi 📁") color:0x0A84FF];
+    chg.frame = CGRectMake(W - 50 - (group ? 118 : 86), 9, group ? 112 : 80, 26);
     objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
-    [chg addTarget:self action:@selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
+    [chg addTarget:self action:group ? @selector(_openFull) : @selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:chg];
     UILabel *hl = (UILabel *)card.subviews[0];
-    if ([hl isKindOfClass:UILabel.class]) hl.frame = CGRectMake(14, 0, W - 160, 44);
+    if ([hl isKindOfClass:UILabel.class]) { hl.frame = CGRectMake(14, 0, W - (group ? 192 : 160), 44); hl.adjustsFontSizeToFitWidth = YES; hl.minimumScaleFactor = 0.75; }
+    CGFloat top = 45;
+    if (group) {   // hàng chip: đổi nhanh sang thư mục con khác cùng nhóm
+        UIScrollView *chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50, W, 32)];
+        chips.showsHorizontalScrollIndicator = NO;
+        CGFloat cx = 10, onX = 0;
+        for (MVFolder *c in [self _store].folders) {
+            if (![c.parentID isEqualToString:group.uid]) continue;
+            BOOL on = [c.uid isEqualToString:f.uid];
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+            NSString *nm = c.name;
+            NSString *gp = [group.name stringByAppendingString:@" - "];
+            for (NSString *pre in @[ @"NC - ", @"CC - ", gp ]) if ([nm hasPrefix:pre] && nm.length > pre.length) { nm = [nm substringFromIndex:pre.length]; break; }
+            [b setTitle:[(on ? @"✓ " : @"") stringByAppendingString:nm] forState:UIControlStateNormal];
+            [b setTitleColor:on ? CLHex(0x7CF2B0, 1) : UIColor.whiteColor forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+            b.backgroundColor = on ? CLHex(0x13261b, 1) : CLHex(0x2c2c32, 1);
+            b.layer.cornerRadius = 15; b.layer.borderWidth = on ? 1 : 0; b.layer.borderColor = CLHex(0x2f6b47, 1).CGColor;
+            b.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
+            [b sizeToFit];
+            b.frame = CGRectMake(cx, 0, b.bounds.size.width, 30);
+            b.accessibilityIdentifier = c.uid;
+            [b addTarget:self action:@selector(_groupChip:) forControlEvents:UIControlEventTouchUpInside];
+            [chips addSubview:b];
+            if (on) onX = cx;
+            cx += b.bounds.size.width + 8;
+        }
+        chips.contentSize = CGSizeMake(cx + 4, 30);
+        chips.contentOffset = CGPointMake(MAX(0, MIN(onX - 10, chips.contentSize.width - W)), 0);
+        [card addSubview:chips];
+        if (cx > 10) top = 86;
+        else [chips removeFromSuperview];
+    }
     CGFloat bottomBtn = picking ? 58 : 0;
-    UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 45, W, H - 45 - bottomBtn)];
+    UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, top, W, H - top - bottomBtn)];
     sc.alwaysBounceVertical = YES; sc.indicatorStyle = UIScrollViewIndicatorStyleWhite;
     [card addSubview:sc];
     CGFloat y = 8, cw = W - 16;
@@ -294,7 +375,6 @@ static NSString *CLAgo(NSDate *d) {
 #pragma mark Bảng chọn thư mục (giữ nút 📁)
 
 static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
-static __weak UIView *gCLAnchor;
 
 + (void)_openPicker:(UIButton *)b { [self showFolderPicker:objc_getAssociatedObject(b, "anchor") ?: gCLAnchor]; }
 

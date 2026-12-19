@@ -1434,8 +1434,11 @@ static NSString *MVFold(NSString *s) {
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }
     else if ([act isEqualToString:@"fcc"] || [act isEqualToString:@"fnc"]) {   // mở thẳng thư mục CHUNG CƯ / NGUYÊN CĂN (Yêu thích)
-        gWantFolder = [act isEqualToString:@"fcc"] ? @"chung cư" : @"nguyên căn";
-        if (gOpenTab) gOpenTab(1);
+        BOOL cc = [act isEqualToString:@"fcc"];
+        void (^full)(void) = ^{ gWantFolder = cc ? @"chung cư" : @"nguyên căn"; if (gOpenTab) gOpenTab(1); };
+        UIResponder *r = gBar ?: [self _responder];
+        // mở nhanh thư mục con lần trước (khung giống 5 tin gần đây); tắt trong ⚙︎ hoặc không thấy nhóm thì mở bảng như cũ
+        if (![self prefBool:@"kbFolderQuick" def:YES] || ![r isKindOfClass:UIView.class] || ![MVClipList showGroup:cc from:(UIView *)r openFull:full]) full();
     }
     else if ([act isEqualToString:@"paste"]) { (void)app; MVSmartPaste(nil); }
     else if ([act isEqualToString:@"all"]) [app sendAction:@selector(selectAll:) to:nil from:nil forEvent:nil];

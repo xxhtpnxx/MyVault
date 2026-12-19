@@ -36,6 +36,8 @@
 + (NSString *)text:(NSString *)text insertKey:(NSString *)name dict:(NSString *)dict syn:(NSArray<NSString *> *)syn;   // mục mảng, synonyms tự đưa
 + (NSString *)text:(NSString *)text setTitleArea:(NSString *)area forKey:(NSString *)name;    // PROJECT_TITLE_AREAS "Tên":"Khu vực"
 + (NSString *)titleAreaFor:(NSString *)name inText:(NSString *)text;
++ (NSString *)mapValueFor:(NSString *)name dict:(NSString *)dict inText:(NSString *)text;          // STREET_AREAS…
++ (NSString *)text:(NSString *)text setMapValue:(NSString *)value forKey:(NSString *)name dict:(NSString *)dict;
 + (NSString *)ensureHighlightHook:(NSString *)text;   // thêm HL_EXTRA + móc vào tiêu đề (chỉ script CC); nil nếu không móc được
 + (void)setButtonScript:(NSString *)name cc:(BOOL)cc;
 + (void)publishList;

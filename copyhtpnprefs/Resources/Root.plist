@@ -1915,6 +1915,22 @@
 			<string>keybar</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>kbFolderQuick</string>
+			<key>label</key>
+			<string>Nút T.mục CC / NC: mở nhanh thư mục con xem lần trước (tắt = mở cả bảng)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>

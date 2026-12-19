@@ -102,7 +102,7 @@ static NSMutableDictionary<NSString *, NSDictionary *> *MVContexts(void) {
         if (error) *error = jsError ? [@"Script lỗi: " stringByAppendingString:jsError] : (out.length ? out : @"Script không trả về nội dung.");
         return nil;
     }
-    return out;
+    return MVApplyStreetAreas(out, ctx);
 }
 
 #pragma mark Recent outputs (no repeats)
@@ -358,6 +358,63 @@ static NSString *MVNoDia(NSString *s) {
     if (mm) return [text stringByReplacingCharactersInRange:mm.range withString:[NSString stringWithFormat:@"%@\"%@\"", [text substringWithRange:[mm rangeAtIndex:1]], cleanArea]];
     NSString *line = [NSString stringWithFormat:@"\n    \"%@\": \"%@\",", cleanName, cleanArea];
     return [text stringByReplacingCharactersInRange:NSMakeRange(r.location + 1, 0) withString:line];
+}
+
+// từ điển "tên": "khu vực" (STREET_AREAS cho NC). Chưa có thì tạo ở đầu file
++ (NSString *)mapValueFor:(NSString *)name dict:(NSString *)dict inText:(NSString *)text {
+    NSRange r = MVDictRange(text, dict);
+    if (r.location == NSNotFound) return nil;
+    NSString *esc = [NSRegularExpression escapedPatternForString:name];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"\"%@\"\\s*:\\s*\"([^\"]*)\"", esc] options:0 error:nil];
+    NSTextCheckingResult *mm = [re firstMatchInString:text options:0 range:r];
+    return mm ? [text substringWithRange:[mm rangeAtIndex:1]] : nil;
+}
++ (NSString *)text:(NSString *)text setMapValue:(NSString *)value forKey:(NSString *)name dict:(NSString *)dict {
+    if (!value.length || !name.length) return text;
+    if (MVDictRange(text, dict).location == NSNotFound)
+        text = [NSString stringWithFormat:@"const %@ = {\n};\n\n%@", dict, text];
+    NSRange r = MVDictRange(text, dict);
+    NSString *cn = [name stringByReplacingOccurrencesOfString:@"\"" withString:@""], *cv = [value stringByReplacingOccurrencesOfString:@"\"" withString:@""];
+    NSString *esc = [NSRegularExpression escapedPatternForString:name];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(\"%@\"\\s*:\\s*)\"[^\"]*\"", esc] options:0 error:nil];
+    NSTextCheckingResult *mm = [re firstMatchInString:text options:0 range:r];
+    if (mm) return [text stringByReplacingCharactersInRange:mm.range withString:[NSString stringWithFormat:@"%@\"%@\"", [text substringWithRange:[mm rangeAtIndex:1]], cv]];
+    return [text stringByReplacingCharactersInRange:NSMakeRange(r.location + 1, 0) withString:[NSString stringWithFormat:@"\n    \"%@\": \"%@\",", cn, cv]];
+}
+
+// Sau khi script chạy: mọi chỗ có tên trong STREET_AREAS (không nằm trong hashtag, chưa có khu vực ngay sau) → thêm khu vực
+static NSString *MVApplyStreetAreas(NSString *out, JSContext *ctx) {
+    JSValue *v = [ctx evaluateScript:@"(typeof STREET_AREAS === 'object' && STREET_AREAS) ? JSON.stringify(STREET_AREAS) : ''"];
+    NSString *js = v.isString ? [v toString] : nil;
+    if (!js.length) return out;
+    NSDictionary *map = [NSJSONSerialization JSONObjectWithData:[js dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![map isKindOfClass:NSDictionary.class] || !map.count) return out;
+    NSMutableString *m = [out mutableCopy];
+    NSStringCompareOptions opt = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+    NSCharacterSet *word = NSCharacterSet.alphanumericCharacterSet;
+    for (NSString *key in map) {
+        NSString *area = [map[key] isKindOfClass:NSString.class] ? [map[key] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
+        if (!area.length || !key.length) continue;
+        NSRange search = NSMakeRange(0, m.length);
+        while (search.length) {
+            NSRange f = [m rangeOfString:key options:opt range:search];
+            if (f.location == NSNotFound) break;
+            NSUInteger end = NSMaxRange(f);
+            search = NSMakeRange(end, m.length - end);
+            if (f.location > 0 && [word characterIsMember:[m characterAtIndex:f.location - 1]]) continue;   // giữa 1 từ khác
+            if (end < m.length && [word characterIsMember:[m characterAtIndex:end]]) continue;
+            NSUInteger w = f.location;                                                                  // trong hashtag: bỏ qua
+            while (w > 0 && ![NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:[m characterAtIndex:w - 1]]) w--;
+            if ([m characterAtIndex:w] == '#') continue;
+            NSUInteger a = end;                                                                         // đã có khu vực ngay sau
+            while (a < m.length && [@" ,-–|" containsString:[m substringWithRange:NSMakeRange(a, 1)]]) a++;
+            if (a + area.length <= m.length && [[m substringWithRange:NSMakeRange(a, area.length)] compare:area options:opt] == NSOrderedSame) continue;
+            NSString *ins = [@" " stringByAppendingString:area];
+            [m insertString:ins atIndex:end];
+            search = NSMakeRange(end + ins.length, m.length - end - ins.length);
+        }
+    }
+    return m;
 }
 
 + (NSString *)ensureHighlightHook:(NSString *)text {

@@ -9,5 +9,6 @@
 + (NSString *)folderButtonTitle;            // "📁 tên thư mục" (hoặc "📁 Chọn thư mục")
 + (UIMenu *)folderPickMenu;                 // (cũ) menu chọn thư mục
 + (void)showFolderPicker:(UIView *)anchor;   // nhấn giữ nút 📁: bảng chọn thư mục kiểu FBMagic
++ (BOOL)showGroup:(BOOL)cc from:(UIView *)anchor openFull:(void (^)(void))openFull;   // T.mục CC / NC: mở nhanh thư mục con lần trước
 + (void)dismiss;
 @end

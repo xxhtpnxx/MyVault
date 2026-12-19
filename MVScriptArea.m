@@ -77,7 +77,7 @@
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (!self.text) return @"Chưa gán script cho nút này. Vào ⚙︎ › Script để chọn file, rồi quay lại.";
-    if (self.mode == 0) return @"Tên phố. Script tự nhận: phố X, ngõ X, đường X. Vuốt trái để xoá.";
+    if (self.mode == 0) return @"Tên phố. Script tự nhận: phố X, ngõ X, đường X. Có khu vực đi kèm (bên phải) thì mọi chỗ có tên này trong bài tự thêm khu vực ngay sau. Bấm + với tên đã có để đổi khu vực. Vuốt trái để xoá.";
     if (self.mode == 1) return @"Tên chung cư kèm khu vực hiện trên tiêu đề (vd Mỗ Lao). Vuốt trái để xoá.";
     return @"Cụm hiện trên tiêu đề (vd Có PCCC) + chữ để nhận (vd pccc, phong chay). Áp cho cả NC và CC. Vuốt trái để xoá.";
 }
@@ -87,6 +87,7 @@
     NSString *name = self.keys[ip.row];
     c.textLabel.text = name;
     if (self.mode == 1) c.detailTextLabel.text = [MVScriptRunner titleAreaFor:name inText:self.text] ?: @"Hà Đông";
+    if (self.mode == 0) c.detailTextLabel.text = [MVScriptRunner mapValueFor:name dict:@"STREET_AREAS" inText:self.text] ?: @"";
     c.detailTextLabel.textColor = [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1];
     c.selectionStyle = UITableViewCellSelectionStyleNone;
     return c;
@@ -105,6 +106,7 @@
     }
     NSString *nt = [MVScriptRunner text:self.text removeKey:name dict:[self _dict]];
     if (self.mode == 1) nt = [MVScriptRunner text:nt removeKey:name dict:@"PROJECT_TITLE_AREAS"];
+    if (self.mode == 0) nt = [MVScriptRunner text:nt removeKey:name dict:@"STREET_AREAS"];
     [self _save:nt note:[@"Đã bỏ: " stringByAppendingString:name]];
 }
 
@@ -114,6 +116,8 @@
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = self.mode == 0 ? @"Tên phố, nhiều tên cách nhau dấu phẩy" : (self.mode == 1 ? @"Tên chung cư, nhiều tên cách nhau dấu phẩy" : @"Cụm hiện trên tiêu đề (vd Có PCCC)"); f.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
     if (self.mode == 1) [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Khu vực trên tiêu đề (vd Mỗ Lao)"; f.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
+    if (self.mode == 0) { a.message = @"Ô 2: khu vực tự thêm ngay sau tên này ở mọi chỗ trong bài (để trống = không thêm)";
+        [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Khu vực đi kèm (vd Văn Phú)"; f.autocapitalizationType = UITextAutocapitalizationTypeWords; }]; }
     if (self.mode == 2) [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Chữ để nhận (vd pccc, phong chay)"; }];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"Thêm" style:UIAlertActionStyleDefault handler:^(id _) {
@@ -153,7 +157,15 @@
     NSUInteger ok = 0, dup = 0;
     for (NSString *one in names) {
         NSString *nx = [MVScriptRunner text:r addKey:one dict:[self _dict] cc:[self _cc]];
+        if (!nx && self.mode == 0 && second.length) {   // phố đã có: chỉ đặt / đổi khu vực đi kèm
+            NSString *key = one;   // dùng đúng tên đang có trong danh sách
+            for (NSString *k in [MVScriptRunner keysInText:r dict:@"STREET_SYNONYMS"])
+                if ([k compare:one options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch] == NSOrderedSame) { key = k; break; }
+            r = [MVScriptRunner text:r setMapValue:second forKey:key dict:@"STREET_AREAS"];
+            ok++; continue;
+        }
         if (!nx) { dup++; continue; }
+        if (self.mode == 0 && second.length) nx = [MVScriptRunner text:nx setMapValue:second forKey:one dict:@"STREET_AREAS"];
         r = nx;
         if (self.mode == 1 && second.length) r = [MVScriptRunner text:r setTitleArea:second forKey:one];
         ok++;

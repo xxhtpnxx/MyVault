@@ -646,7 +646,7 @@ static inline NSArray<NSString *> *MVKeyBarColorKeys(void) { return @[@"kbColorB
 #define kMVNotifyKBFlags "com.htpn.copyhtpn/kb-flags"  // công tắc thanh nút cho app chưa có settings.plist (số hàng, khung dài…)
 // các công tắc gói vào kMVNotifyKBFlags: mỗi mục 2 bit (0 = chưa đặt, 1 = tắt, 2 = bật); kbBarRows, kbFx lưu số + 1 (3 bit)
 static inline NSArray<NSString *> *MVKBFlagKeys(void) {
-    return @[ @"kbClipFull", @"kbClipRow", @"kbClipRecent", @"kbSwipeCursor", @"kbDelSelect", @"kbKeepNumbers", @"zaloTextFirst", @"keyBarHideLandscape" ];
+    return @[ @"kbClipFull", @"kbClipRow", @"kbClipRecent", @"kbSwipeCursor", @"kbDelSelect", @"kbKeepNumbers", @"zaloTextFirst", @"keyBarHideLandscape", @"kbFolderQuick" ];
 }
 static inline uint64_t MVKBFlagsEncode(id (^get)(NSString *)) {
     uint64_t v = 1ULL << 63; int s = 0;

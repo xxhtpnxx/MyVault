@@ -3,6 +3,7 @@
 #import "MVStore.h"
 #import "MVDockBar.h"
 #import "MVKeyBar.h"
+#import "MVEditorController.h"
 #import "MVToast.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
@@ -271,6 +272,8 @@ static NSString *CLNorm(NSString *s) {
             [row addSubview:l];
             ry += lh + 8;
         }
+        ry = MAX(ry, n ? th + 10 - 26 - 4 : ry);   // hàng nút sát đáy ảnh nếu chữ ngắn
+        ry += [self _addActions:row item:it x:x0 y:ry width:tw compact:NO] + 10;
         CGFloat rh = MAX(ry, n ? th + 20 : 46);
         row.frame = CGRectMake(8, y, cw, rh);
         [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -366,6 +369,83 @@ static NSString *CLNorm(NSString *s) {
     };
     weakStep = step;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), step);   // đợi khung đóng xong
+}
+
+// hàng nút dưới chữ: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá (compact = chỉ biểu tượng, cho cột hẹp)
++ (CGFloat)_addActions:(MVCLRow *)row item:(MVItem *)it x:(CGFloat)x y:(CGFloat)y width:(CGFloat)w compact:(BOOL)compact {
+    NSMutableArray *defs = [NSMutableArray array];
+    if (it.type != MVItemTypeImage) [defs addObject:@[ compact ? @"✏️" : @"✏️ Sửa", @0x9cc8ff, @"_actEdit:" ]];
+    if (it.imageCount) [defs addObject:@[ compact ? @"⬇︎" : @"⬇︎ Tải ảnh", @0x7CF2B0, @"_actSave:" ]];
+    [defs addObject:@[ compact ? @"🗑" : @"🗑 Xoá", @0xff6b6b, @"_actDel:" ]];
+    CGFloat bx = x, gap = 6, h = 26;
+    for (NSArray *d in defs) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        [b setTitle:d[0] forState:UIControlStateNormal];
+        [b setTitleColor:CLHex((uint32_t)[d[1] unsignedIntValue], 1) forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+        b.backgroundColor = CLHex(0x26262c, 1);
+        b.layer.cornerRadius = 10; b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x45454e, 1).CGColor;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, compact ? 8 : 10, 0, compact ? 8 : 10);
+        [b sizeToFit];
+        CGFloat bw = MAX(compact ? 34 : 64, b.bounds.size.width);
+        if (bx + bw > x + w && bx > x) break;
+        b.frame = CGRectMake(bx, y, bw, h);
+        objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:b];
+        bx += bw + gap;
+    }
+    return h;
+}
+
++ (void)_actEdit:(UIButton *)b {
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    if (!it) return;
+    MVStore *st = [self _store] ?: [MVStore shared];
+    [self dismiss];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
+            if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }
+        } onCancel:nil];
+    });
+}
+
++ (void)_actSave:(UIButton *)b {
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    if (!it.imageCount) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [b setTitle:@"⏳" forState:UIControlStateNormal];
+    [([self _store] ?: [MVStore shared]) savePhotosOfItems:@[ it ] indexes:@[ NSNull.null ]];
+}
+
+// Xoá: bấm lần 1 đổi thành "Xoá?" (đỏ), bấm lần 2 trong 3 giây mới xoá → Thùng rác 7 ngày
++ (void)_actDel:(UIButton *)b {
+    MVCLRow *row = objc_getAssociatedObject(b, "row");
+    MVItem *it = row.item;
+    if (!it) return;
+    if (![objc_getAssociatedObject(b, "armed") boolValue]) {
+        objc_setAssociatedObject(b, "armed", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSString *old = [b titleForState:UIControlStateNormal];
+        [b setTitle:@"Xoá tin này?" forState:UIControlStateNormal];
+        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        b.backgroundColor = CLHex(0xd63a3a, 1);
+        [b sizeToFit]; CGRect f = b.frame; f.size.height = 26; f.size.width += 16; b.frame = f;
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
+        __weak UIButton *wb = b;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIButton *x = wb; if (!x || ![objc_getAssociatedObject(x, "armed") boolValue]) return;
+            objc_setAssociatedObject(x, "armed", nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [x setTitle:old forState:UIControlStateNormal];
+            [x setTitleColor:CLHex(0xff6b6b, 1) forState:UIControlStateNormal];
+            x.backgroundColor = CLHex(0x26262c, 1);
+        });
+        return;
+    }
+    [([self _store] ?: [MVStore shared]) deleteItems:@[ it ]];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [UIView animateWithDuration:0.2 animations:^{ row.alpha = 0; row.transform = CGAffineTransformMakeScale(0.96, 0.96); }
+                     completion:^(BOOL d) { row.hidden = YES; }];
+    [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
 }
 
 + (UILabel *)_badge:(NSString *)t {
@@ -742,6 +822,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
                 ry += 15;
             }
         }
+        ry += [self _addActions:row item:it x:11 y:ry width:tw compact:grid] + 8;
         if (n) {
             NSUInteger per = grid ? 2 : 4, show = MIN((NSUInteger)4, n);
             CGFloat gap = 6, s2 = grid ? floor((tw - gap) / 2) : MIN(66, (tw - 3 * gap) / 4);

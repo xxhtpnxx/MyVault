@@ -16,6 +16,7 @@
 #import "MVSendScript.h"
 #import "MVKeyBar.h"
 #import "MVToast.h"
+#import "MVEditorController.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -296,7 +297,25 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         }
         title = [UILabel new]; title.tag = 4; title.numberOfLines = 0; title.font = [UIFont systemFontOfSize:15];
         state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:12];
-        UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ title, state ]];
+        // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
+        UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.spacing = 8; acts.alignment = UIStackViewAlignmentCenter;
+        NSArray *defs = @[ @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:" ], @[ @"⬇︎ Tải ảnh", UIColor.systemGreenColor, @"_rowSave:" ], @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:" ] ];
+        NSInteger bt = 61;
+        for (NSArray *d in defs) {
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+            b.tag = bt++;
+            [b setTitle:d[0] forState:UIControlStateNormal];
+            b.tintColor = d[1];
+            b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            b.backgroundColor = UIColor.tertiarySystemFillColor;
+            b.layer.cornerRadius = 10;
+            b.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 10);
+            [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
+            [acts addArrangedSubview:b];
+        }
+        [acts addArrangedSubview:[UIView new]];   // đẩy nút sang trái
+        UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ title, state, acts ]];
+        [txt setCustomSpacing:8 afterView:state];
         txt.axis = UILayoutConstraintAxisVertical; txt.spacing = 4;
         for (UIView *v in @[ iv, txt ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [c.contentView addSubview:v]; }
         UILayoutGuide *m = c.contentView.layoutMarginsGuide;
@@ -340,6 +359,11 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         state.textColor = UIColor.systemBlueColor;
     }
     c.accessoryType = pick != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    UIView *acts = [c.contentView viewWithTag:6];
+    [acts viewWithTag:61].hidden = !text;          // Sửa: cần tin chữ
+    [acts viewWithTag:62].hidden = photos == 0;    // Tải ảnh: cần có ảnh
+    UIButton *del = (UIButton *)[acts viewWithTag:63];
+    [del setTitle:@"🗑 Xoá" forState:UIControlStateNormal];
 
     NSString *key = photo.uid;
     UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
@@ -374,6 +398,60 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
             });
         });
     }
+}
+
+- (NSDictionary *)_listingFor:(UIView *)v {
+    while (v && ![v isKindOfClass:UITableViewCell.class]) v = v.superview;
+    NSIndexPath *ip = v ? [self.tableView indexPathForCell:(UITableViewCell *)v] : nil;
+    return ip && ip.row < (NSInteger)self.listings.count ? self.listings[ip.row] : nil;
+}
+
+- (void)_rowEdit:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *t = L[@"text"];
+    if (!t) return;
+    __weak typeof(self) ws = self;
+    [MVEditorController presentInOwnWindowWithText:t.text ?: @"" onSave:^(NSString *nt) {
+        if (!nt || [nt isEqualToString:t.text]) return;
+        [[MVStore shared] updateItem:t text:nt];
+        [ws.tableView reloadData];
+        [MVToast showMessage:@"✏️ Đã lưu nội dung"];
+    } onCancel:nil];
+}
+
+- (void)_rowSave:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *t = L[@"text"], *img = L[@"img"];
+    MVItem *photo = img ?: (t.imageCount ? t : nil);
+    if (!photo) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [[MVStore shared] savePhotosOfItems:@[ photo ] indexes:@[ NSNull.null ]];
+}
+
+- (void)_rowDel:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    if (!L) return;
+    MVItem *t = L[@"text"], *img = L[@"img"];
+    NSString *name = t ? [MVFBListingPickController _fullFirstLine:t] : @"căn chỉ có ảnh";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá căn này?"
+        message:[NSString stringWithFormat:@"%@\n\nChữ và ảnh của căn sẽ vào Thùng rác (giữ 7 ngày, lấy lại được).", name] preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+        NSMutableArray *del = [NSMutableArray array];
+        if (t) [del addObject:t];
+        if (img && img != t) [del addObject:img];
+        [[MVStore shared] deleteItems:del];
+        __strong typeof(ws) s = ws; if (!s) return;
+        NSMutableArray *ls = [s.listings mutableCopy]; [ls removeObject:L]; s.listings = ls;
+        NSMutableArray *al = [s.all mutableCopy]; [al removeObject:L]; s.all = al;
+        if (gSendMode) { NSUInteger k = MVFBSendIndex(L); if (k != NSNotFound) [gSendSel removeObjectAtIndex:k]; [s _sendButton]; }
+        if (gBatchPick) { NSUInteger k = MVFBBatchIndex(L); if (k != NSNotFound) [gBatchSel removeObjectAtIndex:k]; [s _batchButton]; }
+        [s.tableView reloadData];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {

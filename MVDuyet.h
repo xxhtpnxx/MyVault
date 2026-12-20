@@ -11,6 +11,8 @@
 + (NSUInteger)expiringSoonCount;                           // đang dùng, còn ≤ 30 ngày hoặc đã hết hạn
 + (void)setBank:(id)raw;                                   // tài khoản nhận tiền (VietQR): {bin, bank, acc, name}
 + (NSDictionary *)bank;
++ (void)sbDailyCheck;
++ (void)setNotifOK:(BOOL)ok;                                      // SpringBoard (mỗi giờ): app chưa được phép thông báo thì báo bằng toast + số trên icon
 + (void)refreshReminders;                                  // chỉ trong app Phê duyệt: đặt lại thông báo nhắc hạn + số trên icon
 @end
 

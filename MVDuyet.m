@@ -272,13 +272,64 @@ static NSDictionary *gDBank;
 
 // Thông báo nhắc hạn: 30 / 15 / 7 / 3 / 1 ngày trước, ngày hết hạn và 1 ngày sau, lúc 9 giờ sáng.
 // Mỗi thông báo mang số đỏ trên icon = số người sắp hết / hết hạn vào ngày đó.
+// Chỉ hỏi quyền khi iOS chưa ghi nhận (và chỉ hỏi 1 lần): đã cho phép thì đặt lịch luôn, không hỏi lại.
 + (void)refreshReminders {
     if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:kMVDuyetAppID]) return;
     UNUserNotificationCenter *c = UNUserNotificationCenter.currentNotificationCenter;
-    [c requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge
-                     completionHandler:^(BOOL ok, NSError *e) {
-        dispatch_async(dispatch_get_main_queue(), ^{ if (ok) [self _schedule]; });
+    [c getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *st) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UNAuthorizationStatus s = st.authorizationStatus;
+            BOOL ok = s == UNAuthorizationStatusAuthorized || s == UNAuthorizationStatusProvisional;
+            [self _setNotifOK:ok];
+            if (ok) { [self _schedule]; return; }
+            if (s == UNAuthorizationStatusDenied) return;
+            NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+            if ([ud boolForKey:@"duyetNotifAsked"]) return;   // đã hỏi rồi: không hỏi lại mỗi lần mở
+            [ud setBool:YES forKey:@"duyetNotifAsked"];
+            [c requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge
+                             completionHandler:^(BOOL granted, NSError *e) {
+                dispatch_async(dispatch_get_main_queue(), ^{ [self _setNotifOK:granted]; if (granted) [self _schedule]; });
+            }];
+        });
     }];
+}
+// báo cho SpringBoard biết app có gửi được thông báo không (không được thì SB báo thay)
++ (void)_setNotifOK:(BOOL)ok {
+    static int last = -1;
+    if (last == ok) return;
+    last = ok;
+    [[MVStore shared] setSharedPref:@"duyetNotifOK" value:@(ok)];
+}
+
+// SpringBoard: mỗi giờ. Đặt số đỏ trên icon app Phê duyệt; nếu app không gửi được thông báo
+// thì từ 8 giờ sáng hiện 1 toast/ngày khi có người tới mốc 30 / 15 / 7 / 3 / 1 / 0 ngày hoặc vừa hết hạn.
+static BOOL gDNotifOK;
++ (void)setNotifOK:(BOOL)ok { gDNotifOK = ok; }
++ (void)sbDailyCheck {
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSUInteger n = [self expiringSoonCount];
+        Class ac = NSClassFromString(@"SBApplicationController");
+        id ctl = [ac respondsToSelector:@selector(sharedInstance)] ? [ac performSelector:@selector(sharedInstance)] : nil;
+        id app = [ctl respondsToSelector:@selector(applicationWithBundleIdentifier:)] ? [ctl performSelector:@selector(applicationWithBundleIdentifier:) withObject:kMVDuyetAppID] : nil;
+        if (!gDNotifOK && [app respondsToSelector:@selector(setBadgeValue:)]) [app performSelector:@selector(setBadgeValue:) withObject:n ? @(n) : nil];
+        if (gDNotifOK) return;
+        NSCalendar *cal = NSCalendar.currentCalendar;
+        if ([cal component:NSCalendarUnitHour fromDate:[NSDate date]] < 8) return;
+        NSString *today = [DFmt(@"yyyy-MM-dd") stringFromDate:[NSDate date]];
+        NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+        if ([[ud stringForKey:@"duyetToastDay"] isEqualToString:today]) return;
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSDictionary *m in [self book]) {
+            if (DStatus(m)) continue;
+            NSInteger l = DDaysLeft(m);
+            if (l == 30 || l == 15 || l == 7 || l == 3 || l == 1 || l == 0 || l == -1)
+                [names addObject:[NSString stringWithFormat:@"%@ (%@)", m[@"name"], DLeftText(m)]];
+        }
+        if (!names.count) return;
+        [ud setObject:today forKey:@"duyetToastDay"];
+        [MVToast showMessage:[NSString stringWithFormat:@"📣 Hạn duyệt bài: %@", [names componentsJoinedByString:@", "]]];
+    });
 }
 + (void)_schedule {
     UNUserNotificationCenter *c = UNUserNotificationCenter.currentNotificationCenter;

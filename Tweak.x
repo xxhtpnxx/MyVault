@@ -137,7 +137,7 @@ static void MVLoadPrefs(void) {
     [MVKho setOwners:MVPref(@"khoOwners", @[])];
     [MVAutoSort setFolderKeywords:MVPref(@"folderKeywords", @{})];
     [MVStore setVaryPhotos:[MVPref(@"wmVary", @YES) boolValue]];
-    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [MVKhach setBook:MVPref(@"khachBook", @[])]; [MVDuyet setBook:MVPref(@"duyetBook", @[])]; [MVDuyet setBank:MVPref(@"duyetBank", @{})]; }
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [MVKhach setBook:MVPref(@"khachBook", @[])]; [MVDuyet setBook:MVPref(@"duyetBook", @[])]; [MVDuyet setBank:MVPref(@"duyetBank", @{})]; [MVDuyet setNotifOK:[MVPref(@"duyetNotifOK", @NO) boolValue]]; }
     [MVAutoSort setAutoEnabled:[MVPref(@"autoSort", @NO) boolValue] threshold:[MVPref(@"autoSortMin", @85) integerValue]];
     [MVToast setEnabled:[MVPref(@"toastOn", @YES) boolValue] copy:[MVPref(@"toastCopy", @YES) boolValue]
                   paste:[MVPref(@"toastPaste", @YES) boolValue] haptic:[MVPref(@"toastHaptic", @YES) boolValue]];
@@ -1240,7 +1240,8 @@ static void MVEnsureKhachWebClip(void) {
         };
         MVLoadPrefs();
         // trial may run out while SpringBoard keeps running
-        [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); }];
+        [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); [MVDuyet sbDailyCheck]; }];
+        [MVDuyet sbDailyCheck];
         MVEnsureKhachWebClip();   // icon màn hình chính cho Sổ khách
         MVEnsureDuyetWebClip();   // icon màn hình chính cho Phê duyệt bài
     });

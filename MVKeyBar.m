@@ -749,6 +749,31 @@ static BOOL MVKBSystemKeyboard(UIResponder *r) {
         }
         return;
     }
+    // chiều cao thật của khối phím (đo lúc chưa bị dời): bàn phím chưa cao thêm đủ cho thanh (vd app Tin nhắn có
+    // dải ứng dụng iMessage) thì không dời phím (sẽ che nhau) mà quay về kiểu thanh phụ nằm trên bàn phím
+    CGFloat nat = 0;
+    for (UIView *v in impl.subviews) {
+        if (v == gBar || ![NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) continue;
+        if (v.frame.origin.y < 0.5 && v.frame.size.height > 100) objc_setAssociatedObject(v, "mvNatH", @(v.frame.size.height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        nat = MAX(nat, [objc_getAssociatedObject(v, "mvNatH") doubleValue]);
+    }
+    if (nat > 0 && impl.bounds.size.height - bh < nat - 2) {
+        static CFAbsoluteTime logged;
+        if (CFAbsoluteTimeGetCurrent() - logged > 5) {
+            logged = CFAbsoluteTimeGetCurrent();
+            [MVStore log:@"thanh nút trong bàn phím: thiếu chỗ (bàn phím %.0f, phím %.0f, thanh %.0f) ở %@", impl.bounds.size.height, nat, bh, NSBundle.mainBundle.bundleIdentifier];
+        }
+        if (CFAbsoluteTimeGetCurrent() - gInsideSince > 0.6 && !gInsideFailed) {
+            gInsideFailed = YES; gInsideNow = NO;
+            for (UIView *v in impl.subviews) if (v != gBar && [NSStringFromClass(v.class) containsString:@"KeyboardLayout"] && v.frame.origin.y > 0.5) {
+                CGRect f = v.frame; f.origin.y = 0; f.size.height = nat; v.frame = f;   // trả phím về chỗ cũ
+            }
+            if (gBar.superview == impl) [gBar removeFromSuperview];
+            UIResponder *r = [self _responder];
+            if ([r respondsToSelector:@selector(reloadInputViews)]) [r reloadInputViews];
+        }
+        return;
+    }
     for (UIView *v in impl.subviews) {
         if (v == gBar || ![NSStringFromClass(v.class) containsString:@"KeyboardLayout"]) continue;
         CGRect f = v.frame;

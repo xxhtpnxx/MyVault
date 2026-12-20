@@ -182,10 +182,9 @@ static NSString *CLNorm(NSString *s) {
         NSMutableArray<MVFolder *> *kids = [NSMutableArray array];
         for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:group.uid]) [kids addObject:c];
         NSUInteger cur = [kids indexOfObjectPassingTest:^BOOL(MVFolder *c, NSUInteger i, BOOL *st) { return [c.uid isEqualToString:f.uid]; }];
-        if (cur != NSNotFound && cur > 0) { MVFolder *x = kids[cur]; [kids removeObjectAtIndex:cur]; [kids insertObject:x atIndex:0]; }   // đang mở: ô đầu
-        if (kids.count) {
+        if (kids.count) {   // giữ nguyên thứ tự: ô đang mở chỉ đổi màu xanh, không nhảy lên đầu
             const NSUInteger cols = 4, maxRows = 3;
-            BOOL clip = !gCLChipsAll && kids.count > cols * maxRows;
+            BOOL clip = !gCLChipsAll && kids.count > cols * maxRows && !(cur != NSNotFound && cur >= cols * maxRows - 1);   // ô đang mở nằm sau +N: hiện hết
             NSUInteger shown = clip ? cols * maxRows - 1 : kids.count, cells = shown + (clip ? 1 : 0);
             CGFloat gx = 10, gap = 4, ch = 22, cwid = floor((W - 2 * gx - (cols - 1) * gap) / cols);
             NSUInteger rows = (cells + cols - 1) / cols;

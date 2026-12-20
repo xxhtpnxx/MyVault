@@ -232,6 +232,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_autoGomKho;
 - (void)_showStats;
 - (void)_showKhach;
+- (void)_showDuyet;
 - (void)_showAutoSort;
 - (void)_showPairReport;
 - (void)_goToFolder:(MVFolder *)f uid:(NSString *)uid;

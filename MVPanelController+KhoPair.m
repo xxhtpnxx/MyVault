@@ -1,5 +1,6 @@
 // Kho hàng, ghép cặp tin chữ + ảnh, gom kho, thống kê / sổ khách
 #import "MVPanelController+Private.h"
+#import "MVDuyet.h"
 
 // Chọn những thư mục được ghép cặp tự động
 @interface MVPairFolderPicker : UITableViewController
@@ -420,6 +421,10 @@ static BOOL MVLooksLikeKho(NSString *text) {
 
 - (void)_showKhach {
     [self.navigationController pushViewController:[MVKhachController new] animated:YES];
+}
+
+- (void)_showDuyet {
+    [self.navigationController pushViewController:[MVDuyetController new] animated:YES];
 }
 
 - (void)_showAutoSort {

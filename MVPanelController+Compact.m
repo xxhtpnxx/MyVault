@@ -305,6 +305,7 @@ static BOOL gQuickEdit = NO;
     return @[
         @{ @"k": @"kho",    @"i": @"shippingbox.fill",        @"t": @"Kho",        @"c": @0xEF9F27 },
         @{ @"k": @"khach",  @"i": @"person.2.fill",           @"t": @"Sổ khách",   @"c": @0x5DCAA5 },
+        @{ @"k": @"duyet",  @"i": @"checkmark.seal.fill",     @"t": @"Phê duyệt",  @"c": @0x30D158 },
         @{ @"k": @"stats",  @"i": @"chart.bar.fill",          @"t": @"Thống kê",   @"c": @0xAFA9EC },
         @{ @"k": @"enh",    @"i": @"wand.and.stars",          @"t": @"Làm sáng YT", @"c": @0x5DCAA5 },
         @{ @"k": @"gom",    @"i": @"sparkles",                @"t": @"Gom Kho HH", @"c": @0xEF9F27 },
@@ -443,6 +444,7 @@ static BOOL gQuickEdit = NO;
         return;
     }
     if ([key isEqualToString:@"khach"])  { [self _showKhach]; return; }
+    if ([key isEqualToString:@"duyet"])  { [self _showDuyet]; return; }
     if ([key isEqualToString:@"stats"])  { [self _showStats]; return; }
     if ([key isEqualToString:@"gom"])    { [self _autoGomKho]; return; }
     if ([key isEqualToString:@"enh"])    { [MVPhotoEnhance presentAllFavoritesFrom:self]; return; }

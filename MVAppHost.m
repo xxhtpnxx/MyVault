@@ -9,6 +9,7 @@
 #import "MVItemCell.h"
 #import "MVAutoSort.h"
 #import "MVKhach.h"
+#import "MVDuyet.h"
 #import "MVCardContainer.h"
 #import <notify.h>
 #import <dlfcn.h>
@@ -191,6 +192,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     if (s[@"khoOwners"]) [MVKho setOwners:s[@"khoOwners"]];
     if (s[@"folderKeywords"]) [MVAutoSort setFolderKeywords:s[@"folderKeywords"]];
     if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"khachBook"]) [MVKhach setBook:s[@"allPrefs"][@"khachBook"]];
+    if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"duyetBook"]) [MVDuyet setBook:s[@"allPrefs"][@"duyetBook"]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];

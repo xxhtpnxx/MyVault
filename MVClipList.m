@@ -14,7 +14,8 @@
 
 static UIView *gCLOverlay;
 static __weak UIView *gCLAnchor;
-static BOOL gCLBrowse;   // bảng chọn thư mục: YES = chọn để xem (▾ ở tên thư mục), NO = gán cho nút 📁
+static BOOL gCLBrowse;
+static BOOL gCLChipsAll;   // ô thư mục con: đã bấm +N ▾ (hiện hết)   // bảng chọn thư mục: YES = chọn để xem (▾ ở tên thư mục), NO = gán cho nút 📁
 
 static UIColor *CLHex(uint32_t h, CGFloat a) {
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:a];
@@ -132,6 +133,13 @@ static NSString *CLNorm(NSString *s) {
     [self _listFolder:f from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:g];
 }
 
++ (void)_chipsAll:(UIButton *)b {
+    gCLChipsAll = YES;
+    MVFolder *f = [self _folder:b.accessibilityIdentifier];
+    MVFolder *g = [self _folder:f.parentID];
+    if (f && g) [self _listFolder:f from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:g];
+}
+
 + (void)_openFull {
     void (^b)(void) = gCLOpenFull;
     [self dismiss];
@@ -147,13 +155,14 @@ static NSString *CLNorm(NSString *s) {
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     // nút trên đầu: ‹ Thư mục (đổi thư mục)
     UIButton *chg = [self _pill:group ? @"Mở bảng đầy đủ" : (picking ? @"‹ Quay lại" : @"Đổi 📁") color:0x0A84FF];
-    chg.frame = CGRectMake(W - 50 - (group ? 118 : 86), 9, group ? 112 : 80, 26);
+    chg.layer.cornerRadius = 5;
+    chg.frame = CGRectMake(W - 50 - (group ? 132 : 92), 7, group ? 126 : 86, 30);
     objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
     [chg addTarget:self action:group ? @selector(_openFull) : @selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:chg];
     UILabel *hl = (UILabel *)card.subviews[0];
     if ([hl isKindOfClass:UILabel.class]) {   // tên thư mục + ▾: chạm để chọn thư mục khác
-        CGFloat hw = W - (group ? 192 : 160);
+        CGFloat hw = W - (group ? 206 : 166);
         hl.hidden = YES;
         UIButton *tb = [UIButton buttonWithType:UIButtonTypeCustom];
         tb.frame = CGRectMake(10, 4, hw, 36);
@@ -169,36 +178,68 @@ static NSString *CLNorm(NSString *s) {
         [card addSubview:tb];
     }
     CGFloat top = 45;
-    if (group) {   // hàng chip: đổi nhanh sang thư mục con khác cùng nhóm
-        UIScrollView *chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50, W, 32)];
-        chips.showsHorizontalScrollIndicator = NO;
-        CGFloat cx = 10, onX = 0;
-        for (MVFolder *c in [self _store].folders) {
-            if (![c.parentID isEqualToString:group.uid]) continue;
-            BOOL on = [c.uid isEqualToString:f.uid];
-            UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-            NSString *nm = c.name;
-            NSString *gp = [group.name stringByAppendingString:@" - "];
-            for (NSString *pre in @[ @"NC - ", @"CC - ", gp ]) if ([nm hasPrefix:pre] && nm.length > pre.length) { nm = [nm substringFromIndex:pre.length]; break; }
-            [b setTitle:[(on ? @"✓ " : @"") stringByAppendingString:nm] forState:UIControlStateNormal];
-            [b setTitleColor:on ? CLHex(0x7CF2B0, 1) : UIColor.whiteColor forState:UIControlStateNormal];
-            b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-            b.backgroundColor = on ? CLHex(0x13261b, 1) : CLHex(0x2c2c32, 1);
-            b.layer.cornerRadius = 15; b.layer.borderWidth = on ? 1 : 0; b.layer.borderColor = CLHex(0x2f6b47, 1).CGColor;
-            b.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 12);
-            [b sizeToFit];
-            b.frame = CGRectMake(cx, 0, b.bounds.size.width, 30);
-            b.accessibilityIdentifier = c.uid;
-            [b addTarget:self action:@selector(_groupChip:) forControlEvents:UIControlEventTouchUpInside];
-            [chips addSubview:b];
-            if (on) onX = cx;
-            cx += b.bounds.size.width + 8;
+    if (group) {   // ô thư mục con: lưới 4 cột, ô bằng nhau, tên + số tin cùng dòng, tối đa 3 hàng (+N ▾ để mở hết)
+        NSMutableArray<MVFolder *> *kids = [NSMutableArray array];
+        for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:group.uid]) [kids addObject:c];
+        NSUInteger cur = [kids indexOfObjectPassingTest:^BOOL(MVFolder *c, NSUInteger i, BOOL *st) { return [c.uid isEqualToString:f.uid]; }];
+        if (cur != NSNotFound && cur > 0) { MVFolder *x = kids[cur]; [kids removeObjectAtIndex:cur]; [kids insertObject:x atIndex:0]; }   // đang mở: ô đầu
+        if (kids.count) {
+            const NSUInteger cols = 4, maxRows = 3;
+            BOOL clip = !gCLChipsAll && kids.count > cols * maxRows;
+            NSUInteger shown = clip ? cols * maxRows - 1 : kids.count, cells = shown + (clip ? 1 : 0);
+            CGFloat gx = 10, gap = 4, ch = 22, cwid = floor((W - 2 * gx - (cols - 1) * gap) / cols);
+            NSUInteger rows = (cells + cols - 1) / cols;
+            UIView *grid = [[UIView alloc] initWithFrame:CGRectMake(0, 50, W, rows * ch + (rows - 1) * gap)];
+            for (NSUInteger k = 0; k < cells; k++) {
+                CGRect fr = CGRectMake(gx + (k % cols) * (cwid + gap), (k / cols) * (ch + gap), cwid, ch);
+                UIButton *bt = [UIButton buttonWithType:UIButtonTypeCustom];
+                bt.frame = fr;
+                bt.layer.cornerRadius = 4; bt.layer.borderWidth = 1;
+                bt.titleLabel.adjustsFontSizeToFitWidth = YES; bt.titleLabel.minimumScaleFactor = 0.68;
+                bt.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+                bt.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 4);
+                if (k == shown) {   // +N ▾
+                    [bt setTitle:[NSString stringWithFormat:@"+%lu ▾", (unsigned long)(kids.count - shown)] forState:UIControlStateNormal];
+                    [bt setTitleColor:CLHex(0x4aa3ff, 1) forState:UIControlStateNormal];
+                    bt.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+                    bt.backgroundColor = CLHex(0x1c2a3d, 1); bt.layer.borderColor = CLHex(0x264a75, 1).CGColor;
+                    bt.accessibilityIdentifier = f.uid;
+                    [bt addTarget:self action:@selector(_chipsAll:) forControlEvents:UIControlEventTouchUpInside];
+                    [grid addSubview:bt];
+                    continue;
+                }
+                MVFolder *c = kids[k];
+                BOOL on = [c.uid isEqualToString:f.uid];
+                NSString *nm = c.name;
+                NSString *gp = [group.name stringByAppendingString:@" - "];
+                for (NSString *pre in @[ @"NC - ", @"CC - ", @"NC ", @"CC ", gp ]) if ([nm hasPrefix:pre] && nm.length > pre.length) { nm = [nm substringFromIndex:pre.length]; break; }
+                NSUInteger cnt = [self _itemsInFolder:c].count;
+                UIColor *tc = on ? CLHex(0x7CF2B0, 1) : UIColor.whiteColor;
+                NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:[(on ? @"✓ " : @"") stringByAppendingString:nm]
+                    attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: tc }];
+                [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" %lu", (unsigned long)cnt]
+                    attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11], NSForegroundColorAttributeName: on ? CLHex(0x5fae84, 1) : CLHex(0x8e8e93, 1) }]];
+                [bt setAttributedTitle:t forState:UIControlStateNormal];
+                bt.backgroundColor = on ? CLHex(0x13261b, 1) : CLHex(0x2c2c32, 1);
+                bt.layer.borderColor = (on ? CLHex(0x2f6b47, 1) : CLHex(0x3a3a42, 1)).CGColor;
+                bt.accessibilityIdentifier = c.uid;
+                [bt addTarget:self action:@selector(_groupChip:) forControlEvents:UIControlEventTouchUpInside];
+                [grid addSubview:bt];
+            }
+            if (gCLChipsAll && rows > maxRows) {   // mở hết mà quá dài: cho cuộn trong tối đa ~6 hàng
+                UIScrollView *gs = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50, W, MIN(grid.bounds.size.height, 6 * (ch + gap) - gap))];
+                grid.frame = CGRectMake(0, 0, W, grid.bounds.size.height);
+                [gs addSubview:grid]; gs.contentSize = grid.bounds.size;
+                [card addSubview:gs];
+                top = CGRectGetMaxY(gs.frame) + 8;
+            } else {
+                [card addSubview:grid];
+                top = CGRectGetMaxY(grid.frame) + 8;
+            }
+            UIView *ln = [[UIView alloc] initWithFrame:CGRectMake(0, top - 1, W, 0.5)];
+            ln.backgroundColor = CLHex(0x2a2a2d, 1);
+            [card addSubview:ln];
         }
-        chips.contentSize = CGSizeMake(cx + 4, 30);
-        chips.contentOffset = CGPointMake(MAX(0, MIN(onX - 10, chips.contentSize.width - W)), 0);
-        [card addSubview:chips];
-        if (cx > 10) top = 86;
-        else [chips removeFromSuperview];
     }
     CGFloat bottomBtn = picking ? 58 : 0;
     UIScrollView *sc = [[UIScrollView alloc] initWithFrame:CGRectMake(0, top, W, H - top - bottomBtn)];
@@ -383,8 +424,8 @@ static NSString *CLNorm(NSString *s) {
         [b setTitle:d[0] forState:UIControlStateNormal];
         [b setTitleColor:CLHex((uint32_t)[d[1] unsignedIntValue], 1) forState:UIControlStateNormal];
         b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-        b.backgroundColor = CLHex(0x26262c, 1);
-        b.layer.cornerRadius = 10; b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x45454e, 1).CGColor;
+        b.backgroundColor = CLHex(0x4b4b55, 1);
+        b.layer.cornerRadius = 4; b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x62626c, 1).CGColor;
         b.contentEdgeInsets = UIEdgeInsetsMake(0, compact ? 8 : 10, 0, compact ? 8 : 10);
         [b sizeToFit];
         CGFloat bw = MAX(compact ? 34 : 64, b.bounds.size.width);
@@ -437,7 +478,7 @@ static NSString *CLNorm(NSString *s) {
             objc_setAssociatedObject(x, "armed", nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [x setTitle:old forState:UIControlStateNormal];
             [x setTitleColor:CLHex(0xff6b6b, 1) forState:UIControlStateNormal];
-            x.backgroundColor = CLHex(0x26262c, 1);
+            x.backgroundColor = CLHex(0x4b4b55, 1);
         });
         return;
     }
@@ -666,7 +707,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 }
 
 + (void)dismiss {
-    gCLBrowse = NO;
+    gCLBrowse = NO; gCLChipsAll = NO;
     UIView *o = gCLOverlay; gCLOverlay = nil;
     [UIView animateWithDuration:0.15 animations:^{ o.alpha = 0; } completion:^(BOOL d) { [o removeFromSuperview]; }];
 }

@@ -3,4 +3,6 @@
 UIC=/var/jb/usr/bin/uicache
 [ -x "$UIC" ] || UIC=$(command -v uicache)
 [ -n "$UIC" ] && "$UIC" -p /var/jb/Applications/HopDong.app >/dev/null 2>&1
+[ -n "$UIC" ] && "$UIC" -p /var/jb/Applications/SoKhach.app >/dev/null 2>&1
+[ -n "$UIC" ] && "$UIC" -p /var/jb/Applications/PheDuyet.app >/dev/null 2>&1
 exit 0

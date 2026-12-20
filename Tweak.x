@@ -980,6 +980,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
         } else if ([n isEqualToString:@kMVNotifyHDApp]) {               // app Hợp Đồng vừa mở: chép tin + cài đặt sang cho nó
             if ([MVSnapshot exportForBundleID:kMVHopDongAppID settings:MVPanelSettings()])
                 notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVHopDongAppID].UTF8String);
+        } else if ([n isEqualToString:@kMVNotifyDuyetApp]) {            // app Phê duyệt vừa mở: chép cài đặt (gồm duyetBook)
+            if ([MVSnapshot exportForBundleID:kMVDuyetAppID settings:MVPanelSettings()])
+                notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVDuyetAppID].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyKhachApp]) {            // app Sổ khách vừa mở: chép tin + cài đặt (gồm khachBook)
             if ([MVSnapshot exportForBundleID:kMVKhachAppID settings:MVPanelSettings()])
                 notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, kMVKhachAppID].UTF8String);
@@ -1158,8 +1161,8 @@ static void MVRemoveWebClip(NSString *ident) {
         [MVStore log:@"Đã gỡ icon màn hình chính (respring để mất)"];
     }
 }
-static void MVEnsureDuyetWebClip(void) {
-    if ([MVPref(@"duyetIcon", @YES) boolValue])
+static void MVEnsureDuyetWebClip(void) {   // đã thay bằng app "Phê duyệt" thật (duyetapp): gỡ web clip bản beta418
+    if (NO)
         MVEnsureWebClip(@"com.htpn.copyhtpn.duyet", @"Phê duyệt", @"copyhtpn://duyet", ^UIImage *{
             return MVWebClipIcon(@"checkmark.seal.fill", [UIColor colorWithRed:0.25 green:0.85 blue:0.45 alpha:1], [UIColor colorWithRed:0.05 green:0.6 blue:0.35 alpha:1]);
         });
@@ -2471,6 +2474,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyHDApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDuyetApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyKhachApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVaultList), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

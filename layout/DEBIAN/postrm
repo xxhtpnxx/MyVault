@@ -3,5 +3,7 @@ if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     UIC=/var/jb/usr/bin/uicache
     [ -x "$UIC" ] || UIC=$(command -v uicache)
     [ -n "$UIC" ] && "$UIC" -u /var/jb/Applications/HopDong.app >/dev/null 2>&1
+    [ -n "$UIC" ] && "$UIC" -u /var/jb/Applications/SoKhach.app >/dev/null 2>&1
+    [ -n "$UIC" ] && "$UIC" -u /var/jb/Applications/PheDuyet.app >/dev/null 2>&1
 fi
 exit 0

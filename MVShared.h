@@ -22,6 +22,8 @@
 #define kMVNotifyRefreshedPrefix "com.htpn.copyhtpn/refreshed" // + "/<bundle id>": fresh snapshot written (SpringBoard -> app)
 #define kMVHopDongAppID     @"com.htpn.hopdong"           // app "Hợp Đồng" riêng ngoài màn hình chính
 #define kMVKhachAppID       @"com.htpn.copyhtpn.khach"    // app "Sổ khách" riêng ngoài màn hình chính
+#define kMVDuyetAppID       @"com.htpn.copyhtpn.duyet"    // app "Phê duyệt" riêng ngoài màn hình chính
+#define kMVNotifyDuyetApp   "com.htpn.copyhtpn/duyet-app" // app Phê duyệt mở: SpringBoard chép dữ liệu sang
 #define kMVNotifyKhachApp   "com.htpn.copyhtpn/khach-app" // app Sổ khách mở: SpringBoard chép dữ liệu sang
 #define kMVNotifyHDApp      "com.htpn.copyhtpn/hdapp"     // app Hợp Đồng mở: SpringBoard chép dữ liệu sang
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN

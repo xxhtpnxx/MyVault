@@ -1085,6 +1085,9 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
                 notify_post([NSString stringWithFormat:@"%s/%@", kMVNotifyRefreshedPrefix, bid].UTF8String);
         } else if ([n isEqualToString:@kMVNotifyCmd]) {
             [MVSnapshot processCommands];
+        } else if ([n isEqualToString:@kMVNotifyOpenDuyetSB]) {   // icon màn hình chính: mở bảng + Phê duyệt bài
+            [MVPanelController requestOpenDuyet];
+            [[MVBubbleWindow shared] showPanelPasting:NO];
         } else if ([n isEqualToString:@kMVNotifyOpenKhachSB]) {   // icon màn hình chính: mở bảng + Sổ khách
             [MVPanelController requestOpenKhach];
             [[MVBubbleWindow shared] showPanelPasting:NO];
@@ -1103,7 +1106,10 @@ static BOOL MVSBHandleScheme(NSURL *url) {
     if (![url.scheme.lowercaseString isEqualToString:@"copyhtpn"]) return NO;
     NSString *host = (url.host ?: [url.resourceSpecifier stringByReplacingOccurrencesOfString:@"//" withString:@""]).lowercaseString;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if ([host hasPrefix:@"khach"] || [host hasPrefix:@"sokhach"]) {
+        if ([host hasPrefix:@"duyet"] || [host hasPrefix:@"pheduyet"]) {
+            [MVPanelController requestOpenDuyet];
+            [[MVBubbleWindow shared] showPanelPasting:NO];
+        } else if ([host hasPrefix:@"khach"] || [host hasPrefix:@"sokhach"]) {
             [MVPanelController requestOpenKhach];
             [[MVBubbleWindow shared] showPanelPasting:NO];
         } else {
@@ -1113,6 +1119,51 @@ static BOOL MVSBHandleScheme(NSURL *url) {
         }
     });
     return YES;
+}
+
+// Vẽ icon (nền màu bo góc + hình SF), kích thước 180
+static UIImage *MVWebClipIcon(NSString *sf, UIColor *top, UIColor *bottom) {
+    CGFloat d = 180;
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(d, d)];
+    return [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextRef c = ctx.CGContext;
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGGradientRef g = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)@[ (id)top.CGColor, (id)bottom.CGColor ], NULL);
+        CGContextDrawLinearGradient(c, g, CGPointZero, CGPointMake(0, d), 0);
+        CGGradientRelease(g); CGColorSpaceRelease(cs);
+        UIImage *img = [UIImage systemImageNamed:sf withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:100 weight:UIImageSymbolWeightSemibold]];
+        if (img) {
+            img = [img imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+            CGFloat gw = d * 0.56, gh = gw * img.size.height / MAX(img.size.width, 1);
+            [img drawInRect:CGRectMake((d - gw) / 2, (d - gh) / 2, gw, gh)];
+        }
+    }];
+}
+static void MVEnsureWebClip(NSString *ident, NSString *title, NSString *url, UIImage *(^icon)(void)) {
+    NSString *dir = [NSString stringWithFormat:@"/var/mobile/Library/WebClips/%@.webclip", ident];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *plist = [dir stringByAppendingPathComponent:@"Info.plist"];
+    NSString *png = [dir stringByAppendingPathComponent:@"icon.png"];
+    BOOL had = [fm fileExistsAtPath:plist];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [@{ @"Title": title, @"URL": url, @"IconIsScreenShotBased": @NO, @"IconIsPrecomposed": @YES, @"RemovalDisallowed": @NO, @"FullScreen": @NO }
+        writeToFile:plist atomically:YES];
+    if (![fm fileExistsAtPath:png]) [UIImagePNGRepresentation(icon()) writeToFile:png atomically:YES];
+    if (!had) [MVStore log:[NSString stringWithFormat:@"Đã tạo icon màn hình chính %@ (respring để hiện)", title]];
+}
+static void MVRemoveWebClip(NSString *ident) {
+    NSString *dir = [NSString stringWithFormat:@"/var/mobile/Library/WebClips/%@.webclip", ident];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:dir]) {
+        [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        [MVStore log:@"Đã gỡ icon màn hình chính (respring để mất)"];
+    }
+}
+static void MVEnsureDuyetWebClip(void) {
+    if ([MVPref(@"duyetIcon", @YES) boolValue])
+        MVEnsureWebClip(@"com.htpn.copyhtpn.duyet", @"Phê duyệt", @"copyhtpn://duyet", ^UIImage *{
+            return MVWebClipIcon(@"checkmark.seal.fill", [UIColor colorWithRed:0.25 green:0.85 blue:0.45 alpha:1], [UIColor colorWithRed:0.05 green:0.6 blue:0.35 alpha:1]);
+        });
+    else MVRemoveWebClip(@"com.htpn.copyhtpn.duyet");
 }
 
 // Vẽ icon (nền xanh bo góc + hình 2 người), kích thước 180
@@ -1188,6 +1239,7 @@ static void MVEnsureKhachWebClip(void) {
         // trial may run out while SpringBoard keeps running
         [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); }];
         MVEnsureKhachWebClip();   // icon màn hình chính cho Sổ khách
+        MVEnsureDuyetWebClip();   // icon màn hình chính cho Phê duyệt bài
     });
 }
 
@@ -1223,8 +1275,9 @@ static id MVCallID(id obj, NSString *sel) {
     return ((id (*)(id, SEL))objc_msgSend)(obj, s);
 }
 // Gom mọi chuỗi có thể nhận ra web clip của mình (URL web clip + các mã định danh) rồi dò "copyhtpn"
-static BOOL MVIconIsOurs(id icon) {
-    if (!icon) return NO;
+// Trả về URL cần mở (copyhtpn://duyet hoặc copyhtpn://khach), nil nếu không phải icon của mình
+static NSString *MVIconTarget(id icon) {
+    if (!icon) return nil;
     NSMutableArray<NSString *> *cands = [NSMutableArray array];
     for (NSString *wsel in @[ @"webClip", @"_webClip", @"leafWebClip" ]) {
         id wc = MVCallID(icon, wsel);
@@ -1241,14 +1294,18 @@ static BOOL MVIconIsOurs(id icon) {
         id v = MVCallID(icon, sel);
         if ([v isKindOfClass:NSString.class]) [cands addObject:v];
     }
-    for (NSString *c in cands)
-        if ([c.lowercaseString containsString:@"copyhtpn"]) return YES;
-    return NO;
+    BOOL ours = NO, duyet = NO;
+    for (NSString *c in cands) {
+        NSString *l = c.lowercaseString;
+        if ([l containsString:@"copyhtpn"]) { ours = YES; if ([l containsString:@"duyet"]) duyet = YES; }
+    }
+    if ([cands containsObject:@"Phê duyệt"] && ours) duyet = YES;
+    return ours ? (duyet ? @"copyhtpn://duyet" : @"copyhtpn://khach") : nil;
 }
 static BOOL MVHandleIconTap(id iconOrView) {
     id icon = MVCallID(iconOrView, @"icon") ?: iconOrView;   // SBIconController truyền iconView; SBIcon là chính nó
-    if (MVIconIsOurs(icon)) return MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]);
-    return NO;
+    NSString *t = MVIconTarget(icon);
+    return t ? MVSBHandleScheme([NSURL URLWithString:t]) : NO;
 }
 %hook SBIconController
 - (void)iconTapped:(id)iconView { if (MVHandleIconTap(iconView)) return; %orig; }
@@ -1259,11 +1316,13 @@ static BOOL MVHandleIconTap(id iconOrView) {
 // Tầng gốc: mọi icon khi được kích hoạt đều qua SBIcon launch — chắc ăn nhất
 %hook SBIcon
 - (void)launchFromLocation:(NSInteger)loc context:(id)ctx {
-    if (MVIconIsOurs(self)) { MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]); return; }
+    NSString *t = MVIconTarget(self);
+    if (t) { MVSBHandleScheme([NSURL URLWithString:t]); return; }
     %orig;
 }
 - (void)launchFromLocation:(NSInteger)loc {
-    if (MVIconIsOurs(self)) { MVSBHandleScheme([NSURL URLWithString:@"copyhtpn://khach"]); return; }
+    NSString *t = MVIconTarget(self);
+    if (t) { MVSBHandleScheme([NSURL URLWithString:t]); return; }
     %orig;
 }
 %end
@@ -1549,6 +1608,12 @@ static BOOL MVHandleOpenCommand(NSString *s) {
     NSRange sl = [cmd rangeOfString:@"/"];
     if (sl.location != NSNotFound) { head = [cmd substringToIndex:sl.location]; folder = [cmd substringFromIndex:sl.location + 1]; }
     head = head.lowercaseString;
+    if ([head isEqualToString:@"duyet"] || [head isEqualToString:@"pheduyet"]) {   // copyhtpn://duyet (icon màn hình chính)
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"])
+            dispatch_async(dispatch_get_main_queue(), ^{ [MVPanelController requestOpenDuyet]; [[MVBubbleWindow shared] showPanelPasting:NO]; });
+        else notify_post(kMVNotifyOpenDuyetSB);
+        return YES;
+    }
     if ([head isEqualToString:@"khach"] || [head isEqualToString:@"sokhach"]) {   // copyhtpn://khach (icon màn hình chính)
         NSString *bid = NSBundle.mainBundle.bundleIdentifier;
         if ([bid isEqualToString:@"com.apple.springboard"]) {   // chính SpringBoard: mở bảng tại chỗ
@@ -2401,6 +2466,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenInApp), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCmd),    NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenKhachSB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyOpenDuyetSB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyBackup),  NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyRestore), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyCopyVault), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

@@ -134,93 +134,230 @@ static NSMutableArray<NSMutableDictionary *> *DBook(void) { return [MVDuyet book
         _months = 1;
         for (NSInteger k = 1; k <= 12; k++) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-            [b setTitle:[NSString stringWithFormat:@"%ld", (long)k] forState:UIControlStateNormal];
-            b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-            b.layer.cornerRadius = 6; b.tag = k;
+            b.titleLabel.numberOfLines = 2; b.titleLabel.textAlignment = NSTextAlignmentCenter;
+            b.layer.cornerRadius = 10; b.tag = k;
             [b addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
             [self addSubview:b]; [_b addObject:b];
         }
+        [self.heightAnchor constraintEqualToConstant:44 * 2 + 8].active = YES;
         [self _paint];
     }
     return self;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat gap = 6, w = (self.bounds.size.width - 5 * gap) / 6, h = 38;
+    CGFloat gap = 8, w = (self.bounds.size.width - 5 * gap) / 6, h = 44;
     for (UIButton *b in _b) { NSInteger k = b.tag - 1; b.frame = CGRectMake((k % 6) * (w + gap), (k / 6) * (h + gap), w, h); }
 }
-- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 38 * 2 + 6); }
 - (void)setMonths:(NSInteger)m { _months = MAX(1, MIN(12, m)); [self _paint]; }
 - (void)_tap:(UIButton *)b { self.months = b.tag; [[UISelectionFeedbackGenerator new] selectionChanged]; if (self.onChange) self.onChange(self.months); }
 - (void)_paint {
     for (UIButton *b in _b) {
         BOOL on = b.tag == _months;
-        b.backgroundColor = on ? UIColor.systemBlueColor : UIColor.tertiarySystemFillColor;
-        [b setTitleColor:on ? UIColor.whiteColor : UIColor.labelColor forState:UIControlStateNormal];
+        UIColor *fg = on ? UIColor.whiteColor : UIColor.labelColor, *sub = on ? [UIColor colorWithWhite:1 alpha:0.8] : UIColor.secondaryLabelColor;
+        NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:[NSString stringWithFormat:@"%ld\n", (long)b.tag]
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightBold], NSForegroundColorAttributeName: fg }];
+        [t appendAttributedString:[[NSAttributedString alloc] initWithString:@"tháng" attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:9 weight:UIFontWeightMedium], NSForegroundColorAttributeName: sub }]];
+        [b setAttributedTitle:t forState:UIControlStateNormal];
+        b.backgroundColor = on ? UIColor.systemGreenColor : UIColor.tertiarySystemFillColor;
+        b.layer.shadowColor = UIColor.systemGreenColor.CGColor; b.layer.shadowOpacity = on ? 0.35 : 0; b.layer.shadowRadius = 5; b.layer.shadowOffset = CGSizeMake(0, 2);
     }
 }
 @end
 
-// ---- Form chung: hàng nhập liệu ------------------------------------------
+// ---- Form chung: thẻ + hàng có icon --------------------------------------
 
+static UIView *DIconTile(NSString *sf, UIColor *c) {
+    UIView *t = [UIView new];
+    t.backgroundColor = c; t.layer.cornerRadius = 7;
+    UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:sf withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold]]];
+    iv.tintColor = UIColor.whiteColor; iv.contentMode = UIViewContentModeCenter;
+    iv.translatesAutoresizingMaskIntoConstraints = NO; t.translatesAutoresizingMaskIntoConstraints = NO;
+    [t addSubview:iv];
+    [NSLayoutConstraint activateConstraints:@[ [t.widthAnchor constraintEqualToConstant:30], [t.heightAnchor constraintEqualToConstant:30],
+        [iv.centerXAnchor constraintEqualToAnchor:t.centerXAnchor], [iv.centerYAnchor constraintEqualToAnchor:t.centerYAnchor] ]];
+    return t;
+}
+static UIStackView *DRow(NSArray<UIView *> *views) {
+    UIStackView *r = [[UIStackView alloc] initWithArrangedSubviews:views];
+    r.spacing = 12; r.alignment = UIStackViewAlignmentCenter;
+    r.layoutMarginsRelativeArrangement = YES; r.layoutMargins = UIEdgeInsetsMake(8, 14, 8, 14);
+    [r.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
+    return r;
+}
 static UITextField *DField(NSString *ph, NSString *val, UIKeyboardType kt) {
     UITextField *f = [UITextField new];
     f.placeholder = ph; f.text = val; f.keyboardType = kt;
-    f.borderStyle = UITextBorderStyleNone;
-    f.backgroundColor = UIColor.tertiarySystemFillColor;
-    f.layer.cornerRadius = 8;
-    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)]; f.leftViewMode = UITextFieldViewModeAlways;
+    f.font = [UIFont systemFontOfSize:16];
     f.clearButtonMode = UITextFieldViewModeWhileEditing;
-    [f.heightAnchor constraintEqualToConstant:42].active = YES;
+    [f setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     return f;
 }
-static UILabel *DCap(NSString *t) {
-    UILabel *l = [UILabel new]; l.text = t; l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; l.textColor = UIColor.secondaryLabelColor;
+static UILabel *DLabel(NSString *t, CGFloat size, UIFontWeight w, UIColor *c) {
+    UILabel *l = [UILabel new]; l.text = t; l.font = [UIFont systemFontOfSize:size weight:w]; l.textColor = c; l.numberOfLines = 0;
     return l;
 }
-static UIView *DDateRow(NSString *cap, UIDatePicker **out, NSDate *val) {
+static UIDatePicker *DPicker(NSDate *val) {
     UIDatePicker *p = [UIDatePicker new];
     p.datePickerMode = UIDatePickerModeDate;
     if (@available(iOS 14.0, *)) p.preferredDatePickerStyle = UIDatePickerStyleCompact;
     p.locale = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    p.tintColor = UIColor.systemGreenColor;
     p.date = val ?: [NSDate date];
-    UILabel *l = DCap(cap); l.font = [UIFont systemFontOfSize:15]; l.textColor = UIColor.labelColor;
-    UIStackView *s = [[UIStackView alloc] initWithArrangedSubviews:@[ l, p ]];
-    s.alignment = UIStackViewAlignmentCenter;
-    *out = p;
-    return s;
-}
-static UILabel *DPreview(void) {
-    UILabel *l = [UILabel new]; l.numberOfLines = 0; l.font = [UIFont systemFontOfSize:14];
-    l.backgroundColor = DHex(0x13261b, 1); l.textColor = DHex(0xcfeedd, 1);
-    l.layer.cornerRadius = 8; l.layer.borderWidth = 1; l.layer.borderColor = DHex(0x2f6b47, 1).CGColor; l.clipsToBounds = YES;
-    return l;
+    return p;
 }
 
 @interface MVDFormController : UIViewController
 @property (nonatomic, strong) UIStackView *stack;
+@property (nonatomic, strong) UITextField *amt;
+@property (nonatomic) BOOL amtTouched;
+@property (nonatomic, strong) UIStackView *summary;   // thẻ tóm tắt (xanh)
+- (UIStackView *)section:(NSString *)title;           // thẻ trắng bo góc dưới tiêu đề nhỏ; trả về chỗ thêm hàng
+- (void)addRow:(UIView *)row to:(UIStackView *)card;
+- (UITextField *)fieldIn:(UIStackView *)card icon:(NSString *)sf color:(UIColor *)c placeholder:(NSString *)ph value:(NSString *)v kb:(UIKeyboardType)kt;
+- (UIDatePicker *)dateIn:(UIStackView *)card icon:(NSString *)sf color:(UIColor *)c title:(NSString *)t value:(NSDate *)d;
+- (void)amountIn:(UIStackView *)card;                 // ô tiền + nút nhanh 100k…1tr
+- (void)addSummary;
+- (void)setSummaryRows:(NSArray<NSArray<NSString *> *> *)rows;   // [[nhãn, giá trị, nổi?]]
+- (void)addSaveButton:(NSString *)title;
+- (void)refresh;                                      // lớp con: tính lại tóm tắt
+- (void)save;
 @end
 @implementation MVDFormController
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Huỷ" style:UIBarButtonItemStylePlain target:self action:@selector(_cancel)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    self.navigationItem.rightBarButtonItem.tintColor = UIColor.systemGreenColor;
     UIScrollView *sc = [UIScrollView new];
     sc.translatesAutoresizingMaskIntoConstraints = NO;
     sc.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    sc.alwaysBounceVertical = YES;
     [self.view addSubview:sc];
     _stack = [UIStackView new];
-    _stack.axis = UILayoutConstraintAxisVertical; _stack.spacing = 10;
+    _stack.axis = UILayoutConstraintAxisVertical; _stack.spacing = 6;
     _stack.translatesAutoresizingMaskIntoConstraints = NO;
     [sc addSubview:_stack];
     [NSLayoutConstraint activateConstraints:@[
         [sc.topAnchor constraintEqualToAnchor:self.view.topAnchor], [sc.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [sc.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [sc.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_stack.topAnchor constraintEqualToAnchor:sc.contentLayoutGuide.topAnchor constant:14],
+        [_stack.topAnchor constraintEqualToAnchor:sc.contentLayoutGuide.topAnchor constant:6],
         [_stack.bottomAnchor constraintEqualToAnchor:sc.contentLayoutGuide.bottomAnchor constant:-30],
         [_stack.leadingAnchor constraintEqualToAnchor:sc.frameLayoutGuide.leadingAnchor constant:16],
         [_stack.trailingAnchor constraintEqualToAnchor:sc.frameLayoutGuide.trailingAnchor constant:-16],
     ]];
 }
+- (UIStackView *)section:(NSString *)title {
+    if (title.length) {
+        UILabel *h = DLabel(title.uppercaseString, 12, UIFontWeightSemibold, UIColor.secondaryLabelColor);
+        UIStackView *wrap = [[UIStackView alloc] initWithArrangedSubviews:@[ h ]];
+        wrap.layoutMarginsRelativeArrangement = YES; wrap.layoutMargins = UIEdgeInsetsMake(14, 14, 0, 14);
+        [_stack addArrangedSubview:wrap];
+    }
+    UIStackView *card = [UIStackView new];
+    card.axis = UILayoutConstraintAxisVertical;
+    UIView *bg = [UIView new]; bg.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor; bg.layer.cornerRadius = 14;
+    bg.translatesAutoresizingMaskIntoConstraints = NO;
+    if (@available(iOS 14.0, *)) {}
+    [card insertSubview:bg atIndex:0];
+    [NSLayoutConstraint activateConstraints:@[ [bg.topAnchor constraintEqualToAnchor:card.topAnchor], [bg.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [bg.leadingAnchor constraintEqualToAnchor:card.leadingAnchor], [bg.trailingAnchor constraintEqualToAnchor:card.trailingAnchor] ]];
+    [_stack addArrangedSubview:card];
+    return card;
+}
+- (void)addRow:(UIView *)row to:(UIStackView *)card {
+    if (card.arrangedSubviews.count) {   // đường kẻ mảnh giữa các hàng (thụt vào sau icon)
+        UIView *line = [UIView new];
+        UIView *hair = [UIView new]; hair.backgroundColor = UIColor.separatorColor; hair.translatesAutoresizingMaskIntoConstraints = NO;
+        [line addSubview:hair];
+        [NSLayoutConstraint activateConstraints:@[ [line.heightAnchor constraintEqualToConstant:0.5], [hair.topAnchor constraintEqualToAnchor:line.topAnchor],
+            [hair.bottomAnchor constraintEqualToAnchor:line.bottomAnchor], [hair.trailingAnchor constraintEqualToAnchor:line.trailingAnchor],
+            [hair.leadingAnchor constraintEqualToAnchor:line.leadingAnchor constant:56] ]];
+        [card addArrangedSubview:line];
+    }
+    [card addArrangedSubview:row];
+}
+- (UITextField *)fieldIn:(UIStackView *)card icon:(NSString *)sf color:(UIColor *)c placeholder:(NSString *)ph value:(NSString *)v kb:(UIKeyboardType)kt {
+    UITextField *f = DField(ph, v, kt);
+    [self addRow:DRow(@[ DIconTile(sf, c), f ]) to:card];
+    return f;
+}
+- (UIDatePicker *)dateIn:(UIStackView *)card icon:(NSString *)sf color:(UIColor *)c title:(NSString *)t value:(NSDate *)d {
+    UIDatePicker *p = DPicker(d);
+    [p addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
+    UILabel *l = DLabel(t, 16, UIFontWeightRegular, UIColor.labelColor);
+    [l setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [self addRow:DRow(@[ DIconTile(sf, c), l, p ]) to:card];
+    return p;
+}
+- (void)amountIn:(UIStackView *)card {
+    _amt = DField(@"Số tiền (300 = 300k, 1tr5…)", nil, UIKeyboardTypeDefault);
+    _amt.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold];
+    _amt.autocorrectionType = UITextAutocorrectionTypeNo;
+    [_amt addTarget:self action:@selector(_amtEdited) forControlEvents:UIControlEventEditingChanged];
+    [self addRow:DRow(@[ DIconTile(@"banknote.fill", UIColor.systemGreenColor), _amt ]) to:card];
+    UIStackView *chips = [UIStackView new];
+    chips.spacing = 8; chips.distribution = UIStackViewDistributionFillEqually;
+    chips.layoutMarginsRelativeArrangement = YES; chips.layoutMargins = UIEdgeInsetsMake(0, 14, 12, 14);
+    for (NSString *t in @[ @"100k", @"200k", @"300k", @"500k", @"1tr" ]) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:t forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        b.tintColor = UIColor.systemGreenColor;
+        b.backgroundColor = [UIColor.systemGreenColor colorWithAlphaComponent:0.13]; b.layer.cornerRadius = 8;
+        [b.heightAnchor constraintEqualToConstant:32].active = YES;
+        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
+        [chips addArrangedSubview:b];
+    }
+    [card addArrangedSubview:chips];
+}
+- (void)_chip:(UIButton *)b {
+    _amt.text = [b titleForState:UIControlStateNormal]; _amtTouched = YES;
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self refresh];
+}
+- (void)_amtEdited { _amtTouched = YES; [self refresh]; }
+- (void)addSummary {
+    _summary = [UIStackView new];
+    _summary.axis = UILayoutConstraintAxisVertical; _summary.spacing = 8;
+    _summary.layoutMarginsRelativeArrangement = YES; _summary.layoutMargins = UIEdgeInsetsMake(14, 16, 14, 16);
+    UIView *bg = [UIView new];
+    bg.backgroundColor = [UIColor.systemGreenColor colorWithAlphaComponent:0.12]; bg.layer.cornerRadius = 14;
+    bg.layer.borderWidth = 1; bg.layer.borderColor = [UIColor.systemGreenColor colorWithAlphaComponent:0.35].CGColor;
+    bg.translatesAutoresizingMaskIntoConstraints = NO;
+    [_summary insertSubview:bg atIndex:0];
+    [NSLayoutConstraint activateConstraints:@[ [bg.topAnchor constraintEqualToAnchor:_summary.topAnchor], [bg.bottomAnchor constraintEqualToAnchor:_summary.bottomAnchor],
+        [bg.leadingAnchor constraintEqualToAnchor:_summary.leadingAnchor], [bg.trailingAnchor constraintEqualToAnchor:_summary.trailingAnchor] ]];
+    [_stack setCustomSpacing:18 afterView:_stack.arrangedSubviews.lastObject];
+    [_stack addArrangedSubview:_summary];
+}
+- (void)setSummaryRows:(NSArray<NSArray<NSString *> *> *)rows {
+    for (UIView *v in _summary.arrangedSubviews.copy) [v removeFromSuperview];
+    for (NSArray *r in rows) {
+        BOOL big = r.count > 2;
+        UILabel *k = DLabel(r[0], 15, UIFontWeightRegular, UIColor.secondaryLabelColor);
+        UILabel *v = DLabel(r[1], big ? 19 : 15, big ? UIFontWeightBold : UIFontWeightSemibold, big ? UIColor.systemGreenColor : UIColor.labelColor);
+        v.textAlignment = NSTextAlignmentRight;
+        [k setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[ k, v ]];
+        row.alignment = UIStackViewAlignmentFirstBaseline;
+        [_summary addArrangedSubview:row];
+    }
+}
+- (void)addSaveButton:(NSString *)title {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    b.tintColor = UIColor.whiteColor; b.backgroundColor = UIColor.systemGreenColor; b.layer.cornerRadius = 14;
+    [b.heightAnchor constraintEqualToConstant:52].active = YES;
+    [b addTarget:self action:@selector(save) forControlEvents:UIControlEventTouchUpInside];
+    [_stack setCustomSpacing:16 afterView:_stack.arrangedSubviews.lastObject];
+    [_stack addArrangedSubview:b];
+}
+- (void)refresh {}
+- (void)save {}
+- (void)_cancel { [self.view endEditing:YES]; [self dismissViewControllerAnimated:YES completion:nil]; }
 @end
 
 // ---- Gia hạn --------------------------------------------------------------
@@ -230,61 +367,64 @@ static UILabel *DPreview(void) {
 @property (nonatomic, copy) void (^done)(void);
 @end
 @implementation MVDRenewController {
-    MVDMonthGrid *_grid; UITextField *_amt, *_note; UIDatePicker *_paid; UILabel *_prev;
-    BOOL _amtTouched;
+    MVDMonthGrid *_grid; UITextField *_note; UIDatePicker *_paid;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = [NSString stringWithFormat:@"🔄 Gia hạn · %@", self.m[@"name"] ?: @""];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(_cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStyleDone target:self action:@selector(_save)];
+    self.title = @"Gia hạn";
+    // đầu trang: tên + hạn hiện tại
     NSInteger left = DDaysLeft(self.m);
-    UILabel *cur = DCap(left >= 0 ? [NSString stringWithFormat:@"Đang hết hạn %@ (còn %ld ngày)", DDate(self.m[@"exp"]), (long)left]
-                                  : [NSString stringWithFormat:@"Đã hết hạn %@ (%ld ngày trước) → tính từ hôm nay", DDate(self.m[@"exp"]), (long)-left]);
-    cur.numberOfLines = 0;
-    [self.stack addArrangedSubview:cur];
-    [self.stack addArrangedSubview:DCap(@"Số tháng gia hạn")];
+    UIColor *col = left < 0 ? UIColor.systemRedColor : left <= 7 ? UIColor.systemOrangeColor : UIColor.systemGreenColor;
+    UIStackView *card = [self section:nil];
+    UILabel *nm = DLabel(self.m[@"name"] ?: @"", 18, UIFontWeightBold, UIColor.labelColor);
+    UILabel *st = DLabel(left == -9999 ? @"Chưa có hạn" : left >= 0 ? [NSString stringWithFormat:@"Hết hạn %@ · còn %ld ngày", DDate(self.m[@"exp"]), (long)left]
+                                                    : [NSString stringWithFormat:@"Đã hết hạn %@ · gia hạn sẽ tính từ hôm nay", DDate(self.m[@"exp"])], 13, UIFontWeightMedium, col);
+    UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ nm, st ]]; txt.axis = UILayoutConstraintAxisVertical; txt.spacing = 2;
+    [self addRow:DRow(@[ DIconTile(@"person.crop.circle.fill", col), txt ]) to:card];
+
+    card = [self section:@"Gia hạn thêm"];
     _grid = [MVDMonthGrid new];
     __weak typeof(self) ws = self;
-    _grid.onChange = ^(NSInteger mo) { [ws _autoAmount]; [ws _update]; };
-    [self.stack addArrangedSubview:_grid];
-    [self.stack addArrangedSubview:DCap(@"Số tiền đã chuyển khoản (gõ 300 = 300k, 1tr5…)")];
-    _amt = DField(@"300k", nil, UIKeyboardTypeDefault);
-    [_amt addTarget:self action:@selector(_amtEdited) forControlEvents:UIControlEventEditingChanged];
-    [self.stack addArrangedSubview:_amt];
-    UIDatePicker *p; [self.stack addArrangedSubview:DDateRow(@"Ngày nhận tiền", &p, [NSDate date])]; _paid = p;
-    _note = DField(@"Ghi chú (vd CK Vietcombank)", nil, UIKeyboardTypeDefault);
-    [self.stack addArrangedSubview:_note];
-    _prev = DPreview();
-    [self.stack addArrangedSubview:_prev];
+    _grid.onChange = ^(NSInteger mo) { [ws _autoAmount]; [ws refresh]; };
+    UIStackView *g = [[UIStackView alloc] initWithArrangedSubviews:@[ _grid ]];
+    g.layoutMarginsRelativeArrangement = YES; g.layoutMargins = UIEdgeInsetsMake(14, 14, 14, 14);
+    [card addArrangedSubview:g];
+
+    card = [self section:@"Thanh toán"];
+    [self amountIn:card];
+    _paid = [self dateIn:card icon:@"calendar" color:UIColor.systemBlueColor title:@"Ngày nhận tiền" value:[NSDate date]];
+    _note = [self fieldIn:card icon:@"note.text" color:UIColor.systemGrayColor placeholder:@"Ghi chú (vd CK Vietcombank)" value:nil kb:UIKeyboardTypeDefault];
+
+    [self addSummary];
+    [self addSaveButton:@"Gia hạn"];
     [self _autoAmount];
-    [self _update];
+    [self refresh];
 }
-- (void)_amtEdited { _amtTouched = YES; [self _update]; }
 - (void)_autoAmount {   // tự điền theo giá 1 tháng gần nhất (chưa gõ tay)
-    if (_amtTouched) return;
+    if (self.amtTouched) return;
     double rate = DLastRate();
-    _amt.text = rate > 0 ? DShort(rate * _grid.months) : @"";
+    self.amt.text = rate > 0 ? DShort(rate * _grid.months) : @"";
 }
 - (NSDate *)_newExp {
     NSDate *base = self.m[@"exp"];
     if (![base isKindOfClass:NSDate.class] || DDaysLeft(self.m) < 0) base = DStartOfDay(nil);
     return DAddMonths(base, _grid.months);
 }
-- (void)_update {
-    double a = DParseMoney(_amt.text), tot = DTotal(self.m);
-    _prev.text = [NSString stringWithFormat:@"  Hết hạn mới: %@ (+%ld tháng)\n  Tổng đã chuyển: %@ → %@ · %lu lần  ",
-                  DDate([self _newExp]), (long)_grid.months, DMoney(tot), DMoney(tot + a), (unsigned long)[self.m[@"pays"] count] + (a > 0)];
+- (void)refresh {
+    double a = DParseMoney(self.amt.text), tot = DTotal(self.m);
+    [self setSummaryRows:@[ @[ @"Hết hạn mới", DDate([self _newExp]), @"" ],
+                            @[ @"Số tiền lần này", a > 0 ? DMoney(a) : @"—" ],
+                            @[ @"Tổng đã chuyển", [NSString stringWithFormat:@"%@ · %lu lần", DMoney(tot + a), (unsigned long)[self.m[@"pays"] count] + (a > 0)] ] ]];
 }
-- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (void)_save {
-    double a = DParseMoney(_amt.text);
+- (void)save {
+    double a = DParseMoney(self.amt.text);
     self.m[@"exp"] = [self _newExp];
     NSMutableArray *pays = self.m[@"pays"] ?: (self.m[@"pays"] = [NSMutableArray array]);
     [pays addObject:[@{ @"d": _paid.date, @"a": @(a), @"m": @(_grid.months), @"n": _note.text ?: @"" } mutableCopy]];
     [MVDuyet save];
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     void (^d)(void) = self.done;
+    [self.view endEditing:YES];
     [self dismissViewControllerAnimated:YES completion:^{ if (d) d(); }];
 }
 @end
@@ -296,80 +436,94 @@ static UILabel *DPreview(void) {
 @property (nonatomic, copy) void (^done)(void);
 @end
 @implementation MVDEditController {
-    UITextField *_name, *_fb, *_zalo, *_note, *_amt;
+    UITextField *_name, *_fb, *_zalo, *_note;
     UIDatePicker *_reg, *_exp;
-    MVDMonthGrid *_grid; UILabel *_prev; BOOL _amtTouched;
+    MVDMonthGrid *_grid;
+    UIStackView *_payCard;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
     BOOL add = !self.m;
     self.title = add ? @"Thêm thành viên" : @"Sửa thành viên";
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(_cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Lưu" style:UIBarButtonItemStyleDone target:self action:@selector(_save)];
-    [self.stack addArrangedSubview:DCap(@"Tên")];
-    _name = DField(@"Tên thành viên", self.m[@"name"], UIKeyboardTypeDefault); [self.stack addArrangedSubview:_name];
-    [self.stack addArrangedSubview:DCap(@"Link Facebook")];
-    _fb = DField(@"facebook.com/…", self.m[@"fb"], UIKeyboardTypeURL); _fb.autocapitalizationType = UITextAutocapitalizationTypeNone; [self.stack addArrangedSubview:_fb];
-    [self.stack addArrangedSubview:DCap(@"Zalo (SĐT)")];
-    _zalo = DField(@"09xx xxx xxx", self.m[@"zalo"], UIKeyboardTypePhonePad); [self.stack addArrangedSubview:_zalo];
-    UIDatePicker *p;
-    [self.stack addArrangedSubview:DDateRow(@"Ngày đăng ký", &p, self.m[@"reg"])]; _reg = p;
+    UIStackView *card = [self section:@"Thông tin"];
+    _name = [self fieldIn:card icon:@"person.fill" color:UIColor.systemBlueColor placeholder:@"Tên thành viên" value:self.m[@"name"] kb:UIKeyboardTypeDefault];
+    _name.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    _fb = [self fieldIn:card icon:@"link" color:DHex(0x1877F2, 1) placeholder:@"Link Facebook" value:self.m[@"fb"] kb:UIKeyboardTypeURL];
+    _fb.autocapitalizationType = UITextAutocapitalizationTypeNone; _fb.autocorrectionType = UITextAutocorrectionTypeNo;
+    _zalo = [self fieldIn:card icon:@"phone.fill" color:DHex(0x0068FF, 1) placeholder:@"Zalo (số điện thoại)" value:self.m[@"zalo"] kb:UIKeyboardTypePhonePad];
+    _note = [self fieldIn:card icon:@"note.text" color:UIColor.systemGrayColor placeholder:@"Ghi chú" value:self.m[@"note"] kb:UIKeyboardTypeDefault];
+
+    card = [self section:@"Thời hạn"];
+    _reg = [self dateIn:card icon:@"calendar.badge.plus" color:UIColor.systemOrangeColor title:@"Ngày đăng ký" value:self.m[@"reg"]];
     if (add) {
-        [self.stack addArrangedSubview:DCap(@"Số tháng")];
         _grid = [MVDMonthGrid new];
         __weak typeof(self) ws = self;
-        _grid.onChange = ^(NSInteger mo) { [ws _autoAmount]; [ws _update]; };
-        [self.stack addArrangedSubview:_grid];
-        [self.stack addArrangedSubview:DCap(@"Số tiền chuyển khoản (gõ 300 = 300k, 1tr5…)")];
-        _amt = DField(@"300k", nil, UIKeyboardTypeDefault);
-        [_amt addTarget:self action:@selector(_amtEdited) forControlEvents:UIControlEventEditingChanged];
-        [self.stack addArrangedSubview:_amt];
-        [_reg addTarget:self action:@selector(_update) forControlEvents:UIControlEventValueChanged];
+        _grid.onChange = ^(NSInteger mo) { [ws _autoAmount]; [ws refresh]; };
+        UIStackView *g = [[UIStackView alloc] initWithArrangedSubviews:@[ _grid ]];
+        g.layoutMarginsRelativeArrangement = YES; g.layoutMargins = UIEdgeInsetsMake(12, 14, 14, 14);
+        [self addRow:g to:card];
+        card = [self section:@"Số tiền đã chuyển khoản"];
+        [self amountIn:card];
+        [self addSummary];
+        [self addSaveButton:@"Thêm thành viên"];
+        [self _autoAmount];
+        [self refresh];
     } else {
-        [self.stack addArrangedSubview:DDateRow(@"Ngày hết hạn", &p, self.m[@"exp"])]; _exp = p;
+        _exp = [self dateIn:card icon:@"calendar.badge.clock" color:UIColor.systemRedColor title:@"Ngày hết hạn" value:self.m[@"exp"]];
+        [self addSaveButton:@"Lưu thay đổi"];
+        [self _payHistory];
     }
-    [self.stack addArrangedSubview:DCap(@"Ghi chú")];
-    _note = DField(@"", self.m[@"note"], UIKeyboardTypeDefault); [self.stack addArrangedSubview:_note];
-    if (add) { _prev = DPreview(); [self.stack addArrangedSubview:_prev]; [self _autoAmount]; [self _update]; }
-    else [self _payHistory];
 }
-- (void)_amtEdited { _amtTouched = YES; [self _update]; }
 - (void)_autoAmount {
-    if (_amtTouched) return;
+    if (self.amtTouched) return;
     double rate = DLastRate();
-    _amt.text = rate > 0 ? DShort(rate * _grid.months) : @"";
+    self.amt.text = rate > 0 ? DShort(rate * _grid.months) : @"";
 }
-- (void)_update { _prev.text = [NSString stringWithFormat:@"  Hết hạn: %@  ", DDate(DAddMonths(DStartOfDay(_reg.date), _grid.months))]; }
+- (void)refresh {
+    if (!_grid) return;
+    double a = DParseMoney(self.amt.text);
+    [self setSummaryRows:@[ @[ @"Hết hạn", DDate(DAddMonths(DStartOfDay(_reg.date), _grid.months)), @"" ],
+                            @[ @"Số tiền", a > 0 ? DMoney(a) : @"—" ],
+                            @[ @"Giá 1 tháng", a > 0 ? DMoney(a / _grid.months) : @"—" ] ]];
+}
 
 // lịch sử chuyển khoản (sửa thành viên): chạm 1 lần để xoá lần chuyển nhập nhầm
 - (void)_payHistory {
     NSArray *pays = self.m[@"pays"];
-    [self.stack addArrangedSubview:DCap([NSString stringWithFormat:@"Các lần chuyển khoản (%lu) · tổng %@ · chạm để xoá lần nhập nhầm", (unsigned long)pays.count, DMoney(DTotal(self.m))])];
+    _payCard = [self section:[NSString stringWithFormat:@"Các lần chuyển khoản · %@", DMoney(DTotal(self.m))]];
     [pays enumerateObjectsWithOptions:NSEnumerationReverse usingBlock:^(NSDictionary *p, NSUInteger i, BOOL *st) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        NSString *t = [NSString stringWithFormat:@"%@ · %@ · %@ tháng%@", DDate(p[@"d"]), DMoney([p[@"a"] doubleValue]), p[@"m"] ?: @"?",
-                       [p[@"n"] length] ? [@" · " stringByAppendingString:p[@"n"]] : @""];
-        [b setTitle:t forState:UIControlStateNormal];
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        b.contentEdgeInsets = UIEdgeInsetsMake(8, 10, 8, 10);
-        b.backgroundColor = UIColor.tertiarySystemFillColor; b.layer.cornerRadius = 8;
-        b.tintColor = UIColor.labelColor; b.tag = i;
-        [b addTarget:self action:@selector(_delPay:) forControlEvents:UIControlEventTouchUpInside];
-        [self.stack addArrangedSubview:b];
+        UILabel *l = DLabel([NSString stringWithFormat:@"%@ · %@ tháng%@", DDate(p[@"d"]), p[@"m"] ?: @"?", [p[@"n"] length] ? [@" · " stringByAppendingString:p[@"n"]] : @""],
+                            14, UIFontWeightRegular, UIColor.secondaryLabelColor);
+        [l setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+        UILabel *v = DLabel(DMoney([p[@"a"] doubleValue]), 15, UIFontWeightSemibold, UIColor.systemGreenColor);
+        UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
+        [x setImage:[UIImage systemImageNamed:@"minus.circle.fill"] forState:UIControlStateNormal];
+        x.tintColor = UIColor.systemRedColor; x.tag = i;
+        [x addTarget:self action:@selector(_delPay:) forControlEvents:UIControlEventTouchUpInside];
+        [self addRow:DRow(@[ DIconTile(@"arrow.down.circle.fill", UIColor.systemGreenColor), l, v, x ]) to:_payCard];
     }];
+    if (!pays.count) [self addRow:DRow(@[ DLabel(@"Chưa có lần chuyển nào", 14, UIFontWeightRegular, UIColor.secondaryLabelColor) ]) to:_payCard];
 }
 - (void)_delPay:(UIButton *)b {
     NSMutableArray *pays = self.m[@"pays"];
     if (b.tag >= (NSInteger)pays.count) return;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá lần chuyển này?" message:[b titleForState:UIControlStateNormal] preferredStyle:UIAlertControllerStyleAlert];
+    NSDictionary *p = pays[b.tag];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá lần chuyển này?"
+        message:[NSString stringWithFormat:@"%@ · %@", DDate(p[@"d"]), DMoney([p[@"a"] doubleValue])] preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
-        [pays removeObjectAtIndex:b.tag]; [MVDuyet save]; [b removeFromSuperview];
+        __strong typeof(ws) s = ws; if (!s) return;
+        [pays removeObjectAtIndex:b.tag]; [MVDuyet save];
+        // dựng lại thẻ (chỉ số các hàng đổi)
+        NSUInteger idx = [s.stack.arrangedSubviews indexOfObject:s->_payCard];
+        if (idx != NSNotFound && idx > 0) [s.stack.arrangedSubviews[idx - 1] removeFromSuperview];
+        [s->_payCard removeFromSuperview];
+        [s _payHistory];
     }]];
     [self presentViewController:a animated:YES completion:nil];
 }
-- (void)_cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (void)_save {
+- (void)save {
     NSString *name = [_name.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     if (!name.length) {
         NSString *fb = _fb.text.lastPathComponent;   // không có tên: lấy đuôi link FB
@@ -378,15 +532,17 @@ static UILabel *DPreview(void) {
     NSMutableDictionary *m = self.m;
     if (!m) {
         m = [@{ @"id": NSUUID.UUID.UUIDString, @"pays": [NSMutableArray array] } mutableCopy];
-        double a = DParseMoney(_amt.text);
+        double a = DParseMoney(self.amt.text);
         m[@"exp"] = DAddMonths(DStartOfDay(_reg.date), _grid.months);
         [m[@"pays"] addObject:[@{ @"d": _reg.date, @"a": @(a), @"m": @(_grid.months), @"n": @"đăng ký" } mutableCopy]];
-            [[MVDuyet book] addObject:m];
+        [[MVDuyet book] addObject:m];
     } else m[@"exp"] = DStartOfDay(_exp.date);
     m[@"name"] = name; m[@"fb"] = _fb.text ?: @""; m[@"zalo"] = _zalo.text ?: @""; m[@"note"] = _note.text ?: @"";
     m[@"reg"] = DStartOfDay(_reg.date);
     [MVDuyet save];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     void (^d)(void) = self.done;
+    [self.view endEditing:YES];
     [self dismissViewControllerAnimated:YES completion:^{ if (d) d(); }];
 }
 @end

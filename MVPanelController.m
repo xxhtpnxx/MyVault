@@ -2,6 +2,7 @@
 #import "MVPhotoEnhance.h"
 #import "MVScriptArea.h"
 #import "MVKhach.h"
+#import "MVDuyet.h"
 #import "MVHopDong.h"
 
 // Two tabs:
@@ -12,6 +13,7 @@
 static NSInteger    gLastTab = kTabHistory;
 NSString    *gLastFolderID = nil;
 static NSInteger    gForceTab = -1;      // nút L.Sử / Thích / Kho vừa bấm: tab bắt buộc khi bảng hiện
+static CFAbsoluteTime gOpenDuyetAt = 0;  // icon màn hình chính copyhtpn://duyet
 static CFAbsoluteTime gOpenKhachAt = 0;  // icon màn hình chính copyhtpn://khach: mở bảng xong nhảy vào Sổ khách
 static NSString    *gForceFolder;
 static CFAbsoluteTime gForceAt;
@@ -1068,6 +1070,7 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
 }
 
 + (void)requestOpenKhach { gOpenKhachAt = CFAbsoluteTimeGetCurrent(); }
++ (void)requestOpenDuyet { gOpenDuyetAt = CFAbsoluteTimeGetCurrent(); }
 
 + (void)_applyRequestedTab:(NSInteger)tab folderName:(NSString *)name {
     MVStore *st = [MVStore shared];
@@ -1118,6 +1121,11 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
         gOpenKhachAt = 0;
         if (![self.navigationController.topViewController isKindOfClass:MVKhachController.class])
             dispatch_async(dispatch_get_main_queue(), ^{ [self _showKhach]; });
+    }
+    if (gOpenDuyetAt > 0 && CFAbsoluteTimeGetCurrent() - gOpenDuyetAt < 6) {   // icon màn hình chính: nhảy vào Phê duyệt bài
+        gOpenDuyetAt = 0;
+        if (![self.navigationController.topViewController isKindOfClass:MVDuyetController.class])
+            dispatch_async(dispatch_get_main_queue(), ^{ [self _showDuyet]; });
     }
     if (gStartSearch) {
         gStartSearch = NO;

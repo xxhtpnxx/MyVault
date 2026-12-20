@@ -8,7 +8,10 @@
 + (void)setBook:(id)raw;                                   // từ cài đặt (SpringBoard) / settings.plist (trong app)
 + (NSMutableArray<NSMutableDictionary *> *)book;
 + (void)save;
-+ (NSUInteger)expiringSoonCount;                           // sắp hết hạn (≤ 3 ngày) + đã hết hạn
++ (NSUInteger)expiringSoonCount;                           // đang dùng, còn ≤ 30 ngày hoặc đã hết hạn
++ (void)setBank:(id)raw;                                   // tài khoản nhận tiền (VietQR): {bin, bank, acc, name}
++ (NSDictionary *)bank;
++ (void)refreshReminders;                                  // chỉ trong app Phê duyệt: đặt lại thông báo nhắc hạn + số trên icon
 @end
 
 @interface MVDuyetController : UITableViewController

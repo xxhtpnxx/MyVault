@@ -11,7 +11,7 @@ CopyHTPN_FILES = Tweak.x MVStore.m MVPriceChange.m MVItemMenu.m MVPhonePicker.m 
 CopyHTPN_CFLAGS = -fobjc-arc
 CopyHTPN_LDFLAGS = -lz
 CopyHTPN_WEAK_FRAMEWORKS = PhotosUI Contacts PDFKit
-CopyHTPN_FRAMEWORKS = UIKit CoreImage Vision CoreText UniformTypeIdentifiers Security JavaScriptCore ImageIO QuickLook
+CopyHTPN_FRAMEWORKS = UserNotifications UIKit CoreImage Vision CoreText UniformTypeIdentifiers Security JavaScriptCore ImageIO QuickLook
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

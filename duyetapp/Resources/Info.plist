@@ -32,6 +32,8 @@
 			<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array>
 		</dict>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key><string>Chọn ảnh bill chuyển khoản để tự điền số tiền.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Lưu ảnh mã QR chuyển khoản.</string>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict>
 </plist>

@@ -193,6 +193,7 @@ static void MVHideKeyboardWindows(BOOL hide) {
     if (s[@"folderKeywords"]) [MVAutoSort setFolderKeywords:s[@"folderKeywords"]];
     if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"khachBook"]) [MVKhach setBook:s[@"allPrefs"][@"khachBook"]];
     if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"duyetBook"]) [MVDuyet setBook:s[@"allPrefs"][@"duyetBook"]];
+    if ([s[@"allPrefs"] isKindOfClass:NSDictionary.class] && s[@"allPrefs"][@"duyetBank"]) [MVDuyet setBank:s[@"allPrefs"][@"duyetBank"]];
     if (s[@"autoPair"]) [MVPanelController setAutoPair:[s[@"autoPair"] boolValue]];
     if (s[@"pairAllFolders"]) [MVPanelController setPairAllFolders:[s[@"pairAllFolders"] boolValue] picked:s[@"pairFolders"]];
     if (s[@"hideFavoritesInHistory"]) [MVPanelController setHideFavoritesInHistory:[s[@"hideFavoritesInHistory"] boolValue]];

@@ -98,8 +98,9 @@ static NSString *SKRoot(void) {
         }
         // Sổ đọc từ settings.plist SpringBoard vừa ghi (nạp lại mỗi lần mở cho mới)
         NSString *sp = [kRoot stringByAppendingPathComponent:@"settings.plist"];
-        id book = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"][@"duyetBook"];
-        ((void (*)(id, SEL, id))objc_msgSend)(dy, NSSelectorFromString(@"setBook:"), book ?: @[]);
+        NSDictionary *all = [NSDictionary dictionaryWithContentsOfFile:sp][@"allPrefs"];
+        ((void (*)(id, SEL, id))objc_msgSend)(dy, NSSelectorFromString(@"setBook:"), all[@"duyetBook"] ?: @[]);
+        ((void (*)(id, SEL, id))objc_msgSend)(dy, NSSelectorFromString(@"setBank:"), all[@"duyetBank"] ?: @{});
         UINavigationController *home = [[UINavigationController alloc] initWithRootViewController:[vc new]];
         if (home) self.view.window.rootViewController = home;
     }];

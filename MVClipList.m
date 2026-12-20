@@ -433,23 +433,25 @@ static NSString *CLNorm(NSString *s) {
 // hàng nút dưới chữ: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá (compact = chỉ biểu tượng, cho cột hẹp)
 + (CGFloat)_addActions:(MVCLRow *)row item:(MVItem *)it x:(CGFloat)x y:(CGFloat)y width:(CGFloat)w compact:(BOOL)compact {
     NSMutableArray *defs = [NSMutableArray array];
-    if (it.type != MVItemTypeImage && it.text.length && [MVPriceChange mainPriceOfText:it.text]) [defs addObject:@[ compact ? @"💰" : @"💰 Giá", @0xffd166, @"_actPrice:" ]];
-    if (it.type != MVItemTypeImage && it.text.length) [defs addObject:@[ compact ? @"📄" : @"📄 Xem", @0xffffff, @"_actView:" ]];
-    if (it.type != MVItemTypeImage) [defs addObject:@[ compact ? @"✏️" : @"✏️ Sửa", @0x9cc8ff, @"_actEdit:" ]];
-    if (it.imageCount) [defs addObject:@[ compact ? @"⬇︎" : @"⬇︎ Ảnh", @0x7CF2B0, @"_actSave:" ]];
-    [defs addObject:@[ compact ? @"🗑" : @"🗑 Xoá", @0xff6b6b, @"_actDel:" ]];
-    CGFloat bx = x, gap = 5, h = 26;
+    if (it.type != MVItemTypeImage && it.text.length && [MVPriceChange mainPriceOfText:it.text]) [defs addObject:@[ compact ? @"💰" : @"💰Giá", @0xffd166, @"_actPrice:" ]];
+    if (it.type != MVItemTypeImage && it.text.length) [defs addObject:@[ compact ? @"📄" : @"📄Xem", @0xffffff, @"_actView:" ]];
+    if (it.type != MVItemTypeImage) [defs addObject:@[ compact ? @"✏️" : @"✏️Sửa", @0x9cc8ff, @"_actEdit:" ]];
+    if (it.imageCount) [defs addObject:@[ compact ? @"⬇︎" : @"⬇︎Ảnh", @0x7CF2B0, @"_actSave:" ]];
+    [defs addObject:@[ compact ? @"🗑" : @"🗑Xoá", @0xff6b6b, @"_actDel:" ]];
+    CGFloat gap = 4, h = 26;
+    NSUInteger cnt = defs.count;
+    CGFloat bw = MIN(compact ? 34 : 64, floor((w - gap * (cnt - 1)) / MAX(cnt, 1)));   // các nút bằng nhau, luôn đủ 1 hàng
+    CGFloat bx = x;
     for (NSArray *d in defs) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
         [b setTitle:d[0] forState:UIControlStateNormal];
         [b setTitleColor:CLHex((uint32_t)[d[1] unsignedIntValue], 1) forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+        b.titleLabel.font = [UIFont systemFontOfSize:compact ? 12 : 11.5 weight:UIFontWeightSemibold];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.6;
+        b.titleLabel.lineBreakMode = NSLineBreakByClipping;
         b.backgroundColor = CLHex(0x4b4b55, 1);
         b.layer.cornerRadius = 4; b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x62626c, 1).CGColor;
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, compact ? 6 : 7, 0, compact ? 6 : 7);
-        [b sizeToFit];
-        CGFloat bw = MAX(compact ? 30 : 50, b.bounds.size.width);
-        if (bx + bw > x + w && bx > x) break;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 2, 0, 2);
         b.frame = CGRectMake(bx, y, bw, h);
         objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
         [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
@@ -514,10 +516,9 @@ static NSString *CLNorm(NSString *s) {
     if (![objc_getAssociatedObject(b, "armed") boolValue]) {
         objc_setAssociatedObject(b, "armed", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         NSString *old = [b titleForState:UIControlStateNormal];
-        [b setTitle:@"Xoá tin này?" forState:UIControlStateNormal];
+        [b setTitle:@"Xoá?" forState:UIControlStateNormal];
         [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
         b.backgroundColor = CLHex(0xd63a3a, 1);
-        [b sizeToFit]; CGRect f = b.frame; f.size.height = 26; f.size.width += 16; b.frame = f;
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
         __weak UIButton *wb = b;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

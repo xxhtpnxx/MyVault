@@ -323,24 +323,26 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
         // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
         UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.spacing = 8; acts.alignment = UIStackViewAlignmentCenter;
-        NSArray *defs = @[ @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:", @61 ], @[ @"⬇︎ Ảnh", UIColor.systemGreenColor, @"_rowSave:", @62 ],
-                           @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:", @63 ] ];
-        defs = [@[ @[ @"💰 Giá", UIColor.systemYellowColor, @"_rowPrice:", @64 ], @[ @"📄 Xem", UIColor.labelColor, @"_rowView:", @65 ] ] arrayByAddingObjectsFromArray:defs];
-        acts.spacing = 5;
+        NSArray *defs = @[ @[ @"💰Giá", UIColor.systemYellowColor, @"_rowPrice:", @64 ], @[ @"📄Xem", UIColor.labelColor, @"_rowView:", @65 ],
+                           @[ @"✏️Sửa", UIColor.systemBlueColor, @"_rowEdit:", @61 ], @[ @"⬇︎Ảnh", UIColor.systemGreenColor, @"_rowSave:", @62 ],
+                           @[ @"🗑Xoá", UIColor.systemRedColor, @"_rowDel:", @63 ] ];
+        acts.spacing = 4;
+        acts.distribution = UIStackViewDistributionFillEqually;   // 5 nút bằng nhau, vừa đủ 1 hàng
         for (NSArray *d in defs) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
             b.tag = [d[3] integerValue];
             [b setTitle:d[0] forState:UIControlStateNormal];
             b.tintColor = d[1];
-            b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-            b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.75;
+            b.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+            b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.6;
+            b.titleLabel.lineBreakMode = NSLineBreakByClipping;
             b.backgroundColor = UIColor.tertiarySystemFillColor;
             b.layer.cornerRadius = 4;
-            b.contentEdgeInsets = UIEdgeInsetsMake(4, 6, 4, 6);
+            b.contentEdgeInsets = UIEdgeInsetsMake(4, 2, 4, 2);
+            [b.heightAnchor constraintEqualToConstant:26].active = YES;
             [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
             [acts addArrangedSubview:b];
         }
-        [acts addArrangedSubview:[UIView new]];   // đẩy nút sang trái
         UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ title, state, acts ]];
         [txt setCustomSpacing:8 afterView:state];
         txt.axis = UILayoutConstraintAxisVertical; txt.spacing = 4;

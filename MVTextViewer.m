@@ -11,13 +11,15 @@
 @end
 static UIWindow *gOwnWin;
 static __weak UIWindow *gOwnPrevKey;
+static void MVOwnClose(void) {
+    if (!gOwnWin) return;
+    gOwnWin.hidden = YES; gOwnWin.rootViewController = nil; gOwnWin = nil;
+    [gOwnPrevKey makeKeyWindow];
+}
 @implementation MVOwnHostVC
 - (void)viewDidAppear:(BOOL)a {
     [super viewDidAppear:a];
-    if (self.shown && !self.presentedViewController) {   // màn con đã đóng → bỏ cửa sổ
-        gOwnWin.hidden = YES; gOwnWin = nil;
-        [gOwnPrevKey makeKeyWindow];
-    }
+    if (self.shown && !self.presentedViewController) MVOwnClose();   // màn con đã đóng → bỏ cửa sổ
 }
 @end
 
@@ -46,8 +48,13 @@ void MVRunInOwnWindow(void (^run)(UIViewController *host)) {
     [gOwnWin makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
         run(root);
-        if (root.presentedViewController) root.shown = YES;
-        else { gOwnWin.hidden = YES; gOwnWin = nil; [gOwnPrevKey makeKeyWindow]; }   // không mở gì: bỏ cửa sổ
+        if (!root.presentedViewController) { MVOwnClose(); return; }   // không mở gì: bỏ cửa sổ
+        root.shown = YES;
+        // màn kiểu sheet đóng không báo viewDidAppear cho màn dưới → tự kiểm tra, đóng xong là bỏ cửa sổ (không để cửa sổ trong suốt chặn chạm)
+        [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *t) {
+            if (gOwnWin.rootViewController != root) { [t invalidate]; return; }
+            if (!root.presentedViewController) { [t invalidate]; MVOwnClose(); }
+        }];
     });
 }
 

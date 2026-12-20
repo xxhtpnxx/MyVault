@@ -104,7 +104,24 @@
     [dl addTarget:self action:@selector(_saveCurrent) forControlEvents:UIControlEventTouchUpInside];
     [dl addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_saveAll:)]];
     [self.view addSubview:dl];
+    UIButton *all = nil;   // ⬇︎ tải cả N ảnh (dưới đáy)
+    if (_item.imageCount > 1) {
+        all = [UIButton buttonWithType:UIButtonTypeSystem];
+        [all setTitle:[NSString stringWithFormat:@"⬇︎ Tải cả %lu ảnh", (unsigned long)_item.imageCount] forState:UIControlStateNormal];
+        all.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        all.tintColor = [UIColor colorWithRed:0.49 green:0.95 blue:0.69 alpha:1];
+        all.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+        all.layer.cornerRadius = 8;
+        all.contentEdgeInsets = UIEdgeInsetsMake(9, 18, 9, 18);
+        all.translatesAutoresizingMaskIntoConstraints = NO;
+        [all addTarget:self action:@selector(_saveAllTap) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:all];
+    }
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    if (all) [NSLayoutConstraint activateConstraints:@[
+        [all.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [all.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-14],
+    ]];
     [NSLayoutConstraint activateConstraints:@[
         [dl.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
         [dl.centerYAnchor constraintEqualToAnchor:_counter.centerYAnchor],
@@ -157,6 +174,11 @@
     NSUInteger page = w > 0 ? (NSUInteger)round(_pager.contentOffset.x / w) : 0;
     [[UIImpactFeedbackGenerator new] impactOccurred];
     [[MVStore shared] savePhotosOfItems:@[ _item ] indexes:@[ @[ @(page) ] ]];
+}
+
+- (void)_saveAllTap {
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [[MVStore shared] savePhotosOfItems:@[ _item ] indexes:@[ NSNull.null ]];
 }
 
 - (void)_saveAll:(UILongPressGestureRecognizer *)g {

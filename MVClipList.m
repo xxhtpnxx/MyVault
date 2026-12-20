@@ -4,6 +4,9 @@
 #import "MVDockBar.h"
 #import "MVKeyBar.h"
 #import "MVEditorController.h"
+#import "MVExtras.h"
+#import "MVPriceChange.h"
+#import "MVTextViewer.h"
 #import "MVToast.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
@@ -280,6 +283,11 @@ static NSString *CLNorm(NSString *s) {
                 UIImage *im = [ii imageAtIndex:0];
                 if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
             });
+            UIButton *tt = [UIButton buttonWithType:UIButtonTypeCustom];   // chạm ảnh: xem ảnh to
+            tt.frame = iv.frame;
+            objc_setAssociatedObject(tt, "row", row, OBJC_ASSOCIATION_ASSIGN);
+            [tt addTarget:self action:@selector(_thumbTap:) forControlEvents:UIControlEventTouchUpInside];
+            [row addSubview:tt];
             UILabel *no = [self _badge:[NSString stringWithFormat:@"%lu", (unsigned long)(total - idx + 1)]];
             no.frame = CGRectMake(14, 14, MAX(20, no.bounds.size.width), 18);
             [row addSubview:no];
@@ -425,10 +433,12 @@ static NSString *CLNorm(NSString *s) {
 // hàng nút dưới chữ: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá (compact = chỉ biểu tượng, cho cột hẹp)
 + (CGFloat)_addActions:(MVCLRow *)row item:(MVItem *)it x:(CGFloat)x y:(CGFloat)y width:(CGFloat)w compact:(BOOL)compact {
     NSMutableArray *defs = [NSMutableArray array];
+    if (it.type != MVItemTypeImage && it.text.length && [MVPriceChange mainPriceOfText:it.text]) [defs addObject:@[ compact ? @"💰" : @"💰 Giá", @0xffd166, @"_actPrice:" ]];
+    if (it.type != MVItemTypeImage && it.text.length) [defs addObject:@[ compact ? @"📄" : @"📄 Xem", @0xffffff, @"_actView:" ]];
     if (it.type != MVItemTypeImage) [defs addObject:@[ compact ? @"✏️" : @"✏️ Sửa", @0x9cc8ff, @"_actEdit:" ]];
-    if (it.imageCount) [defs addObject:@[ compact ? @"⬇︎" : @"⬇︎ Tải ảnh", @0x7CF2B0, @"_actSave:" ]];
+    if (it.imageCount) [defs addObject:@[ compact ? @"⬇︎" : @"⬇︎ Ảnh", @0x7CF2B0, @"_actSave:" ]];
     [defs addObject:@[ compact ? @"🗑" : @"🗑 Xoá", @0xff6b6b, @"_actDel:" ]];
-    CGFloat bx = x, gap = 6, h = 26;
+    CGFloat bx = x, gap = 5, h = 26;
     for (NSArray *d in defs) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
         [b setTitle:d[0] forState:UIControlStateNormal];
@@ -436,9 +446,9 @@ static NSString *CLNorm(NSString *s) {
         b.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
         b.backgroundColor = CLHex(0x4b4b55, 1);
         b.layer.cornerRadius = 4; b.layer.borderWidth = 1; b.layer.borderColor = CLHex(0x62626c, 1).CGColor;
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, compact ? 8 : 10, 0, compact ? 8 : 10);
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, compact ? 6 : 7, 0, compact ? 6 : 7);
         [b sizeToFit];
-        CGFloat bw = MAX(compact ? 34 : 64, b.bounds.size.width);
+        CGFloat bw = MAX(compact ? 30 : 50, b.bounds.size.width);
         if (bx + bw > x + w && bx > x) break;
         b.frame = CGRectMake(bx, y, bw, h);
         objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
@@ -447,6 +457,33 @@ static NSString *CLNorm(NSString *s) {
         bx += bw + gap;
     }
     return h;
+}
+
++ (void)_actView:(UIButton *)b {
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    if (!it.text.length) return;
+    [self dismiss];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [MVTextViewer showItem:it from:nil paste:^{ [MVDockBar pasteItem:it]; }];
+    });
+}
+
++ (void)_actPrice:(UIButton *)b {
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    if (!it) return;
+    [self dismiss];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        MVRunInOwnWindow(^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; });
+    });
+}
+
++ (void)_thumbTap:(UIButton *)b {
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    if (!it.imageCount) return;
+    [self dismiss];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        MVRunInOwnWindow(^(UIViewController *host) { [MVImageViewer presentForItem:it from:host]; });
+    });
 }
 
 + (void)_actEdit:(UIButton *)b {

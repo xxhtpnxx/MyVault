@@ -17,6 +17,9 @@
 #import "MVKeyBar.h"
 #import "MVToast.h"
 #import "MVEditorController.h"
+#import "MVExtras.h"
+#import "MVPriceChange.h"
+#import "MVTextViewer.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -303,6 +306,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     if (!c) {
         c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"L"];
         iv = [UIImageView new]; iv.tag = 1;
+        iv.userInteractionEnabled = YES;   // chạm ảnh: xem ảnh to
+        [iv addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTap:)]];
         iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 8;
         iv.backgroundColor = UIColor.tertiarySystemFillColor;
         num = [UILabel new]; num.tag = 2; pics = [UILabel new]; pics.tag = 3;
@@ -318,17 +323,20 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
         // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
         UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.spacing = 8; acts.alignment = UIStackViewAlignmentCenter;
-        NSArray *defs = @[ @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:" ], @[ @"⬇︎ Tải ảnh", UIColor.systemGreenColor, @"_rowSave:" ], @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:" ] ];
-        NSInteger bt = 61;
+        NSArray *defs = @[ @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:", @61 ], @[ @"⬇︎ Ảnh", UIColor.systemGreenColor, @"_rowSave:", @62 ],
+                           @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:", @63 ] ];
+        defs = [@[ @[ @"💰 Giá", UIColor.systemYellowColor, @"_rowPrice:", @64 ], @[ @"📄 Xem", UIColor.labelColor, @"_rowView:", @65 ] ] arrayByAddingObjectsFromArray:defs];
+        acts.spacing = 5;
         for (NSArray *d in defs) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-            b.tag = bt++;
+            b.tag = [d[3] integerValue];
             [b setTitle:d[0] forState:UIControlStateNormal];
             b.tintColor = d[1];
-            b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+            b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.75;
             b.backgroundColor = UIColor.tertiarySystemFillColor;
-            b.layer.cornerRadius = 10;
-            b.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 10);
+            b.layer.cornerRadius = 4;
+            b.contentEdgeInsets = UIEdgeInsetsMake(4, 6, 4, 6);
             [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
             [acts addArrangedSubview:b];
         }
@@ -390,6 +398,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     }
     UIView *acts = [c.contentView viewWithTag:6];
     [acts viewWithTag:61].hidden = !text;          // Sửa: cần tin chữ
+    [acts viewWithTag:64].hidden = !text || ![MVPriceChange mainPriceOfText:text.text];   // Giá: tin có ghi giá
+    [acts viewWithTag:65].hidden = !text;
     [acts viewWithTag:62].hidden = photos == 0;    // Tải ảnh: cần có ảnh
     UIButton *del = (UIButton *)[acts viewWithTag:63];
     [del setTitle:@"🗑 Xoá" forState:UIControlStateNormal];
@@ -461,6 +471,33 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
+
+- (void)_thumbTap:(UITapGestureRecognizer *)g {
+    NSDictionary *L = [self _listingFor:g.view];
+    MVItem *t = L[@"text"], *img = L[@"img"];
+    MVItem *photo = img ?: (t.imageCount ? t : nil);
+    if (!photo) { [self tableView:self.tableView didSelectRowAtIndexPath:[self.tableView indexPathForCell:(UITableViewCell *)[self _cellOf:g.view]]]; return; }
+    [MVImageViewer presentForItem:photo from:self];
+}
+- (UIView *)_cellOf:(UIView *)v { while (v && ![v isKindOfClass:UITableViewCell.class]) v = v.superview; return v; }
+
+- (void)_rowView:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *t = L[@"text"];
+    if (!t) return;
+    __weak typeof(self) ws = self;
+    NSIndexPath *ip = [self.tableView indexPathForCell:(UITableViewCell *)[self _cellOf:b]];
+    [MVTextViewer showItem:t from:self paste:^{   // Dán = như chạm căn
+        __strong typeof(ws) s = ws; if (s && ip) [s tableView:s.tableView didSelectRowAtIndexPath:ip];
+    }];
+}
+
+- (void)_rowPrice:(UIButton *)b {
+    MVItem *t = [self _listingFor:b][@"text"];
+    if (t) [MVPriceChange presentForItem:t from:self];
+}
+
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self.tableView reloadData]; }   // sau Đổi giá / Sửa
 
 - (void)_rowEdit:(UIButton *)b {
     NSDictionary *L = [self _listingFor:b];

@@ -219,6 +219,23 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [super viewDidLoad];
     _thumbs = [NSCache new];
     self.title = self.folder.name;
+    if (![UD boolForKey:@"FBMagicPostLogMigrated"]) {   // lần đầu: căn đã từng đăng (chỉ có ngày gần nhất) bắt đầu ở 1 lần
+        [UD setBool:YES forKey:@"FBMagicPostLogMigrated"];
+        // lấy từ nhật ký FBMagic (mỗi lượt đăng 1 dòng); căn không có trong nhật ký mà có ngày "đã đăng" → 1 lần
+        NSMutableDictionary<NSString *, NSMutableArray *> *byUID = [NSMutableDictionary dictionary];
+        for (NSDictionary *e in [UD arrayForKey:kLogKey] ?: @[]) {
+            if (![e[@"uid"] isKindOfClass:NSString.class] || ![e[@"date"] isKindOfClass:NSDate.class]) continue;
+            NSMutableArray *a = byUID[e[@"uid"]] ?: (byUID[e[@"uid"]] = [NSMutableArray array]);
+            [a addObject:e[@"date"]];
+        }
+        NSDictionary *posted = [UD dictionaryForKey:kPostedKey] ?: @{};
+        for (NSString *uid in posted) if (!byUID[uid] && [posted[uid] isKindOfClass:NSDate.class]) byUID[uid] = [NSMutableArray arrayWithObject:posted[uid]];
+        MVStore *st = [MVStore shared];
+        for (NSString *uid in byUID) {
+            MVItem *i = [st itemWithUID:uid];
+            if (i && !i.postLog.count) [st setFacebookPostLog:[byUID[uid] sortedArrayUsingSelector:@selector(compare:)] forItem:i];
+        }
+    }
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 104;
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
@@ -297,6 +314,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         }
         title = [UILabel new]; title.tag = 4; title.numberOfLines = 0; title.font = [UIFont systemFontOfSize:15];
         state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:12];
+        state.userInteractionEnabled = YES;   // chạm "📣 N lần": lịch sử đăng
+        [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
         // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
         UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.spacing = 8; acts.alignment = UIStackViewAlignmentCenter;
         NSArray *defs = @[ @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:" ], @[ @"⬇︎ Tải ảnh", UIColor.systemGreenColor, @"_rowSave:" ], @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:" ] ];
@@ -359,6 +378,16 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         state.textColor = UIColor.systemBlueColor;
     }
     c.accessoryType = pick != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    {   // 📣 số lần đăng FB (cam khi ≥ 10)
+        NSUInteger posts = (text ?: img).postLog.count;
+        NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:state.text ?: @""
+            attributes:@{ NSFontAttributeName: state.font, NSForegroundColorAttributeName: state.textColor }];
+        UIColor *bc = posts >= 10 ? UIColor.systemOrangeColor : posts ? UIColor.systemBlueColor : UIColor.secondaryLabelColor;
+        [as appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"   📣 %@ ", posts ? [NSString stringWithFormat:@"%lu lần", (unsigned long)posts] : @"0"]
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold], NSForegroundColorAttributeName: bc,
+                          NSBackgroundColorAttributeName: [bc colorWithAlphaComponent:0.16] }]];
+        state.attributedText = as;
+    }
     UIView *acts = [c.contentView viewWithTag:6];
     [acts viewWithTag:61].hidden = !text;          // Sửa: cần tin chữ
     [acts viewWithTag:62].hidden = photos == 0;    // Tải ảnh: cần có ảnh
@@ -404,6 +433,33 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     while (v && ![v isKindOfClass:UITableViewCell.class]) v = v.superview;
     NSIndexPath *ip = v ? [self.tableView indexPathForCell:(UITableViewCell *)v] : nil;
     return ip && ip.row < (NSInteger)self.listings.count ? self.listings[ip.row] : nil;
+}
+
+- (void)_postHistory:(UITapGestureRecognizer *)g {
+    NSDictionary *L = [self _listingFor:g.view];
+    MVItem *it = L[@"text"] ?: L[@"img"];
+    if (!it) return;
+    NSArray<NSDate *> *log = it.postLog ?: @[];
+    NSInteger week = 0;
+    for (NSDate *d in log) if (-d.timeIntervalSinceNow < 7 * 86400) week++;
+    NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"dd/MM HH:mm";
+    NSMutableString *m = [NSMutableString stringWithFormat:@"%lu lần · 7 ngày qua: %ld lần\n", (unsigned long)log.count, (long)week];
+    NSUInteger shown = 0;
+    for (NSDate *d in log.reverseObjectEnumerator) { if (++shown > 12) { [m appendFormat:@"\n… %lu lần trước", (unsigned long)(log.count - 12)]; break; } [m appendFormat:@"\n%@", [df stringFromDate:d]]; }
+    if (!log.count) [m appendString:@"\nChưa đăng lần nào (tính khi đăng bằng FBMagic, hoặc Gửi căn / Gửi HD trong app Facebook)"];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"📣 Đã đăng %lu lần", (unsigned long)log.count]
+                                                               message:m preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    if (log.count) {
+        [a addAction:[UIAlertAction actionWithTitle:@"− 1 (đếm nhầm)" style:UIAlertActionStyleDefault handler:^(id _) {
+            [[MVStore shared] setFacebookPostLog:[log subarrayWithRange:NSMakeRange(0, log.count - 1)] forItem:it]; [ws.tableView reloadData]; }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"Đặt lại 0" style:UIAlertActionStyleDestructive handler:^(id _) {
+            [[MVStore shared] setFacebookPostLog:@[] forItem:it]; [ws.tableView reloadData]; }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"+ 1 (đăng tay)" style:UIAlertActionStyleDefault handler:^(id _) {
+        [[MVStore shared] logFacebookPostForItem:it]; [ws.tableView reloadData]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)_rowEdit:(UIButton *)b {
@@ -1650,6 +1706,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     NSMutableDictionary *posted = [([UD dictionaryForKey:kPostedKey] ?: @{}) mutableCopy];
     posted[(text ?: img).uid] = [NSDate date];
     [UD setObject:posted forKey:kPostedKey];
+    [[MVStore shared] logFacebookPostForItem:text ?: img];   // 📣 +1 lần đăng FB
 
     // nhật ký (FBMagic thêm tên nhóm sau khi tích xong)
     NSMutableArray *log = [[self _log] mutableCopy];
@@ -1889,6 +1946,8 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
 
 + (void)_sendOne:(NSDictionary *)L {
     MVItem *text = L[@"text"];
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"])   // Gửi căn / Gửi HD trong app Facebook = đăng tay → 📣 +1
+        [[MVStore shared] logFacebookPostForItem:text ?: L[@"img"]];
     NSString *out = [self _sendOutputFor:text];
     BOOL inZalo = [NSBundle.mainBundle.bundleIdentifier isEqualToString:kZaloApp];
     if (gHDMode || (gWandZalo && inZalo)) {   // Gửi HD (mọi app): chữ vào ô chat, ảnh gốc qua bảng Chia sẻ (Zalo: tự chạm Zalo)

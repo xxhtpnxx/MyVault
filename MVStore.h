@@ -48,7 +48,8 @@ FOUNDATION_EXPORT void MVSmartPaste(NSString *text);
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 @property (nonatomic, copy) NSString *note;       // private note, never pasted
 @property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
-@property (nonatomic, strong) NSDate *mergedAt;   // tin gộp (chữ + ảnh) tạo lúc nào: chưa vào thư mục sau 5 phút → Thùng rác
+@property (nonatomic, strong) NSDate *mergedAt;
+@property (nonatomic, copy) NSArray<NSDate *> *postLog;   // các lần đăng lên Facebook (FBMagic / Gửi căn, Gửi HD trong app Facebook)   // tin gộp (chữ + ảnh) tạo lúc nào: chưa vào thư mục sau 5 phút → Thùng rác
 - (BOOL)isBundle;            // text with photos attached ("cả bộ tin")
 - (NSArray<NSString *> *)templateFields; // {ô} names in the text, in order, unique
 - (NSDictionary *)dictionary;
@@ -112,7 +113,9 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)updateItem:(MVItem *)item text:(NSString *)text;     // "Sửa nội dung"
 - (void)updateItem:(MVItem *)item title:(NSString *)title;   // "Đặt tên" (empty = remove)
 - (void)updateItem:(MVItem *)item note:(NSString *)note;     // private note (empty = remove)
-- (void)updateItem:(MVItem *)item shortcut:(NSString *)sc;   // abbreviation (empty = remove)
+- (void)updateItem:(MVItem *)item shortcut:(NSString *)sc;
+- (void)logFacebookPostForItem:(MVItem *)item;                  // 📣 +1 lần đăng FB
+- (void)setFacebookPostLog:(NSArray<NSDate *> *)log forItem:(MVItem *)item;   // − 1 / đặt lại 0   // abbreviation (empty = remove)
 - (void)attachImagesOf:(MVItem *)imageItem toItem:(MVItem *)textItem; // makes a bundle
 - (void)detachImagesFrom:(MVItem *)bundle;
 - (void)copyImagesOfItem:(MVItem *)item;

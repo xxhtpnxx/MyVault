@@ -188,6 +188,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.note.length) d[@"note"] = self.note;
     if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
     if (self.mergedAt) d[@"mergedAt"] = self.mergedAt;
+    if (self.postLog.count) d[@"postLog"] = self.postLog;
     return d;
 }
 
@@ -209,6 +210,7 @@ static NSString *MVNormalize(NSString *s) {
     i.note = d[@"note"];
     i.shortcut = d[@"shortcut"];
     i.mergedAt = [d[@"mergedAt"] isKindOfClass:NSDate.class] ? d[@"mergedAt"] : nil;
+    i.postLog = [d[@"postLog"] isKindOfClass:NSArray.class] ? d[@"postLog"] : nil;
     return i;
 }
 
@@ -736,6 +738,8 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     else if ([op isEqualToString:@"copyImages"])  { if (item) [self copyImagesOfItem:item]; }
     else if ([op isEqualToString:@"note"])        { if (item) [self updateItem:item note:c[@"note"]]; }
     else if ([op isEqualToString:@"shortcut"])    { if (item) [self updateItem:item shortcut:c[@"shortcut"]]; }
+    else if ([op isEqualToString:@"fbPost"])      { if (item) [self logFacebookPostForItem:item]; }
+    else if ([op isEqualToString:@"fbPostSet"])   { if (item) [self setFacebookPostLog:[c[@"log"] isKindOfClass:NSArray.class] ? c[@"log"] : @[] forItem:item]; }
     else if ([op isEqualToString:@"attach"])      { MVItem *img = [self itemWithUID:c[@"image"]]; if (item && img) [self _attachImagesOf:img toItem:item tag:c[@"tag"]]; }
     else if ([op isEqualToString:@"addImages"])   {
         NSMutableArray *datas = [NSMutableArray array];
@@ -1615,6 +1619,23 @@ static NSData *MVFreshJPEG(NSData *src) {
     note = [note stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     [self _send:@{ @"op": @"note", @"uid": item.uid, @"note": note ?: @"" }];
     item.note = note.length ? note : nil;
+    [self _saveItems];
+}
+
+- (void)logFacebookPostForItem:(MVItem *)item {
+    if (!item) return;
+    [self _send:@{ @"op": @"fbPost", @"uid": item.uid }];
+    NSMutableArray *a = [NSMutableArray arrayWithArray:item.postLog ?: @[]];
+    [a addObject:[NSDate date]];
+    while (a.count > 200) [a removeObjectAtIndex:0];
+    item.postLog = a;
+    [self _saveItems];
+}
+
+- (void)setFacebookPostLog:(NSArray<NSDate *> *)log forItem:(MVItem *)item {
+    if (!item) return;
+    [self _send:@{ @"op": @"fbPostSet", @"uid": item.uid, @"log": log ?: @[] }];
+    item.postLog = log.count ? log : nil;
     [self _saveItems];
 }
 

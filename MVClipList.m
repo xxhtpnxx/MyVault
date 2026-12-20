@@ -14,6 +14,16 @@
 
 static UIView *gCLOverlay;
 static __weak UIView *gCLAnchor;
+// "thời gian  📣 N": số lần đăng FB (cam khi ≥ 10)
+static NSAttributedString *CLPostBadge(NSString *t, NSUInteger n) {
+    UIColor *bc = n >= 10 ? [UIColor colorWithRed:1 green:0.62 blue:0.26 alpha:1] : [UIColor colorWithRed:0.29 green:0.64 blue:1 alpha:1];
+    NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:t ?: @""
+        attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11.5], NSForegroundColorAttributeName: [UIColor colorWithWhite:0.72 alpha:1] }];
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"  📣 %lu ", (unsigned long)n]
+        attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold], NSForegroundColorAttributeName: bc,
+                      NSBackgroundColorAttributeName: [bc colorWithAlphaComponent:0.18] }]];
+    return a;
+}
 static BOOL gCLBrowse;
 static BOOL gCLChipsAll;   // ô thư mục con: đã bấm +N ▾ (hiện hết)   // bảng chọn thư mục: YES = chọn để xem (▾ ở tên thư mục), NO = gán cho nút 📁
 
@@ -283,6 +293,7 @@ static NSString *CLNorm(NSString *s) {
         UILabel *meta = [[UILabel alloc] initWithFrame:CGRectMake(x0, 9, tw - 144, 22)];
         meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0xb4b4bc, 1);
         meta.text = n ? CLAgo(it.date) : [NSString stringWithFormat:@"#%lu · %@", (unsigned long)(total - idx + 1), CLAgo(it.date)];
+        if (it.postLog.count) meta.attributedText = CLPostBadge(meta.text, it.postLog.count);
         meta.userInteractionEnabled = NO;
         [row addSubview:meta];
         UIButton *paste = [self _pill:@"Dán" color:0x7CF2B0];
@@ -823,6 +834,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
         meta.font = [UIFont systemFontOfSize:11.5]; meta.textColor = CLHex(0xb4b4bc, 1);
         meta.adjustsFontSizeToFitWidth = YES; meta.minimumScaleFactor = 0.8;
         meta.text = (n && !grid) ? [NSString stringWithFormat:@"🖼 %lu ảnh · %@", (unsigned long)n, CLAgo(it.date)] : CLAgo(it.date);
+        if (it.postLog.count) meta.attributedText = CLPostBadge(meta.text, it.postLog.count);
         meta.userInteractionEnabled = NO;
         [row addSubview:meta];
         UIButton *paste = [UIButton buttonWithType:UIButtonTypeCustom];

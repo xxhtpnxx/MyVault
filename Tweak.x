@@ -1149,7 +1149,7 @@ static void MVEnsureWebClip(NSString *ident, NSString *title, NSString *url, UII
     [@{ @"Title": title, @"URL": url, @"IconIsScreenShotBased": @NO, @"IconIsPrecomposed": @YES, @"RemovalDisallowed": @NO, @"FullScreen": @NO }
         writeToFile:plist atomically:YES];
     if (![fm fileExistsAtPath:png]) [UIImagePNGRepresentation(icon()) writeToFile:png atomically:YES];
-    if (!had) [MVStore log:[NSString stringWithFormat:@"Đã tạo icon màn hình chính %@ (respring để hiện)", title]];
+    if (!had) [MVStore log:@"%@", [NSString stringWithFormat:@"Đã tạo icon màn hình chính %@ (respring để hiện)", title]];
 }
 static void MVRemoveWebClip(NSString *ident) {
     NSString *dir = [NSString stringWithFormat:@"/var/mobile/Library/WebClips/%@.webclip", ident];

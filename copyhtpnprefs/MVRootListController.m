@@ -6,6 +6,7 @@
 #import "MVShared.h"
 #import "MVAITemplates.h"
 #import "../MVScriptAIEdit.h"
+#import "../MVScriptArea.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface MVRootListController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
@@ -414,9 +415,81 @@ static id MVPrefValue(NSString *key) {
 }
 
 // "Script đã thêm · xem / xoá…": danh sách do SpringBoard ghi vào pref scriptList
-// "Khu vực NC · Chung cư CC · Nổi bật…": màn sửa nằm trong bảng CopyHTPN (cần đọc/ghi script trực tiếp)
+// ===== Đọc / lưu script qua SpringBoard (app Cài đặt không vào được thư mục của SpringBoard) =====
+static void MVSBCall(const char *req, const char *done, double timeout, void (^cb)(BOOL ok)) {
+    __block BOOL fired = NO;
+    __block int tok = 0;
+    notify_register_dispatch(done, &tok, dispatch_get_main_queue(), ^(int t) {
+        if (fired) return;
+        fired = YES; notify_cancel(t);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        cb(YES);
+    });
+    notify_post(req);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (fired) return;
+        fired = YES; notify_cancel(tok);
+        cb(NO);
+    });
+}
+static void MVReadScript(NSString *name, void (^cb)(NSString *text, NSString *bak)) {
+    CFPreferencesSetAppValue(CFSTR("scriptReadName"), (__bridge CFStringRef)name, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    MVSBCall(kMVNotifyScriptRead, kMVNotifyScriptReadDone, 4, ^(BOOL ok) {
+        id t = ok ? MVPrefValue(@"scriptReadText") : nil, b = ok ? MVPrefValue(@"scriptReadBak") : nil;
+        cb([t isKindOfClass:NSString.class] && [t length] ? t : nil, [b isKindOfClass:NSString.class] && [b length] ? b : nil);
+    });
+}
+static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *err)) {
+    CFPreferencesSetAppValue(CFSTR("scriptSaveName"), (__bridge CFStringRef)name, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesSetAppValue(CFSTR("scriptSaveText"), (__bridge CFStringRef)text, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    MVSBCall(kMVNotifyScriptSave, kMVNotifyScriptSaveDone, 6, ^(BOOL ok) {
+        id r = ok ? MVPrefValue(@"scriptSaveResult") : nil;
+        if (!ok) { if (cb) cb(@"SpringBoard không phản hồi (respring rồi thử lại)."); return; }
+        if (cb) cb([r isEqual:@"ok"] ? nil : ([r isKindOfClass:NSString.class] ? r : @"Không lưu được"));
+    });
+}
+
+// "Khu vực NC · Chung cư CC · Nổi bật…": đọc 2 script của nút CC / NC qua SpringBoard rồi mở màn sửa
 - (void)editAreas:(PSSpecifier *)spec {
-    [self _toast:@"Khu vực · Chung cư · Nổi bật" message:@"Mục này sửa trong bảng CopyHTPN: mở bàn phím → bấm nút CopyHTPN → ⚙︎ → Tiện ích & Script → 🗺 Khu vực NC · Chung cư CC · Nổi bật."];
+    id lv = MVPrefValue(@"scriptList"), bv = MVPrefValue(@"scriptButtons");
+    NSArray *list = [lv isKindOfClass:NSArray.class] ? lv : @[];
+    NSDictionary *nut = [bv isKindOfClass:NSDictionary.class] ? bv : @{};
+    NSString *(^guess)(BOOL) = ^NSString *(BOOL cc) {
+        NSString *n = nut[cc ? @"cc" : @"nc"];
+        if ([n isKindOfClass:NSString.class] && n.length && [list containsObject:n]) return n;
+        NSArray *keys = cc ? @[ @"chung cu", @"chungcu", @"apartment", @"cc" ] : @[ @"nguyen can", @"nguyencan", @"rental", @"nc" ];
+        for (NSString *k in keys) for (NSString *s in list) {
+            NSString *f = [[s stringByApplyingTransform:NSStringTransformStripCombiningMarks reverse:NO] lowercaseString];
+            if ([f containsString:k]) return s;
+        }
+        return nil;
+    };
+    NSString *ccN = guess(YES), *ncN = guess(NO);
+    if (!ccN && !ncN) { [self _toast:@"Khu vực" message:@"Chưa có script cho nút CC / NC. Thêm script rồi gắn nút ở “Script đã thêm”."]; return; }
+    NSMutableDictionary *cache = [NSMutableDictionary dictionary];
+    __weak typeof(self) ws = self;
+    void (^open)(void) = ^{
+        [ws _hideProgressThen:^{
+            if (!cache.count) { [ws _toast:@"Khu vực" message:@"Không đọc được script (SpringBoard không phản hồi). Respring rồi thử lại."]; return; }
+            MVScriptAreaController *vc = [MVScriptAreaController new];
+            vc.buttonScript = ^NSString *(BOOL cc) { return cc ? ccN : ncN; };
+            vc.readScript = ^NSString *(NSString *n) { return cache[n]; };
+            vc.writeScript = ^(NSString *n, NSString *text) {
+                cache[n] = text;
+                MVSaveScript(n, text, ^(NSString *err) { if (err) [ws _toast:@"Không lưu được" message:err]; });
+            };
+            [ws.navigationController pushViewController:vc animated:YES];
+        }];
+    };
+    [self _showProgress:@"Đang mở"];
+    void (^readNC)(void) = ^{
+        if (!ncN || [ncN isEqual:ccN]) { open(); return; }
+        MVReadScript(ncN, ^(NSString *t, NSString *b) { if (t) cache[ncN] = t; open(); });
+    };
+    if (ccN) MVReadScript(ccN, ^(NSString *t, NSString *b) { if (t) cache[ccN] = t; readNC(); });
+    else readNC();
 }
 
 - (void)manageScripts:(PSSpecifier *)spec {
@@ -435,6 +508,8 @@ static id MVPrefValue(NSString *key) {
         if (![name isKindOfClass:NSString.class]) continue;
         NSString *tag = [nut[@"cc"] isEqual:name] ? @"  · nút CC" : [nut[@"nc"] isEqual:name] ? @"  · nút NC" : @"";
         [a addAction:[UIAlertAction actionWithTitle:[name stringByAppendingString:tag] style:UIAlertActionStyleDefault handler:^(id _) {
+            [ws _showProgress:@"Đang mở script"];
+            MVReadScript(name, ^(NSString *src, NSString *bak) { [ws _hideProgressThen:^{
             UIAlertController *c = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
             void (^assign)(NSString *) = ^(NSString *val) {
                 CFPreferencesSetAppValue(CFSTR("scriptAssign"), (__bridge CFStringRef)val, (__bridge CFStringRef)kMVPrefsDomain);
@@ -444,33 +519,31 @@ static id MVPrefValue(NSString *key) {
             };
             [c addAction:[UIAlertAction actionWithTitle:@"🏢  Dùng cho nút CC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"cc:" stringByAppendingString:name]); }]];
             [c addAction:[UIAlertAction actionWithTitle:@"🏠  Dùng cho nút NC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"nc:" stringByAppendingString:name]); }]];
-            NSString *spath = [@"/var/mobile/Library/CopyHTPN/Scripts" stringByAppendingPathComponent:name];
-            // lưu: ghi bản mới ra file tạm rồi nhờ SpringBoard nhập như "Thêm script" (SpringBoard giữ bản cũ để ↩)
-            void (^importText)(NSString *, NSString *) = ^(NSString *text, NSString *msg) {
-                NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"script-sua"];
-                [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-                NSString *tmp = [dir stringByAppendingPathComponent:name];
-                [text writeToFile:tmp atomically:YES encoding:NSUTF8StringEncoding error:nil];
-                CFPreferencesSetAppValue(CFSTR("scriptImportPath"), (__bridge CFStringRef)tmp, (__bridge CFStringRef)kMVPrefsDomain);
-                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
-                [ws _showProgress:msg];
-                notify_post(kMVNotifyScriptImport);
+            void (^save)(NSString *, NSString *) = ^(NSString *text, NSString *okMsg) {      // lấy lại bản trước
+                [ws _showProgress:@"Đang lưu script"];
+                MVSaveScript(name, text, ^(NSString *err) {
+                    [ws _hideProgressThen:^{ if (okMsg || err) [ws _toast:@"Script" message:err ? [@"❌ " stringByAppendingString:err] : okMsg]; }];
+                });
             };
             [c addAction:[UIAlertAction actionWithTitle:@"✨  Sửa bằng Claude…" style:UIAlertActionStyleDefault handler:^(id _) {
-                NSString *src = [NSString stringWithContentsOfFile:spath encoding:NSUTF8StringEncoding error:nil];
                 [MVScriptAIEdit presentForScript:name source:src sample:UIPasteboard.generalPasteboard.string from:ws save:^(NSString *text) {
-                    importText(text, @"Đang lưu script");
+                    MVSaveScript(name, text, ^(NSString *err) {          // màn sửa vẫn đang mở: chỉ báo khi lỗi, trên cùng
+                        if (!err || !ws) return;
+                        UIViewController *top = ws;
+                        while (top.presentedViewController) top = top.presentedViewController;
+                        UIAlertController *e = [UIAlertController alertControllerWithTitle:@"Không lưu được" message:err preferredStyle:UIAlertControllerStyleAlert];
+                        [e addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                        [top presentViewController:e animated:YES completion:nil];
+                    });
                 }];
             }]];
             [c addAction:[UIAlertAction actionWithTitle:@"📤  Xuất file (chia sẻ)…" style:UIAlertActionStyleDefault handler:^(id _) {
-                NSString *src = [NSString stringWithContentsOfFile:spath encoding:NSUTF8StringEncoding error:nil];
                 if (src.length) [MVScriptAIEdit shareScript:name text:src from:ws];
-                else [ws _toast:@"Script" message:@"Không đọc được script ở đây. Mở bảng CopyHTPN › ⚙︎ › Tiện ích & Script › Script đã thêm › Xuất file."];
+                else [ws _toast:@"Script" message:@"Không đọc được script. Respring rồi thử lại."];
             }]];
-            NSString *bak = [NSString stringWithContentsOfFile:[spath stringByAppendingString:@".bak"] encoding:NSUTF8StringEncoding error:nil];
             if (bak.length)
                 [c addAction:[UIAlertAction actionWithTitle:@"↩  Lấy lại bản trước" style:UIAlertActionStyleDefault handler:^(id _) {
-                    importText(bak, @"Đang lấy lại bản trước");
+                    save(bak, [NSString stringWithFormat:@"↩ Đã lấy lại bản trước của %@ (bấm lần nữa là đổi lại bản vừa sửa).", name]);
                 }]];
             [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá script" style:UIAlertActionStyleDestructive handler:^(id _) {
                 UIAlertController *d = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %@?", name]
@@ -487,6 +560,7 @@ static id MVPrefValue(NSString *key) {
             [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
             c.popoverPresentationController.sourceView = ws.view;
             [ws presentViewController:c animated:YES completion:nil];
+            }]; });
         }]];
     }
     [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];

@@ -65,6 +65,10 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
 #define kMVNotifyScriptAssign     "com.htpn.copyhtpn/script-assign"      // Settings: gắn script cho nút CC / NC (pref scriptAssign = "cc:<tên>" / "nc:<tên>")
 #define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)
+#define kMVNotifyScriptRead       "com.htpn.copyhtpn/script-read"        // Settings: SpringBoard đưa nội dung script (scriptReadName → scriptReadText / scriptReadBak)
+#define kMVNotifyScriptReadDone   "com.htpn.copyhtpn/script-read-done"
+#define kMVNotifyScriptSave       "com.htpn.copyhtpn/script-save"        // Settings: lưu im lặng (scriptSaveName / scriptSaveText), SB giữ bản cũ .bak
+#define kMVNotifyScriptSaveDone   "com.htpn.copyhtpn/script-save-done"
 #define kMVNotifyCopyVault        "com.htpn.copyhtpn/copyvault-import"      // "Nhập từ CopyVault" (Settings -> SpringBoard)
 #define kMVNotifyCopyVaultDone    "com.htpn.copyhtpn/copyvault-import-done"
 #define kMVNotifyCopyVaultList    "com.htpn.copyhtpn/copyvault-list"        // list CopyVault's groups (result in prefs)

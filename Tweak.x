@@ -1033,6 +1033,26 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"scriptAssign", @"");
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyScriptImportDone);
+        } else if ([n isEqualToString:@kMVNotifyScriptRead]) {            // Cài đặt cần đọc script (hộp riêng không vào được thư mục SB)
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *name = MVPref(@"scriptReadName", @"");
+            NSString *dir = [MVScriptRunner scriptsDirectory];
+            NSString *t = name.length ? [NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil] : nil;
+            NSString *bak = name.length ? [NSString stringWithContentsOfFile:[[dir stringByAppendingPathComponent:name] stringByAppendingString:@".bak"] encoding:NSUTF8StringEncoding error:nil] : nil;
+            MVSetPref(@"scriptReadText", t ?: @"");
+            MVSetPref(@"scriptReadBak", bak ?: @"");
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyScriptReadDone);
+        } else if ([n isEqualToString:@kMVNotifyScriptSave]) {            // Cài đặt › sửa khu vực / sửa bằng Claude / lấy lại bản trước
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *name = MVPref(@"scriptSaveName", @""), *text = MVPref(@"scriptSaveText", @"");
+            NSString *err = nil, *saved = nil;
+            if (name.length && [text isKindOfClass:NSString.class] && text.length) saved = [MVScriptRunner importScriptText:text name:name error:&err];
+            MVSetPref(@"scriptSaveText", @"");
+            MVSetPref(@"scriptSaveResult", saved ? @"ok" : (err ?: @"Không lưu được"));
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            [MVScriptRunner publishList];
+            notify_post(kMVNotifyScriptSaveDone);
         } else if ([n isEqualToString:@kMVNotifyScriptDelete]) {          // Cài đặt › Script đã thêm › Xoá
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             NSString *name = MVPref(@"scriptDeleteName", @"");
@@ -2481,6 +2501,8 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyICloud), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptImport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptRead), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptSave), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptAssign), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugClear), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

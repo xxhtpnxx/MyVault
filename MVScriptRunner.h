@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MVScriptText.h"
 @class MVItem, MVFolder;
 
 // "Script khi dán": a SquidExtender-style JavaScript file (function main(text) -> string,
@@ -7,7 +8,7 @@
 //
 // Scripts live in <data>/Scripts (SpringBoard). The in-app panel gets a copy in
 // <app tmp>/CopyHTPN/scripts with every snapshot.
-@interface MVScriptRunner : NSObject
+@interface MVScriptRunner : MVScriptText
 + (NSString *)scriptsDirectory;                       // depends on client / SpringBoard
 + (NSArray<NSString *> *)availableScripts;            // file names, sorted
 + (NSString *)scriptForItem:(MVItem *)item;           // folder's script, or its group's; nil = none
@@ -33,15 +34,6 @@
 + (NSString *)buttonScript:(BOOL)cc;
 // Sửa nhanh danh sách khu vực (NC) / tên chung cư (CC) trong file script
 + (NSString *)readScriptText:(NSString *)name;                                   // nội dung file
-+ (NSArray<NSString *> *)keysInText:(NSString *)text dict:(NSString *)dict;      // tên các mục đang có
-+ (NSString *)text:(NSString *)text addKey:(NSString *)name dict:(NSString *)dict cc:(BOOL)cc;     // nil nếu trùng / không thấy dict
-+ (NSString *)text:(NSString *)text removeKey:(NSString *)name dict:(NSString *)dict;
-+ (NSString *)text:(NSString *)text insertKey:(NSString *)name dict:(NSString *)dict syn:(NSArray<NSString *> *)syn;   // mục mảng, synonyms tự đưa
-+ (NSString *)text:(NSString *)text setTitleArea:(NSString *)area forKey:(NSString *)name;    // PROJECT_TITLE_AREAS "Tên":"Khu vực"
-+ (NSString *)titleAreaFor:(NSString *)name inText:(NSString *)text;
-+ (NSString *)mapValueFor:(NSString *)name dict:(NSString *)dict inText:(NSString *)text;          // STREET_AREAS…
-+ (NSString *)text:(NSString *)text setMapValue:(NSString *)value forKey:(NSString *)name dict:(NSString *)dict;
-+ (NSString *)ensureHighlightHook:(NSString *)text;   // thêm HL_EXTRA + móc vào tiêu đề (chỉ script CC); nil nếu không móc được
 + (void)setButtonScript:(NSString *)name cc:(BOOL)cc;
 + (void)publishList;
 @end

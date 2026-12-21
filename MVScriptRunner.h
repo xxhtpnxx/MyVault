@@ -26,6 +26,9 @@
 + (void)exportToClientRoot:(NSString *)root;
 // SpringBoard: xoá 1 script (bỏ luôn khỏi thư mục đang dùng nó), rồi ghi danh sách vào pref "scriptList"
 + (BOOL)deleteScript:(NSString *)name;
++ (NSString *)runSource:(NSString *)src input:(NSString *)text error:(NSString **)error;   // chạy thử mã chưa lưu
++ (BOOL)hasBackup:(NSString *)name;
++ (BOOL)restoreBackup:(NSString *)name;                    // ↩ lấy lại bản trước (bản cũ giữ ở <tên>.bak)
 // Nút CC / NC trên bàn phím: script được chọn riêng (lưu ở Scripts/_nut.plist, chép theo sang app). nil = chưa chọn
 + (NSString *)buttonScript:(BOOL)cc;
 // Sửa nhanh danh sách khu vực (NC) / tên chung cư (CC) trong file script

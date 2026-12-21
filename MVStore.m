@@ -712,6 +712,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
         }
     }
     else if ([op isEqualToString:@"deleteScript"]) { [MVScriptRunner deleteScript:c[@"name"]]; }
+    else if ([op isEqualToString:@"restoreScript"]) { [MVScriptRunner restoreBackup:c[@"name"]]; }
     else if ([op isEqualToString:@"importScript"]) {
         NSString *err = nil;
         NSString *name = [MVScriptRunner importScriptText:c[@"text"] name:c[@"name"] error:&err];

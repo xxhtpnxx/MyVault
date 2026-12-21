@@ -8,6 +8,7 @@
 #import "MVCompactPreview.h"
 #import "MVCopyVaultUI.h"
 #import "MVScriptRunner.h"
+#import "MVScriptAIEdit.h"
 #import "MVScriptArea.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -788,6 +789,14 @@ static NSString *MVSliderText(double v) {
                 [c addAction:[UIAlertAction actionWithTitle:@"🏠  Dùng cho nút NC" style:UIAlertActionStyleDefault handler:^(id _) {
                     [MVScriptRunner setButtonScript:name cc:NO]; [ws _message:@"Script" text:[@"🔘 Nút NC dùng " stringByAppendingString:name]];
                 }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"✨  Sửa bằng Claude…" style:UIAlertActionStyleDefault handler:^(id _) {
+                    [MVScriptAIEdit presentForScript:name from:ws];
+                }]];
+                if ([MVScriptRunner hasBackup:name])
+                    [c addAction:[UIAlertAction actionWithTitle:@"↩  Lấy lại bản trước" style:UIAlertActionStyleDefault handler:^(id _) {
+                        BOOL ok = [MVScriptRunner restoreBackup:name];
+                        [ws _message:@"Script" text:ok ? [NSString stringWithFormat:@"↩ Đã lấy lại bản trước của %@ (bấm lần nữa là đổi lại bản vừa sửa).", name] : @"Không còn bản trước."];
+                    }]];
                 [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá script" style:UIAlertActionStyleDestructive handler:^(id _) {
                     [ws _confirm:[NSString stringWithFormat:@"Xoá %@?", name] text:@"Thư mục / nút đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được."
                           button:@"Xoá" destructive:YES then:^{

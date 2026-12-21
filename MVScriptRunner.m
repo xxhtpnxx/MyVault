@@ -195,6 +195,12 @@ static NSString *MVScriptBase(NSString *name) {
     NSString *dir = [self scriptsDirectory];
     [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *safe = [self _safeName:name];
+    NSString *cur = [dir stringByAppendingPathComponent:safe];                 // giữ bản cũ để ↩ lấy lại
+    if ([[NSFileManager defaultManager] fileExistsAtPath:cur]) {
+        NSString *bak = [cur stringByAppendingString:@".bak"];
+        [[NSFileManager defaultManager] removeItemAtPath:bak error:nil];
+        [[NSFileManager defaultManager] copyItemAtPath:cur toPath:bak error:nil];
+    }
     if (![text writeToFile:[dir stringByAppendingPathComponent:safe] atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
         if (error) *error = @"Không lưu được script.";
         return nil;
@@ -205,6 +211,52 @@ static NSString *MVScriptBase(NSString *name) {
     NSString *err = nil;
     if (![self _contextFor:safe error:&err]) { if (error) *error = err; }
     return safe;
+}
+
++ (BOOL)hasBackup:(NSString *)name {
+    return name.length && [[NSFileManager defaultManager] fileExistsAtPath:[[[self scriptsDirectory] stringByAppendingPathComponent:name] stringByAppendingString:@".bak"]];
+}
+
++ (BOOL)restoreBackup:(NSString *)name {
+    if ([MVStore shared].isClient) {
+        [[MVStore shared] sendCommand:@{ @"op": @"restoreScript", @"name": name ?: @"" }];
+        NSString *p = [[self scriptsDirectory] stringByAppendingPathComponent:name];   // bản trong app đổi ngay
+        NSString *old = [NSString stringWithContentsOfFile:[p stringByAppendingString:@".bak"] encoding:NSUTF8StringEncoding error:nil];
+        if (old.length) [old writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        return old.length > 0;
+    }
+    NSString *p = [[self scriptsDirectory] stringByAppendingPathComponent:name];
+    NSString *old = [NSString stringWithContentsOfFile:[p stringByAppendingString:@".bak"] encoding:NSUTF8StringEncoding error:nil];
+    if (!old.length) return NO;
+    NSString *err = nil;
+    [self importScriptText:old name:name error:&err];      // bản đang dùng thành .bak (bấm lần nữa là đổi lại)
+    [self publishList];
+    return YES;
+}
+
++ (NSString *)runSource:(NSString *)src input:(NSString *)text error:(NSString **)error {
+    if (!src.length || !text.length) return nil;
+    JSContext *ctx = [JSContext new];
+    __block NSString *jsError = nil;
+    ctx.exceptionHandler = ^(JSContext *c, JSValue *e) { jsError = [e toString]; };
+    [ctx evaluateScript:@"var console = { log: function(){}, warn: function(){}, error: function(){} };"
+                         "var $pb = { _s: '', readString: function(){ return this._s; }, writeString: function(s){ this._s = String(s); } };"];
+    [ctx evaluateScript:src];
+    if (jsError) { if (error) *error = [@"Script lỗi: " stringByAppendingString:jsError]; return nil; }
+    if ([ctx[@"main"] isUndefined]) { if (error) *error = @"Script không có hàm main(text)."; return nil; }
+    ctx[@"$pb"][@"_s"] = text;
+    JSValue *ret = [ctx[@"main"] callWithArguments:@[ text ]];
+    __block NSString *out = nil;
+    if (ret.isObject && [ret hasProperty:@"then"]) {
+        void (^ok)(JSValue *) = ^(JSValue *v) { out = v.isString ? [v toString] : nil; };
+        void (^fail)(JSValue *) = ^(JSValue *v) { jsError = [v toString]; };
+        [ret invokeMethod:@"then" withArguments:@[ ok, fail ]];
+    } else if (ret.isString) out = [ret toString];
+    if (jsError || !out.length || [out hasPrefix:@"❌"]) {
+        if (error) *error = jsError ? [@"Script lỗi: " stringByAppendingString:jsError] : (out.length ? out : @"Script không trả về nội dung.");
+        return nil;
+    }
+    return out;
 }
 
 + (NSString *)importScriptAtPath:(NSString *)path name:(NSString *)name error:(NSString **)error {
@@ -244,6 +296,7 @@ static NSString *MVScriptBase(NSString *name) {
     if (!name.length || [name containsString:@"/"] || [name hasPrefix:@"."] || [MVStore shared].isClient) return NO;
     NSString *path = [[self scriptsDirectory] stringByAppendingPathComponent:name];
     BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    [[NSFileManager defaultManager] removeItemAtPath:[path stringByAppendingString:@".bak"] error:nil];
     [MVContexts() removeObjectForKey:name];
     MVStore *st = [MVStore shared];
     for (MVFolder *f in [st.folders copy]) if ([f.scriptName isEqualToString:name]) [st setScript:nil forFolder:f];

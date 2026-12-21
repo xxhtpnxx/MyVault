@@ -948,9 +948,42 @@ static void MVTapScreenAt(CGPoint p) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.06 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVDispatchTouch(p, NO); });
 }
 
+#if __has_include(<roothide.h>)
+// Bản roothide: theo dõi SpringBoard bị đơ (luồng chính không trả lời > 1,5 giây) → ghi nhật ký để tìm chỗ treo
+static void MVStartHangWatch(void) {
+    static dispatch_source_t t;
+    if (t) return;
+    static volatile CFAbsoluteTime pingAt = 0, worst = 0;
+    t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(t, DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC, 200 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(t, ^{
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (pingAt > 0) {   // lần hỏi trước chưa được trả lời
+            if (now - pingAt > worst) worst = now - pingAt;
+            return;
+        }
+        pingAt = now;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            CFAbsoluteTime lag = CFAbsoluteTimeGetCurrent() - pingAt;
+            pingAt = 0;
+            if (lag > 1.5) [MVStore log:@"[roothide] SpringBoard ĐƠ %.1f giây (luồng chính không trả lời)", lag];
+            worst = 0;
+        });
+    });
+    dispatch_resume(t);
+    [MVStore log:@"[roothide] bật theo dõi đơ máy"];
+}
+#endif
+
 static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRef name, const void *obj, CFDictionaryRef info) {
     NSString *n = (__bridge NSString *)name;
+#if __has_include(<roothide.h>)
+    CFAbsoluteTime heardAt = CFAbsoluteTimeGetCurrent();
+#endif
     dispatch_async(dispatch_get_main_queue(), ^{
+#if __has_include(<roothide.h>)
+        if (CFAbsoluteTimeGetCurrent() - heardAt > 1) [MVStore log:@"[roothide] nhận %@ trễ %.1f giây", n, CFAbsoluteTimeGetCurrent() - heardAt];
+#endif
         if ([n isEqualToString:@kMVNotifyPrefs]) {
             MVLoadPrefs();
         } else if ([n isEqualToString:@kMVNotifyClear]) {
@@ -1259,6 +1292,9 @@ static void MVEnsureKhachWebClip(void) {
             return YES;
         };
         MVLoadPrefs();
+#if __has_include(<roothide.h>)
+        MVStartHangWatch();
+#endif
         // trial may run out while SpringBoard keeps running
         [NSTimer scheduledTimerWithTimeInterval:3600 repeats:YES block:^(NSTimer *t) { MVLoadPrefs(); [MVDuyet sbDailyCheck]; }];
         [MVDuyet sbDailyCheck];

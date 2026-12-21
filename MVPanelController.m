@@ -469,7 +469,9 @@ static CFAbsoluteTime gMVOpenT0;   // đo thời gian mở bảng (ghi vào Nh�
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_openTabNow)
                                                  name:@"MVOpenTabNow" object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_startSearchNow)
-                                                 name:@"MVPanelStartSearch" object:nil];   // icon "Mở bảng ở ô tìm" khi bảng đang mở
+                                                 name:@"MVPanelStartSearch" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_showFilterSheet)
+                                                 name:@"MVPanelShowFilter" object:nil];   // icon "Mở bảng ở ô tìm" khi bảng đang mở
     [self _applyMode];
 }
 
@@ -1060,6 +1062,7 @@ NSInteger gSearchKeyboard = 0;          // 0 = bàn phím máy, 1 = bàn phím C
 // (app đang mở) với ô tìm kiếm đã bật — bàn phím iOS lên như bình thường.
 BOOL (^gSearchHandoff)(NSInteger tab, NSString *folderID);
 static BOOL gStartSearch = NO;
+static BOOL gStartFilter = NO;
 + (void)setSearchHandoff:(BOOL (^)(NSInteger, NSString *))h { gSearchHandoff = [h copy]; }
 static NSString *MVOTFold(NSString *s) {
     NSMutableString *m = [[s ?: @"" lowercaseString] mutableCopy];
@@ -1112,6 +1115,8 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
     [self _updateTabButtons];
 }
 
++ (void)requestFilterSheet { gStartFilter = YES; }
+
 + (void)requestStartSearchTab:(NSInteger)tab folder:(NSString *)fid {
     gStartSearch = YES;
     gLastTab = tab;
@@ -1137,6 +1142,14 @@ NSString *MVTakeShareChat(void) {   // MVPanelController+Table.m
         gOpenDuyetAt = 0;
         if (![self.navigationController.topViewController isKindOfClass:MVDuyetController.class])
             dispatch_async(dispatch_get_main_queue(), ^{ [self _showDuyet]; });
+    }
+    if (gStartFilter) {
+        gStartFilter = NO;
+        __weak typeof(self) wf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            typeof(self) s = wf;
+            if (s && s.view.window) [s _showFilterSheet];
+        });
     }
     if (gStartSearch) {
         gStartSearch = NO;

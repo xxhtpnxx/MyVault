@@ -1482,6 +1482,11 @@ static NSString *MVFold(NSString *s) {
         else [MVClipList showFolder:nil from:anchor];
         return;
     }
+    if ([act isEqualToString:@"loc"]) {                 // 🎨 Lọc căn: bảng đang mở thì hiện bảng lọc, chưa thì mở Thích rồi hiện
+        if ([MVAppHost isShowing]) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVPanelShowFilter" object:nil];
+        else { [MVPanelController requestFilterSheet]; if (gOpenTab) gOpenTab(1); }
+        return;
+    }
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }
     else if ([act isEqualToString:@"yt"]) { if (gOpenTab) gOpenTab(1); }
     else if ([act isEqualToString:@"kho"]) { if (gOpenTab) gOpenTab(2); }

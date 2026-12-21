@@ -12,6 +12,7 @@
 #import <objc/message.h>
 #import "MVSnipPopup.h"
 #import "MVSendScript.h"
+#import "MVScriptRunner.h"
 
 // Dải icon chân bàn phím (giữa 😊 và nút CopyHTPN). Mã chức năng: MVDockAllButtons() trong MVShared.h
 
@@ -159,6 +160,34 @@ static void MVDockPaste(MVItem *it) {
     return a.count > n ? [a subarrayWithRange:NSMakeRange(0, n)] : a;
 }
 + (void)pasteItem:(id)item { if ([item isKindOfClass:MVItem.class]) MVDockPaste(item); }
+
+// Dán từ khung thư mục (nút T.mục CC / NC…): chạy script — của thư mục nếu có, không thì script nút CC / NC theo nhóm thư mục
+// (CHUNG CƯ → CC, còn lại → NC). Mỗi lần ra bản khác 10–30 lần dán gần nhất của tin đó.
++ (void)pasteItemWithScript:(id)item {
+    if (![item isKindOfClass:MVItem.class]) return;
+    MVItem *it = item;
+    MVStore *st = MVDockStore() ?: [MVStore shared];
+    if (!it.folderID.length || !it.text.length || it.type == MVItemTypeImage || [MVSnipPopup editingView]) { MVDockPaste(it); return; }
+    [MVAppHost prepareScripts];
+    NSString *name = [MVScriptRunner scriptForItem:it];
+    if (!name) {
+        BOOL cc = [MVKeyBar textLooksCC:it.text folder:[st folderWithID:it.folderID]];
+        NSString *b = [MVScriptRunner buttonScript:cc];
+        if (b.length && [[NSFileManager defaultManager] fileExistsAtPath:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:b]]) name = b;
+    }
+    if (!name) { MVDockPaste(it); return; }
+    NSString *err = nil;
+    NSString *out = [MVScriptRunner freshOutput:name forItem:it error:&err];
+    if (!out.length) {
+        [MVToast showMessage:[NSString stringWithFormat:@"⚠️ Script %@ lỗi, dán bản gốc%@", name.stringByDeletingPathExtension, err.length ? [@": " stringByAppendingString:err] : @""]];
+        MVDockPaste(it);
+        return;
+    }
+    [MVScriptRunner recordOutput:out forItemUID:it.uid];
+    if (it.isBundle) { [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPaste" object:nil]; [st pasteItem:it text:out]; }
+    else [st pasteLocally:it text:out];
+    [MVToast showMessage:[@"✨ Dán qua script " stringByAppendingString:name.stringByDeletingPathExtension]];
+}
 + (MVStore *)clientStore { return MVDockStore() ?: [MVStore shared]; }
 + (UIMenu *)folderMenuPick:(void (^)(id folder))pick {
     MVStore *st = MVDockStore() ?: [MVStore shared];

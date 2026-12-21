@@ -124,12 +124,23 @@ static NSString *MVHash(NSString *s) {
     return d ? [d mutableCopy] : [NSMutableDictionary dictionary];
 }
 
+// app: bản vừa dán ghi ngay ở đây (file .recent của SpringBoard chỉ về app ở lần chụp tới) → bấm liền tay vẫn không trùng
+static NSMutableDictionary<NSString *, NSMutableArray *> *MVLocalSeen(void) {
+    static NSMutableDictionary *d; static dispatch_once_t o;
+    dispatch_once(&o, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
 + (NSString *)freshOutputForItem:(MVItem *)item error:(NSString **)error {
-    NSString *name = [self scriptForItem:item];
-    if (!name) return nil;
-    NSArray *seen = [self _recent][item.uid] ?: @[];
+    return [self freshOutput:[self scriptForItem:item] forItem:item error:error];
+}
+
++ (NSString *)freshOutput:(NSString *)name forItem:(MVItem *)item error:(NSString **)error {
+    if (!name.length || !item.text.length) return nil;
+    NSMutableSet *seen = [NSMutableSet setWithArray:[self _recent][item.uid] ?: @[]];
+    [seen addObjectsFromArray:MVLocalSeen()[item.uid] ?: @[]];
     NSString *out = nil;
-    for (int tries = 0; tries < 8; tries++) {
+    for (int tries = 0; tries < 12; tries++) {
         out = [self run:name input:item.text error:error];
         if (!out) return nil;
         if (![seen containsObject:MVHash(out)]) break;
@@ -139,6 +150,9 @@ static NSString *MVHash(NSString *s) {
 
 + (void)recordOutput:(NSString *)text forItemUID:(NSString *)uid {
     if (!text.length || !uid) return;
+    NSMutableArray *loc = MVLocalSeen()[uid] ?: (MVLocalSeen()[uid] = [NSMutableArray array]);
+    [loc addObject:MVHash(text)];
+    while (loc.count > 30) [loc removeObjectAtIndex:0];
     MVStore *s = [MVStore shared];
     if (s.isClient) { [s sendCommand:@{ @"op": @"scriptUsed", @"uid": uid, @"text": text }]; return; }
     NSString *dir = [self scriptsDirectory];

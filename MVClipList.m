@@ -770,7 +770,9 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
     MVItem *it = r.item;
     [[UIImpactFeedbackGenerator new] impactOccurred];
     [self dismiss];
-    if (it) [MVDockBar pasteItem:it];
+    if (!it) return;
+    if (it.folderID.length && [MVKeyBar prefBool:@"kbFolderScript" def:YES]) [MVDockBar pasteItemWithScript:it];   // tin trong thư mục: qua script
+    else [MVDockBar pasteItem:it];
 }
 
 

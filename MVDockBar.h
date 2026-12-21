@@ -17,6 +17,7 @@
 + (BOOL)dock:(UIView *)dock containsPoint:(CGPoint)p;
 // hàng tin vừa chép (thanh nút trên bàn phím)
 + (NSArray *)recentHistory:(NSUInteger)n;          // MVItem trong Lịch sử, mới nhất trước (trong app)
++ (void)pasteItemWithScript:(id)item;               // khung thư mục: chạy script (thư mục / nút CC·NC), không trùng lần trước
 + (void)pasteItem:(id)item;                         // dán như icon chân bàn phím (chữ / ảnh / cả bộ)
 + (UIMenu *)clipMenuForItem:(id)item;
 + (MVStore *)clientStore;                         // dữ liệu trong app (đọc lại bản chụp nếu đổi)

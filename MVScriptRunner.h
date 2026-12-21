@@ -18,6 +18,7 @@
 + (void)preload:(NSString *)scriptName;              // nạp + biên dịch sẵn (nút CC / NC bấm là chạy ngay)
 // Runs it until the result differs from the last 10 pastes of this item (max 8 tries).
 + (NSString *)freshOutputForItem:(MVItem *)item error:(NSString **)error;
++ (NSString *)freshOutput:(NSString *)scriptName forItem:(MVItem *)item error:(NSString **)error;   // script chỉ định
 // Remember a pasted output (SpringBoard writes it; the app sends a command).
 + (void)recordOutput:(NSString *)text forItemUID:(NSString *)uid;
 // SpringBoard: copy a picked .js into Scripts (returns the stored name)

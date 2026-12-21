@@ -1,5 +1,6 @@
 // Menu nhấn giữ, preview tối, kéo thả tin vào thư mục
 #import "MVCompactCard.h"
+#import "MVListingScore.h"
 #import "MVPanelController+Private.h"
 #import "MVPhotoEnhance.h"
 #import "MVHopDong.h"
@@ -243,6 +244,9 @@ BOOL gMVMenuNoCustom = NO;   // đang chỉ lấy UIMenu (nút ⋯ trên thẻ):
                     }]];
             }
             UIMenu *phoneMenu = item.type != MVItemTypeImage ? [ws _phoneMenuFor:item] : nil;
+            if (item.type != MVItemTypeImage && item.text.length > 20)
+                [children addObject:[UIAction actionWithTitle:@"⭐ Chấm điểm tin (Claude)" image:nil identifier:nil
+                    handler:^(id _) { [MVListingScore presentForItem:item from:ws]; }]];
             [children addObject:[UIAction actionWithTitle:(item.note.length ? @"Sửa ghi chú" : @"Ghi chú riêng")
                 image:[UIImage systemImageNamed:@"note.text"] identifier:nil handler:^(id _) { [ws _noteItem:item]; }]];
             NSMutableArray *more = [NSMutableArray array];

@@ -43,6 +43,9 @@ Repo: github.com/xxhtpnxx/MyVault · Package `com.htpn.copyhtpn` · bản hiện
 | MVWatermark | Đóng dấu ảnh, che số nhà/biển số/mặt |
 | MVHopDong (+ MVHopDongTemplate.h) | Soạn hợp đồng thuê nhà từ mẫu Word: Claude đọc tin căn + ảnh CCCD, xuất .docx. Mẫu tạo bằng tools/hopdong/*.py |
 | `MVPhotoEnhance.m` | ✨ Làm sáng ảnh (Core Image tự chỉnh + mức Nhẹ/Vừa/Mạnh), giữ ảnh gốc 7 ngày ở images-goc, lệnh enhance / unenhance |
+| `MVFilterSheet.m` | 🎨 Lọc căn: bảng nút màu (NC/CC, giá, phòng ngủ, thư mục, m²), áp vào bộ lọc tìm kiếm của bảng (`_showFilterSheet` trong +Filter) |
+| `MVListingScore.m` | ⭐ Chấm điểm tin bằng Claude (JSON score/good/missing/rewrite, chỗ thiếu để [điền …]) |
+| `MVScriptText.m` | Sửa chữ trong script (từ điển khu vực…), lớp cha của MVScriptRunner, dùng được cả trong app Cài đặt |
 | `MVScriptAIEdit.m` | ✨ Sửa script bằng Claude (Script đã thêm › Sửa bằng Claude): Claude trả JSON tìm/thay, ghép + chạy thử tin mẫu, lưu giữ <tên>.bak, ↩ Lấy lại bản trước |
 | MVLicense | Key ECDSA P-256 theo mã máy, dùng thử 3 ngày |
 | MVBackup / MVCopyVault | Sao lưu .copyhtpn (tar) / nhập dữ liệu từ CopyVault |

@@ -1,5 +1,7 @@
 // Bộ lọc tìm kiếm (2 hàng) + tìm kiếm, bàn phím tìm
 #import "MVPanelController+Private.h"
+#import "MVKeyBar.h"
+#import "MVFilterSheet.h"
 
 @implementation MVPanelController (Filter)
 
@@ -61,6 +63,27 @@ static void MVParseListing(MVItem *i, double *price, double *area, NSInteger *fl
     *price = [hit[0] doubleValue]; *area = [hit[1] doubleValue]; *floors = [hit[2] integerValue];
 }
 
+// Số phòng ngủ: "2N2WC", "2PN", "2 ngủ", "3 phòng ngủ", "2n1k"; 0 = không thấy
+static NSInteger MVBeds(MVItem *i) {
+    static NSCache *cache;
+    static NSRegularExpression *re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [NSCache new];
+        re = [NSRegularExpression regularExpressionWithPattern:@"(?:^|[^0-9a-z.,])([1-9])\\s*(?:phong\\s*ngu|pn|ngu|n)(?=[0-9]|wc|vs|k(?![a-z])|[^a-z]|$)" options:0 error:nil];
+    });
+    if (i.type == MVItemTypeImage || !i.text.length) return 0;
+    NSString *key = [NSString stringWithFormat:@"%@|%lu", i.uid, (unsigned long)i.text.hash];
+    NSNumber *hit = [cache objectForKey:key];
+    if (!hit) {
+        NSString *t = [MVFold(i.text) lowercaseString];
+        NSTextCheckingResult *m = [re firstMatchInString:t options:0 range:NSMakeRange(0, t.length)];
+        hit = @(m ? [[t substringWithRange:[m rangeAtIndex:1]] integerValue] : 0);
+        [cache setObject:hit forKey:key];
+    }
+    return hit.integerValue;
+}
+
 static NSString *MVFmt(double v) {
     return fabs(v - round(v)) < 0.01 ? [NSString stringWithFormat:@"%.0f", v] : [[NSString stringWithFormat:@"%.1f", v] stringByReplacingOccurrencesOfString:@"." withString:@","];
 }
@@ -87,6 +110,8 @@ static NSString *MVFmt(double v) {
 - (NSUInteger)_activeFilterCount {
     NSUInteger n = 0;
     for (NSString *k in MVFilterKeys()) if ([self _filterOn:k]) n++;
+    if (_fKind == 1 || _fKind == 2) n++;
+    if (_fBeds.count) n++;
     return n;
 }
 
@@ -101,7 +126,7 @@ static NSString *MVFmt(double v) {
     if ([k isEqualToString:@"floor"]) _fFloors = 0;
 }
 
-- (void)_resetFilters { for (NSString *k in MVFilterKeys()) [self _clearFilter:k]; }
+- (void)_resetFilters { for (NSString *k in MVFilterKeys()) [self _clearFilter:k]; _fKind = 0; [_fBeds removeAllObjects]; }
 
 - (NSString *)_filterLabel:(NSString *)k {
     BOOL on = [self _filterOn:k];
@@ -348,6 +373,10 @@ static NSString *MVFmt(double v) {
         box.userInteractionEnabled = usable;
     }
     NSUInteger n = [self _activeFilterCount];
+    if (_fSheetBtn) {
+        NSUInteger extra = (_fKind == 1 || _fKind == 2) + (_fBeds.count > 0) + (_fPOn ? 1 : 0) + (_fAOn ? 1 : 0) + (_fFolderIDs.count ? 1 : 0);
+        [_fSheetBtn setTitle:(extra ? [NSString stringWithFormat:@"🎨 Lọc căn (%lu)", (unsigned long)extra] : @"🎨 Lọc căn") forState:UIControlStateNormal];
+    }
     _clearAllBtn.hidden = !(_searchMode && n);
     [_clearAllBtn setTitle:[NSString stringWithFormat:@"✕ Xoá hết (%lu)", (unsigned long)n] forState:UIControlStateNormal];
 }
@@ -372,6 +401,15 @@ static NSString *MVFmt(double v) {
         if (_fPOn && (isnan(p) || p < _fPMin || p > _fPMax)) return NO;
         if (_fAOn && (isnan(a) || a < _fAMin || a > _fAMax)) return NO;
         if (_fFloors && (f == 0 || f < _fFloors)) return NO;
+    }
+    if (_fKind == 1 || _fKind == 2) {                  // Nguyên căn / Chung cư (theo thư mục, rồi theo chữ)
+        if (i.type == MVItemTypeImage || !i.text.length) return NO;
+        BOOL cc = [MVKeyBar textLooksCC:i.text folder:[[MVStore shared] folderWithID:i.folderID]];
+        if (cc != (_fKind == 2)) return NO;
+    }
+    if (_fBeds.count) {
+        NSInteger b = MVBeds(i);
+        if (!b || ![_fBeds containsObject:@(MIN(b, 4))]) return NO;
     }
     if (_fPlaces.count) {
         NSString *hay = [NSString stringWithFormat:@"%@ %@", i.searchKey, MVFold([[MVStore shared] folderWithID:i.folderID].name)];
@@ -400,6 +438,60 @@ static NSString *MVFmt(double v) {
     [self _updateFilterChips];
     [self _layoutSidebarAnimated:YES];
     [self _reloadListOnly];
+}
+
+#pragma mark - 🎨 Lọc căn (bảng nút màu)
+
+- (void)_showFilterSheet {
+    if (!_fBeds) _fBeds = [NSMutableSet set];
+    if (!_searchMode) [self _setSearchMode:YES];
+    MVStore *store = [MVStore shared];
+    MVFilterState *st = [MVFilterState new];
+    st.kind = _fKind; [st.beds unionSet:_fBeds];
+    st.pOn = _fPOn; st.pMin = _fPMin; st.pMax = _fPMax;
+    st.aOn = _fAOn; st.aMin = _fAMin; st.aMax = _fAMax;
+    [st.folders addObjectsFromArray:_fFolderIDs];
+    MVFilterSheet *vc = [MVFilterSheet new];
+    vc.st = st;
+    if ([self _isFavorites]) {
+        NSMutableArray *rows = [NSMutableArray array];
+        for (MVFolder *top in [store childrenOfFolder:nil]) {
+            if (top.locked) continue;
+            [rows addObject:@[ top.uid, MVStripFolderPrefix(top.name) ?: @"?", @0 ]];
+            for (MVFolder *c in [store childrenOfFolder:top]) if (!c.locked) [rows addObject:@[ c.uid, MVStripFolderPrefix(c.name) ?: @"?", @1 ]];
+        }
+        vc.folderRows = rows;
+    }
+    __weak typeof(self) ws = self;
+    vc.apply = ^NSUInteger(MVFilterState *x) {
+        __strong typeof(ws) s = ws; if (!s) return 0;
+        s->_fKind = x.kind;
+        [s->_fBeds removeAllObjects]; [s->_fBeds unionSet:x.beds];
+        s->_fPOn = x.pOn; s->_fPMin = x.pMin; s->_fPMax = x.pMax;
+        s->_fAOn = x.aOn; s->_fAMin = x.aMin; s->_fAMax = x.aMax;
+        if ([s _isFavorites]) {
+            [s->_fFolderIDs removeAllObjects]; [s->_fFolderIDs addObjectsFromArray:x.folders];
+            s->_fAllFolders = YES;                       // lọc căn: tìm trong mọi thư mục (hoặc các thư mục đã chọn)
+        }
+        [s _filterChanged];
+        NSUInteger n = 0;
+        for (MVItem *i in s->_data) if (i.type != MVItemTypeImage) n++;
+        return n;
+    };
+    vc.askRange = ^(NSString *title, NSString *unit, void (^done)(double, double)) {
+        __strong typeof(ws) s = ws; if (!s) return;
+        [s _askRange:title unit:unit done:done];
+    };
+    vc.modalPresentationStyle = UIModalPresentationPageSheet;
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sp = vc.sheetPresentationController;
+        sp.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ];
+        sp.prefersGrabberVisible = YES;
+        sp.largestUndimmedDetentIdentifier = UISheetPresentationControllerDetentIdentifierMedium;   // thấy danh sách lọc phía sau
+    }
+    UIViewController *host = self;
+    while (host.presentedViewController) host = host.presentedViewController;
+    [host presentViewController:vc animated:YES completion:nil];
 }
 
 #pragma mark - Search

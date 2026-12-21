@@ -112,6 +112,9 @@ NSString *MVStripFolderPrefix(NSString *name);
     NSInteger _fFloors;
     NSMutableArray<NSString *> *_fPlaces;
     NSMutableArray<NSString *> *_fFolderIDs;      // tìm trong Yêu thích: chỉ các thư mục này (kể cả thư mục con)
+    NSInteger _fKind;                     // 🎨 Lọc căn: bit0 Nguyên căn, bit1 Chung cư (0 / 3 = không lọc)
+    NSMutableSet<NSNumber *> *_fBeds;     // số phòng ngủ (4 = 4+)
+    UIButton *_fSheetBtn;
     NSDictionary<NSString *, NSString *> *_pairOf;   // uid -> uid tin cùng cặp (chữ ↔ ảnh)
     NSSet<NSString *> *_issueUIDs;                  // tin ở chỗ lệch cặp (viền đỏ)
     id _kbObserver;
@@ -248,6 +251,7 @@ NSString *MVStripFolderPrefix(NSString *name);
 - (void)_resetFilters;
 - (NSString *)_filterLabel:(NSString *)k;
 - (void)_filterChanged;
+- (void)_showFilterSheet;
 - (UIAction *)_opt:(NSString *)title on:(BOOL)on handler:(void (^)(void))h;
 - (void)_askRange:(NSString *)title unit:(NSString *)unit done:(void (^)(double lo, double hi))done;
 - (UIMenu *)_filterMenu:(NSString *)k;

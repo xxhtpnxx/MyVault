@@ -263,8 +263,8 @@ static NSArray *MVKODef(NSString *x) { for (NSArray *d in [MVKeyBarAllButtons() 
 + (NSArray<NSDictionary *> *)bundleSpec {
     static NSArray *spec;
     if (spec) return spec;
-    for (NSString *root in @[@"/var/jb", @""]) {
-        NSString *p = [root stringByAppendingString:@"/Library/PreferenceBundles/CopyHTPNPrefs.bundle/Root.plist"];
+    NSString *rel = @"/Library/PreferenceBundles/CopyHTPNPrefs.bundle/Root.plist";
+    for (NSString *p in @[ MVJBPath(rel), rel ]) {
         NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
         if ([d[@"items"] isKindOfClass:NSArray.class]) { spec = d[@"items"]; break; }
     }

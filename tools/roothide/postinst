@@ -1,0 +1,13 @@
+#!/bin/sh
+# roothide: đăng ký icon app Hợp Đồng / Sổ khách / Phê duyệt ra màn hình chính
+UIC=$(command -v uicache)
+[ -n "$UIC" ] || exit 0
+FAIL=0
+for a in HopDong SoKhach PheDuyet; do
+    P=""
+    command -v jbroot >/dev/null 2>&1 && P=$(jbroot "/Applications/$a.app" 2>/dev/null)
+    [ -d "$P" ] || P="/Applications/$a.app"
+    "$UIC" -p "$P" >/dev/null 2>&1 || FAIL=1
+done
+[ "$FAIL" = 1 ] && "$UIC" -a >/dev/null 2>&1
+exit 0

@@ -1,3 +1,4 @@
+#import "MVShared.h"
 #import "MVCopyVault.h"
 #import <UIKit/UIKit.h>
 #import "MVStore.h"
@@ -11,7 +12,7 @@ static NSString *const kMVCopyVaultUncategorized = @"Lưu trữ (CopyVault)";
 + (NSString *)findDirectory {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
-    for (NSString *root in @[@"", @"/var/jb"]) {
+    for (NSString *root in @[@"", @"/var/jb", MVJBPath(@"")]) {
         for (NSString *p in @[@"/var/mobile/Library/CopyVault", @"/var/mobile/Library/Application Support/CopyVault",
                               @"/var/mobile/Library/Preferences/CopyVault", @"/var/mobile/Documents/CopyVault",
                               @"/var/mobile/CopyVault", @"/Library/CopyVault"])
@@ -20,7 +21,7 @@ static NSString *const kMVCopyVaultUncategorized = @"Lưu trữ (CopyVault)";
     for (NSString *c in candidates)
         if ([fm fileExistsAtPath:[c stringByAppendingPathComponent:@"CopyVault.plist"]]) return c;
     // look two levels down in the usual places
-    for (NSString *base in @[@"/var/mobile/Library", @"/var/mobile/Documents", @"/var/jb/var/mobile/Library"]) {
+    for (NSString *base in @[@"/var/mobile/Library", @"/var/mobile/Documents", @"/var/jb/var/mobile/Library", MVJBPath(@"/var/mobile/Library")]) {
         for (NSString *a in [fm contentsOfDirectoryAtPath:base error:nil] ?: @[]) {
             NSString *pa = [base stringByAppendingPathComponent:a];
             if ([fm fileExistsAtPath:[pa stringByAppendingPathComponent:@"CopyVault/CopyVault.plist"]])

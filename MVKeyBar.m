@@ -80,7 +80,7 @@ static NSInteger gStyle = 0;   // 0 = giống bàn phím (3D), 1 = phẳng
 static NSDictionary *MVKBBroadPrefs(void) {
     static NSDictionary *d; static CFAbsoluteTime at;
     if (!d || CFAbsoluteTimeGetCurrent() - at > 5) {
-        d = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/BroadHTPN/prefs.plist"] ?: @{};
+        d = [NSDictionary dictionaryWithContentsOfFile:MVJBPath(@"/Library/BroadHTPN/prefs.plist")] ?: @{};
         at = CFAbsoluteTimeGetCurrent();
     }
     return d;
@@ -151,7 +151,7 @@ static NSDictionary *MVKB3D(void) {
     if (gKB3DSB) return gKB3DSB;
     if (!gKB3DFile || CFAbsoluteTimeGetCurrent() - gKB3DAt > 5) {
         gKB3DFile = MVKB3DFromStates()
-                 ?: [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist"] ?: @{};
+                 ?: [NSDictionary dictionaryWithContentsOfFile:MVJBPath(@"/Library/CopyHTPN/keybar3d.plist")] ?: @{};
         gKB3DAt = CFAbsoluteTimeGetCurrent();
     }
     return gKB3DFile;

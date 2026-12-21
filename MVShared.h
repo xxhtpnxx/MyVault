@@ -26,6 +26,13 @@
 #define kMVNotifyDuyetApp   "com.htpn.copyhtpn/duyet-app" // app Phê duyệt mở: SpringBoard chép dữ liệu sang
 #define kMVNotifyKhachApp   "com.htpn.copyhtpn/khach-app" // app Sổ khách mở: SpringBoard chép dữ liệu sang
 #define kMVNotifyHDApp      "com.htpn.copyhtpn/hdapp"     // app Hợp Đồng mở: SpringBoard chép dữ liệu sang
+// Đường dẫn trong thư mục jailbreak: rootless = /var/jb/…, roothide = jbroot(…) (thư mục ngẫu nhiên)
+#if __has_include(<roothide.h>)
+#include <roothide.h>
+static inline NSString *MVJBPath(NSString *p) { const char *r = jbroot(p.fileSystemRepresentation); return r ? [NSString stringWithUTF8String:r] : p; }
+#else
+static inline NSString *MVJBPath(NSString *p) { return [@"/var/jb" stringByAppendingString:p]; }
+#endif
 #define kMVClientDirName    @"CopyHTPN"                    // <app home>/tmp/CopyHTPN
 // Thư mục "nhà" của app mà SpringBoard ghi bảng vào (<container>/tmp/CopyHTPN).
 // App chạy trong Crane (nhiều nick) bị đổi NSHomeDirectory sang thư mục khác → tìm ngược lên

@@ -230,8 +230,8 @@ static void MVLoadPrefs(void) {
             notify_set_state(a3, [st[0] unsignedLongLongValue]); notify_set_state(b3, [st[1] unsignedLongLongValue]);
             notify_set_state(c3, [st[2] unsignedLongLongValue]); notify_set_state(d3, [st[3] unsignedLongLongValue]);
         }
-        [[NSFileManager defaultManager] createDirectoryAtPath:@"/var/jb/Library/CopyHTPN" withIntermediateDirectories:YES attributes:nil error:nil];
-        [k3 writeToFile:@"/var/jb/Library/CopyHTPN/keybar3d.plist" atomically:YES];
+        [[NSFileManager defaultManager] createDirectoryAtPath:MVJBPath(@"/Library/CopyHTPN") withIntermediateDirectories:YES attributes:nil error:nil];
+        [k3 writeToFile:MVJBPath(@"/Library/CopyHTPN/keybar3d.plist") atomically:YES];
         {   // công tắc thanh nút (số hàng, khung dài…) cho mọi app, kể cả app chưa từng mở bảng (chưa có settings.plist)
             static int tf;
             if (!tf) notify_register_check(kMVNotifyKBFlags, &tf);

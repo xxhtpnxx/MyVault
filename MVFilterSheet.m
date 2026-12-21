@@ -30,10 +30,10 @@ static NSString *const kMVLastFilter = @"mvLastFilterSheet";
 @end
 @implementation MVFlow
 - (CGFloat)_layout:(CGFloat)w apply:(BOOL)apply {
-    CGFloat x = 0, y = 0, rowH = 0, gap = 7;
+    CGFloat x = 0, y = 0, rowH = 0, gap = 6;
     for (UIView *v in self.subviews) {
         CGSize s = [v sizeThatFits:CGSizeMake(w, 40)];
-        s.width = MIN(ceil(s.width), w); s.height = 34;
+        s.width = MIN(ceil(s.width), w); s.height = 30;
         if (x > 0 && x + s.width > w) { x = 0; y += rowH + gap; rowH = 0; }
         if (apply) v.frame = CGRectMake(x, y, s.width, s.height);
         x += s.width + gap; rowH = MAX(rowH, s.height);
@@ -71,7 +71,7 @@ static NSString *MVFNum(double v) {
 
     UILabel *title = [UILabel new];
     title.text = @"🎨 Lọc căn";
-    title.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
     title.textColor = UIColor.whiteColor;
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     [close setTitle:@"Xong" forState:UIControlStateNormal];
@@ -106,7 +106,7 @@ static NSString *MVFNum(double v) {
 
     UILayoutGuide *g = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [head.topAnchor constraintEqualToAnchor:g.topAnchor constant:14],
+        [head.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
         [head.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
         [head.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
         [sc.topAnchor constraintEqualToAnchor:head.bottomAnchor constant:6],
@@ -120,7 +120,7 @@ static NSString *MVFNum(double v) {
         [bar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
         [bar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
         [bar.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-10],
-        [bar.heightAnchor constraintEqualToConstant:44],
+        [bar.heightAnchor constraintEqualToConstant:40],
     ]];
     [self _changed];
 }
@@ -129,7 +129,7 @@ static NSString *MVFNum(double v) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:t forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    b.layer.cornerRadius = 12;
+    b.layer.cornerRadius = 8;
     b.layer.borderWidth = 1;
     b.layer.borderColor = MVFHex(c.on, solid ? 1 : 0.7).CGColor;
     b.backgroundColor = solid ? MVFHex(c.on, 1) : MVFHex(c.on, 0.15);
@@ -141,10 +141,10 @@ static NSString *MVFNum(double v) {
 - (UIButton *)_chip:(NSString *)t color:(MVFRamp)c on:(BOOL)on tap:(void (^)(void))tap {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     [b setTitle:(on ? [@"✓ " stringByAppendingString:t] : t) forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:14 weight:on ? UIFontWeightBold : UIFontWeightMedium];
-    b.contentEdgeInsets = UIEdgeInsetsMake(0, 13, 0, 13);
-    b.layer.cornerRadius = 17;
-    b.layer.borderWidth = 1.2;
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:on ? UIFontWeightBold : UIFontWeightMedium];
+    b.contentEdgeInsets = UIEdgeInsetsMake(0, 10, 0, 10);
+    b.layer.cornerRadius = 6;
+    b.layer.borderWidth = 1;
     b.layer.borderColor = MVFHex(c.on, on ? 1 : 0.65).CGColor;
     b.backgroundColor = on ? MVFHex(c.on, 1) : MVFHex(c.on, 0.16);
     [b setTitleColor:on ? UIColor.whiteColor : MVFHex(c.lt, 1) forState:UIControlStateNormal];
@@ -159,14 +159,19 @@ static NSString *MVFNum(double v) {
 - (void)_section:(NSString *)title chips:(NSArray<UIButton *> *)chips {
     UILabel *l = [UILabel new];
     l.text = title;
-    l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    l.textColor = [UIColor colorWithWhite:0.65 alpha:1];
+    l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    l.textColor = [UIColor colorWithWhite:0.6 alpha:1];
     [_stack addArrangedSubview:l];
-    [_stack setCustomSpacing:8 afterView:l];
+    [_stack setCustomSpacing:6 afterView:l];
     MVFlow *f = [MVFlow new];
     for (UIButton *b in chips) [f addSubview:b];
     [_stack addArrangedSubview:f];
-    [_stack setCustomSpacing:18 afterView:f];
+    [_stack setCustomSpacing:14 afterView:f];
+    UIView *sep = [UIView new];
+    sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+    [sep.heightAnchor constraintEqualToConstant:1].active = YES;
+    [_stack addArrangedSubview:sep];
+    [_stack setCustomSpacing:10 afterView:sep];
 }
 
 - (void)_rebuild {
@@ -175,9 +180,9 @@ static NSString *MVFNum(double v) {
     __weak typeof(self) ws = self;
 
     // Loại
-    [self _section:@"🏠 LOẠI" chips:@[
-        [self _chip:@"🏡 Nguyên căn" color:kCoral on:(s.kind & 1) tap:^{ s.kind ^= 1; }],
-        [self _chip:@"🏢 Chung cư" color:kBlue on:(s.kind & 2) tap:^{ s.kind ^= 2; }]]];
+    [self _section:@"LOẠI" chips:@[
+        [self _chip:@"Nguyên căn" color:kCoral on:(s.kind & 1) tap:^{ s.kind ^= 1; }],
+        [self _chip:@"Chung cư" color:kBlue on:(s.kind & 2) tap:^{ s.kind ^= 2; }]]];
 
     // Giá
     NSMutableArray *pc = [NSMutableArray array];
@@ -191,13 +196,13 @@ static NSString *MVFNum(double v) {
         [pc addObject:[self _chip:pt[j] color:kGreen on:on tap:^{ if (on) s.pOn = NO; else { s.pOn = YES; s.pMin = lo; s.pMax = hi; } }]];
     }
     BOOL custP = s.pOn && !preset;
-    NSString *cp = !custP ? @"✏️ Tự nhập…" : s.pMax >= 1e8 ? [NSString stringWithFormat:@"≥ %@tr", MVFNum(s.pMin)]
+    NSString *cp = !custP ? @"Tự nhập…" : s.pMax >= 1e8 ? [NSString stringWithFormat:@"≥ %@tr", MVFNum(s.pMin)]
                  : s.pMin <= 0 ? [NSString stringWithFormat:@"≤ %@tr", MVFNum(s.pMax)] : [NSString stringWithFormat:@"%@–%@tr", MVFNum(s.pMin), MVFNum(s.pMax)];
     [pc addObject:[self _chip:cp color:kGreen on:custP tap:^{
         if (custP) { s.pOn = NO; return; }
-        if (ws.askRange) ws.askRange(@"Giá (triệu)", @"triệu; 1 tỷ = 1000", ^(double lo, double hi) { s.pOn = YES; s.pMin = lo; s.pMax = hi; [ws _changed]; });
+        [ws _range:@"Giá (triệu)" unit:@"triệu · 1 tỷ = 1000 · VD 6,5" done:^(double lo, double hi) { s.pOn = YES; s.pMin = lo; s.pMax = hi; [ws _changed]; }];
     }]];
-    [self _section:@"💰 GIÁ" chips:pc];
+    [self _section:@"GIÁ (triệu)" chips:pc];
 
     // Phòng ngủ
     NSMutableArray *bc = [NSMutableArray array];
@@ -206,22 +211,23 @@ static NSString *MVFNum(double v) {
         [bc addObject:[self _chip:(n == 4 ? @"4+ PN" : [NSString stringWithFormat:@"%d PN", n]) color:kTeal on:[s.beds containsObject:k]
                               tap:^{ if ([s.beds containsObject:k]) [s.beds removeObject:k]; else [s.beds addObject:k]; }]];
     }
-    [self _section:@"🛏 PHÒNG NGỦ · chọn nhiều" chips:bc];
+    [self _section:@"PHÒNG NGỦ · chọn nhiều" chips:bc];
 
-    // Thư mục
+    // Thư mục: mỗi nhóm một màu; nhóm có thư mục con thì hiện tên nhóm rồi các thư mục con
     if (self.folderRows.count) {
-        NSMutableArray *fc = [NSMutableArray array];
         MVFRamp cyc[] = { kAmber, kPink, kPurple, kTeal, kCoral, kBlue };
+        NSMutableArray *fc = [NSMutableArray array];
         NSUInteger top = 0;
         for (NSArray *r in self.folderRows) {
             NSString *uid = r[0];
             BOOL child = [r[2] integerValue] > 0;
             if (!child) top++;
             MVFRamp c = cyc[(top + 5) % 6];
-            [fc addObject:[self _chip:[(child ? @"↳ " : @"📁 ") stringByAppendingString:r[1]] color:c on:[s.folders containsObject:uid]
+            NSString *t = child ? r[1] : [NSString stringWithFormat:@"%@ ▸", [r[1] uppercaseString]];
+            [fc addObject:[self _chip:t color:c on:[s.folders containsObject:uid]
                                   tap:^{ if ([s.folders containsObject:uid]) [s.folders removeObject:uid]; else [s.folders addObject:uid]; }]];
         }
-        [self _section:@"📂 THƯ MỤC · chọn nhiều" chips:fc];
+        [self _section:@"THƯ MỤC · chọn nhiều (TÊN IN HOA ▸ = cả nhóm)" chips:fc];
     }
 
     // Diện tích
@@ -234,13 +240,13 @@ static NSString *MVFNum(double v) {
         [ac addObject:[self _chip:[NSString stringWithFormat:@"≥ %.0fm²", v] color:kPurple on:on tap:^{ if (on) s.aOn = NO; else { s.aOn = YES; s.aMin = v; s.aMax = 1e9; } }]];
     }
     BOOL custA = s.aOn && !apre;
-    NSString *ca = !custA ? @"↔ Từ … đến …" : s.aMax >= 1e8 ? [NSString stringWithFormat:@"≥ %@m²", MVFNum(s.aMin)]
+    NSString *ca = !custA ? @"Từ … đến …" : s.aMax >= 1e8 ? [NSString stringWithFormat:@"≥ %@m²", MVFNum(s.aMin)]
                  : [NSString stringWithFormat:@"%@–%@m²", MVFNum(s.aMin), MVFNum(s.aMax)];
     [ac addObject:[self _chip:ca color:kPurple on:custA tap:^{
         if (custA) { s.aOn = NO; return; }
-        if (ws.askRange) ws.askRange(@"Diện tích (m²)", @"m²", ^(double lo, double hi) { s.aOn = YES; s.aMin = lo; s.aMax = hi; [ws _changed]; });
+        [ws _range:@"Diện tích (m²)" unit:@"m²" done:^(double lo, double hi) { s.aOn = YES; s.aMin = lo; s.aMax = hi; [ws _changed]; }];
     }]];
-    [self _section:@"📐 DIỆN TÍCH" chips:ac];
+    [self _section:@"DIỆN TÍCH" chips:ac];
 
     UILabel *note = [UILabel new];
     note.numberOfLines = 0;
@@ -248,6 +254,27 @@ static NSString *MVFNum(double v) {
     note.textColor = [UIColor colorWithWhite:0.5 alpha:1];
     note.text = @"Máy đọc trong chữ của tin: giá (7tr5, 15 triệu), phòng ngủ (2N2WC, 2PN, 2 ngủ), diện tích (75m2, DT 50). Loại theo tên thư mục, không có thì theo chữ (chung cư, toà, tower…). Tin không ghi mục đang lọc sẽ bị ẩn.";
     [_stack addArrangedSubview:note];
+}
+
+- (void)_range:(NSString *)title unit:(NSString *)unit done:(void (^)(double lo, double hi))done {
+    if (!self.inApp) { if (self.askRange) self.askRange(title, unit, done); return; }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:[NSString stringWithFormat:@"Để trống 1 ô = không giới hạn (%@)", unit] preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Từ"; f.keyboardType = UIKeyboardTypeDecimalPad; }];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Đến"; f.keyboardType = UIKeyboardTypeDecimalPad; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lọc" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSString *x = [a.textFields[0].text stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        NSString *y = [a.textFields[1].text stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        x = [x stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        y = [y stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!x.length && !y.length) return;
+        double lo = x.length ? x.doubleValue : 0, hi = y.length ? y.doubleValue : 1e9;
+        if (hi < lo) { double t = lo; lo = hi; hi = t; }
+        done(lo, hi);
+    }]];
+    UIViewController *h = self;
+    while (h.presentedViewController) h = h.presentedViewController;
+    [h presentViewController:a animated:YES completion:nil];
 }
 
 - (void)_changed {
@@ -267,7 +294,7 @@ static NSString *MVFNum(double v) {
 
 - (void)_done {
     if (!self.st.isEmpty) [NSUserDefaults.standardUserDefaults setObject:self.st.dict forKey:kMVLastFilter];
-    if (self.presentingViewController) { [self dismissViewControllerAnimated:YES completion:nil]; return; }
+    if (!self.parentViewController) { [self dismissViewControllerAnimated:YES completion:nil]; return; }   // (con trong bảng: không gọi dismiss, kẻo đóng cả bảng)
     [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 0; self.view.transform = CGAffineTransformMakeTranslation(0, 40); }
                      completion:^(BOOL f) { [self willMoveToParentViewController:nil]; [self.view removeFromSuperview]; [self removeFromParentViewController]; }];
 }

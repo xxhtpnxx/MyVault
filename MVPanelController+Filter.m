@@ -474,10 +474,12 @@ static NSString *MVFmt(double v) {
             s->_fAllFolders = YES;                       // lọc căn: tìm trong mọi thư mục (hoặc các thư mục đã chọn)
         }
         [s _filterChanged];
+        for (UIViewController *c in s.childViewControllers) if ([c isKindOfClass:MVFilterSheet.class]) [s.view bringSubviewToFront:c.view];
         NSUInteger n = 0;
         for (MVItem *i in s->_data) if (i.type != MVItemTypeImage) n++;
         return n;
     };
+    vc.inApp = store.isClient;
     vc.askRange = ^(NSString *title, NSString *unit, void (^done)(double, double)) {
         __strong typeof(ws) s = ws; if (!s) return;
         [s _askRange:title unit:unit done:done];
@@ -488,7 +490,7 @@ static NSString *MVFmt(double v) {
     for (UIViewController *c in self.childViewControllers) if ([c isKindOfClass:MVFilterSheet.class]) { [c.view removeFromSuperview]; [c removeFromParentViewController]; }
     [self addChildViewController:vc];
     vc.view.translatesAutoresizingMaskIntoConstraints = NO;
-    vc.view.layer.cornerRadius = 14;
+    vc.view.layer.cornerRadius = 8;
     vc.view.clipsToBounds = YES;
     [self.view addSubview:vc.view];
     [NSLayoutConstraint activateConstraints:@[

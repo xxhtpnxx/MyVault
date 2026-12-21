@@ -16,5 +16,6 @@
 @property (nonatomic, strong) MVFilterState *st;
 @property (nonatomic, copy) NSArray<NSArray *> *folderRows;   // [uid, tên hiển thị, cấp (0/1)]
 @property (nonatomic, copy) NSUInteger (^apply)(MVFilterState *st);   // áp lọc, trả số căn
+@property (nonatomic) BOOL inApp;   // trong app: nhập khoảng bằng bàn phím máy ngay tại chỗ
 @property (nonatomic, copy) void (^askRange)(NSString *title, NSString *unit, void (^done)(double lo, double hi));
 @end

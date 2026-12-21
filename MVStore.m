@@ -1070,8 +1070,17 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
 // và dừng hẳn khi màn hình tắt / khoá (không ai chép gì lúc đó).
 // Tín hiệu iOS có thể tới TRƯỚC khi bộ nhớ tạm cập nhật xong (và không phải lần chép nào cũng có),
 // nên: nhận tín hiệu thì xem ngay + xem lại vài lần ngắn; vẫn giữ hỏi dự phòng 1 giây cho chắc.
+static CFAbsoluteTime gMVSuspendAt;   // lúc bắt đầu tạm ngừng ghi (sửa tin): kẹt quá 15 giây thì tự mở lại
+static CFAbsoluteTime gMVPBSignalAt;  // lúc nhận tín hiệu "bộ nhớ tạm đổi" gần nhất (để ghi log khi không thấy đổi)
 static void MVPBChanged(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef info) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        gMVPBSignalAt = CFAbsoluteTimeGetCurrent();
+        NSInteger before = [UIPasteboard generalPasteboard].changeCount;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSInteger now = [UIPasteboard generalPasteboard].changeCount;
+            if (now == before && now == [MVStore shared].lastSeenChangeCount)
+                [MVStore log:@"[chép] có tín hiệu đổi bộ nhớ tạm nhưng SpringBoard không thấy đổi (changeCount=%ld)", (long)now];
+        });
         for (NSNumber *d in @[ @0, @0.25, @0.6 ])
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [[MVStore shared] pollNow]; });
     });
@@ -1109,12 +1118,26 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
     [self _startTimer];
 }
 
+- (NSInteger)lastSeenChangeCount { return _lastChangeCount; }
+- (void)setCaptureSuspended:(BOOL)v {
+    _captureSuspended = v;
+    gMVSuspendAt = v ? CFAbsoluteTimeGetCurrent() : 0;
+}
+
 - (void)_poll {
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     NSInteger cc = pb.changeCount;
     if (cc == _lastChangeCount) return;
     _lastChangeCount = cc;
-    if (cc == _selfChangeCount || _paused || _captureSuspended) return; // ours, recording off, or edit hand-off
+    if (_captureSuspended && gMVSuspendAt > 0 && CFAbsoluteTimeGetCurrent() - gMVSuspendAt > 15) {   // sửa tin bị kẹt: mở lại ghi
+        [MVStore log:@"[chép] tạm ngừng ghi bị kẹt %.0f giây → mở lại", CFAbsoluteTimeGetCurrent() - gMVSuspendAt];
+        self.captureSuspended = NO;
+    }
+    if (cc == _selfChangeCount) return;   // ours
+    if (_paused || _captureSuspended) {   // recording off, or edit hand-off
+        [MVStore log:@"[chép] bỏ qua: %@ (changeCount=%ld)", _paused ? @"đang TẠM DỪNG ghi (công tắc / key)" : @"đang sửa tin", (long)cc];
+        return;
+    }
     // Gửi căn / Gửi HD / dán từ bảng: CopyHTPN tự chép (kể cả bản script viết lại, ảnh dán sau, nhãn tên Zalo) → không ghi thêm tin
     if (gMVSkipOwnCopy && (CFAbsoluteTimeGetCurrent() < _ownUntil
                            || [pb containsPasteboardTypes:@[ kMVOwnPBType, @"com.htpn.fbmagic.target" ] inItemSet:nil])) {
@@ -1138,7 +1161,7 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
         if (pb.hasStrings && [pb.string isEqualToString:t]) { _selfChangeCount = cc; return; } // pasted from the panel
     }
     // Licence checked at the moment of copying: an expired key stops recording right away
-    if (_captureAllowed && !_captureAllowed()) { _paused = YES; return; }
+    if (_captureAllowed && !_captureAllowed()) { _paused = YES; [MVStore log:@"[chép] bỏ qua: key / dùng thử hết hạn"]; return; }
     [self _captureFrom:pb];
 }
 
@@ -1205,6 +1228,7 @@ static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
             if (old.isFavorite) { favDup = YES; continue; }
             if (item.type == MVItemTypeImage) [self _removeFiles:item]; // drop the copy just written
             old.date = item.date;
+            [MVStore log:@"[chép] trùng tin cũ → đưa lên đầu (%@)", item.sourceApp];
             [self _saveItems];
             if (!gClient) [MVToast showCopyText:old.text images:old.imageCount];
             return;
@@ -1212,6 +1236,7 @@ static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
     }
 
     [_items addObject:item];
+    [MVStore log:@"[chép] đã ghi %@ từ %@", item.type == MVItemTypeImage ? [NSString stringWithFormat:@"%lu ảnh", (unsigned long)item.imageCount] : [NSString stringWithFormat:@"%lu ký tự", (unsigned long)item.text.length], item.sourceApp];
     [self _trim];
     [self _saveItems];
     if (!gClient) [MVToast showCopyText:item.text images:item.imageCount];

@@ -1130,25 +1130,43 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
 // Nên: gộp các lần đổi sát nhau (0,35 giây), xem loại dữ liệu ở luồng nền, chỉ đọc khi có chữ / ảnh / link.
 static NSInteger gRHPendingCC = -1;
 static CFAbsoluteTime gRHTypesLogAt;
+static BOOL gRHBusy;              // đang đọc bộ nhớ tạm ở luồng nền (app nguồn có thể trả chậm / không trả)
+static CFAbsoluteTime gRHBusyAt;
 - (void)_poll {
     NSInteger cc = [UIPasteboard generalPasteboard].changeCount;
     if (cc == _lastChangeCount || cc == gRHPendingCC) return;
+    if (gRHBusy) {   // lần đọc trước còn kẹt ở luồng nền: KHÔNG đọc trên luồng chính (đó là chỗ làm SpringBoard đơ / bị iOS tắt)
+        if (CFAbsoluteTimeGetCurrent() - gRHBusyAt > 4) {
+            [MVStore log:@"[chép] app nguồn chưa trả dữ liệu bộ nhớ tạm sau %.0f giây → bỏ qua lần chép này", CFAbsoluteTimeGetCurrent() - gRHBusyAt];
+            gRHBusyAt = CFAbsoluteTimeGetCurrent();
+        }
+        return;
+    }
     gRHPendingCC = cc;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if ([UIPasteboard generalPasteboard].changeCount != cc) { gRHPendingCC = -1; [self _poll]; return; }   // còn đổi tiếp: chờ lần cuối
+        gRHBusy = YES; gRHBusyAt = CFAbsoluteTimeGetCurrent();
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            NSArray<NSString *> *types = [UIPasteboard generalPasteboard].pasteboardTypes;   // có thể chờ app khác: làm ở luồng nền
-            BOOL useful = NO;
+            // Mọi việc có thể phải CHỜ app khác (loại dữ liệu, chữ, ảnh) làm ở đây, luồng nền.
+            // Đọc xong một lần thì máy chủ bộ nhớ tạm đã có sẵn dữ liệu → luồng chính đọc lại rất nhanh.
+            UIPasteboard *pb = [UIPasteboard generalPasteboard];
+            NSArray<NSString *> *types = pb.pasteboardTypes;
+            BOOL useful = NO, own = NO;
             for (NSString *t in types) {
                 UTType *ut = [UTType typeWithIdentifier:t];
                 NSString *l = t.lowercaseString;
+                if ([t isEqualToString:kMVOwnPBType] || [t isEqualToString:@"com.htpn.fbmagic.target"]) own = YES;
                 if ((ut && ([ut conformsToType:UTTypeText] || [ut conformsToType:UTTypeImage] || [ut conformsToType:UTTypeURL]))
-                    || [l containsString:@"text"] || [l containsString:@"string"] || [l containsString:@"image"] || [l containsString:@"url"]
-                    || [t isEqualToString:kMVOwnPBType] || [t isEqualToString:@"com.htpn.fbmagic.target"]) { useful = YES; break; }
+                    || [l containsString:@"text"] || [l containsString:@"string"] || [l containsString:@"image"] || [l containsString:@"url"]) useful = YES;
+            }
+            if (useful && !own) {
+                if (pb.hasStrings) (void)pb.string;
+                if (pb.hasImages) (void)pb.items;
             }
             dispatch_async(dispatch_get_main_queue(), ^{
-                gRHPendingCC = -1;
-                if (!useful) {
+                gRHBusy = NO; gRHPendingCC = -1;
+                if ([UIPasteboard generalPasteboard].changeCount != cc) { [self _poll]; return; }   // đã đổi tiếp trong lúc đọc
+                if (!useful && !own) {
                     self->_lastChangeCount = cc;
                     if (CFAbsoluteTimeGetCurrent() - gRHTypesLogAt > 30) {
                         gRHTypesLogAt = CFAbsoluteTimeGetCurrent();

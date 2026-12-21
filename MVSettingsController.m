@@ -790,7 +790,24 @@ static NSString *MVSliderText(double v) {
                     [MVScriptRunner setButtonScript:name cc:NO]; [ws _message:@"Script" text:[@"🔘 Nút NC dùng " stringByAppendingString:name]];
                 }]];
                 [c addAction:[UIAlertAction actionWithTitle:@"✨  Sửa bằng Claude…" style:UIAlertActionStyleDefault handler:^(id _) {
-                    [MVScriptAIEdit presentForScript:name from:ws];
+                    NSString *path = [[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name];
+                    NSString *src = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+                    NSString *sample = nil;
+                    for (MVItem *i in store.items) if (i.type != MVItemTypeImage && i.text.length > 60) { sample = i.text; break; }
+                    [MVScriptAIEdit presentForScript:name source:src sample:sample from:ws save:^(NSString *text) {
+                        if (store.isClient) {
+                            [store sendCommand:@{ @"op": @"importScript", @"name": name, @"text": text }];   // SpringBoard lưu (giữ bản cũ)
+                            [text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];   // bản trong app dùng ngay
+                        } else {
+                            NSString *e = nil;
+                            [MVScriptRunner importScriptText:text name:name error:&e];
+                            [MVScriptRunner publishList];
+                        }
+                    }];
+                }]];
+                [c addAction:[UIAlertAction actionWithTitle:@"📤  Xuất file (chia sẻ)…" style:UIAlertActionStyleDefault handler:^(id _) {
+                    NSString *src = [NSString stringWithContentsOfFile:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil];
+                    [MVScriptAIEdit shareScript:name text:src from:ws];
                 }]];
                 if ([MVScriptRunner hasBackup:name])
                     [c addAction:[UIAlertAction actionWithTitle:@"↩  Lấy lại bản trước" style:UIAlertActionStyleDefault handler:^(id _) {

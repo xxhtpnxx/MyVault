@@ -1,7 +1,6 @@
 #import "MVScriptAIEdit.h"
-#import "MVScriptRunner.h"
-#import "MVStore.h"
 #import "MVShared.h"
+#import <JavaScriptCore/JavaScriptCore.h>
 
 static id MVSAPref(NSString *k) {
     NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
@@ -22,7 +21,8 @@ static NSString *const kMVSASystem =
     "Nếu yêu cầu không rõ hoặc không làm được thì trả edits rỗng và giải thích trong summary.";
 
 @interface MVScriptAIEdit () <UITextViewDelegate>
-@property (nonatomic, copy) NSString *name, *source, *proposed;
+@property (nonatomic, copy) NSString *name, *source, *proposed, *sampleText;
+@property (nonatomic, copy) void (^saveBlock)(NSString *text);
 @end
 
 @implementation MVScriptAIEdit {
@@ -32,19 +32,57 @@ static NSString *const kMVSASystem =
     UIActivityIndicatorView *_spin;
 }
 
-+ (void)presentForScript:(NSString *)name from:(UIViewController *)host {
-    NSString *src = [NSString stringWithContentsOfFile:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil];
++ (void)presentForScript:(NSString *)name source:(NSString *)src sample:(NSString *)sample
+                    from:(UIViewController *)host save:(void (^)(NSString *))save {
     if (!src.length) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sửa script" message:@"Không đọc được script này. Mở bảng CopyHTPN trong app rồi thử lại." preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sửa script" message:@"Không đọc được script này. Mở bảng CopyHTPN (⚙︎ › Tiện ích & Script) rồi thử lại." preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
         [host presentViewController:a animated:YES completion:nil];
         return;
     }
     MVScriptAIEdit *vc = [MVScriptAIEdit new];
-    vc.name = name; vc.source = src;
+    vc.name = name; vc.source = src; vc.sampleText = sample; vc.saveBlock = save;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
     [host presentViewController:nav animated:YES completion:nil];
+}
+
++ (void)shareScript:(NSString *)name text:(NSString *)src from:(UIViewController *)host {
+    if (!src.length) return;
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"script-xuat"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *fn = [name.pathExtension.lowercaseString isEqualToString:@"js"] ? name : [name.stringByDeletingPathExtension stringByAppendingPathExtension:@"js"];
+    NSString *p = [dir stringByAppendingPathComponent:fn];
+    [src writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[ [NSURL fileURLWithPath:p] ] applicationActivities:nil];
+    av.popoverPresentationController.sourceView = host.view;
+    av.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(host.view.bounds), CGRectGetMidY(host.view.bounds), 1, 1);
+    [host presentViewController:av animated:YES completion:nil];
+}
+
++ (NSString *)runSource:(NSString *)src input:(NSString *)text error:(NSString **)error {
+    if (!src.length || !text.length) return nil;
+    JSContext *ctx = [JSContext new];
+    __block NSString *jsError = nil;
+    ctx.exceptionHandler = ^(JSContext *c, JSValue *e) { jsError = [e toString]; };
+    [ctx evaluateScript:@"var console = { log: function(){}, warn: function(){}, error: function(){} };"
+                         "var $pb = { _s: '', readString: function(){ return this._s; }, writeString: function(s){ this._s = String(s); } };"];
+    [ctx evaluateScript:src];
+    if (jsError) { if (error) *error = [@"Script lỗi: " stringByAppendingString:jsError]; return nil; }
+    if ([ctx[@"main"] isUndefined]) { if (error) *error = @"Script không có hàm main(text)."; return nil; }
+    ctx[@"$pb"][@"_s"] = text;
+    JSValue *ret = [ctx[@"main"] callWithArguments:@[ text ]];
+    __block NSString *out = nil;
+    if (ret.isObject && [ret hasProperty:@"then"]) {
+        void (^ok)(JSValue *) = ^(JSValue *v) { out = v.isString ? [v toString] : nil; };
+        void (^fail)(JSValue *) = ^(JSValue *v) { jsError = [v toString]; };
+        [ret invokeMethod:@"then" withArguments:@[ ok, fail ]];
+    } else if (ret.isString) out = [ret toString];
+    if (jsError || !out.length || [out hasPrefix:@"❌"]) {
+        if (error) *error = jsError ? [@"Script lỗi: " stringByAppendingString:jsError] : (out.length ? out : @"Script không trả về nội dung.");
+        return nil;
+    }
+    return out;
 }
 
 static UITextView *MVSABox(CGFloat h) {
@@ -94,9 +132,7 @@ static UILabel *MVSALabel(NSString *s) {
 
     _sample = MVSABox(110);
     _sample.font = [UIFont systemFontOfSize:13];
-    for (MVItem *i in [MVStore shared].items) {                               // tin mẫu: tin chữ mới nhất đủ dài
-        if (i.type != MVItemTypeImage && i.text.length > 60) { _sample.text = i.text; break; }
-    }
+    _sample.text = self.sampleText ?: @"";                                     // tin mẫu: tin chữ mới nhất (bảng) / bộ nhớ tạm (Cài đặt)
 
     _send = [UIButton buttonWithType:UIButtonTypeSystem];
     [_send setTitle:@"✨ Gửi cho Claude" forState:UIControlStateNormal];
@@ -217,7 +253,7 @@ static UILabel *MVSALabel(NSString *s) {
 
     // chạy thử với tin mẫu
     NSString *testErr = nil;
-    NSString *res = _sample.text.length ? [MVScriptRunner runSource:src input:_sample.text error:&testErr] : nil;
+    NSString *res = _sample.text.length ? [MVScriptAIEdit runSource:src input:_sample.text error:&testErr] : nil;
     if (_sample.text.length && !res) {
         [report appendFormat:@"🧪 Chạy thử: ❌ %@\nKhông lưu được bản lỗi. Bấm gửi lại hoặc ghi rõ hơn yêu cầu.", testErr ?: @"script lỗi"];
         [self _show:report color:UIColor.systemRedColor];
@@ -231,16 +267,7 @@ static UILabel *MVSALabel(NSString *s) {
 
 - (void)_saveTapped {
     if (!self.proposed.length) return;
-    MVStore *st = [MVStore shared];
-    NSString *path = [[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:self.name];
-    if (st.isClient) {
-        [st sendCommand:@{ @"op": @"importScript", @"name": self.name, @"text": self.proposed }];   // SpringBoard lưu (tự giữ bản cũ)
-        [self.proposed writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];     // bản trong app dùng ngay
-    } else {
-        NSString *err = nil;
-        [MVScriptRunner importScriptText:self.proposed name:self.name error:&err];
-        [MVScriptRunner publishList];
-    }
+    if (self.saveBlock) self.saveBlock(self.proposed);
     self.source = self.proposed; self.proposed = nil;
     _save.hidden = YES;
     [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];

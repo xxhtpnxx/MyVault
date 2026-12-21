@@ -5,6 +5,7 @@
 #import <notify.h>
 #import "MVShared.h"
 #import "MVAITemplates.h"
+#import "../MVScriptAIEdit.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface MVRootListController () <UIDocumentPickerDelegate, UIColorPickerViewControllerDelegate>
@@ -413,6 +414,11 @@ static id MVPrefValue(NSString *key) {
 }
 
 // "Script đã thêm · xem / xoá…": danh sách do SpringBoard ghi vào pref scriptList
+// "Khu vực NC · Chung cư CC · Nổi bật…": màn sửa nằm trong bảng CopyHTPN (cần đọc/ghi script trực tiếp)
+- (void)editAreas:(PSSpecifier *)spec {
+    [self _toast:@"Khu vực · Chung cư · Nổi bật" message:@"Mục này sửa trong bảng CopyHTPN: mở bàn phím → bấm nút CopyHTPN → ⚙︎ → Tiện ích & Script → 🗺 Khu vực NC · Chung cư CC · Nổi bật."];
+}
+
 - (void)manageScripts:(PSSpecifier *)spec {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
     id v = MVPrefValue(@"scriptList");
@@ -438,6 +444,34 @@ static id MVPrefValue(NSString *key) {
             };
             [c addAction:[UIAlertAction actionWithTitle:@"🏢  Dùng cho nút CC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"cc:" stringByAppendingString:name]); }]];
             [c addAction:[UIAlertAction actionWithTitle:@"🏠  Dùng cho nút NC" style:UIAlertActionStyleDefault handler:^(id _) { assign([@"nc:" stringByAppendingString:name]); }]];
+            NSString *spath = [@"/var/mobile/Library/CopyHTPN/Scripts" stringByAppendingPathComponent:name];
+            // lưu: ghi bản mới ra file tạm rồi nhờ SpringBoard nhập như "Thêm script" (SpringBoard giữ bản cũ để ↩)
+            void (^importText)(NSString *, NSString *) = ^(NSString *text, NSString *msg) {
+                NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"script-sua"];
+                [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+                NSString *tmp = [dir stringByAppendingPathComponent:name];
+                [text writeToFile:tmp atomically:YES encoding:NSUTF8StringEncoding error:nil];
+                CFPreferencesSetAppValue(CFSTR("scriptImportPath"), (__bridge CFStringRef)tmp, (__bridge CFStringRef)kMVPrefsDomain);
+                CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+                [ws _showProgress:msg];
+                notify_post(kMVNotifyScriptImport);
+            };
+            [c addAction:[UIAlertAction actionWithTitle:@"✨  Sửa bằng Claude…" style:UIAlertActionStyleDefault handler:^(id _) {
+                NSString *src = [NSString stringWithContentsOfFile:spath encoding:NSUTF8StringEncoding error:nil];
+                [MVScriptAIEdit presentForScript:name source:src sample:UIPasteboard.generalPasteboard.string from:ws save:^(NSString *text) {
+                    importText(text, @"Đang lưu script");
+                }];
+            }]];
+            [c addAction:[UIAlertAction actionWithTitle:@"📤  Xuất file (chia sẻ)…" style:UIAlertActionStyleDefault handler:^(id _) {
+                NSString *src = [NSString stringWithContentsOfFile:spath encoding:NSUTF8StringEncoding error:nil];
+                if (src.length) [MVScriptAIEdit shareScript:name text:src from:ws];
+                else [ws _toast:@"Script" message:@"Không đọc được script ở đây. Mở bảng CopyHTPN › ⚙︎ › Tiện ích & Script › Script đã thêm › Xuất file."];
+            }]];
+            NSString *bak = [NSString stringWithContentsOfFile:[spath stringByAppendingString:@".bak"] encoding:NSUTF8StringEncoding error:nil];
+            if (bak.length)
+                [c addAction:[UIAlertAction actionWithTitle:@"↩  Lấy lại bản trước" style:UIAlertActionStyleDefault handler:^(id _) {
+                    importText(bak, @"Đang lấy lại bản trước");
+                }]];
             [c addAction:[UIAlertAction actionWithTitle:@"🗑  Xoá script" style:UIAlertActionStyleDestructive handler:^(id _) {
                 UIAlertController *d = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Xoá %@?", name]
                     message:@"Thư mục / nút đang dùng script này sẽ trở về dán tin gốc. Không hoàn tác được." preferredStyle:UIAlertControllerStyleAlert];

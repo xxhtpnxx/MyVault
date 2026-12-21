@@ -482,16 +482,25 @@ static NSString *MVFmt(double v) {
         __strong typeof(ws) s = ws; if (!s) return;
         [s _askRange:title unit:unit done:done];
     };
-    vc.modalPresentationStyle = UIModalPresentationPageSheet;
-    if (@available(iOS 15.0, *)) {
-        UISheetPresentationController *sp = vc.sheetPresentationController;
-        sp.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ];
-        sp.prefersGrabberVisible = YES;
-        sp.largestUndimmedDetentIdentifier = UISheetPresentationControllerDetentIdentifierMedium;   // thấy danh sách lọc phía sau
-    }
-    UIViewController *host = self;
-    while (host.presentedViewController) host = host.presentedViewController;
-    [host presentViewController:vc animated:YES completion:nil];
+    // nằm ngay trong bảng (không bật lên như trang riêng): bàn phím của app không che mất
+    [_searchBar resignFirstResponder];
+    [self _hideSearchKeyboard];
+    for (UIViewController *c in self.childViewControllers) if ([c isKindOfClass:MVFilterSheet.class]) { [c.view removeFromSuperview]; [c removeFromParentViewController]; }
+    [self addChildViewController:vc];
+    vc.view.translatesAutoresizingMaskIntoConstraints = NO;
+    vc.view.layer.cornerRadius = 14;
+    vc.view.clipsToBounds = YES;
+    [self.view addSubview:vc.view];
+    [NSLayoutConstraint activateConstraints:@[
+        [vc.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [vc.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [vc.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [vc.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+    [vc didMoveToParentViewController:self];
+    vc.view.alpha = 0;
+    vc.view.transform = CGAffineTransformMakeTranslation(0, 40);
+    [UIView animateWithDuration:0.22 animations:^{ vc.view.alpha = 1; vc.view.transform = CGAffineTransformIdentity; }];
 }
 
 #pragma mark - Search

@@ -267,6 +267,8 @@ static NSString *MVFNum(double v) {
 
 - (void)_done {
     if (!self.st.isEmpty) [NSUserDefaults.standardUserDefaults setObject:self.st.dict forKey:kMVLastFilter];
-    [self dismissViewControllerAnimated:YES completion:nil];
+    if (self.presentingViewController) { [self dismissViewControllerAnimated:YES completion:nil]; return; }
+    [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 0; self.view.transform = CGAffineTransformMakeTranslation(0, 40); }
+                     completion:^(BOOL f) { [self willMoveToParentViewController:nil]; [self.view removeFromSuperview]; [self removeFromParentViewController]; }];
 }
 @end

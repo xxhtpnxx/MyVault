@@ -241,10 +241,11 @@ static UIColor *MVLSColor(double s) {
     [self.view endEditing:YES];
     __weak typeof(self) ws = self;
     [self _confirmBlanks:@"copy" then:^{
-        MVOwnSetString(ws ? ws->_rewrite.text : @"");
+        __strong typeof(ws) s = ws; if (!s) return;
+        MVOwnSetString(s->_rewrite.text ?: @"");
         if ([MVStore shared].isClient) [[MVStore shared] syncChangeCount];
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-        ws.title = @"✓ Đã copy";
+        s.title = @"✓ Đã copy";
     }];
 }
 

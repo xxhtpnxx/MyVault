@@ -1124,7 +1124,48 @@ static void MVScreenBlank(CFNotificationCenterRef c, void *o, CFStringRef n, con
     gMVSuspendAt = v ? CFAbsoluteTimeGetCurrent() : 0;
 }
 
+#if __has_include(<roothide.h>)
+// Bản roothide: bộ nhớ tạm có thể đổi liên tục khi gõ (app ghi dữ liệu riêng, không phải chữ/ảnh).
+// Đọc nội dung ngay trên luồng chính làm SpringBoard chờ app kia trả dữ liệu → đơ máy, treo bàn phím.
+// Nên: gộp các lần đổi sát nhau (0,35 giây), xem loại dữ liệu ở luồng nền, chỉ đọc khi có chữ / ảnh / link.
+static NSInteger gRHPendingCC = -1;
+static CFAbsoluteTime gRHTypesLogAt;
 - (void)_poll {
+    NSInteger cc = [UIPasteboard generalPasteboard].changeCount;
+    if (cc == _lastChangeCount || cc == gRHPendingCC) return;
+    gRHPendingCC = cc;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if ([UIPasteboard generalPasteboard].changeCount != cc) { gRHPendingCC = -1; [self _poll]; return; }   // còn đổi tiếp: chờ lần cuối
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSArray<NSString *> *types = [UIPasteboard generalPasteboard].pasteboardTypes;   // có thể chờ app khác: làm ở luồng nền
+            BOOL useful = NO;
+            for (NSString *t in types) {
+                UTType *ut = [UTType typeWithIdentifier:t];
+                NSString *l = t.lowercaseString;
+                if ((ut && ([ut conformsToType:UTTypeText] || [ut conformsToType:UTTypeImage] || [ut conformsToType:UTTypeURL]))
+                    || [l containsString:@"text"] || [l containsString:@"string"] || [l containsString:@"image"] || [l containsString:@"url"]
+                    || [t isEqualToString:kMVOwnPBType] || [t isEqualToString:@"com.htpn.fbmagic.target"]) { useful = YES; break; }
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                gRHPendingCC = -1;
+                if (!useful) {
+                    self->_lastChangeCount = cc;
+                    if (CFAbsoluteTimeGetCurrent() - gRHTypesLogAt > 30) {
+                        gRHTypesLogAt = CFAbsoluteTimeGetCurrent();
+                        [MVStore log:@"[chép] bỏ qua: bộ nhớ tạm đổi nhưng không có chữ/ảnh (%@) từ %@", [types componentsJoinedByString:@","] ?: @"trống",
+                            [[UIApplication sharedApplication] _accessibilityFrontMostApplication].bundleIdentifier ?: @"?"];
+                    }
+                    return;
+                }
+                [self _pollRead];
+            });
+        });
+    });
+}
+- (void)_pollRead {
+#else
+- (void)_poll {
+#endif
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     NSInteger cc = pb.changeCount;
     if (cc == _lastChangeCount) return;

@@ -1014,8 +1014,16 @@ static NSArray *gClipItems;
         gClipRow.clipsToBounds = NO;
         [gBar addSubview:gClipRow];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIPasteboardChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+#if __has_include(<roothide.h>)
+            // roothide: bộ nhớ tạm có thể đổi liên tục khi gõ → chỉ làm mới sau lần đổi cuối (không làm mới mỗi phím)
+            static NSUInteger gen = 0;
+            NSUInteger my = ++gen;
+            for (NSNumber *d in @[ @1.2, @3.0 ])
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (my == gen) [MVKeyBar refreshClips]; });
+#else
             for (NSNumber *d in @[ @1.2, @3.0 ])   // SpringBoard ghi Lịch sử + ảnh chụp dữ liệu xong mới đọc được
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVKeyBar refreshClips]; });
+#endif
         }];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { [MVKeyBar refreshClips]; }];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {

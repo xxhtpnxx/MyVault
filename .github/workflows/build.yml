@@ -60,43 +60,23 @@ jobs:
           gh release create latest "$DEB#CopyHTPN-latest.deb" --title "CopyHTPN $VER (bản mới nhất)" \
             --notes "Tải file .deb bên dưới, mở bằng Sileo / Filza để cài." --latest
 
-  # Bản cho roothide (Dopamine roothide / Bootstrap): cùng mã nguồn, build bằng Theos của roothide,
-  # gói iphoneos-arm64e, đưa lên cùng Release "latest" (2 file .deb: …arm64.deb = rootless, …arm64e.deb = roothide)
-  build-roothide:
-    needs: build
-    if: github.ref_name == 'main'
-    runs-on: macos-26
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Theos (roothide)
-        timeout-minutes: 15
+      # Bản cho roothide (Dopamine roothide / Bootstrap): build tiếp trên CÙNG máy (máy macOS của GitHub hay thiếu,
+      # job thứ hai hay bị huỷ vì không xin được máy). Theos của roothide, gói iphoneos-arm64e, đưa lên cùng Release.
+      - name: Build roothide package
+        if: github.ref_name == 'main'
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
-          brew unlink openssl@1.1 2>/dev/null || true
-          brew install ldid make xz || { brew link --overwrite openssl@3; brew install ldid make xz; }
-          git clone --recursive --depth 1 https://github.com/roothide/theos.git "$HOME/theos"
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-
-      - name: Install iOS 16.5 SDK
-        run: |
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
-          cd /tmp/sdks && git sparse-checkout set iPhoneOS16.5.sdk
-          mkdir -p "$THEOS/sdks"
-          mv /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/"
-
-      - name: Build package (roothide)
-        run: |
+          git clone --recursive --depth 1 https://github.com/roothide/theos.git "$HOME/theos-rh"
+          mkdir -p "$HOME/theos-rh/sdks"
+          cp -R "$THEOS/sdks/iPhoneOS16.5.sdk" "$HOME/theos-rh/sdks/"
+          export THEOS="$HOME/theos-rh"
+          rm -rf .theos packages
           sed -i '' 's/^Architecture: .*/Architecture: iphoneos-arm64e/' control
           cp tools/roothide/postinst layout/DEBIAN/postinst
           cp tools/roothide/postrm layout/DEBIAN/postrm
           gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
           ls -la packages
-
-      - name: Add to latest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           DEB=$(ls packages/*.deb | tail -1)
           gh release upload latest "$DEB" --clobber

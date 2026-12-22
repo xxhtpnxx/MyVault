@@ -316,7 +316,67 @@ void MVSmartPaste(NSString *text) {
     [[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:@"outbox"]
                               withIntermediateDirectories:YES attributes:nil error:nil];
     [[self shared] reloadFromSnapshot];
+#if __has_include(<roothide.h>)
+    // roothide: SpringBoard đọc bộ nhớ tạm không tin cậy (changeCount đứng yên, loại dữ liệu trống, đọc bị treo).
+    // App nơi bạn chép tự đọc (dữ liệu của chính nó nên rất nhanh) rồi gửi sang SpringBoard ghi vào Lịch sử.
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIPasteboardChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            static NSUInteger gen = 0;
+            NSUInteger my = ++gen;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (my == gen) [[MVStore shared] _rhAppCapture]; });
+        }];
+    });
+#endif
 }
+
+#if __has_include(<roothide.h>)
+- (void)_rhAppCapture {
+    UIPasteboard *pb = [UIPasteboard generalPasteboard];
+    static NSInteger lastCC = -1;
+    NSInteger cc = pb.changeCount;
+    if (cc == lastCC) return;
+    lastCC = cc;
+    if ([pb containsPasteboardTypes:@[ kMVOwnPBType, @"com.htpn.fbmagic.target" ] inItemSet:nil]) return;   // CopyHTPN tự chép
+    NSMutableDictionary *c = [@{ @"op": @"appCapture", @"src": NSBundle.mainBundle.bundleIdentifier ?: @"" } mutableCopy];
+    if (pb.hasImages) {
+        NSString *dir = [gClientRoot stringByAppendingPathComponent:@"incoming"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSMutableArray *files = [NSMutableArray array];
+        NSArray<NSArray<NSString *> *> *typesPerItem = [pb pasteboardTypesForItemSet:nil];
+        for (NSUInteger i = 0; i < typesPerItem.count; i++) {
+            NSString *type = nil;
+            for (NSString *t in @[ @"public.jpeg", @"public.png", @"com.compuserve.gif", @"public.heic" ]) if ([typesPerItem[i] containsObject:t]) { type = t; break; }
+            NSData *d = nil; NSString *ext = @"jpg";
+            if (type) {
+                d = [[pb dataForPasteboardType:type inItemSet:[NSIndexSet indexSetWithIndex:i]] firstObject];
+                ext = [UTType typeWithIdentifier:type].preferredFilenameExtension ?: @"jpg";
+            }
+            if (!d.length) {
+                UIImage *img = [[pb valuesForPasteboardType:@"public.image" inItemSet:[NSIndexSet indexSetWithIndex:i]] firstObject];
+                if ([img isKindOfClass:UIImage.class]) { d = UIImageJPEGRepresentation(img, 0.92); ext = @"jpg"; }
+            }
+            if (!d.length) continue;
+            NSString *f = [[NSUUID UUID].UUIDString stringByAppendingPathExtension:ext];
+            if ([d writeToFile:[dir stringByAppendingPathComponent:f] atomically:YES]) [files addObject:f];
+        }
+        if (!files.count) for (UIImage *img in pb.images) {
+            NSData *d = UIImageJPEGRepresentation(img, 0.92);
+            NSString *f = [[NSUUID UUID].UUIDString stringByAppendingPathExtension:@"jpg"];
+            if (d && [d writeToFile:[dir stringByAppendingPathComponent:f] atomically:YES]) [files addObject:f];
+        }
+        if (!files.count) return;
+        c[@"files"] = files;
+    } else if (pb.hasURLs && pb.URL) {
+        c[@"url"] = pb.URL.absoluteString;
+    } else if (pb.hasStrings) {
+        NSString *t = pb.string;
+        if (![t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) return;
+        c[@"text"] = t;
+    } else return;
+    [self _send:c];
+}
+#endif
 
 + (NSString *)dataDirectory { return MVDir(); }
 
@@ -754,6 +814,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
         }
         if (item) [self _appendImageData:datas toItem:item];
     }
+    else if ([op isEqualToString:@"appCapture"]) { [self _applyAppCapture:c]; }
     else if ([op isEqualToString:@"openZalo"])    { if (self.actionHandler) self.actionHandler(@"openZalo", @{ @"phone": c[@"phone"] ?: @"" }, _commandRoot, nil); }
     else if ([op isEqualToString:@"detach"])      { if (item) [self _detachImagesFrom:item newUID:c[@"new"]]; }
     else if ([op isEqualToString:@"folderLock"])  { if (folder) [self setLocked:[c[@"value"] boolValue] forFolder:folder]; }
@@ -1298,6 +1359,51 @@ static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
         item.text = s;
     }
 
+    [self _finishCapture:item];
+}
+
+// app gửi sang nội dung vừa chép (bản roothide): ghi vào Lịch sử như khi SpringBoard tự đọc bộ nhớ tạm
+- (void)_applyAppCapture:(NSDictionary *)c {
+    NSString *dir = [_commandRoot stringByAppendingPathComponent:@"incoming"];
+    NSMutableArray<NSData *> *datas = [NSMutableArray array]; NSMutableArray *exts = [NSMutableArray array];
+    for (NSString *f in c[@"files"]) {
+        if (![f isKindOfClass:NSString.class] || [f containsString:@"/"]) continue;
+        NSString *p = [dir stringByAppendingPathComponent:f];
+        NSData *d = [NSData dataWithContentsOfFile:p];
+        if (d.length) { [datas addObject:d]; [exts addObject:f.pathExtension.length ? f.pathExtension : @"jpg"]; }
+        [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+    }
+    if (gMVSkipOwnCopy && CFAbsoluteTimeGetCurrent() < _ownUntil) { [MVStore log:@"bỏ qua bản chép của CopyHTPN"]; return; }
+    if (_paused || _captureSuspended) { [MVStore log:@"[chép] bỏ qua (app gửi): %@", _paused ? @"đang TẠM DỪNG ghi" : @"đang sửa tin"]; return; }
+    if (_captureAllowed && !_captureAllowed()) { [MVStore log:@"[chép] bỏ qua: key / dùng thử hết hạn"]; return; }
+    if (_expectText && [c[@"text"] isEqualToString:_expectText]) { _expectText = nil; return; }   // dán từ bảng
+    MVItem *item = [MVItem new];
+    item.uid = [NSUUID UUID].UUIDString;
+    item.date = [NSDate date];
+    item.sourceApp = [c[@"src"] length] ? c[@"src"] : @"com.apple.springboard";
+    if (datas.count) {
+        [[NSFileManager defaultManager] createDirectoryAtPath:MVImageDir() withIntermediateDirectories:YES attributes:nil error:nil];
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSUInteger i = 0; i < datas.count; i++) {
+            NSString *name = [NSString stringWithFormat:@"%@-%lu.%@", item.uid, (unsigned long)i, exts[i]];
+            if ([datas[i] writeToFile:[MVImageDir() stringByAppendingPathComponent:name] atomically:YES]) [names addObject:name];
+        }
+        if (!names.count) return;
+        item.type = MVItemTypeImage;
+        item.imageNames = names; item.imageName = names.firstObject;
+        item.imageHash = MVHashOfDatas(datas);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self thumbnailPathForItem:item]; });
+    } else if ([c[@"url"] length]) {
+        item.type = MVItemTypeURL; item.text = c[@"url"];
+    } else if ([c[@"text"] length]) {
+        item.type = MVItemTypeText; item.text = c[@"text"];
+    } else return;
+    [MVStore log:@"[chép] app %@ gửi sang", item.sourceApp];
+    [self _finishCapture:item];
+}
+
+// Lưu tin vừa chép (dùng chung: SpringBoard đọc bộ nhớ tạm / app gửi sang ở bản roothide)
+- (void)_finishCapture:(MVItem *)item {
     // 100% duplicate (same text, or byte-identical image set): don't store it again,
     // the existing item just becomes the latest copy
     // Trùng với tin đã lưu trong thư mục (Yêu thích / Kho) thì vẫn ghi 1 bản vào Lịch sử,

@@ -390,84 +390,219 @@ static NSString *CLNorm(NSString *s) {
     if (g.state != UIGestureRecognizerStateBegan) return;
     MVCLRow *row = (MVCLRow *)g.view;
     MVItem *it = row.item;
-    if (!it) return;
+    UIView *host = gCLOverlay;
+    if (!it || !host) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    [self dismiss];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self showItemMenu:it photo:nil from:nil changed:nil];
-    });
+    __weak MVCLRow *wr = row;
+    // bảng KHÔNG đóng: menu nổi ngay trên bảng; xoá / chuyển thư mục thì ẩn tin khỏi danh sách
+    [self _menuFor:it photo:nil host:host vc:nil anchor:[row convertRect:row.bounds toView:host] gone:^{
+        MVCLRow *r = wr; if (!r) return;
+        [UIView animateWithDuration:0.2 animations:^{ r.alpha = 0; r.transform = CGAffineTransformMakeScale(0.96, 0.96); }
+                         completion:^(BOOL d) { r.hidden = YES; }];
+    } changed:nil];
 }
 
 + (void)showItemMenu:(id)item photo:(id)photoItem from:(UIViewController *)from changed:(void (^)(void))changed {
-    if (![item isKindOfClass:MVItem.class]) return;
-    if (!from) { MVRunInOwnWindow(^(UIViewController *host) { [self showItemMenu:item photo:photoItem from:host changed:changed]; }); return; }
-    MVItem *it = item, *ph = [photoItem isKindOfClass:MVItem.class] && photoItem != item ? photoItem : nil;
-    MVItem *pics = ph ?: (it.imageCount ? it : nil);   // tin có ảnh để xem / tải / copy ảnh
-    MVStore *st = [self _store] ?: [MVStore shared];
-    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSString *head = [[t componentsSeparatedByString:@"\n"] firstObject] ?: @"";
-    if (head.length > 90) head = [[head substringToIndex:90] stringByAppendingString:@"…"];
-    NSString *sub = pics ? [NSString stringWithFormat:@"🖼 %lu ảnh%@", (unsigned long)pics.imageCount, it.folderID ? @" · ★ đã lưu" : @""] : (it.folderID ? @"★ đã lưu trong thư mục" : nil);
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:head.length ? head : @"Tin ảnh" message:sub preferredStyle:UIAlertControllerStyleActionSheet];
-    void (^add)(NSString *, UIAlertActionStyle, void (^)(void)) = ^(NSString *title, UIAlertActionStyle style, void (^h)(void)) {
-        [a addAction:[UIAlertAction actionWithTitle:title style:style handler:^(id _) { h(); }]];
-    };
-    __weak UIViewController *wf = from;
-    add(@"📋 Dán", UIAlertActionStyleDefault, ^{ [MVDockBar pasteItem:it]; });
-    add(pics && t.length ? @"⧉ Sao chép (chữ + ảnh)" : @"⧉ Sao chép", UIAlertActionStyleDefault, ^{
-        [st copyItemToPasteboard:it]; if (ph) [st copyImagesOfItem:ph];
-        [MVToast showMessage:@"⧉ Đã chép"];
-    });
-    if (t.length && pics) add(@"Chỉ copy chữ", UIAlertActionStyleDefault, ^{
-        MVOwnSetString(it.text ?: @""); if (st.isClient) [st syncChangeCount]; [MVToast showMessage:@"⧉ Đã chép chữ"];
-    });
-    if (pics) add(@"Chỉ copy ảnh", UIAlertActionStyleDefault, ^{ [st copyImagesOfItem:pics]; [MVToast showMessage:@"⧉ Đã chép ảnh"]; });
-    if (t.length) add(@"📄 Xem toàn bộ chữ", UIAlertActionStyleDefault, ^{ [MVTextViewer showItem:it from:wf paste:^{ [MVDockBar pasteItem:it]; }]; });
-    if (pics) add(@"🖼 Xem ảnh lớn", UIAlertActionStyleDefault, ^{ if (wf) [MVImageViewer presentForItem:pics from:wf]; });
-    if (it.type != MVItemTypeImage) add(@"✏️ Sửa nội dung", UIAlertActionStyleDefault, ^{
-        [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *nt) {
-            if (nt && ![nt isEqualToString:it.text]) { [st updateItem:it text:nt]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; if (changed) changed(); }
-        } onCancel:nil];
-    });
-    if (t.length && [MVPriceChange mainPriceOfText:it.text]) add(@"💰 Đổi giá", UIAlertActionStyleDefault, ^{ if (wf) [MVPriceChange presentForItem:it from:wf]; });
-    if (pics) add(@"⬇︎ Tải ảnh về máy", UIAlertActionStyleDefault, ^{ [st savePhotosOfItems:@[ pics ] indexes:@[ NSNull.null ]]; });
-    add(@"↗ Chia sẻ", UIAlertActionStyleDefault, ^{ [self shareItem:it]; });
-    add(it.folderID ? @"📁 Chuyển sang thư mục khác…" : @"★ Lưu vào thư mục…", UIAlertActionStyleDefault, ^{
-        UIAlertController *fa = [UIAlertController alertControllerWithTitle:@"Chọn thư mục" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        for (MVFolder *g in [st childrenOfFolder:nil]) {
-            NSArray *kids = [st childrenOfFolder:g];
-            NSMutableArray *list = [NSMutableArray arrayWithObject:g]; [list addObjectsFromArray:kids];
-            for (MVFolder *f in list) {
-                NSString *name = f == g ? [@"📁 " stringByAppendingString:f.name ?: @""] : [@"      └ " stringByAppendingString:f.name ?: @""];
-                if ([f.uid isEqualToString:it.folderID]) name = [name stringByAppendingString:@"  ✓"];
-                [fa addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(id _) {
-                    [MVAutoSort moveItem:it toFolder:f]; if (ph) [MVAutoSort moveItem:ph toFolder:f];
-                    [MVToast showMessage:[@"★ Đã lưu vào 📁 " stringByAppendingString:f.name ?: @""]];
-                    if (changed) changed();
-                }]];
+    if (![item isKindOfClass:MVItem.class] || !from) return;
+    UIView *host = from.view.window ?: from.view;
+    [self _menuFor:item photo:photoItem host:host vc:from anchor:CGRectMake(0, host.bounds.size.height * 0.3, host.bounds.size.width, 1) gone:changed changed:changed];
+}
+
+// ---- Menu nổi kiểu iOS (giống menu nhấn giữ ở Yêu thích): ô icon màu + chữ, chia nhóm, mũi tên vào menu con
+static NSInteger const kCLMenuTag = 7700;
++ (void)_closeMenu:(UIView *)shield {
+    [UIView animateWithDuration:0.15 animations:^{ shield.alpha = 0; } completion:^(BOOL d) { [shield removeFromSuperview]; }];
+}
++ (void)_shieldTap:(UITapGestureRecognizer *)g {
+    UIView *menu = [g.view viewWithTag:kCLMenuTag + 1];
+    if (menu && CGRectContainsPoint(menu.frame, [g locationInView:g.view])) return;
+    [self _closeMenu:g.view];
+}
++ (void)_menuRowTap:(UIButton *)b {
+    void (^h)(void) = objc_getAssociatedObject(b, "h");
+    if (h) h();
+}
+
+// rows: mảng nhóm; mỗi hàng @{t, i(symbol), c(màu), h(block), sub(BOOL), red(BOOL)}
++ (void)_layoutMenu:(UIScrollView *)menu rows:(NSArray<NSArray<NSDictionary *> *> *)groups title:(NSString *)title {
+    for (UIView *v in menu.subviews.copy) [v removeFromSuperview];
+    CGFloat W = menu.bounds.size.width, y = 0, rh = 50;
+    if (title.length) {
+        UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 8, W - 32, 36)];
+        l.text = title; l.numberOfLines = 2; l.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
+        l.textColor = [UIColor colorWithWhite:1 alpha:0.55];
+        [menu addSubview:l];
+        y = 48;
+        UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, y - 0.5, W, 0.5)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12]; [menu addSubview:sep];
+    }
+    for (NSUInteger gi = 0; gi < groups.count; gi++) {
+        if (gi > 0) {   // khoảng chia nhóm đậm như menu iOS
+            UIView *gap = [[UIView alloc] initWithFrame:CGRectMake(0, y, W, 8)]; gap.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35]; [menu addSubview:gap];
+            y += 8;
+        }
+        NSArray *rows = groups[gi];
+        for (NSUInteger ri = 0; ri < rows.count; ri++) {
+            NSDictionary *r = rows[ri];
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+            b.frame = CGRectMake(0, y, W, rh);
+            [b setBackgroundImage:nil forState:UIControlStateNormal];
+            objc_setAssociatedObject(b, "h", r[@"h"], OBJC_ASSOCIATION_COPY_NONATOMIC);
+            [b addTarget:self action:@selector(_menuRowTap:) forControlEvents:UIControlEventTouchUpInside];
+            [b addTarget:self action:@selector(_menuRowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+            [b addTarget:self action:@selector(_menuRowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+            UIColor *col = r[@"c"] ?: UIColor.systemGrayColor;
+            UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(14, (rh - 32) / 2, 32, 32)];
+            tile.backgroundColor = col; tile.layer.cornerRadius = 8; tile.userInteractionEnabled = NO;
+            UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:r[@"i"] ?: @"circle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
+            iv.tintColor = UIColor.whiteColor; iv.contentMode = UIViewContentModeCenter; iv.frame = tile.bounds;
+            [tile addSubview:iv];
+            [b addSubview:tile];
+            UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(58, 0, W - 58 - 34, rh)];
+            l.text = r[@"t"]; l.font = [UIFont systemFontOfSize:16.5 weight:UIFontWeightMedium]; l.userInteractionEnabled = NO;
+            l.textColor = [r[@"red"] boolValue] ? UIColor.systemRedColor : UIColor.whiteColor;
+            l.adjustsFontSizeToFitWidth = YES; l.minimumScaleFactor = 0.75;
+            [b addSubview:l];
+            if ([r[@"sub"] boolValue]) {
+                UIImageView *ch = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold]]];
+                ch.tintColor = [UIColor colorWithWhite:1 alpha:0.6]; ch.frame = CGRectMake(W - 30, (rh - 18) / 2, 16, 18); ch.contentMode = UIViewContentModeCenter;
+                [b addSubview:ch];
+            }
+            [menu addSubview:b];
+            y += rh;
+            if (ri + 1 < rows.count) {
+                UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(58, y - 0.5, W - 58, 0.5)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12]; sep.userInteractionEnabled = NO;
+                [menu addSubview:sep];
             }
         }
-        [fa addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-        fa.popoverPresentationController.sourceView = wf.view;
-        fa.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(wf.view.bounds), CGRectGetMidY(wf.view.bounds), 1, 1);
-        [wf presentViewController:fa animated:YES completion:nil];
-    });
-    if (it.folderID) add(@"Bỏ khỏi Yêu thích (về Lịch sử)", UIAlertActionStyleDefault, ^{
-        [st moveItem:it toFolder:nil]; if (ph) [st moveItem:ph toFolder:nil];
-        [MVToast showMessage:@"Đã bỏ khỏi Yêu thích"]; if (changed) changed();
-    });
-    add(@"🗑 Xoá", UIAlertActionStyleDestructive, ^{
-        UIAlertController *c = [UIAlertController alertControllerWithTitle:@"Xoá tin này?" message:@"Vào Thùng rác (giữ 7 ngày, lấy lại được)." preferredStyle:UIAlertControllerStyleAlert];
-        [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-        [c addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
-            [st deleteItems:ph ? @[ it, ph ] : @[ it ]]; [MVToast showMessage:@"🗑 Đã xoá"]; if (changed) changed();
-        }]];
-        [wf presentViewController:c animated:YES completion:nil];
-    });
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    a.popoverPresentationController.sourceView = from.view;
-    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(from.view.bounds), CGRectGetMidY(from.view.bounds), 1, 1);
-    [from presentViewController:a animated:YES completion:nil];
+    }
+    menu.contentSize = CGSizeMake(W, y);
+    menu.contentOffset = CGPointZero;
+}
++ (void)_menuRowDown:(UIButton *)b { b.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12]; }
++ (void)_menuRowUp:(UIButton *)b { [UIView animateWithDuration:0.15 animations:^{ b.backgroundColor = UIColor.clearColor; }]; }
+
++ (void)_menuFor:(MVItem *)it photo:(MVItem *)photoItem host:(UIView *)host vc:(UIViewController *)vc anchor:(CGRect)anchor
+            gone:(void (^)(void))gone changed:(void (^)(void))changed {
+    [[host viewWithTag:kCLMenuTag] removeFromSuperview];
+    MVItem *ph = photoItem && photoItem != it ? photoItem : nil;
+    MVItem *pics = ph ?: (it.imageCount ? it : nil);
+    MVStore *st = [self _store] ?: [MVStore shared];
+    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+
+    UIView *shield = [[UIView alloc] initWithFrame:host.bounds];
+    shield.tag = kCLMenuTag;
+    shield.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    shield.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [shield addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_shieldTap:)]];
+    CGFloat W = MIN(host.bounds.size.width - 40, 330);
+    UIScrollView *menu = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W, 100)];
+    menu.tag = kCLMenuTag + 1;
+    menu.backgroundColor = [UIColor colorWithRed:0.24 green:0.24 blue:0.27 alpha:0.98];
+    menu.layer.cornerRadius = 14; menu.clipsToBounds = YES;
+    menu.showsVerticalScrollIndicator = YES; menu.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+    [shield addSubview:menu];
+    [host addSubview:shield];
+    __weak UIView *ws = shield; __weak UIScrollView *wm = menu;
+    void (^close)(void) = ^{ if (ws) [self _closeMenu:ws]; };
+    // việc cần mở màn khác (sửa, xem, đổi giá, chia sẻ): bảng nhỏ trên bàn phím phải đóng trước
+    void (^outside)(void (^)(UIViewController *)) = ^(void (^run)(UIViewController *)) {
+        close();
+        if (vc) { run(vc); return; }
+        [self dismiss];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MVRunInOwnWindow(run); });
+    };
+    void (^place)(void) = ^{   // đặt menu dưới tin vừa nhấn; không đủ chỗ thì đẩy lên
+        UIScrollView *m = wm; if (!m) return;
+        CGFloat maxH = host.bounds.size.height - host.safeAreaInsets.top - host.safeAreaInsets.bottom - 40;
+        CGFloat h = MIN(m.contentSize.height, maxH);
+        CGFloat y = CGRectGetMaxY(anchor) + 8;
+        CGFloat top = host.safeAreaInsets.top + 20, bottom = host.bounds.size.height - host.safeAreaInsets.bottom - 12;
+        if (y + h > bottom) y = MAX(top, bottom - h);
+        m.frame = CGRectMake((host.bounds.size.width - W) / 2, y, W, h);
+    };
+
+    NSString *head = [[t componentsSeparatedByString:@"\n"] firstObject] ?: @"";
+    if (head.length > 70) head = [[head substringToIndex:70] stringByAppendingString:@"…"];
+    NSString *title = [NSString stringWithFormat:@"%@%@", head.length ? head : @"Tin ảnh",
+                       pics ? [NSString stringWithFormat:@"\n🖼 %lu ảnh%@", (unsigned long)pics.imageCount, it.folderID ? @" · ★ đã lưu" : @""] : (it.folderID ? @"\n★ đã lưu" : @"")];
+
+    __block void (^showMain)(void);
+    void (^showFolders)(void) = ^{
+        NSMutableArray *rows = [NSMutableArray arrayWithObject:@{ @"t": @"Quay lại", @"i": @"chevron.left", @"c": UIColor.systemGrayColor, @"h": ^{ showMain(); } }];
+        NSMutableArray *groups = [NSMutableArray arrayWithObject:rows];
+        for (MVFolder *g in [st childrenOfFolder:nil]) {
+            NSMutableArray *grp = [NSMutableArray array];
+            NSMutableArray *list = [NSMutableArray arrayWithObject:g]; [list addObjectsFromArray:[st childrenOfFolder:g]];
+            for (MVFolder *f in list) {
+                BOOL cur = [f.uid isEqualToString:it.folderID];
+                [grp addObject:@{ @"t": [NSString stringWithFormat:@"%@%@%@", f == g ? @"" : @"   ", f.name ?: @"", cur ? @"  ✓" : @""],
+                                  @"i": f == g ? @"folder.fill" : @"folder", @"c": cur ? UIColor.systemGreenColor : (f == g ? UIColor.systemYellowColor : UIColor.systemOrangeColor),
+                                  @"h": ^{
+                                      close();
+                                      if (cur) return;
+                                      [MVAutoSort moveItem:it toFolder:f]; if (ph) [MVAutoSort moveItem:ph toFolder:f];
+                                      [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+                                      [MVToast showMessage:[@"★ Đã chuyển vào 📁 " stringByAppendingString:f.name ?: @""]];
+                                      if (it.folderID && gone) gone(); else if (changed) changed();
+                                  } }];
+            }
+            [groups addObject:grp];
+        }
+        UIScrollView *m = wm; if (!m) return;
+        [self _layoutMenu:m rows:groups title:@"Chọn thư mục"];
+        place();
+    };
+    showMain = ^{
+        NSMutableArray *g1 = [NSMutableArray array], *g2 = [NSMutableArray array], *g3 = [NSMutableArray array], *g4 = [NSMutableArray array], *g5 = [NSMutableArray array];
+        [g1 addObject:@{ @"t": it.folderID ? @"Chuyển thư mục" : @"Lưu vào thư mục", @"i": @"star", @"c": UIColor.systemYellowColor, @"sub": @YES, @"h": showFolders }];
+        if (t.length && [MVPriceChange mainPriceOfText:it.text])
+            [g1 addObject:@{ @"t": @"Đổi giá", @"i": @"dollarsign.circle", @"c": UIColor.systemOrangeColor,
+                             @"h": ^{ outside(^(UIViewController *h) { [MVPriceChange presentForItem:it from:h]; }); } }];
+        [g2 addObject:@{ @"t": @"Dán", @"i": @"doc.on.clipboard", @"c": UIColor.systemGreenColor, @"h": ^{ close(); if (!vc) [self dismiss]; [MVDockBar pasteItem:it]; } }];
+        [g2 addObject:@{ @"t": pics && t.length ? @"Sao chép (chữ + ảnh)" : @"Sao chép", @"i": @"doc.on.doc", @"c": UIColor.systemBlueColor,
+                         @"h": ^{ close(); [st copyItemToPasteboard:it]; if (ph) [st copyImagesOfItem:ph]; [MVToast showMessage:@"⧉ Đã chép"]; } }];
+        if (t.length && pics) [g2 addObject:@{ @"t": @"Chỉ copy chữ", @"i": @"text.alignleft", @"c": UIColor.systemIndigoColor,
+                         @"h": ^{ close(); MVOwnSetString(it.text ?: @""); if (st.isClient) [st syncChangeCount]; [MVToast showMessage:@"⧉ Đã chép chữ"]; } }];
+        if (pics) [g2 addObject:@{ @"t": @"Chỉ copy ảnh", @"i": @"photo.on.rectangle", @"c": UIColor.systemTealColor,
+                         @"h": ^{ close(); [st copyImagesOfItem:pics]; [MVToast showMessage:@"⧉ Đã chép ảnh"]; } }];
+        if (pics) [g3 addObject:@{ @"t": @"Xem ảnh lớn", @"i": @"photo", @"c": [UIColor colorWithRed:0.35 green:0.7 blue:1 alpha:1],
+                         @"h": ^{ outside(^(UIViewController *h) { [MVImageViewer presentForItem:pics from:h]; }); } }];
+        if (pics) [g3 addObject:@{ @"t": @"Tải ảnh về máy", @"i": @"arrow.down.circle", @"c": UIColor.systemGreenColor,
+                         @"h": ^{ close(); [st savePhotosOfItems:@[ pics ] indexes:@[ NSNull.null ]]; } }];
+        [g3 addObject:@{ @"t": pics ? @"Chia sẻ ảnh…" : @"Chia sẻ…", @"i": @"square.and.arrow.up", @"c": UIColor.systemBlueColor,
+                         @"h": ^{ close(); if (!vc) [self dismiss]; [self shareItem:it]; } }];
+        if (t.length) [g4 addObject:@{ @"t": @"Xem toàn bộ chữ", @"i": @"doc.text", @"c": UIColor.systemGrayColor,
+                         @"h": ^{ outside(^(UIViewController *h) { [MVTextViewer showItem:it from:h paste:^{ [MVDockBar pasteItem:it]; }]; }); } }];
+        if (it.type != MVItemTypeImage) [g4 addObject:@{ @"t": @"Sửa nội dung", @"i": @"square.and.pencil", @"c": [UIColor colorWithRed:0.3 green:0.75 blue:0.95 alpha:1],
+                         @"h": ^{ close(); if (!vc) [self dismiss];
+                                  [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *nt) {
+                                      if (nt && ![nt isEqualToString:it.text]) { [st updateItem:it text:nt]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; if (changed) changed(); }
+                                  } onCancel:nil]; } }];
+        if (it.folderID) [g5 addObject:@{ @"t": @"Bỏ khỏi Yêu thích", @"i": @"star.slash", @"c": UIColor.systemGrayColor,
+                         @"h": ^{ close(); [st moveItem:it toFolder:nil]; if (ph) [st moveItem:ph toFolder:nil]; [MVToast showMessage:@"Đã bỏ khỏi Yêu thích"]; if (gone) gone(); } }];
+        __block BOOL armed = NO;
+        [g5 addObject:@{ @"t": @"Xoá", @"i": @"trash", @"c": UIColor.systemRedColor, @"red": @YES, @"h": ^{
+            if (!armed) {   // bấm lần 1: hỏi lại ngay trên menu
+                armed = YES;
+                [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
+                [MVToast showMessage:@"Bấm Xoá lần nữa để xoá (vào Thùng rác 7 ngày)"];
+                return;
+            }
+            close();
+            [st deleteItems:ph ? @[ it, ph ] : @[ it ]];
+            [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
+            if (gone) gone();
+        } }];
+        NSMutableArray *groups = [NSMutableArray array];
+        for (NSArray *g in @[ g1, g2, g3, g4, g5 ]) if (g.count) [groups addObject:g];
+        UIScrollView *m = wm; if (!m) return;
+        [self _layoutMenu:m rows:groups title:title];
+        place();
+    };
+    showMain();
+    shield.alpha = 0; menu.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    [UIView animateWithDuration:0.18 animations:^{ shield.alpha = 1; menu.transform = CGAffineTransformIdentity; }];
 }
 
 + (void)shareItem:(MVItem *)it {
@@ -848,6 +983,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 }
 
 + (void)_bgTap:(UITapGestureRecognizer *)g {
+    if ([g.view viewWithTag:kCLMenuTag]) return;   // đang mở menu nhấn giữ: chạm ngoài chỉ đóng menu
     UIView *card = g.view.subviews.firstObject;
     if (card && CGRectContainsPoint(card.frame, [g locationInView:g.view])) return;
     [self dismiss];

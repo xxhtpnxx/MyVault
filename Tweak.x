@@ -192,6 +192,15 @@ static void MVLoadPrefs(void) {
     store.ownPhones = [MVStore phoneNumbersInText:[NSString stringWithFormat:@"%@", MVPref(@"myPhone", @"0977003393")]];
     MVHousekeeping();
 
+    // Trước đây "cỡ icon thanh nút (%)" dùng chung khoá kbIconSize với "cỡ icon nút trên bàn phím (pt)" → đè nhau.
+    // Tách thành kbBarIconSize; giá trị > 40 là % của thanh nút: chuyển sang khoá mới, trả nút bàn phím về 26 pt.
+    {
+        id old = MVPref(@"kbIconSize", nil);
+        if (old && [old intValue] > 40) {
+            if (!MVPref(@"kbBarIconSize", nil)) [[MVStore shared] setSharedPref:@"kbBarIconSize" value:old];
+            [[MVStore shared] setSharedPref:@"kbIconSize" value:@26];
+        }
+    }
     // Publish keyboard settings to every app
     if (!gStateToken) notify_register_check(kMVNotifyKBState, &gStateToken);
     notify_set_state(gStateToken, MVEncodeKBState(enabled, (MVKeyboardMode)kbMode, longPress, swipe, (MVSwipeSensitivity)sens,
@@ -218,7 +227,7 @@ static void MVLoadPrefs(void) {
         // tuỳ chỉnh phím 3D: ghi ra file cho app (sandbox) đọc
         NSMutableDictionary *k3 = [NSMutableDictionary dictionary];
         for (NSString *k in @[ @"kb3dFollow", @"kb3dBg", @"kb3dFaceTop", @"kb3dFaceBot", @"kb3dRingTop", @"kb3dRingBot", @"kb3dBase",
-                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons", @"kb3dGlossWidth", @"kb3dGlossHeight", @"kb3dGlossAlpha", @"kbTextSize", @"kbIconSize", @"keyBarMount" ]) {
+                               @"kb3dDepth", @"kb3dRing", @"kb3dPress", @"kb3dRound", @"kb3dConcave", @"kb3dShadow", @"kb3dGloss", @"kb3dFont", @"kb3dIcons", @"kb3dGlossWidth", @"kb3dGlossHeight", @"kb3dGlossAlpha", @"kbTextSize", @"kbBarIconSize", @"keyBarMount" ]) {
             id v = MVPref(k, nil);
             if (v) k3[k] = v;
         }

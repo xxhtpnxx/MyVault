@@ -91,7 +91,7 @@ static NSDictionary *gKB3DFile; static CFAbsoluteTime gKB3DAt;
 // Gói tuỳ chỉnh vào 4 trạng thái notify (64 bit) để mọi app đọc được. Trường "chưa đặt" = toàn bit 1.
 typedef struct { const char *key; int bits; double scale; } MVKB3DField;
 static const MVKB3DField kKB3DA[] = {
-    { "kbTextSize", 7, 0.5 }, { "kbIconSize", 7, 0.5 }, { "kb3dDepth", 4, 1 }, { "kb3dRing", 4, 2 }, { "kb3dPress", 4, 2 },
+    { "kbTextSize", 7, 0.5 }, { "kbBarIconSize", 7, 0.5 }, { "kb3dDepth", 4, 1 }, { "kb3dRing", 4, 2 }, { "kb3dPress", 4, 2 },
     { "kb3dRound", 7, 1 }, { "kb3dConcave", 7, 1 }, { "kb3dShadow", 7, 1 }, { "kb3dGloss", 2, 1 }, { "kb3dFollow", 2, 1 },
     { "kb3dFont", 3, 1 }, { "kb3dIcons", 2, 1 } };   // 56 bit
 static const MVKB3DField kKB3DGW[] = { { "kb3dGlossWidth", 7, 1 } };   // nằm ở bit 25–31 của trạng thái B
@@ -424,7 +424,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         NSString *fname = fi == 1 ? @"Georgia-Bold" : fi == 2 ? @"AvenirNext-Bold" : fi == 3 ? @"Menlo-Bold" : nil;
         if (fi == 4) { id bf = MVKBBroadPrefs()[@"font"]; fname = [bf isKindOfClass:NSString.class] && [bf length] ? bf : @"Georgia"; }
         CGFloat fs = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
-        CGFloat is = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
+        CGFloat is = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbBarIconSize", 100) / 100.0));
         UIFont *font = fname ? ([UIFont fontWithName:fname size:fs] ?: [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold]) : [UIFont systemFontOfSize:fs weight:UIFontWeightSemibold];
         BOOL icons = MVKB3DBool(@"kb3dIcons", YES);
         NSArray *defs = [self _buttons];
@@ -448,7 +448,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
         [b setTitleColor:nil forState:UIControlStateNormal];
         {   // cỡ chữ / icon cũng áp cho kiểu phẳng
             CGFloat fs2 = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbTextSize", 100) / 100.0));
-            CGFloat is2 = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbIconSize", 100) / 100.0));
+            CGFloat is2 = MAX(8, round(MVKBBtnH() * 0.38 * MVKB3DNum(@"kbBarIconSize", 100) / 100.0));
             b.titleLabel.font = [UIFont systemFontOfSize:fs2 weight:UIFontWeightSemibold];
             NSArray *defs2 = [self _buttons];
             if (b.tag < (NSInteger)defs2.count)

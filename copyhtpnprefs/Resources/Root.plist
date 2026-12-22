@@ -1420,7 +1420,7 @@
 			<key>key</key>
 			<string>ccBtnStyle</string>
 			<key>label</key>
-			<string>Kiểu nút</string>
+			<string>Kiểu nút (bảng CopyHTPN)</string>
 			<key>page</key>
 			<string>panelui</string>
 			<key>validTitles</key>
@@ -1640,7 +1640,7 @@
 			<key>key</key>
 			<string>keyBarStyle</string>
 			<key>label</key>
-			<string>Kiểu nút</string>
+			<string>Kiểu nút (thanh trên bàn phím)</string>
 			<key>page</key>
 			<string>keybar</string>
 			<key>validTitles</key>
@@ -2015,6 +2015,62 @@
 				<integer>0</integer>
 				<integer>1</integer>
 			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thanh nút · cỡ chữ trên nút (%)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>100.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>kbTextSize</string>
+			<key>max</key>
+			<real>160.0</real>
+			<key>min</key>
+			<real>50.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thanh nút · cỡ icon trên nút (%)</string>
+			<key>page</key>
+			<string>keybar</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>100.0</real>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>kbBarIconSize</string>
+			<key>max</key>
+			<real>160.0</real>
+			<key>min</key>
+			<real>50.0</real>
+			<key>page</key>
+			<string>keybar</string>
+			<key>showValue</key>
+			<true/>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -3859,130 +3915,6 @@
 			<integer>12</integer>
 			<key>showValue</key>
 			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Chỉ giả VoiceOver (để FBMagic đọc được nút, nhóm) khi đang soạn bài, cây đũa hoặc lượt đăng. Lướt bảng tin, xem video thì tắt. Thử nghiệm: nếu không tự tích nhóm được nữa thì tắt công tắc này.</string>
-			<key>label</key>
-			<string>Tiết kiệm pin</string>
-			<key>page</key>
-			<string>facebook</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>key</key>
-			<string>fbmSaveBattery</string>
-			<key>label</key>
-			<string>Chỉ bật khi soạn bài</string>
-			<key>page</key>
-			<string>facebook</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Mỗi lần nghỉ lấy ngẫu nhiên giữa ít nhất và nhiều nhất.</string>
-			<key>label</key>
-			<string>Nghỉ giữa 2 bài · ít nhất (giây)</string>
-			<key>page</key>
-			<string>facebook</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>default</key>
-			<real>30.0</real>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>isSegmented</key>
-			<true/>
-			<key>key</key>
-			<string>fbmBatchWaitMin</string>
-			<key>max</key>
-			<real>120.0</real>
-			<key>min</key>
-			<real>10.0</real>
-			<key>page</key>
-			<string>facebook</string>
-			<key>segmentCount</key>
-			<integer>11</integer>
-			<key>showValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string></string>
-			<key>label</key>
-			<string>Nghỉ giữa 2 bài · nhiều nhất (giây)</string>
-			<key>page</key>
-			<string>facebook</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>default</key>
-			<real>90.0</real>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>isSegmented</key>
-			<true/>
-			<key>key</key>
-			<string>fbmBatchWaitMax</string>
-			<key>max</key>
-			<real>300.0</real>
-			<key>min</key>
-			<real>20.0</real>
-			<key>page</key>
-			<string>facebook</string>
-			<key>segmentCount</key>
-			<integer>28</integer>
-			<key>showValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>Vd: 7:30, 11:30, 20:00. Đến giờ có thông báo (máy không tự mở). Mở Facebook trong 30 phút sau đó sẽ hỏi bắt đầu lượt. Để trống = không nhắc.</string>
-			<key>label</key>
-			<string>Giờ nhắc đăng</string>
-			<key>page</key>
-			<string>facebook</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>default</key>
-			<string></string>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>key</key>
-			<string>fbmBatchTimes</string>
-			<key>label</key>
-			<string>Giờ nhắc</string>
-			<key>noAutoCorrect</key>
-			<true/>
-			<key>page</key>
-			<string>facebook</string>
-			<key>placeholder</key>
-			<string>7:30, 11:30, 20:00</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -6249,62 +6181,6 @@
 			<string>sizes</string>
 			<key>segmentCount</key>
 			<integer>12</integer>
-			<key>showValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Thanh nút · cỡ chữ trên nút (%)</string>
-			<key>page</key>
-			<string>sizes</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>default</key>
-			<real>100.0</real>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>key</key>
-			<string>kbTextSize</string>
-			<key>max</key>
-			<real>160.0</real>
-			<key>min</key>
-			<real>50.0</real>
-			<key>page</key>
-			<string>sizes</string>
-			<key>showValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Thanh nút · cỡ icon trên nút (%)</string>
-			<key>page</key>
-			<string>sizes</string>
-		</dict>
-		<dict>
-			<key>PostNotification</key>
-			<string>com.htpn.copyhtpn/prefs</string>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>default</key>
-			<real>100.0</real>
-			<key>defaults</key>
-			<string>com.htpn.copyhtpn</string>
-			<key>key</key>
-			<string>kbIconSize</string>
-			<key>max</key>
-			<real>160.0</real>
-			<key>min</key>
-			<real>50.0</real>
-			<key>page</key>
-			<string>sizes</string>
 			<key>showValue</key>
 			<true/>
 		</dict>

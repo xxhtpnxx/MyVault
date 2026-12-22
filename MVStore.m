@@ -1078,8 +1078,15 @@ static void MVPBChanged(CFNotificationCenterRef c, void *o, CFStringRef n, const
         NSInteger before = [UIPasteboard generalPasteboard].changeCount;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             NSInteger now = [UIPasteboard generalPasteboard].changeCount;
-            if (now == before && now == [MVStore shared].lastSeenChangeCount)
+            if (now == before && now == [MVStore shared].lastSeenChangeCount) {
+#if __has_include(<roothide.h>)
+                // roothide: changeCount trong SpringBoard có lúc đứng yên dù đã chép → đọc thẳng nội dung (ở luồng nền trước)
+                [MVStore log:@"[chép] changeCount đứng yên (%ld) → đọc thẳng bộ nhớ tạm", (long)now];
+                [[MVStore shared] _rhForceRead];
+#else
                 [MVStore log:@"[chép] có tín hiệu đổi bộ nhớ tạm nhưng SpringBoard không thấy đổi (changeCount=%ld)", (long)now];
+#endif
+            }
         });
         for (NSNumber *d in @[ @0, @0.25, @0.6 ])
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [[MVStore shared] pollNow]; });
@@ -1180,19 +1187,35 @@ static CFAbsoluteTime gRHBusyAt;
         });
     });
 }
-- (void)_pollRead {
+// Đọc thẳng khi changeCount không đổi: tải dữ liệu ở luồng nền rồi ghi như bình thường (trùng thì chỉ đưa tin cũ lên đầu)
+- (void)_rhForceRead {
+    if (gRHBusy) return;
+    gRHBusy = YES; gRHBusyAt = CFAbsoluteTimeGetCurrent();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIPasteboard *pb = [UIPasteboard generalPasteboard];
+        if (pb.hasStrings) (void)pb.string;
+        if (pb.hasImages) (void)pb.items;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            gRHBusy = NO;
+            [self _pollReadForce:YES];
+        });
+    });
+}
+- (void)_pollRead { [self _pollReadForce:NO]; }
+- (void)_pollReadForce:(BOOL)force {
 #else
 - (void)_poll {
+    BOOL force = NO;
 #endif
     UIPasteboard *pb = [UIPasteboard generalPasteboard];
     NSInteger cc = pb.changeCount;
-    if (cc == _lastChangeCount) return;
+    if (cc == _lastChangeCount && !force) return;
     _lastChangeCount = cc;
     if (_captureSuspended && gMVSuspendAt > 0 && CFAbsoluteTimeGetCurrent() - gMVSuspendAt > 15) {   // sửa tin bị kẹt: mở lại ghi
         [MVStore log:@"[chép] tạm ngừng ghi bị kẹt %.0f giây → mở lại", CFAbsoluteTimeGetCurrent() - gMVSuspendAt];
         self.captureSuspended = NO;
     }
-    if (cc == _selfChangeCount) return;   // ours
+    if (cc == _selfChangeCount && !force) return;   // ours
     if (_paused || _captureSuspended) {   // recording off, or edit hand-off
         [MVStore log:@"[chép] bỏ qua: %@ (changeCount=%ld)", _paused ? @"đang TẠM DỪNG ghi (công tắc / key)" : @"đang sửa tin", (long)cc];
         return;

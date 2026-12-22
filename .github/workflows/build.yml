@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26   # Apple Silicon: Homebrew đã ngừng gói sẵn cho Intel (phải tự build openssl → treo)
+    runs-on: macos-15   # Apple Silicon: Homebrew đã ngừng gói sẵn cho Intel (phải tự build openssl → treo)
     steps:
       - name: Checkout
         uses: actions/checkout@v4

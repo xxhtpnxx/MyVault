@@ -8,6 +8,8 @@
 #import "MVPriceChange.h"
 #import "MVTextViewer.h"
 #import "MVToast.h"
+#import "MVAutoSort.h"
+#import "MVShared.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
 #define kCLCardBG  0x101012
@@ -338,8 +340,7 @@ static NSString *CLNorm(NSString *s) {
         [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
         [row addTarget:self action:@selector(_rowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
         [row addTarget:self action:@selector(_rowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
-        row.menu = [MVDockBar clipMenuForItem:it];
-        row.showsMenuAsPrimaryAction = NO;
+        [row addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];   // nhấn giữ: menu đầy đủ
         [sc addSubview:row];
         y += rh + 8;
     }
@@ -381,6 +382,92 @@ static NSString *CLNorm(NSString *s) {
 + (void)_shareTap:(UIButton *)b {
     MVCLRow *r = objc_getAssociatedObject(b, "row");
     [self shareItem:r.item];
+}
+
+// ---- Menu nhấn giữ (giống menu ở Yêu thích) ----------------------------------
+
++ (void)_rowLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    MVCLRow *row = (MVCLRow *)g.view;
+    MVItem *it = row.item;
+    if (!it) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self dismiss];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self showItemMenu:it photo:nil from:nil changed:nil];
+    });
+}
+
++ (void)showItemMenu:(id)item photo:(id)photoItem from:(UIViewController *)from changed:(void (^)(void))changed {
+    if (![item isKindOfClass:MVItem.class]) return;
+    if (!from) { MVRunInOwnWindow(^(UIViewController *host) { [self showItemMenu:item photo:photoItem from:host changed:changed]; }); return; }
+    MVItem *it = item, *ph = [photoItem isKindOfClass:MVItem.class] && photoItem != item ? photoItem : nil;
+    MVItem *pics = ph ?: (it.imageCount ? it : nil);   // tin có ảnh để xem / tải / copy ảnh
+    MVStore *st = [self _store] ?: [MVStore shared];
+    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *head = [[t componentsSeparatedByString:@"\n"] firstObject] ?: @"";
+    if (head.length > 90) head = [[head substringToIndex:90] stringByAppendingString:@"…"];
+    NSString *sub = pics ? [NSString stringWithFormat:@"🖼 %lu ảnh%@", (unsigned long)pics.imageCount, it.folderID ? @" · ★ đã lưu" : @""] : (it.folderID ? @"★ đã lưu trong thư mục" : nil);
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:head.length ? head : @"Tin ảnh" message:sub preferredStyle:UIAlertControllerStyleActionSheet];
+    void (^add)(NSString *, UIAlertActionStyle, void (^)(void)) = ^(NSString *title, UIAlertActionStyle style, void (^h)(void)) {
+        [a addAction:[UIAlertAction actionWithTitle:title style:style handler:^(id _) { h(); }]];
+    };
+    __weak UIViewController *wf = from;
+    add(@"📋 Dán", UIAlertActionStyleDefault, ^{ [MVDockBar pasteItem:it]; });
+    add(pics && t.length ? @"⧉ Sao chép (chữ + ảnh)" : @"⧉ Sao chép", UIAlertActionStyleDefault, ^{
+        [st copyItemToPasteboard:it]; if (ph) [st copyImagesOfItem:ph];
+        [MVToast showMessage:@"⧉ Đã chép"];
+    });
+    if (t.length && pics) add(@"Chỉ copy chữ", UIAlertActionStyleDefault, ^{
+        MVOwnSetString(it.text ?: @""); if (st.isClient) [st syncChangeCount]; [MVToast showMessage:@"⧉ Đã chép chữ"];
+    });
+    if (pics) add(@"Chỉ copy ảnh", UIAlertActionStyleDefault, ^{ [st copyImagesOfItem:pics]; [MVToast showMessage:@"⧉ Đã chép ảnh"]; });
+    if (t.length) add(@"📄 Xem toàn bộ chữ", UIAlertActionStyleDefault, ^{ [MVTextViewer showItem:it from:wf paste:^{ [MVDockBar pasteItem:it]; }]; });
+    if (pics) add(@"🖼 Xem ảnh lớn", UIAlertActionStyleDefault, ^{ if (wf) [MVImageViewer presentForItem:pics from:wf]; });
+    if (it.type != MVItemTypeImage) add(@"✏️ Sửa nội dung", UIAlertActionStyleDefault, ^{
+        [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *nt) {
+            if (nt && ![nt isEqualToString:it.text]) { [st updateItem:it text:nt]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; if (changed) changed(); }
+        } onCancel:nil];
+    });
+    if (t.length && [MVPriceChange mainPriceOfText:it.text]) add(@"💰 Đổi giá", UIAlertActionStyleDefault, ^{ if (wf) [MVPriceChange presentForItem:it from:wf]; });
+    if (pics) add(@"⬇︎ Tải ảnh về máy", UIAlertActionStyleDefault, ^{ [st savePhotosOfItems:@[ pics ] indexes:@[ NSNull.null ]]; });
+    add(@"↗ Chia sẻ", UIAlertActionStyleDefault, ^{ [self shareItem:it]; });
+    add(it.folderID ? @"📁 Chuyển sang thư mục khác…" : @"★ Lưu vào thư mục…", UIAlertActionStyleDefault, ^{
+        UIAlertController *fa = [UIAlertController alertControllerWithTitle:@"Chọn thư mục" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+        for (MVFolder *g in [st childrenOfFolder:nil]) {
+            NSArray *kids = [st childrenOfFolder:g];
+            NSMutableArray *list = [NSMutableArray arrayWithObject:g]; [list addObjectsFromArray:kids];
+            for (MVFolder *f in list) {
+                NSString *name = f == g ? [@"📁 " stringByAppendingString:f.name ?: @""] : [@"      └ " stringByAppendingString:f.name ?: @""];
+                if ([f.uid isEqualToString:it.folderID]) name = [name stringByAppendingString:@"  ✓"];
+                [fa addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(id _) {
+                    [MVAutoSort moveItem:it toFolder:f]; if (ph) [MVAutoSort moveItem:ph toFolder:f];
+                    [MVToast showMessage:[@"★ Đã lưu vào 📁 " stringByAppendingString:f.name ?: @""]];
+                    if (changed) changed();
+                }]];
+            }
+        }
+        [fa addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        fa.popoverPresentationController.sourceView = wf.view;
+        fa.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(wf.view.bounds), CGRectGetMidY(wf.view.bounds), 1, 1);
+        [wf presentViewController:fa animated:YES completion:nil];
+    });
+    if (it.folderID) add(@"Bỏ khỏi Yêu thích (về Lịch sử)", UIAlertActionStyleDefault, ^{
+        [st moveItem:it toFolder:nil]; if (ph) [st moveItem:ph toFolder:nil];
+        [MVToast showMessage:@"Đã bỏ khỏi Yêu thích"]; if (changed) changed();
+    });
+    add(@"🗑 Xoá", UIAlertActionStyleDestructive, ^{
+        UIAlertController *c = [UIAlertController alertControllerWithTitle:@"Xoá tin này?" message:@"Vào Thùng rác (giữ 7 ngày, lấy lại được)." preferredStyle:UIAlertControllerStyleAlert];
+        [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        [c addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+            [st deleteItems:ph ? @[ it, ph ] : @[ it ]]; [MVToast showMessage:@"🗑 Đã xoá"]; if (changed) changed();
+        }]];
+        [wf presentViewController:c animated:YES completion:nil];
+    });
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = from.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(from.view.bounds), CGRectGetMidY(from.view.bounds), 1, 1);
+    [from presentViewController:a animated:YES completion:nil];
 }
 
 + (void)shareItem:(MVItem *)it {
@@ -948,8 +1035,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
         [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
         [row addTarget:self action:@selector(_rowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
         [row addTarget:self action:@selector(_rowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
-        row.menu = [MVDockBar clipMenuForItem:it];      // nhấn giữ: xem trước + Dán / ★ / Xoá
-        row.showsMenuAsPrimaryAction = NO;
+        [row addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];   // nhấn giữ: menu đầy đủ
         [sc addSubview:row];
         y += ry + (grid ? 6 : 8);
     }

@@ -7,6 +7,7 @@
 #import "MVAITemplates.h"
 #import "MVShared.h"
 #import "MVStore.h"
+#import "MVClipList.h"
 #import <notify.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -319,6 +320,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         }
         title = [UILabel new]; title.tag = 4; title.numberOfLines = 0; title.font = [UIFont systemFontOfSize:15];
         state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:12];
+        [c addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];   // nhấn giữ: menu đầy đủ như Yêu thích
         state.userInteractionEnabled = YES;   // chạm "📣 N lần": lịch sử đăng
         [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
         // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
@@ -491,6 +493,24 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     NSIndexPath *ip = [self.tableView indexPathForCell:(UITableViewCell *)[self _cellOf:b]];
     [MVTextViewer showItem:t from:self paste:^{   // Dán = như chạm căn
         __strong typeof(ws) s = ws; if (s && ip) [s tableView:s.tableView didSelectRowAtIndexPath:ip];
+    }];
+}
+
+- (void)_rowLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSDictionary *L = [self _listingFor:g.view];
+    MVItem *t = L[@"text"], *img = L[@"img"];
+    if (!t && !img) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    __weak typeof(self) ws = self;
+    [MVClipList showItemMenu:t ?: img photo:img from:self changed:^{
+        __strong typeof(ws) s = ws; if (!s) return;
+        NSArray *items = [MVStore shared].items;
+        if (![items containsObject:t ?: img]) {   // đã xoá: bỏ căn khỏi danh sách
+            NSMutableArray *ls = [s.listings mutableCopy]; [ls removeObject:L]; s.listings = ls;
+            NSMutableArray *al = [s.all mutableCopy]; [al removeObject:L]; s.all = al;
+        }
+        [s.tableView reloadData];
     }];
 }
 

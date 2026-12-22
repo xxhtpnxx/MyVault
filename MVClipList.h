@@ -10,6 +10,9 @@
 + (UIMenu *)folderPickMenu;                 // (cũ) menu chọn thư mục
 + (void)showFolderPicker:(UIView *)anchor;   // nhấn giữ nút 📁: bảng chọn thư mục kiểu FBMagic
 + (BOOL)showGroup:(BOOL)cc from:(UIView *)anchor openFull:(void (^)(void))openFull;   // T.mục CC / NC: mở nhanh thư mục con lần trước
-+ (void)shareItem:(id)item;                 // bảng chia sẻ mặc định iOS: chữ + ảnh gốc
++ (void)shareItem:(id)item;
+// Nhấn giữ một tin (T.mục CC/NC, Gần đây, Gửi căn, Gửi HD): menu đầy đủ giống ở Yêu thích.
+// photo = tin ảnh đi kèm (căn ghép chữ + ảnh), có thể nil · from = màn đang mở (nil: tự mở cửa sổ riêng) · changed: làm mới danh sách
++ (void)showItemMenu:(id)item photo:(id)photo from:(UIViewController *)from changed:(void (^)(void))changed;                 // bảng chia sẻ mặc định iOS: chữ + ảnh gốc
 + (void)dismiss;
 @end

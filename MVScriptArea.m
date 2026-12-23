@@ -8,7 +8,10 @@
 #endif
 
 // Mode: 0 = NC phố, 1 = CC chung cư (kèm khu vực tiêu đề), 2 = Nổi bật (CC, HL_EXTRA)
-@interface MVScriptAreaController ()
+@interface MVScriptAreaController () <UISearchBarDelegate>
+@property (nonatomic, strong) UISearchBar *search;
+@property (nonatomic, copy) NSString *query;
+@property (nonatomic, strong) NSArray<NSString *> *shown;   // keys sau khi lọc theo ô tìm
 @property (nonatomic) NSInteger mode;
 @property (nonatomic, copy) NSString *scriptName;
 @property (nonatomic, copy) NSString *text;
@@ -78,10 +81,37 @@
     [seg addTarget:self action:@selector(_switch:) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = seg;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(_addTapped)];
+    self.search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, 320, 52)];
+    self.search.searchBarStyle = UISearchBarStyleMinimal;
+    self.search.placeholder = @"Tìm tên hoặc khu vực";
+    self.search.delegate = self;
+    self.search.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.tableView.tableHeaderView = self.search;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self _reload];
 }
 
 - (void)_switch:(UISegmentedControl *)s { self.mode = s.selectedSegmentIndex; [self _reload]; }
+
+static NSString *MVSAFold(NSString *s) {
+    NSString *f = [[s ?: @"" stringByApplyingTransform:NSStringTransformStripCombiningMarks reverse:NO] lowercaseString];
+    return [f stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+}
+- (NSString *)_detailFor:(NSString *)name {
+    if (self.mode == 1) return [MVScriptText titleAreaFor:name inText:self.text] ?: @"Hà Đông";
+    if (self.mode == 0) return [MVScriptText mapValueFor:name dict:@"STREET_AREAS" inText:self.text] ?: @"";
+    return @"";
+}
+- (void)_filter {
+    NSString *q = MVSAFold([self.query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]);
+    if (!q.length) { self.shown = self.keys; return; }
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSString *k in self.keys)
+        if ([MVSAFold(k) containsString:q] || [MVSAFold([self _detailFor:k]) containsString:q]) [a addObject:k];
+    self.shown = a;
+}
+- (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)t { self.query = t; [self _filter]; [self.tableView reloadData]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
 
 - (void)_reload {
     if (self.mode == 2) {                                   // Nổi bật: áp cho cả NC lẫn CC
@@ -92,12 +122,14 @@
         self.scriptName = nil;
         self.text = (cc || nc) ? @"ok" : nil;
         self.keys = k;
+        [self _filter];
         [self.tableView reloadData];
         return;
     }
     self.scriptName = [self _button:[self _cc]];
     self.text = self.scriptName ? [self _read:self.scriptName] : nil;
     self.keys = self.text ? [MVScriptText keysInText:self.text dict:[self _dict]] : @[];
+    [self _filter];
     [self.tableView reloadData];
 }
 
@@ -117,10 +149,11 @@
     return YES;
 }
 
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)self.keys.count; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)self.shown.count; }
 
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return [NSString stringWithFormat:@"Đang có (%lu) — bấm + để thêm", (unsigned long)self.keys.count];
+    if (self.shown.count != self.keys.count) return [NSString stringWithFormat:@"Tìm thấy %lu / %lu — chạm để sửa", (unsigned long)self.shown.count, (unsigned long)self.keys.count];
+    return [NSString stringWithFormat:@"Đang có (%lu) — chạm để sửa · + để thêm", (unsigned long)self.keys.count];
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (!self.text) return @"Chưa gán script cho nút này. Vào ⚙︎ › Script để chọn file, rồi quay lại.";
@@ -131,19 +164,101 @@
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    NSString *name = self.keys[ip.row];
+    NSString *name = self.shown[ip.row];
     c.textLabel.text = name;
-    if (self.mode == 1) c.detailTextLabel.text = [MVScriptText titleAreaFor:name inText:self.text] ?: @"Hà Đông";
-    if (self.mode == 0) c.detailTextLabel.text = [MVScriptText mapValueFor:name dict:@"STREET_AREAS" inText:self.text] ?: @"";
+    c.detailTextLabel.text = [self _detailFor:name];
     c.detailTextLabel.textColor = [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1];
-    c.selectionStyle = UITableViewCellSelectionStyleNone;
     return c;
 }
 
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return YES; }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)e forRowAtIndexPath:(NSIndexPath *)ip {
     if (e != UITableViewCellEditingStyleDelete) return;
-    NSString *name = self.keys[ip.row];
+    [self _delete:self.shown[ip.row]];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)t trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    NSString *name = self.shown[ip.row];
+    __weak typeof(self) ws = self;
+    UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Xoá"
+        handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) { [ws _delete:name]; done(YES); }];
+    UIContextualAction *ed = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:@"Sửa"
+        handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) { [ws _edit:name]; done(YES); }];
+    ed.backgroundColor = UIColor.systemBlueColor;
+    return [UISwipeActionsConfiguration configurationWithActions:@[ del, ed ]];
+}
+
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [t deselectRowAtIndexPath:ip animated:YES];
+    [self _edit:self.shown[ip.row]];
+}
+
+- (void)_edit:(NSString *)name {
+    if (!self.text) return;
+    NSString *title = self.mode == 0 ? @"Sửa phố" : (self.mode == 1 ? @"Sửa chung cư" : @"Sửa cụm nổi bật");
+    NSString *msg = self.mode == 0 ? @"Ô 2: khu vực tự thêm ngay sau tên phố (để trống = không thêm)"
+                  : self.mode == 1 ? @"Ô 2: khu vực hiện trên tiêu đề" : @"Ô 2: chữ để nhận, cách nhau dấu phẩy (để trống = giống tên)";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    NSString *old2 = self.mode == 1 ? [MVScriptText titleAreaFor:name inText:self.text] : self.mode == 0 ? [MVScriptText mapValueFor:name dict:@"STREET_AREAS" inText:self.text] : nil;
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.text = name; f.placeholder = @"Tên"; f.autocapitalizationType = UITextAutocapitalizationTypeWords; f.clearButtonMode = UITextFieldViewModeWhileEditing; }];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
+        f.text = old2 ?: @""; f.clearButtonMode = UITextFieldViewModeWhileEditing;
+        f.placeholder = self.mode == 2 ? @"vd pccc, phong chay" : @"Khu vực (vd Văn Phú)";
+        if (self.mode != 2) f.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id _) {
+        NSCharacterSet *ws = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        NSString *n = [a.textFields[0].text stringByTrimmingCharactersInSet:ws];
+        NSString *v = [a.textFields[1].text stringByTrimmingCharactersInSet:ws];
+        if (!n.length) return;
+        [self _apply:name newName:n value:v oldValue:old2];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)_apply:(NSString *)old newName:(NSString *)n value:(NSString *)v oldValue:(NSString *)oldV {
+    BOOL renamed = ![n isEqualToString:old];
+    if (self.mode == 2) {                                   // nổi bật: bỏ cũ, thêm mới vào cả NC lẫn CC
+        NSMutableArray *syn = [NSMutableArray array];
+        for (NSString *p in [(v.length ? v : n) componentsSeparatedByString:@","]) {
+            NSString *x = [p stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (x.length) [syn addObject:x];
+        }
+        for (NSNumber *cc in @[ @YES, @NO ]) {
+            NSString *sn = [self _button:cc.boolValue];
+            if (!sn) continue;
+            [self _applyHighlight:sn add:NO name:old syn:nil];
+            [self _applyHighlight:sn add:YES name:n syn:syn];
+        }
+        [self _toast:[@"Đã sửa: " stringByAppendingString:n]];
+        [self _reload];
+        return;
+    }
+    if (!renamed && [v isEqualToString:oldV ?: @""]) return;
+    NSString *t = self.text;
+    NSString *mapDict = self.mode == 0 ? @"STREET_AREAS" : @"PROJECT_TITLE_AREAS";
+    if (renamed) {
+        for (NSString *k in self.keys)
+            if (![k isEqualToString:old] && [k compare:n options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch] == NSOrderedSame) {
+                [self _toast:[NSString stringWithFormat:@"“%@” đã có trong danh sách", k]]; return;
+            }
+        t = [MVScriptText text:t removeKey:old dict:[self _dict]];
+        t = [MVScriptText text:t removeKey:old dict:mapDict];
+        NSString *nx = [MVScriptText text:t addKey:n dict:[self _dict] cc:[self _cc]];
+        if (!nx) { [self _toast:@"Không sửa được tên"]; return; }
+        t = nx;
+    } else if (!v.length) {
+        t = [MVScriptText text:t removeKey:old dict:mapDict];
+    }
+    if (v.length) {
+        NSString *t2 = self.mode == 0 ? [MVScriptText text:t setMapValue:v forKey:n dict:mapDict] : [MVScriptText text:t setTitleArea:v forKey:n];
+        if (t2) t = t2;
+    }
+    [self _save:t note:[@"Đã sửa: " stringByAppendingString:n]];
+}
+
+- (void)_delete:(NSString *)name {
     if (self.mode == 2) {
         [self _applyHighlight:[self _button:YES] add:NO name:name syn:nil];
         [self _applyHighlight:[self _button:NO] add:NO name:name syn:nil];
@@ -227,6 +342,7 @@
     if (!newText) return;
     self.text = newText;
     self.keys = [MVScriptText keysInText:newText dict:[self _dict]];
+    [self _filter];
     [self _write:self.scriptName text:newText];
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self _toast:note];

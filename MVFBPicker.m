@@ -57,6 +57,7 @@ static NSString *MVFBAgo(NSDate *d) {
 
 static __weak UIResponder *gFBResponder;
 static NSString *MVResponderText(UIResponder *r);
+static __weak UINavigationController *gFBPushNav;   // bảng thư mục đang mở: danh sách căn đẩy vào luôn (không đóng / mở lại)
 static NSString *gFBReturnFID;   // Quay lại: mở bảng thư mục, xổ sẵn nhóm của thư mục vừa xem
 static BOOL gBatchOpening = NO;
 static BOOL gBatchPick = NO;                        // 🚀 Nhiều bài: chọn căn giống Tự chọn, tích nhiều căn
@@ -119,6 +120,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 + (NSString *)_titleForListing:(NSDictionary *)L number:(NSUInteger)n;
 + (void)_sendListings:(NSArray<NSDictionary *> *)Ls;
 + (void)_showFolder:(MVFolder *)folder;
++ (void)_showListingsIn:(MVFolder *)folder;
 + (void)_guard:(NSDictionary *)L then:(void (^)(void))ok;
 + (void)_pasteListing:(NSDictionary *)L folder:(MVFolder *)folder;
 + (void)_pasteText:(NSString *)t item:(MVItem *)item then:(void (^)(void))next;
@@ -273,6 +275,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 }
 
 - (void)_back {
+    if (self.navigationController.viewControllers.count > 1) { [self.navigationController popViewControllerAnimated:YES]; return; }   // về bảng thư mục, mượt
     MVFolder *parent = self.parent;
     gFBReturnFID = self.folder.uid;
     [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _backToFolders:parent]; }];
@@ -1689,6 +1692,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     if (gSendMode || !gAutoMode || gBatchPick) {                    // Gửi căn / Tự chọn / 🚀 Nhiều bài: danh sách có ảnh + tiêu đề đầy đủ
         MVFBListingPickController *vc = [MVFBListingPickController new];
         vc.folder = folder; vc.parent = parent; vc.listings = listings; vc.all = [self _allListingsIn:folder];
+        if (gFBPushNav) { UINavigationController *n = gFBPushNav; gFBPushNav = nil; [n pushViewController:vc animated:YES]; return; }
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         nav.modalPresentationStyle = UIModalPresentationPageSheet;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;       // FBMagic: giao diện tối
@@ -2679,7 +2683,27 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
 }
 
 - (void)_go:(MVFolder *)f {
+    // mở danh sách căn: đẩy vào ngay trong bảng này (không đóng bảng rồi mở lại → không thấy màn hình app chớp qua)
+    if (![MVFBPicker _childrenOf:f].count && (gSendMode || gBatchPick || !gAutoMode) && self.navigationController) {
+        gFBPushNav = self.navigationController;
+        [MVFBPicker _showListingsIn:f];
+        gFBPushNav = nil;
+        return;
+    }
     [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _openFolder:f]; }];
+}
+
+- (void)viewWillAppear:(BOOL)animated {          // quay lại từ danh sách căn: cập nhật số đã chọn trên nút
+    [super viewWillAppear:animated];
+    if (gSendMode) {
+        UIBarButtonItem *go = self.navigationItem.rightBarButtonItem;
+        go.title = gSendSel.count ? [NSString stringWithFormat:@"Gửi (%lu)", (unsigned long)gSendSel.count] : @"Gửi";
+        go.enabled = gSendSel.count > 0;
+    } else if (gBatchPick) {
+        UIBarButtonItem *go = self.navigationItem.rightBarButtonItems.firstObject;
+        go.title = [NSString stringWithFormat:@"Bắt đầu (%lu)", (unsigned long)gBatchSel.count];
+        go.enabled = gBatchSel.count > 0;
+    }
 }
 @end
 

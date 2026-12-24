@@ -953,7 +953,7 @@ void MVRememberPicked(MVPanelController *pc, NSString *uid) {
         }
         if (gHideMergedInHistory) {
             // tin gộp (có cả chữ lẫn ảnh) không hiện ở Lịch sử: chỉ còn tin chữ / tin ảnh gốc
-            NSPredicate *notMerged = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return i.type == MVItemTypeImage || i.imageCount == 0 || !i.text.length; }];
+            NSPredicate *notMerged = [NSPredicate predicateWithBlock:^BOOL(MVItem *i, id b) { return i.unfavAt || i.type == MVItemTypeImage || i.imageCount == 0 || !i.text.length; }];   // vừa bỏ Thích: vẫn hiện
             scope = [scope filteredArrayUsingPredicate:notMerged];
             _data = [_data filteredArrayUsingPredicate:notMerged];
         }

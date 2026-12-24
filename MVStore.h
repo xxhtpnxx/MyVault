@@ -48,6 +48,7 @@ FOUNDATION_EXPORT void MVSmartPaste(NSString *text);
 @property (nonatomic) CGSize pixelSize;           // first image size in pixels (0 if unknown)
 @property (nonatomic, copy) NSString *note;       // private note, never pasted
 @property (nonatomic, copy) NSString *shortcut;   // quick-paste abbreviation ("sdt")
+@property (nonatomic, strong) NSDate *unfavAt;    // bỏ Thích lúc nào: hiện lại ở Lịch sử (kể cả tin gộp), không tự vào Thùng rác
 @property (nonatomic, strong) NSDate *mergedAt;
 @property (nonatomic, copy) NSArray<NSDate *> *postLog;   // các lần đăng lên Facebook (FBMagic / Gửi căn, Gửi HD trong app Facebook)   // tin gộp (chữ + ảnh) tạo lúc nào: chưa vào thư mục sau 5 phút → Thùng rác
 - (BOOL)isBundle;            // text with photos attached ("cả bộ tin")

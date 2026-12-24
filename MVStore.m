@@ -188,6 +188,7 @@ static NSString *MVNormalize(NSString *s) {
     if (self.note.length) d[@"note"] = self.note;
     if (self.shortcut.length) d[@"shortcut"] = self.shortcut;
     if (self.mergedAt) d[@"mergedAt"] = self.mergedAt;
+    if (self.unfavAt) d[@"unfavAt"] = self.unfavAt;
     if (self.postLog.count) d[@"postLog"] = self.postLog;
     return d;
 }
@@ -210,6 +211,7 @@ static NSString *MVNormalize(NSString *s) {
     i.note = d[@"note"];
     i.shortcut = d[@"shortcut"];
     i.mergedAt = [d[@"mergedAt"] isKindOfClass:NSDate.class] ? d[@"mergedAt"] : nil;
+    i.unfavAt = [d[@"unfavAt"] isKindOfClass:NSDate.class] ? d[@"unfavAt"] : nil;
     i.postLog = [d[@"postLog"] isKindOfClass:NSArray.class] ? d[@"postLog"] : nil;
     return i;
 }
@@ -2520,9 +2522,15 @@ static NSString *MVFullName(MVItem *item, NSUInteger k) { return [NSString strin
 - (void)moveItem:(MVItem *)item toFolder:(MVFolder *)folder {
     // Putting it into a (different) folder counts as "added now" for numbering/order
     if (folder && ![folder.uid isEqualToString:item.folderID]) item.favoritedAt = [NSDate date];
+    if (folder) item.unfavAt = nil;
     if (!folder) {
         item.favoritedAt = nil;
-        if (item.folderID) item.date = [NSDate date];   // bỏ Yêu thích → ra Lịch sử thành tin mới nhất (số thứ tự cuối, nằm trên cùng)
+        if (item.folderID) {                            // bỏ Yêu thích → ra Lịch sử thành tin mới nhất, nằm trên cùng
+            item.date = [NSDate date];
+            item.unfavAt = item.date;
+            item.mergedAt = nil;                        // tin gộp: không bị dọn vào Thùng rác vì "chưa vào thư mục"
+            if ([_items containsObject:item] && _items.firstObject != item) { [_items removeObject:item]; [_items insertObject:item atIndex:0]; }
+        }
     }
     item.folderID = folder.uid;
     NSMutableDictionary *c = [@{ @"op": @"move", @"uid": item.uid } mutableCopy];

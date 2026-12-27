@@ -145,7 +145,6 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 @property (nonatomic, strong) MVFolder *parent;
 @property (nonatomic, copy) NSArray<NSDictionary *> *listings;
 @property (nonatomic, copy) NSArray<NSDictionary *> *all;
-@property (nonatomic, copy) NSString *searchTitle;   // kết quả tìm / lọc (nhiều thư mục; folder = nil)
 @end
 
 @implementation MVFBMultiPickController {
@@ -216,6 +215,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 @property (nonatomic, strong) MVFolder *parent;
 @property (nonatomic, copy) NSArray<NSDictionary *> *listings;
 @property (nonatomic, copy) NSArray<NSDictionary *> *all;
+@property (nonatomic, copy) NSString *searchTitle;   // kết quả tìm / lọc (nhiều thư mục; folder = nil)
 @end
 
 @implementation MVFBListingPickController {

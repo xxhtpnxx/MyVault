@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+@class MVItem;
 
 // 🎨 Bộ lọc màu: Nguyên căn / Chung cư, giá, số phòng ngủ, thư mục (chọn nhiều), diện tích
 @interface MVFilterState : NSObject
@@ -14,7 +15,6 @@
 - (BOOL)matches:(MVItem *)item query:(NSString *)foldedQuery; // query đã MVFold (nil = không tìm chữ)
 @end
 
-@class MVItem;
 void MVParseListing(MVItem *i, double *price, double *area, NSInteger *floors);
 NSInteger MVBeds(MVItem *i);
 NSString *MVFold(NSString *s);

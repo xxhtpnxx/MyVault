@@ -22,6 +22,7 @@
 #import "MVPriceChange.h"
 #import "MVTextViewer.h"
 #import "MVFilterSheet.h"
+#import "MVListingUI.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -220,6 +221,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 @implementation MVFBListingPickController {
     NSCache *_thumbs;
+    NSMutableSet<NSString *> *_open;   // tin đang xổ dàn ảnh (🖼 N)
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
@@ -263,7 +265,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     }
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 104;
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
+    [self _modeButton];
     if (gSendMode) [self _sendButton];
     else if (gBatchPick) [self _batchButton];
     else if (self.folder) self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
@@ -324,122 +326,181 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     return self.listings.count ? @"Chạm căn để FBMagic dán chữ + ảnh và tự tích nhóm · số lớn = mới hơn" : @"Thư mục này chưa có tin";
 }
 
+- (NSString *)_place { return gHDMode ? @"hd" : gSendMode ? @"send" : gBatchPick ? @"batch" : @"fb"; }
+- (BOOL)_strip { return MVListingStripMode([self _place]); }
+
+- (void)_toggleMode {
+    MVListingSetStripMode([self _place], ![self _strip]);
+    [_open removeAllObjects];
+    [self _modeButton];
+    [self.tableView reloadData];
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+}
+- (void)_modeButton {      // ☰ Danh sách ⇄ 🖼 Ảnh trải ngang (nhớ theo nơi: Gửi căn / Gửi HD / FBMagic)
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
+    UIBarButtonItem *m = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:[self _strip] ? @"list.bullet" : @"photo.on.rectangle"]
+                                                          style:UIBarButtonItemStylePlain target:self action:@selector(_toggleMode)];
+    self.navigationItem.leftBarButtonItems = @[ back, m ];
+}
+
+- (void)_allPhotos:(UIButton *)b {     // 🖼 N: xổ / thu dàn ảnh
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *it = L[@"img"] ?: L[@"text"];
+    if (!it.uid) return;
+    if (!_open) _open = [NSMutableSet set];
+    if ([_open containsObject:it.uid]) [_open removeObject:it.uid]; else [_open addObject:it.uid];
+    NSIndexPath *ip = [self.tableView indexPathForCell:(UITableViewCell *)[self _cellOf:b]];
+    if (ip) [self.tableView reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationAutomatic];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"L"];
+    BOOL stripMode = [self _strip];
+    NSString *rid = stripMode ? @"S" : @"L";
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:rid];
     UIImageView *iv; UILabel *num, *pics, *title, *state;
     if (!c) {
-        c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"L"];
+        c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:rid];
         iv = [UIImageView new]; iv.tag = 1;
         iv.userInteractionEnabled = YES;   // chạm ảnh: xem ảnh to
         [iv addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTap:)]];
         iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 8;
         iv.backgroundColor = UIColor.tertiarySystemFillColor;
         num = [UILabel new]; num.tag = 2; pics = [UILabel new]; pics.tag = 3;
-        for (UILabel *b in @[ num, pics ]) {
-            b.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]; b.textColor = UIColor.whiteColor;
-            b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55]; b.layer.cornerRadius = 5; b.clipsToBounds = YES;
-            b.textAlignment = NSTextAlignmentCenter; b.translatesAutoresizingMaskIntoConstraints = NO;
-            [iv addSubview:b];
+        for (UILabel *bl in @[ num, pics ]) {
+            bl.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]; bl.textColor = UIColor.whiteColor;
+            bl.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55]; bl.layer.cornerRadius = 5; bl.clipsToBounds = YES;
+            bl.textAlignment = NSTextAlignmentCenter; bl.translatesAutoresizingMaskIntoConstraints = NO;
+            [iv addSubview:bl];
         }
-        title = [UILabel new]; title.tag = 4; title.numberOfLines = 0; title.font = [UIFont systemFontOfSize:15];
+        title = [UILabel new]; title.tag = 4; title.numberOfLines = 2; title.font = [UIFont systemFontOfSize:14.5];
         state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:12];
+        state.lineBreakMode = NSLineBreakByTruncatingTail;
         [c addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];   // nhấn giữ: menu đầy đủ như Yêu thích
         state.userInteractionEnabled = YES;   // chạm "📣 N lần": lịch sử đăng
         [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
-        // hàng nút: ✏️ Sửa · ⬇︎ Tải ảnh · 🗑 Xoá
-        UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.spacing = 8; acts.alignment = UIStackViewAlignmentCenter;
-        NSArray *defs = @[ @[ @"💰Giá", UIColor.systemYellowColor, @"_rowPrice:", @64 ], @[ @"📄Xem", UIColor.labelColor, @"_rowView:", @65 ],
-                           @[ @"✏️Sửa", UIColor.systemBlueColor, @"_rowEdit:", @61 ], @[ @"⬇︎Ảnh", UIColor.systemGreenColor, @"_rowSave:", @62 ],
-                           @[ @"🗑Xoá", UIColor.systemRedColor, @"_rowDel:", @63 ] ];
-        acts.spacing = 4;
-        acts.distribution = UIStackViewDistributionFillEqually;   // 5 nút bằng nhau, vừa đủ 1 hàng
+        // hàng nút 1 dòng, không nền: 🖼 N · 💰 Giá · 📄 Xem · ✏️ Sửa · ⬇ Lưu · 🗑 Xoá
+        UIStackView *acts = [UIStackView new]; acts.tag = 6; acts.axis = UILayoutConstraintAxisHorizontal; acts.alignment = UIStackViewAlignmentCenter;
+        NSMutableArray *defs = [NSMutableArray arrayWithArray:@[ @[ @"💰 Giá", UIColor.systemYellowColor, @"_rowPrice:", @64 ], @[ @"📄 Xem", UIColor.labelColor, @"_rowView:", @65 ],
+                           @[ @"✏️ Sửa", UIColor.systemBlueColor, @"_rowEdit:", @61 ], @[ @"⬇ Lưu", UIColor.systemGreenColor, @"_rowSave:", @62 ],
+                           @[ @"🗑 Xoá", UIColor.systemRedColor, @"_rowDel:", @63 ] ]];
+        if (!stripMode) [defs insertObject:@[ @"🖼", [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1], @"_allPhotos:", @66 ] atIndex:0];
+        acts.spacing = 0;
+        acts.distribution = UIStackViewDistributionFillEqually;
+        BOOL first = YES;
         for (NSArray *d in defs) {
-            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-            b.tag = [d[3] integerValue];
-            [b setTitle:d[0] forState:UIControlStateNormal];
-            b.tintColor = d[1];
-            b.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
-            b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.6;
-            b.titleLabel.lineBreakMode = NSLineBreakByClipping;
-            b.backgroundColor = UIColor.tertiarySystemFillColor;
-            b.layer.cornerRadius = 4;
-            b.contentEdgeInsets = UIEdgeInsetsMake(4, 2, 4, 2);
-            [b.heightAnchor constraintEqualToConstant:26].active = YES;
-            [b addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
-            [acts addArrangedSubview:b];
+            UIButton *bt = [UIButton buttonWithType:UIButtonTypeSystem];
+            bt.tag = [d[3] integerValue];
+            [bt setTitle:d[0] forState:UIControlStateNormal];
+            MVListingStyleButton(bt, d[1], !first);
+            first = NO;
+            [bt.heightAnchor constraintEqualToConstant:24].active = YES;
+            [bt addTarget:self action:NSSelectorFromString(d[2]) forControlEvents:UIControlEventTouchUpInside];
+            [acts addArrangedSubview:bt];
         }
         UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:@[ title, state, acts ]];
-        [txt setCustomSpacing:8 afterView:state];
         txt.axis = UILayoutConstraintAxisVertical; txt.spacing = 4;
-        for (UIView *v in @[ iv, txt ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [c.contentView addSubview:v]; }
+        txt.tag = 8;
+        MVListingStrip *strip = [MVListingStrip new]; strip.tag = 7;
+        [strip.heightAnchor constraintEqualToConstant:80].active = YES;
+        __weak typeof(self) ws = self; __weak UITableViewCell *wc = c;
+        strip.onTap = ^(NSUInteger k) {
+            __strong typeof(ws) s = ws; if (!s || !wc) return;
+            NSDictionary *L = [s _listingFor:wc];
+            MVItem *photo = L[@"img"] ?: ([L[@"text"] imageCount] ? L[@"text"] : nil);
+            if (photo) [MVImageViewer presentForItem:photo from:s index:k];
+        };
+        UIView *top = [UIView new];
+        for (UIView *v in stripMode ? @[ txt ] : @[ iv, txt ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [top addSubview:v]; }
+        UIStackView *outer = [[UIStackView alloc] initWithArrangedSubviews:stripMode ? @[ strip, top ] : @[ top, strip ]];
+        outer.axis = UILayoutConstraintAxisVertical; outer.spacing = 7; outer.tag = 9;
+        outer.translatesAutoresizingMaskIntoConstraints = NO;
+        [c.contentView addSubview:outer];
         UILayoutGuide *m = c.contentView.layoutMarginsGuide;
-        NSLayoutConstraint *minH = [c.contentView.heightAnchor constraintGreaterThanOrEqualToConstant:104];
-        minH.priority = UILayoutPriorityDefaultHigh;
-        [NSLayoutConstraint activateConstraints:@[
-            [iv.leadingAnchor constraintEqualToAnchor:m.leadingAnchor],
-            [iv.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:10],
-            [iv.widthAnchor constraintEqualToConstant:84], [iv.heightAnchor constraintEqualToConstant:84],
-            [iv.bottomAnchor constraintLessThanOrEqualToAnchor:c.contentView.bottomAnchor constant:-10],
-            [num.leadingAnchor constraintEqualToAnchor:iv.leadingAnchor constant:4], [num.topAnchor constraintEqualToAnchor:iv.topAnchor constant:4],
-            [num.heightAnchor constraintEqualToConstant:16], [num.widthAnchor constraintGreaterThanOrEqualToConstant:22],
-            [pics.trailingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:-4], [pics.bottomAnchor constraintEqualToAnchor:iv.bottomAnchor constant:-4],
-            [pics.heightAnchor constraintEqualToConstant:16], [pics.widthAnchor constraintGreaterThanOrEqualToConstant:34],
-            [txt.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:10],
-            [txt.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
-            [txt.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:10],
-            [txt.bottomAnchor constraintLessThanOrEqualToAnchor:c.contentView.bottomAnchor constant:-10],
-            minH,
+        NSLayoutConstraint *bot = [outer.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-9];
+        bot.priority = UILayoutPriorityDefaultHigh;
+        NSMutableArray *cs = [NSMutableArray arrayWithArray:@[
+            [outer.leadingAnchor constraintEqualToAnchor:m.leadingAnchor], [outer.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
+            [outer.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:9], bot,
+            [txt.trailingAnchor constraintEqualToAnchor:top.trailingAnchor],
+            [txt.topAnchor constraintEqualToAnchor:top.topAnchor],
+            [txt.bottomAnchor constraintLessThanOrEqualToAnchor:top.bottomAnchor],
         ]];
+        if (stripMode) {
+            [cs addObjectsFromArray:@[ [txt.leadingAnchor constraintEqualToAnchor:top.leadingAnchor], [txt.bottomAnchor constraintEqualToAnchor:top.bottomAnchor] ]];
+        } else {
+            [cs addObjectsFromArray:@[
+                [iv.leadingAnchor constraintEqualToAnchor:top.leadingAnchor], [iv.topAnchor constraintEqualToAnchor:top.topAnchor],
+                [iv.widthAnchor constraintEqualToConstant:80], [iv.heightAnchor constraintEqualToConstant:80],
+                [iv.bottomAnchor constraintLessThanOrEqualToAnchor:top.bottomAnchor],
+                [top.heightAnchor constraintGreaterThanOrEqualToConstant:80],
+                [num.leadingAnchor constraintEqualToAnchor:iv.leadingAnchor constant:4], [num.topAnchor constraintEqualToAnchor:iv.topAnchor constant:4],
+                [num.heightAnchor constraintEqualToConstant:16], [num.widthAnchor constraintGreaterThanOrEqualToConstant:22],
+                [pics.trailingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:-4], [pics.bottomAnchor constraintEqualToAnchor:iv.bottomAnchor constant:-4],
+                [pics.heightAnchor constraintEqualToConstant:16], [pics.widthAnchor constraintGreaterThanOrEqualToConstant:34],
+                [txt.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:9],
+            ]];
+        }
+        [NSLayoutConstraint activateConstraints:cs];
     }
     iv = [c.contentView viewWithTag:1]; num = [iv viewWithTag:2]; pics = [iv viewWithTag:3];
     title = [c.contentView viewWithTag:4]; state = [c.contentView viewWithTag:5];
+    MVListingStrip *strip = [c.contentView viewWithTag:7];
 
     NSDictionary *L = self.listings[ip.row];
     MVItem *text = L[@"text"], *img = L[@"img"];
     MVItem *photo = img ?: (text.imageCount ? text : nil);
     NSUInteger photos = photo.imageCount;
-    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)[self _numberOf:L]];
+    NSUInteger number = [self _numberOf:L];
+    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)number];
     pics.text = photos ? [NSString stringWithFormat:@" %lu ảnh ", (unsigned long)photos] : nil;
     pics.hidden = !photos;
-    title.text = text ? [MVFBListingPickController _fullFirstLine:text] : @"(chỉ có ảnh)";
+    NSString *tt = text ? [MVFBListingPickController _fullFirstLine:text] : @"(chỉ có ảnh)";
+    if (stripMode) tt = [NSString stringWithFormat:@"%lu. %@", (unsigned long)number, tt];
     if (!self.folder) {                                  // kết quả tìm: ghi thư mục ở đầu
         MVFolder *lf = [self _folderOf:L];
-        if (lf.name.length) title.text = [NSString stringWithFormat:@"📁 %@\n%@", lf.name, title.text];
+        if (lf.name.length) tt = [NSString stringWithFormat:@"📁 %@ · %@", lf.name, tt];
     }
+    title.text = tt;
     NSDate *when = ([UD dictionaryForKey:kPostedKey] ?: @{})[(text ?: img).uid];
     NSInteger days = MAX(MVFBInt(@"fbmRepostDays", 3), 1);
     BOOL recent = when && -when.timeIntervalSinceNow < days * 86400.0;
-    state.text = when ? [@"✓ đã đăng " stringByAppendingString:MVFBAgo(when)] : @"chưa đăng";
-    state.textColor = recent ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
+    NSString *stTxt = when ? [@"✓ " stringByAppendingString:MVFBAgo(when)] : @"chưa đăng";
+    UIColor *stCol = recent ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
     NSUInteger pick = gSendMode ? MVFBSendIndex(L) : gBatchPick ? MVFBBatchIndex(L) : NSNotFound;
     if (pick != NSNotFound) {
-        state.text = [NSString stringWithFormat:gSendMode ? @"📨 căn %lu · %@" : @"🚀 bài %lu · %@", (unsigned long)pick + 1, state.text];
-        state.textColor = UIColor.systemBlueColor;
+        stTxt = [NSString stringWithFormat:gSendMode ? @"📨 căn %lu · %@" : @"🚀 bài %lu · %@", (unsigned long)pick + 1, stTxt];
+        stCol = UIColor.systemBlueColor;
     }
     c.accessoryType = pick != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-    {   // 📣 số lần đăng FB (cam khi ≥ 10)
+    {   // trạng thái · 📣 số lần đăng (cam khi ≥ 10) · giá · m² · tầng · PN — chữ màu, không nền
         NSUInteger posts = (text ?: img).postLog.count;
-        NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:state.text ?: @""
-            attributes:@{ NSFontAttributeName: state.font, NSForegroundColorAttributeName: state.textColor }];
-        UIColor *bc = posts >= 10 ? UIColor.systemOrangeColor : posts ? UIColor.systemBlueColor : UIColor.secondaryLabelColor;
-        [as appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"   📣 %@ ", posts ? [NSString stringWithFormat:@"%lu lần", (unsigned long)posts] : @"0"]
-            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold], NSForegroundColorAttributeName: bc,
-                          NSBackgroundColorAttributeName: [bc colorWithAlphaComponent:0.16] }]];
+        NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:stTxt
+            attributes:@{ NSFontAttributeName: state.font, NSForegroundColorAttributeName: stCol }];
+        UIColor *bc = posts >= 10 ? UIColor.systemOrangeColor : posts ? [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1] : UIColor.secondaryLabelColor;
+        [as appendAttributedString:[[NSAttributedString alloc] initWithString:@"  ·  " attributes:@{ NSFontAttributeName: state.font, NSForegroundColorAttributeName: [UIColor colorWithWhite:0.4 alpha:1] }]];
+        [as appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"📣 %lu", (unsigned long)posts]
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: bc }]];
+        if (text) [as appendAttributedString:MVListingSpecs(text, state.font)];
         state.attributedText = as;
     }
     UIView *acts = [c.contentView viewWithTag:6];
     [acts viewWithTag:61].hidden = !text;          // Sửa: cần tin chữ
     [acts viewWithTag:64].hidden = !text || ![MVPriceChange mainPriceOfText:text.text];   // Giá: tin có ghi giá
     [acts viewWithTag:65].hidden = !text;
-    [acts viewWithTag:62].hidden = photos == 0;    // Tải ảnh: cần có ảnh
-    UIButton *del = (UIButton *)[acts viewWithTag:63];
-    [del setTitle:@"🗑 Xoá" forState:UIControlStateNormal];
+    [acts viewWithTag:62].hidden = photos == 0;    // Lưu ảnh: cần có ảnh
+    UIButton *all = (UIButton *)[acts viewWithTag:66];
+    all.hidden = photos == 0;
+    BOOL opened = photo.uid && [_open containsObject:photo.uid];
+    [all setTitle:[NSString stringWithFormat:opened ? @"🖼 %lu ▴" : @"🖼 %lu", (unsigned long)photos] forState:UIControlStateNormal];
+    BOOL showStrip = photos > 0 && (stripMode || opened);
+    strip.hidden = !showStrip;
+    if (showStrip) [strip showItem:photo]; else [strip showItem:nil];
 
     NSString *key = photo.uid;
     UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
     iv.image = cached;
     c.accessibilityIdentifier = key;
-    if (photo && !cached) [self _loadThumb:photo key:key cell:c tries:0];
+    if (photo && !cached && !stripMode) [self _loadThumb:photo key:key cell:c tries:0];
     return c;
 }
 

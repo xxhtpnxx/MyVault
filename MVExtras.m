@@ -48,12 +48,15 @@
     UILabel *_counter;
     NSTimer *_poll;
     NSInteger _tries;
+    NSInteger _start;     // mở ở ảnh này (-1 = đã cuộn tới)
 }
 
-+ (void)presentForItem:(MVItem *)item from:(UIViewController *)presenter {
++ (void)presentForItem:(MVItem *)item from:(UIViewController *)presenter { [self presentForItem:item from:presenter index:0]; }
++ (void)presentForItem:(MVItem *)item from:(UIViewController *)presenter index:(NSUInteger)index {
     if (!item.imageCount) return;
     MVImageViewer *v = [MVImageViewer new];
     v->_item = item;
+    v->_start = index < item.imageCount ? (NSInteger)index : 0;
     v.modalPresentationStyle = UIModalPresentationOverFullScreen;
     v.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
     [[MVStore shared] requestFullImagesForItem:item];
@@ -147,6 +150,7 @@
     CGSize s = _pager.bounds.size;
     for (NSUInteger k = 0; k < _pages.count; k++) _pages[k].frame = CGRectMake(k * s.width, 0, s.width, s.height);
     _pager.contentSize = CGSizeMake(s.width * _pages.count, s.height);
+    if (_start > 0 && s.width > 0) { _pager.contentOffset = CGPointMake(_start * s.width, 0); _start = -1; }
     [self _updateCounter];
 }
 

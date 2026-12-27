@@ -343,7 +343,8 @@ static NSString *MVFNum(double v) {
         if (hi < lo) { double t = lo; lo = hi; hi = t; }
         done(lo, hi);
     }]];
-    UIViewController *h = (self.parentViewController || self.presentingViewController) ? self : self.view.window.rootViewController;   // nằm trong khung nổi: mượn VC của cửa sổ
+    // trong bảng CopyHTPN: hỏi từ bảng (cha) để có bàn phím, nằm trên bảng; khung nổi: mượn VC của cửa sổ
+    UIViewController *h = self.parentViewController ?: (self.presentingViewController ? self : self.view.window.rootViewController);
     while (h.presentedViewController) h = h.presentedViewController;
     [h presentViewController:a animated:YES completion:nil];
 }

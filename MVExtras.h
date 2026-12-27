@@ -6,6 +6,7 @@
 // (thumbnail shown until they arrive).
 @interface MVImageViewer : UIViewController
 + (void)presentForItem:(MVItem *)item from:(UIViewController *)presenter;
++ (void)presentForItem:(MVItem *)item from:(UIViewController *)presenter index:(NSUInteger)index;   // mở ở ảnh thứ index
 @end
 
 // "Thùng rác": what was deleted in the last 7 days, restore or delete for good.

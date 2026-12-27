@@ -27,7 +27,7 @@ NSString *MVStripFolderPrefix(NSString *name) {
 static double MVNum(NSString *s) { return [[s stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue]; }
 
 // Đọc giá (triệu), diện tích (m²), số tầng trong chữ của tin; NAN / 0 = không thấy
-static void MVParseListing(MVItem *i, double *price, double *area, NSInteger *floors) {
+void MVParseListing(MVItem *i, double *price, double *area, NSInteger *floors) {
     static NSCache *cache;
     static NSRegularExpression *rePrice, *reArea, *reArea2, *reFloor;
     static dispatch_once_t once;
@@ -64,7 +64,7 @@ static void MVParseListing(MVItem *i, double *price, double *area, NSInteger *fl
 }
 
 // Số phòng ngủ: "2N2WC", "2PN", "2 ngủ", "3 phòng ngủ", "2n1k"; 0 = không thấy
-static NSInteger MVBeds(MVItem *i) {
+NSInteger MVBeds(MVItem *i) {
     static NSCache *cache;
     static NSRegularExpression *re;
     static dispatch_once_t once;

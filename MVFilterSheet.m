@@ -1,4 +1,7 @@
 #import "MVFilterSheet.h"
+#import "MVStore.h"
+#import "MVKeyBar.h"
+#import <objc/runtime.h>
 
 static NSString *const kMVLastFilter = @"mvLastFilterSheet";
 
@@ -23,6 +26,51 @@ static NSString *const kMVLastFilter = @"mvLastFilterSheet";
     return s;
 }
 - (BOOL)isEmpty { return (_kind == 0 || _kind == 3) && !_beds.count && !_pOn && !_aOn && !_folders.count; }
+
+static char kFSetKey;
+- (void)prepare {
+    NSMutableSet *set = [NSMutableSet setWithArray:_folders];
+    if (set.count) {
+        MVStore *st = [MVStore shared];
+        BOOL grew = YES;
+        while (grew) {
+            grew = NO;
+            for (MVFolder *f in st.folders) if (f.parentID && [set containsObject:f.parentID] && ![set containsObject:f.uid]) { [set addObject:f.uid]; grew = YES; }
+        }
+    }
+    objc_setAssociatedObject(self, &kFSetKey, set, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (BOOL)matches:(MVItem *)i query:(NSString *)q {
+    if (!i) return NO;
+    NSSet *fs = objc_getAssociatedObject(self, &kFSetKey);
+    if (!fs) { [self prepare]; fs = objc_getAssociatedObject(self, &kFSetKey); }
+    MVStore *st = [MVStore shared];
+    MVFolder *folder = i.folderID ? [st folderWithID:i.folderID] : nil;
+    if (fs.count && (!i.folderID || ![fs containsObject:i.folderID])) return NO;
+    if (q.length) {
+        NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", MVFold(i.text ?: @""), MVFold(i.title ?: @""), MVFold(folder.name ?: @"")];
+        for (NSString *w in [q componentsSeparatedByString:@" "]) if (w.length && ![hay containsString:w]) return NO;   // mọi chữ đều phải có
+    }
+    BOOL needText = (_kind == 1 || _kind == 2) || _beds.count || _pOn || _aOn;
+    if (!needText) return YES;
+    if (i.type == MVItemTypeImage || !i.text.length) return NO;
+    if (_pOn || _aOn) {
+        double p, a; NSInteger f;
+        MVParseListing(i, &p, &a, &f);
+        if (_pOn && (isnan(p) || p < _pMin || p > _pMax)) return NO;
+        if (_aOn && (isnan(a) || a < _aMin || a > _aMax)) return NO;
+    }
+    if (_kind == 1 || _kind == 2) {
+        BOOL cc = [MVKeyBar textLooksCC:i.text folder:folder];
+        if (cc != (_kind == 2)) return NO;
+    }
+    if (_beds.count) {
+        NSInteger b = MVBeds(i);
+        if (!b || ![_beds containsObject:@(MIN(b, 4))]) return NO;
+    }
+    return YES;
+}
 @end
 
 // ===== hàng nút tự xuống dòng =====
@@ -58,6 +106,7 @@ static NSString *MVFNum(double v) {
 }
 
 @implementation MVFilterSheet {
+    UITextField *_qf;
     UIStackView *_stack;
     UIButton *_go;
     NSUInteger _count;
@@ -81,6 +130,28 @@ static NSString *MVFNum(double v) {
     head.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:head];
 
+    if (self.showSearch) {
+        _qf = [UITextField new];
+        _qf.translatesAutoresizingMaskIntoConstraints = NO;
+        _qf.placeholder = @"🔍 Tìm chữ: Văn Phú, 7tr, ô tô…";
+        _qf.text = self.query;
+        _qf.textColor = UIColor.whiteColor;
+        _qf.font = [UIFont systemFontOfSize:15];
+        _qf.backgroundColor = MVFHex(0x24252c, 1);
+        _qf.layer.cornerRadius = 8;
+        _qf.clearButtonMode = UITextFieldViewModeWhileEditing;
+        _qf.returnKeyType = UIReturnKeyDone;
+        _qf.autocorrectionType = UITextAutocorrectionTypeNo;
+        _qf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)]; _qf.leftViewMode = UITextFieldViewModeAlways;
+        [_qf addTarget:self action:@selector(_qChanged) forControlEvents:UIControlEventEditingChanged];
+        [_qf addTarget:_qf action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
+        [self.view addSubview:_qf];
+        [NSLayoutConstraint activateConstraints:@[
+            [_qf.topAnchor constraintEqualToAnchor:head.bottomAnchor constant:8],
+            [_qf.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:16],
+            [_qf.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-16],
+            [_qf.heightAnchor constraintEqualToConstant:38]]];
+    }
     UIScrollView *sc = [UIScrollView new];
     sc.translatesAutoresizingMaskIntoConstraints = NO;
     sc.alwaysBounceVertical = YES;
@@ -109,7 +180,7 @@ static NSString *MVFNum(double v) {
         [head.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
         [head.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
         [head.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
-        [sc.topAnchor constraintEqualToAnchor:head.bottomAnchor constant:6],
+        [sc.topAnchor constraintEqualToAnchor:(self.showSearch ? _qf.bottomAnchor : head.bottomAnchor) constant:6],
         [sc.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
         [sc.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
         [sc.bottomAnchor constraintEqualToAnchor:bar.topAnchor constant:-8],
@@ -272,7 +343,7 @@ static NSString *MVFNum(double v) {
         if (hi < lo) { double t = lo; lo = hi; hi = t; }
         done(lo, hi);
     }]];
-    UIViewController *h = self;
+    UIViewController *h = (self.parentViewController || self.presentingViewController) ? self : self.view.window.rootViewController;   // nằm trong khung nổi: mượn VC của cửa sổ
     while (h.presentedViewController) h = h.presentedViewController;
     [h presentViewController:a animated:YES completion:nil];
 }
@@ -283,7 +354,13 @@ static NSString *MVFNum(double v) {
     [self _rebuild];
 }
 
-- (void)_clear { self.st = [MVFilterState new]; [self _changed]; }
+- (void)_qChanged {
+    self.query = _qf.text;
+    _count = self.apply ? self.apply(self.st) : 0;
+    [_go setTitle:[NSString stringWithFormat:@"Xem %lu căn", (unsigned long)_count] forState:UIControlStateNormal];
+}
+
+- (void)_clear { self.st = [MVFilterState new]; _qf.text = @""; self.query = nil; [self _changed]; }
 
 - (void)_last {
     NSDictionary *d = [NSUserDefaults.standardUserDefaults dictionaryForKey:kMVLastFilter];
@@ -293,7 +370,9 @@ static NSString *MVFNum(double v) {
 }
 
 - (void)_done {
+    [_qf resignFirstResponder];
     if (!self.st.isEmpty) [NSUserDefaults.standardUserDefaults setObject:self.st.dict forKey:kMVLastFilter];
+    if (self.onClose) { self.onClose(); return; }
     if (!self.parentViewController) { [self dismissViewControllerAnimated:YES completion:nil]; return; }   // (con trong bảng: không gọi dismiss, kẻo đóng cả bảng)
     [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 0; self.view.transform = CGAffineTransformMakeTranslation(0, 40); }
                      completion:^(BOOL f) { [self willMoveToParentViewController:nil]; [self.view removeFromSuperview]; [self removeFromParentViewController]; }];

@@ -10,6 +10,7 @@
 #import "MVToast.h"
 #import "MVAutoSort.h"
 #import "MVShared.h"
+#import "MVFilterSheet.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
 #define kCLCardBG  0x101012
@@ -30,6 +31,17 @@ static NSAttributedString *CLPostBadge(NSString *t, NSUInteger n) {
     return a;
 }
 static BOOL gCLBrowse;
+static MVFilterState *gCLFilt;              // 🎨 Lọc trong khung T.mục NC / CC (nil = không lọc)
+static NSString *gCLQ;                      // chữ đang tìm
+static MVFilterSheet *gCLSheet;             // bảng lọc đang mở trong khung
+static __weak UIResponder *gCLFR;           // ô chat đang gõ (trả lại sau khi đóng bảng lọc)
+static MVFolder *gCLCurF, *gCLCurG;         // thư mục / nhóm đang xem
+@interface UIResponder (MVCLFR)
+- (void)mvcl_fr:(id)s;
+@end
+@implementation UIResponder (MVCLFR)
+- (void)mvcl_fr:(id)s { gCLFR = self; }
+@end
 static BOOL gCLChipsAll;   // ô thư mục con: đã bấm +N ▾ (hiện hết)   // bảng chọn thư mục: YES = chọn để xem (▾ ở tên thư mục), NO = gán cho nút 📁
 
 static UIColor *CLHex(uint32_t h, CGFloat a) {
@@ -145,6 +157,7 @@ static NSString *CLNorm(NSString *s) {
     [[MVStore shared] setSharedPref:k value:f.uid];
     [MVKeyBar rememberPref:k value:f.uid];
     [[UISelectionFeedbackGenerator new] selectionChanged];
+    gCLFilt = nil; gCLQ = nil;                               // chọn thư mục: bỏ lọc
     [self _listFolder:f from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:g];
 }
 
@@ -153,6 +166,55 @@ static NSString *CLNorm(NSString *s) {
     MVFolder *f = [self _folder:b.accessibilityIdentifier];
     MVFolder *g = [self _folder:f.parentID];
     if (f && g) [self _listFolder:f from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:g];
+}
+
++ (void)_openFilter {
+    UIView *card = gCLOverlay.subviews.firstObject;
+    MVFolder *g = gCLCurG;
+    if (!card || !g) return;
+    gCLFR = nil;
+    [[UIApplication sharedApplication] sendAction:@selector(mvcl_fr:) to:nil from:nil forEvent:nil];   // nhớ ô chat đang gõ
+    MVFilterSheet *vc = [MVFilterSheet new];
+    vc.st = [MVFilterState fromDict:(gCLFilt ?: [MVFilterState new]).dict];
+    vc.showSearch = YES;
+    vc.query = gCLQ;
+    vc.inApp = YES;
+    NSMutableArray *rows = [NSMutableArray arrayWithObject:@[ g.uid, g.name ?: @"?", @0 ]];
+    for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:g.uid]) [rows addObject:@[ c.uid, c.name ?: @"?", @1 ]];
+    vc.folderRows = rows;
+    __weak MVFilterSheet *wv = vc;
+    vc.apply = ^NSUInteger(MVFilterState *x) {
+        NSString *q = [[MVFold(wv.query ?: @"") lowercaseString] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        [x prepare];
+        NSUInteger n = 0;
+        for (MVItem *it in [MVClipList _itemsInFolder:g]) if (it.type != MVItemTypeImage && [x matches:it query:q]) n++;
+        return n;
+    };
+    vc.onClose = ^{
+        MVFilterSheet *v = wv;
+        gCLFilt = v.st.isEmpty ? nil : v.st;
+        NSString *q = [v.query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        gCLQ = q.length ? q : nil;
+        [v.view removeFromSuperview];
+        gCLSheet = nil;
+        UIResponder *fr = gCLFR;
+        if ([fr isKindOfClass:UIView.class] && ((UIView *)fr).window) [fr becomeFirstResponder];   // trả bàn phím cho ô chat
+        if (gCLCurF) [MVClipList _listFolder:gCLCurF from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:gCLCurG];
+    };
+    // nằm ngay trong khung, phía trên thanh nút / bàn phím
+    CGRect fr = card.bounds;
+    UIView *bar = [MVKeyBar barView];
+    if (bar.window == card.window && bar.window) {
+        CGFloat by = [bar convertRect:bar.bounds toView:card].origin.y - 4;
+        if (by > 260 && by < fr.size.height) fr.size.height = by;
+    }
+    vc.view.frame = fr;
+    vc.view.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    vc.view.layer.cornerRadius = 16; vc.view.clipsToBounds = YES;
+    gCLSheet = vc;
+    [card addSubview:vc.view];
+    vc.view.alpha = 0;
+    [UIView animateWithDuration:0.18 animations:^{ vc.view.alpha = 1; }];
 }
 
 + (void)_openFull {
@@ -164,8 +226,19 @@ static NSString *CLNorm(NSString *s) {
 + (void)_listFolder:(MVFolder *)f from:(UIView *)anchor picking:(BOOL)picking group:(MVFolder *)group {
     if (!f) return;
     gCLAnchor = anchor;
+    gCLCurF = f; gCLCurG = group;
     NSArray<MVItem *> *items = [self _itemsInFolder:f];
-    UIView *card = [self _cardWithTitle:[NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
+    BOOL filt = group && (gCLFilt || gCLQ.length);
+    if (filt) {                                             // 🎨 Lọc / 🔍 tìm: trong cả nhóm (CHUNG CƯ / NGUYÊN CĂN)
+        NSString *q = [[MVFold(gCLQ ?: @"") lowercaseString] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        MVFilterState *st = gCLFilt ?: [MVFilterState new];
+        [st prepare];
+        NSMutableArray *a = [NSMutableArray array];
+        for (MVItem *it in [self _itemsInFolder:group]) if ([st matches:it query:q]) [a addObject:it];
+        items = a;
+    }
+    UIView *card = [self _cardWithTitle:filt ? [NSString stringWithFormat:@"🎨 Lọc · %lu căn", (unsigned long)items.count]
+                                             : [NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
     if (!card) return;
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     // nút trên đầu: ‹ Thư mục (đổi thư mục)
@@ -175,9 +248,16 @@ static NSString *CLNorm(NSString *s) {
     objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
     [chg addTarget:self action:group ? @selector(_openFull) : @selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:chg];
+    if (group) {                                           // 🎨 Tìm · Lọc (bảng nút màu như Yêu thích)
+        UIButton *fb = [self _pill:filt ? @"🎨 ✓" : @"🎨 Lọc" color:0x1D9E75];
+        fb.layer.cornerRadius = 5;
+        fb.frame = CGRectMake(W - 50 - 132 - 64, 7, 58, 30);
+        [fb addTarget:self action:@selector(_openFilter) forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:fb];
+    }
     UILabel *hl = (UILabel *)card.subviews[0];
     if ([hl isKindOfClass:UILabel.class]) {   // tên thư mục + ▾: chạm để chọn thư mục khác
-        CGFloat hw = W - (group ? 206 : 166);
+        CGFloat hw = W - (group ? 206 + 64 : 166);
         hl.hidden = YES;
         UIButton *tb = [UIButton buttonWithType:UIButtonTypeCustom];
         tb.frame = CGRectMake(10, 4, hw, 36);
@@ -223,7 +303,7 @@ static NSString *CLNorm(NSString *s) {
                     continue;
                 }
                 MVFolder *c = kids[k];
-                BOOL on = [c.uid isEqualToString:f.uid];
+                BOOL on = !filt && [c.uid isEqualToString:f.uid];
                 NSString *nm = c.name;
                 NSString *gp = [group.name stringByAppendingString:@" - "];
                 for (NSString *pre in @[ @"NC - ", @"CC - ", @"NC ", @"CC ", gp ]) if ([nm hasPrefix:pre] && nm.length > pre.length) { nm = [nm substringFromIndex:pre.length]; break; }
@@ -978,6 +1058,7 @@ static NSMutableSet<NSString *> *gCLOpen;      // nhóm đang mở xổ
 
 + (void)dismiss {
     gCLBrowse = NO; gCLChipsAll = NO;
+    gCLFilt = nil; gCLQ = nil; gCLSheet = nil;
     UIView *o = gCLOverlay; gCLOverlay = nil;
     [UIView animateWithDuration:0.15 animations:^{ o.alpha = 0; } completion:^(BOOL d) { [o removeFromSuperview]; }];
 }

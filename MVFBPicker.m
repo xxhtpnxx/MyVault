@@ -21,6 +21,7 @@
 #import "MVExtras.h"
 #import "MVPriceChange.h"
 #import "MVTextViewer.h"
+#import "MVFilterSheet.h"
 
 NSString *const MVFBPickRequestNotification = @"MVFBPickRequest";
 NSString *const MVArmPasteNotification      = @"MVArmPaste";       // Tweak.x: cho phép tiến trình này dán
@@ -144,6 +145,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 @property (nonatomic, strong) MVFolder *parent;
 @property (nonatomic, copy) NSArray<NSDictionary *> *listings;
 @property (nonatomic, copy) NSArray<NSDictionary *> *all;
+@property (nonatomic, copy) NSString *searchTitle;   // kết quả tìm / lọc (nhiều thư mục; folder = nil)
 @end
 
 @implementation MVFBMultiPickController {
@@ -221,10 +223,27 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
+// số thứ tự của căn trong thư mục của nó (kết quả tìm gồm nhiều thư mục)
+- (NSUInteger)_numberOf:(NSDictionary *)L {
+    if (self.folder) return [self.all indexOfObject:L] + 1;
+    MVItem *i = L[@"text"] ?: L[@"img"];
+    MVFolder *f = i.folderID ? [[MVStore shared] folderWithID:i.folderID] : nil;
+    if (!f) return 0;
+    static NSMutableDictionary *cache; if (!cache) cache = [NSMutableDictionary dictionary];
+    NSArray *all = cache[f.uid] ?: (cache[f.uid] = [MVFBPicker _allListingsIn:f]);
+    NSUInteger k = [all indexOfObject:L];
+    return k == NSNotFound ? 0 : k + 1;
+}
+- (MVFolder *)_folderOf:(NSDictionary *)L {
+    if (self.folder) return self.folder;
+    MVItem *i = L[@"text"] ?: L[@"img"];
+    return i.folderID ? [[MVStore shared] folderWithID:i.folderID] : nil;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     _thumbs = [NSCache new];
-    self.title = self.folder.name;
+    self.title = self.folder ? self.folder.name : self.searchTitle;
     if (![UD boolForKey:@"FBMagicPostLogMigrated"]) {   // lần đầu: căn đã từng đăng (chỉ có ngày gần nhất) bắt đầu ở 1 lần
         [UD setBool:YES forKey:@"FBMagicPostLogMigrated"];
         // lấy từ nhật ký FBMagic (mỗi lượt đăng 1 dòng); căn không có trong nhật ký mà có ngày "đã đăng" → 1 lần
@@ -247,7 +266,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
     if (gSendMode) [self _sendButton];
     else if (gBatchPick) [self _batchButton];
-    else self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
+    else if (self.folder) self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"tag"] style:UIBarButtonItemStylePlain target:self action:@selector(_rented)];
 }
 
 - (void)_batchButton {
@@ -301,6 +320,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         return [NSString stringWithFormat:@"📨 Tích một hoặc nhiều căn (được chọn ở nhiều thư mục) · đã chọn %lu · mỗi căn dán chữ trước, ảnh sau", (unsigned long)gSendSel.count];
     if (gBatchPick && self.listings.count)
         return [NSString stringWithFormat:@"🚀 Tích tối đa %lu căn (chọn được ở nhiều thư mục) · đã chọn %lu", (unsigned long)kBatchMax, (unsigned long)gBatchSel.count];
+    if (!self.folder) return self.listings.count ? [NSString stringWithFormat:@"🔍 %lu căn hợp · trong mọi thư mục", (unsigned long)self.listings.count] : @"Không có căn nào hợp — quay lại nới bớt điều kiện";
     return self.listings.count ? @"Chạm căn để FBMagic dán chữ + ảnh và tự tích nhóm · số lớn = mới hơn" : @"Thư mục này chưa có tin";
 }
 
@@ -378,10 +398,14 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     MVItem *text = L[@"text"], *img = L[@"img"];
     MVItem *photo = img ?: (text.imageCount ? text : nil);
     NSUInteger photos = photo.imageCount;
-    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)[self.all indexOfObject:L] + 1];
+    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)[self _numberOf:L]];
     pics.text = photos ? [NSString stringWithFormat:@" %lu ảnh ", (unsigned long)photos] : nil;
     pics.hidden = !photos;
     title.text = text ? [MVFBListingPickController _fullFirstLine:text] : @"(chỉ có ảnh)";
+    if (!self.folder) {                                  // kết quả tìm: ghi thư mục ở đầu
+        MVFolder *lf = [self _folderOf:L];
+        if (lf.name.length) title.text = [NSString stringWithFormat:@"📁 %@\n%@", lf.name, title.text];
+    }
     NSDate *when = ([UD dictionaryForKey:kPostedKey] ?: @{})[(text ?: img).uid];
     NSInteger days = MAX(MVFBInt(@"fbmRepostDays", 3), 1);
     BOOL recent = when && -when.timeIntervalSinceNow < days * 86400.0;
@@ -575,7 +599,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
     NSDictionary *L = self.listings[ip.row];
-    MVFolder *f = self.folder;
+    MVFolder *f = [self _folderOf:L];
     if (gSendMode) {                                                // Gửi căn: tích / bỏ tích (thứ tự tích = thứ tự gửi)
         NSUInteger k = MVFBSendIndex(L);
         if (k != NSNotFound) [gSendSel removeObjectAtIndex:k];
@@ -2443,7 +2467,7 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     return [raw isKindOfClass:NSArray.class] ? [NSSet setWithArray:raw] : [NSSet set];
 }
 
-@interface MVFBFolderSheet : UITableViewController
+@interface MVFBFolderSheet : UITableViewController <UISearchBarDelegate>
 @end
 
 @implementation MVFBFolderSheet {
@@ -2454,6 +2478,9 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     NSUInteger _hidden;
     UISegmentedControl *_seg;
     UILabel *_hint;
+    UISearchBar *_sb;
+    UIButton *_fbtn;
+    MVFilterState *_fst;
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
@@ -2544,6 +2571,26 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     }
     chips.contentSize = CGSizeMake(x + 8, 30);
     CGFloat y = 6;
+    {   // 🔍 tìm + 🎨 Lọc căn (giống mục Yêu thích): tìm trong mọi thư mục
+        _sb = [UISearchBar new];
+        _sb.searchBarStyle = UISearchBarStyleMinimal;
+        _sb.placeholder = @"Tìm căn trong mọi thư mục…";
+        _sb.delegate = self;
+        _sb.returnKeyType = UIReturnKeySearch;
+        _fbtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        _fbtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+        [_fbtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        _fbtn.backgroundColor = [UIColor colorWithRed:0.11 green:0.62 blue:0.46 alpha:1];
+        _fbtn.layer.cornerRadius = 8;
+        [_fbtn addTarget:self action:@selector(_openFilter) forControlEvents:UIControlEventTouchUpInside];
+        [self _filterTitle];
+        _sb.frame = CGRectMake(8, y, W - 8 - 112, 44);
+        _fbtn.frame = CGRectMake(W - 112, y + 6, 100, 32);
+        _sb.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        _fbtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [hd addSubview:_sb]; [hd addSubview:_fbtn];
+        y += 50;
+    }
     CGFloat uh = ceil([usage sizeThatFits:CGSizeMake(W - 40, CGFLOAT_MAX)].height);
     usage.frame = CGRectMake(20, y, W - 40, uh); y += uh + 8;
     _seg.frame = CGRectMake(20, y, W - 40, 32); y += 38;
@@ -2553,6 +2600,79 @@ static NSSet<NSString *> *MVFBStarIDs(void) {
     hd.frame = CGRectMake(0, 0, W, y);
     self.tableView.tableHeaderView = hd;
     [self _updateHint];
+}
+
+#pragma mark 🔍 Tìm / 🎨 Lọc căn
+
+- (void)_filterTitle {
+    NSUInteger n = 0;
+    if (_fst) n = ((_fst.kind == 1 || _fst.kind == 2) ? 1 : 0) + (_fst.beds.count ? 1 : 0) + (_fst.pOn ? 1 : 0) + (_fst.aOn ? 1 : 0) + (_fst.folders.count ? 1 : 0);
+    [_fbtn setTitle:n ? [NSString stringWithFormat:@"🎨 Lọc (%lu)", (unsigned long)n] : @"🎨 Lọc căn" forState:UIControlStateNormal];
+}
+
+- (NSArray<NSDictionary *> *)_resultsFor:(MVFilterState *)st query:(NSString *)q {
+    MVStore *store = [MVStore shared];
+    NSString *fq = [[MVFold(q ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] lowercaseString];
+    [st prepare];
+    NSMutableArray *out = [NSMutableArray array];
+    for (MVFolder *f in store.folders) {
+        if ([store isFolderLocked:f]) continue;
+        for (NSDictionary *L in [MVFBPicker _listingsIn:f].reverseObjectEnumerator) {   // mới trước
+            MVItem *t = L[@"text"] ?: L[@"img"];
+            if ([st matches:t query:fq]) [out addObject:L];
+        }
+    }
+    return out;
+}
+
+- (void)_showResults:(NSArray *)res title:(NSString *)title {
+    MVFBListingPickController *vc = [MVFBListingPickController new];
+    vc.listings = res; vc.all = res;
+    vc.searchTitle = title;
+    [self.navigationController pushViewController:vc animated:YES];
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)sb {
+    [sb resignFirstResponder];
+    NSString *q = [sb.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (!q.length && (!_fst || _fst.isEmpty)) return;
+    NSArray *r = [self _resultsFor:_fst ?: [MVFilterState new] query:q];
+    [self _showResults:r title:q.length ? [NSString stringWithFormat:@"🔍 “%@” · %lu", q, (unsigned long)r.count] : [NSString stringWithFormat:@"🎨 %lu căn", (unsigned long)r.count]];
+}
+
+- (void)_openFilter {
+    [_sb resignFirstResponder];
+    MVFilterSheet *vc = [MVFilterSheet new];
+    MVFilterState *st = [MVFilterState fromDict:(_fst ?: [MVFilterState new]).dict];
+    vc.st = st;
+    vc.inApp = YES;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (MVFolder *top in [MVFBPicker _childrenOf:nil]) {
+        [rows addObject:@[ top.uid, top.name ?: @"?", @0 ]];
+        for (MVFolder *c in [MVFBPicker _childrenOf:top]) [rows addObject:@[ c.uid, c.name ?: @"?", @1 ]];
+    }
+    vc.folderRows = rows;
+    __weak typeof(self) ws = self;
+    __weak MVFilterSheet *wv = vc;
+    vc.apply = ^NSUInteger(MVFilterState *x) {
+        __strong typeof(ws) s = ws; if (!s) return 0;
+        return [s _resultsFor:x query:s->_sb.text].count;
+    };
+    vc.onClose = ^{
+        __strong typeof(ws) s = ws; MVFilterSheet *v = wv;
+        if (!s || !v) return;
+        s->_fst = v.st.isEmpty ? nil : v.st;
+        [s _filterTitle];
+        [v dismissViewControllerAnimated:YES completion:^{
+            __strong typeof(ws) s2 = ws; if (!s2 || !s2->_fst) return;
+            NSString *q = [s2->_sb.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            NSArray *r = [s2 _resultsFor:s2->_fst query:q];
+            [s2 _showResults:r title:[NSString stringWithFormat:@"🎨 %lu căn", (unsigned long)r.count]];
+        }];
+    };
+    vc.modalPresentationStyle = UIModalPresentationPageSheet;
+    vc.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self presentViewController:vc animated:YES completion:nil];
 }
 
 - (void)_updateHint {

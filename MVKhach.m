@@ -812,6 +812,21 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
 - (void)configure:(NSDictionary *)c count:(NSUInteger)n;
 @end
 
+static NSMutableSet<NSString *> *KHOpenNotes(void) { static NSMutableSet *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [NSMutableSet set]; }); return s; }
+static NSString *KHCardText(NSDictionary *c) {
+    NSString *t = [c[@"postText"] isKindOfClass:NSString.class] && [c[@"postText"] length] ? c[@"postText"] : ([c[@"note"] isKindOfClass:NSString.class] ? c[@"note"] : nil);
+    t = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return t.length ? [@"📝 " stringByAppendingString:t] : nil;
+}
+static NSString *KHAgoShort(NSDictionary *c) {
+    double t = [c[@"created"] doubleValue];
+    if (t <= 0) return nil;
+    double s = MAX(KHNow() - t, 0);
+    if (s < 3600) return [NSString stringWithFormat:@"%.0f phút", MAX(1, floor(s / 60))];
+    if (s < 86400) return [NSString stringWithFormat:@"%.0f giờ", floor(s / 3600)];
+    return [NSString stringWithFormat:@"%.0f ngày", floor(s / 86400)];
+}
+
 @implementation KHCustomerCell {
     UIView *_card;
     NSDictionary *_cust;
@@ -828,51 +843,68 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
         [ini drawAtPoint:CGPointMake((d - sz.width) / 2, (d - sz.height) / 2) withAttributes:at];
     }];
 }
+// thẻ gọn: avatar nhỏ · tên + nguồn · nhu cầu · 📝 nội dung (3 dòng, chạm xem hết) · nhãn · nút nhỏ Mess / Zalo / Gọi / Bài FB
 + (CGFloat)_build:(NSDictionary *)c width:(CGFloat)w into:(UIView *)card count:(NSUInteger)n {
-    CGFloat cw = w - 24, pad = 12, x0 = pad + 46 + 10, iw = cw - x0 - 64;
+    CGFloat cw = w - 24, pad = 11, av = 38, x0 = pad + av + 9, iw = cw - x0 - 58, fw = cw - 2 * pad;
     CGFloat y = pad;
     NSString *name = [c[@"name"] length] ? c[@"name"] : @"Khách";
     NSInteger src = MIN(MAX([c[@"src"] integerValue], 0), 2);
     if (card) {
-        UIImageView *av = [[UIImageView alloc] initWithFrame:CGRectMake(pad, pad, 46, 46)];
-        av.image = [self avatar:name size:46];
-        [card addSubview:av];
-        NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:name attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:16 weight:UIFontWeightBold] }];
+        UIImageView *a = [[UIImageView alloc] initWithFrame:CGRectMake(pad, pad, av, av)];
+        a.image = [self avatar:name size:av];
+        [card addSubview:a];
+        NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:name attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightBold] }];
         UIColor *sc = @[ UIColor.systemBlueColor, UIColor.systemPurpleColor, UIColor.systemGreenColor ][src];
         [t appendAttributedString:[[NSAttributedString alloc] initWithString:[@"  " stringByAppendingString:KHSrcNames()[src]]
-            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold], NSForegroundColorAttributeName: sc }]];
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightBold], NSForegroundColorAttributeName: sc }]];
         if (KHReminder(c)) [t appendAttributedString:[[NSAttributedString alloc] initWithString:@"  🔴"]];
-        UILabel *l = KHLabel(card, nil, nil, nil, CGRectMake(x0, y, iw, 21));
+        UILabel *l = KHLabel(card, nil, nil, nil, CGRectMake(x0, y, iw, 19));
         l.attributedText = t; l.numberOfLines = 1;
-        // số căn hợp
-        UILabel *num = KHLabel(card, [NSString stringWithFormat:@"%lu", (unsigned long)n], [UIFont systemFontOfSize:26 weight:UIFontWeightBold], n ? KHGreen() : UIColor.tertiaryLabelColor, CGRectMake(cw - 64 - 4, pad + 2, 64, 30));
+        UILabel *num = KHLabel(card, [NSString stringWithFormat:@"%lu", (unsigned long)n], [UIFont systemFontOfSize:20 weight:UIFontWeightBold], n ? KHGreen() : UIColor.tertiaryLabelColor, CGRectMake(cw - 58 - 4, pad, 58, 22));
         num.textAlignment = NSTextAlignmentCenter;
-        UILabel *cap = KHLabel(card, @"căn hợp", [UIFont systemFontOfSize:11], UIColor.secondaryLabelColor, CGRectMake(cw - 64 - 4, pad + 32, 64, 14));
+        UILabel *cap = KHLabel(card, @"căn hợp", [UIFont systemFontOfSize:10], UIColor.secondaryLabelColor, CGRectMake(cw - 58 - 4, pad + 22, 58, 12));
         cap.textAlignment = NSTextAlignmentCenter;
     }
-    y += 23;
+    y += 20;
     NSString *need = KHNeedLine(c);
-    UIFont *nf = [UIFont systemFontOfSize:13];
-    CGFloat nh = KHTextH(need, nf, iw);
-    if (card && nh) KHLabel(card, need, nf, UIColor.secondaryLabelColor, CGRectMake(x0, y, iw, nh));
-    y += nh ? nh + 6 : 2;
+    UIFont *nf = [UIFont systemFontOfSize:12.5];
+    CGFloat nh = need.length ? MIN(KHTextH(need, nf, iw), ceil(nf.lineHeight) * 2 + 1) : 0;
+    if (card && nh) { UILabel *nl = KHLabel(card, need, nf, UIColor.secondaryLabelColor, CGRectMake(x0, y, iw, nh)); nl.numberOfLines = 2; }
+    y += nh ? nh + 2 : 0;
+    y = MAX(y, pad + av) + 6;
+    NSString *txt = KHCardText(c);
+    if (txt) {
+        UIFont *tf = [UIFont systemFontOfSize:13];
+        BOOL open = c[@"id"] && [KHOpenNotes() containsObject:c[@"id"]];
+        CGFloat full = KHTextH(txt, tf, fw), three = ceil(tf.lineHeight) * 3 + 2;
+        CGFloat th = open ? full : MIN(full, three);
+        if (card) {
+            UILabel *tl = KHLabel(card, txt, tf, [UIColor colorWithWhite:0.86 alpha:1], CGRectMake(pad, y, fw, th));
+            tl.numberOfLines = open ? 0 : 3; tl.lineBreakMode = NSLineBreakByTruncatingTail;
+            tl.tag = 777;
+        }
+        y += th + 6;
+    }
     NSMutableArray *pills = [KHCustomerPills(c) mutableCopy];
     NSString *rem = KHReminder(c);
     if (rem) [pills addObject:KHPill(rem, UIColor.systemRedColor)];
-    NSArray *pv = KHPillViews(pills, 11);
-    if (card) for (UIView *v in pv) [card addSubview:v];
-    y += KHFlow(pv, x0, y, iw + 40, 5);
-    y = MAX(y + pad, pad + 46 + pad);
-    y += 44 + 8;                         // chừa chỗ cho hàng nút Mess / Zalo / Gọi
-    if (card) card.frame = CGRectMake(12, 5, cw, y);
-    return y + 10;
+    NSString *ago = KHAgoShort(c);
+    if (ago) [pills addObject:KHPill([@"🕒 " stringByAppendingString:ago], UIColor.systemGrayColor)];
+    if (pills.count) {
+        NSArray *pv = KHPillViews(pills, 10.5);
+        if (card) for (UIView *v in pv) [card addSubview:v];
+        y += KHFlow(pv, pad, y, fw, 5) + 6;
+    }
+    y += 26 + pad;                       // hàng nút nhỏ
+    if (card) card.frame = CGRectMake(12, 4, cw, y);
+    return y + 8;
 }
 + (CGFloat)heightFor:(NSDictionary *)c width:(CGFloat)w { return [self _build:c width:w into:nil count:0]; }
 - (instancetype)initWithStyle:(UITableViewCellStyle)s reuseIdentifier:(NSString *)r {
     if ((self = [super initWithStyle:s reuseIdentifier:r])) {
         self.backgroundColor = UIColor.clearColor;
         UIView *sel = [UIView new]; sel.backgroundColor = UIColor.clearColor; self.selectedBackgroundView = sel;
-        _card = [UIView new]; _card.backgroundColor = KHCardBG(); _card.layer.cornerRadius = 16;
+        _card = [UIView new]; _card.backgroundColor = KHCardBG(); _card.layer.cornerRadius = 14;
         _card.layer.borderWidth = 0.5; _card.layer.borderColor = UIColor.separatorColor.CGColor;
         [self.contentView addSubview:_card];
     }
@@ -883,28 +915,45 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
     for (UIView *v in _card.subviews.copy) [v removeFromSuperview];
     CGFloat w = self.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width;
     [KHCustomerCell _build:c width:w into:_card count:n];
-    // hàng nút Mess / Zalo / Gọi ở đáy thẻ
-    CGFloat pad = 12, cw = _card.bounds.size.width, iw = cw - 2 * pad;
+    UIView *tl = [_card viewWithTag:777];   // chạm nội dung: xem hết / thu gọn
+    if (tl) { tl.userInteractionEnabled = YES; [tl addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_toggleText)]]; }
+    // nút nhỏ 1 hàng: Mess · Zalo · Gọi · Bài FB (ẩn nút không dùng được)
+    CGFloat pad = 11, cw = _card.bounds.size.width, iw = cw - 2 * pad, by = _card.bounds.size.height - 26 - pad;
+    BOOL phone = [c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] length];
     BOOL post = [c[@"postLink"] isKindOfClass:NSString.class] && [c[@"postLink"] length];
-    NSUInteger nb = post ? 4 : 3;
-    CGFloat bw = (iw - 8 * (nb - 1)) / nb, by = _card.bounds.size.height - 44 - 10;
-    NSArray *titles = @[ @"Mess", @"Zalo", @"Gọi", @"Bài FB" ];
-    NSArray *cols = @[ UIColor.systemPurpleColor, UIColor.systemBlueColor, [UIColor colorWithRed:0.18 green:0.64 blue:0.42 alpha:1], UIColor.systemOrangeColor ];
-    NSArray *syms = @[ @"ellipsis.bubble.fill", @"message.fill", @"phone.fill", @"link" ];
-    for (NSUInteger k = 0; k < nb; k++) {
+    NSArray *defs = @[ @[ @0, @" Mess", @"ellipsis.bubble.fill", UIColor.systemPurpleColor, @YES ], @[ @1, @" Zalo", @"message.fill", UIColor.systemBlueColor, @(phone) ],
+                       @[ @2, @" Gọi", @"phone.fill", [UIColor colorWithRed:0.18 green:0.64 blue:0.42 alpha:1], @(phone) ], @[ @3, @" Bài FB", @"link", UIColor.systemOrangeColor, @(post) ] ];
+    NSMutableArray *show = [NSMutableArray array];
+    for (NSArray *d in defs) if ([d[4] boolValue]) [show addObject:d];
+    CGFloat bw = (iw - 6 * (show.count - 1)) / MAX(show.count, 1);
+    CGFloat bx = pad;
+    for (NSArray *d in show) {
+        UIColor *col = d[3];
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.tag = (NSInteger)k;
-        [b setTitle:[@" " stringByAppendingString:titles[k]] forState:UIControlStateNormal];
-        [b setImage:[UIImage systemImageNamed:syms[k] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
-        [b setTitleColor:cols[k] forState:UIControlStateNormal];
-        b.tintColor = cols[k];
-        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
-        b.backgroundColor = [cols[k] colorWithAlphaComponent:0.14];
-        b.layer.cornerRadius = 10; b.layer.borderWidth = 1; b.layer.borderColor = [cols[k] colorWithAlphaComponent:0.5].CGColor;
-        b.frame = CGRectMake(pad + k * (bw + 8), by, bw, 44);
+        b.tag = [d[0] integerValue];
+        [b setTitle:d[1] forState:UIControlStateNormal];
+        [b setImage:[UIImage systemImageNamed:d[2] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        [b setTitleColor:col forState:UIControlStateNormal];
+        b.tintColor = col;
+        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+        b.backgroundColor = [col colorWithAlphaComponent:0.13];
+        b.layer.cornerRadius = 7; b.layer.borderWidth = 1; b.layer.borderColor = [col colorWithAlphaComponent:0.45].CGColor;
+        b.frame = CGRectMake(bx, by, bw, 26);
         [b addTarget:self action:@selector(_linkTap:) forControlEvents:UIControlEventTouchUpInside];
         [_card addSubview:b];
+        bx += bw + 6;
     }
+}
+- (void)_toggleText {
+    NSString *cid = _cust[@"id"];
+    if (!cid) return;
+    if ([KHOpenNotes() containsObject:cid]) [KHOpenNotes() removeObject:cid]; else [KHOpenNotes() addObject:cid];
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    UIView *v = self.superview;
+    while (v && ![v isKindOfClass:UITableView.class]) v = v.superview;
+    UITableView *tv = (UITableView *)v;
+    NSIndexPath *ip = [tv indexPathForCell:self];
+    if (ip) [tv reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationFade];
 }
 - (void)_linkTap:(UIButton *)b {
     [[UIImpactFeedbackGenerator new] impactOccurred];

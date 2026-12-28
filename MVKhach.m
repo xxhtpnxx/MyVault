@@ -397,11 +397,21 @@ static void KHOpenPost(NSString *link) {
     NSURL *u = [NSURL URLWithString:link];
     if (!u) return;
     NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:7];
-    [rq setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    [rq setValue:@"facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)" forHTTPHeaderField:@"User-Agent"];
     [rq setValue:@"vi-VN,vi;q=0.9" forHTTPHeaderField:@"Accept-Language"];
     [[NSURLSession.sharedSession dataTaskWithRequest:rq completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-        NSString *real = KHRealPostURL(r.URL.absoluteString, d) ?: link;
-        dispatch_async(dispatch_get_main_queue(), ^{ MVKhachOpenInMainFB(KHFBWrap(real)); });
+        NSString *real = KHRealPostURL(r.URL.absoluteString, d);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (real.length) {
+                NSString *show = [real stringByReplacingOccurrencesOfString:@"https://" withString:@""];
+                [MVToast showMessage:[@"🔗 Mở: " stringByAppendingString:show]];
+                MVKhachOpenInMainFB(KHFBWrap(real));
+            } else {
+                // chưa lấy được link thật: đưa thẳng link share cho FB chính tự xử lý
+                [MVToast showMessage:@"🔗 Mở link share trong FB…"];
+                MVKhachOpenInMainFB(link);
+            }
+        });
     }] resume];
 }
 

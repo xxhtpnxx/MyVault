@@ -974,12 +974,6 @@ static CGFloat KHAlertHeight(NSDictionary *a, CGFloat w) {
 
 static NSMutableDictionary *KHNewCustomer(void);
 
-@implementation MVKhach (Quick)
-+ (NSDictionary *)customerForPhone:(NSString *)phone {
-    if (!phone.length) return nil;
-    for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
-    return nil;
-}
 #pragma mark 📒 Lưu bài khách tìm nhà (nội dung + link Facebook)
 
 static BOOL KHIsFBPostLink(NSString *t) {
@@ -1090,6 +1084,12 @@ static void KHShowBanner(NSString *text) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gKHWin == mine) KHHideBanner(); });
 }
 
+@implementation MVKhach (Quick)
++ (NSDictionary *)customerForPhone:(NSString *)phone {
+    if (!phone.length) return nil;
+    for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
+    return nil;
+}
 + (void)itemCaptured:(MVItem *)item {
     if (item.type == MVItemTypeImage || !item.text.length) return;
     CFPropertyListRef pv = CFPreferencesCopyAppValue(CFSTR("khachFBAuto"), (__bridge CFStringRef)kMVPrefsDomain);

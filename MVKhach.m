@@ -328,6 +328,11 @@ void MVKhachOpenInMainFB(NSString *u) {
     CFPreferencesSetAppValue(CFSTR("khachFBPending"), (__bridge CFStringRef)u, (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesSetAppValue(CFSTR("khachFBPendingT"), (__bridge CFNumberRef)@(NSDate.date.timeIntervalSince1970), (__bridge CFStringRef)kMVPrefsDomain);
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    // kênh 2: bảng nhớ tạm (link + dấu riêng) — FB chính đọc được kể cả khi không đọc được cài đặt
+    {
+        NSString *mark = [NSString stringWithFormat:@"%.3f|%@", NSDate.date.timeIntervalSince1970, u];
+        MVOwnSetItems(@[ @{ @"public.utf8-plain-text": u, @"com.htpn.fbopen": [mark dataUsingEncoding:NSUTF8StringEncoding] } ]);
+    }
     notify_post(kMVNotifyKhachFBDeliver);
     Class S = NSClassFromString(@"FBSSystemService");
     id svc = S ? ((id (*)(id, SEL))objc_msgSend)(S, NSSelectorFromString(@"sharedService")) : nil;
@@ -367,7 +372,18 @@ static void KHFBDeliverNow(void) {
     CFPropertyListRef pu = CFPreferencesCopyAppValue(CFSTR("khachFBPending"), (__bridge CFStringRef)kMVPrefsDomain);
     CFPropertyListRef pt = CFPreferencesCopyAppValue(CFSTR("khachFBPendingT"), (__bridge CFStringRef)kMVPrefsDomain);
     NSString *u = pu ? CFBridgingRelease(pu) : nil; NSNumber *t = pt ? CFBridgingRelease(pt) : nil;
-    if (![u isKindOfClass:NSString.class] || ![t isKindOfClass:NSNumber.class] || !u.length) return;
+    BOOL fromPB = NO;
+    if (![u isKindOfClass:NSString.class] || ![t isKindOfClass:NSNumber.class] || !u.length) {
+        u = nil; t = nil;
+        UIPasteboard *pb = UIPasteboard.generalPasteboard;
+        if ([pb containsPasteboardTypes:@[ @"com.htpn.fbopen" ]]) {
+            NSData *d = [pb dataForPasteboardType:@"com.htpn.fbopen"];
+            NSString *m = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+            NSRange bar = m ? [m rangeOfString:@"|"] : NSMakeRange(NSNotFound, 0);
+            if (bar.location != NSNotFound) { t = @([m substringToIndex:bar.location].doubleValue); u = [m substringFromIndex:bar.location + 1]; fromPB = YES; }
+        }
+        if (!u.length) return;
+    }
     if (NSDate.date.timeIntervalSince1970 - t.doubleValue > 25) return;                 // link cũ
     if ([u isEqualToString:gKHFBLastURL] && t.doubleValue == gKHFBLastT) return;          // đã đưa rồi
     UIApplication *app = UIApplication.sharedApplication;
@@ -375,6 +391,7 @@ static void KHFBDeliverNow(void) {
     gKHFBLastURL = u; gKHFBLastT = t.doubleValue;
     NSURL *url = [NSURL URLWithString:u];
     if (!url) return;
+    [MVToast showMessage:fromPB ? @"📥 FB 1 nhận link (bảng nhớ) — đang mở bài…" : @"📥 FB 1 nhận link — đang mở bài…"];
     UIScene *scene = nil;
     {
         for (UIScene *sc in app.connectedScenes) if (sc.activationState == UISceneActivationStateForegroundActive) { scene = sc; break; }
@@ -385,12 +402,15 @@ static void KHFBDeliverNow(void) {
         ua.webpageURL = url;
         {
             id<UISceneDelegate> d = scene.delegate;
-            if ([d respondsToSelector:@selector(scene:continueUserActivity:)]) { [(id)d scene:scene continueUserActivity:ua]; return; }
+            if ([d respondsToSelector:@selector(scene:continueUserActivity:)]) { [(id)d scene:scene continueUserActivity:ua]; [MVToast showMessage:@"✅ Đã đưa link vào FB (cách 1)"]; return; }
         }
         id<UIApplicationDelegate> ad = app.delegate;
         if ([ad respondsToSelector:@selector(application:continueUserActivity:restorationHandler:)]) {
-            [ad application:app continueUserActivity:ua restorationHandler:^(NSArray *r) {}];
-            return;
+            BOOL ok = [ad application:app continueUserActivity:ua restorationHandler:^(NSArray *r) {}];
+            [MVToast showMessage:ok ? @"✅ Đã đưa link vào FB (cách 2)" : @"⚠️ FB từ chối link (cách 2)"];
+            if (ok) return;
+            url = [NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:[u stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet] ?: u]];
+            if (!url) return;
         }
     }
     // link fb://… : giả lập mở URL vào chính FB
@@ -400,11 +420,14 @@ static void KHFBDeliverNow(void) {
         if (C && [d respondsToSelector:@selector(scene:openURLContexts:)]) {
             id ctx = [C new];
             @try { [ctx setValue:url forKey:@"URL"]; } @catch (__unused id e) { ctx = nil; }
-            if (ctx) { [(id)d scene:scene openURLContexts:[NSSet setWithObject:ctx]]; return; }
+            if (ctx) { [(id)d scene:scene openURLContexts:[NSSet setWithObject:ctx]]; [MVToast showMessage:@"✅ Đã đưa link vào FB (cách 3)"]; return; }
         }
     }
     id<UIApplicationDelegate> ad = app.delegate;
-    if ([ad respondsToSelector:@selector(application:openURL:options:)]) [ad application:app openURL:url options:@{}];
+    if ([ad respondsToSelector:@selector(application:openURL:options:)]) {
+        BOOL ok = [ad application:app openURL:url options:@{}];
+        [MVToast showMessage:ok ? @"✅ Đã đưa link vào FB (cách 4)" : @"⚠️ FB từ chối link (cách 4)"];
+    } else [MVToast showMessage:@"⚠️ Không tìm được chỗ đưa link vào FB"];
 }
 static void KHFBDeliverNote(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef ui) {
     dispatch_async(dispatch_get_main_queue(), ^{ KHFBDeliverNow(); });

@@ -331,7 +331,8 @@ void MVKhachOpenInMainFB(NSString *u) {
         if (!e) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             // không mở được kèm link: chép link + mở FB chính để bạn dán
-            MVOwnSetString([[[u componentsSeparatedByString:@"href="].lastObject stringByRemovingPercentEncoding] ?: u);
+            NSString *plain = [[u componentsSeparatedByString:@"href="].lastObject stringByRemovingPercentEncoding];
+            MVOwnSetString(plain ?: u);
             id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
             ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, NSSelectorFromString(@"openApplicationWithBundleID:"), KH_MAIN_FB);
             [MVToast showMessage:[NSString stringWithFormat:@"⚠️ FB chưa nhận link (%ld) — đã chép link, dán vào FB nhé", (long)e.code]];

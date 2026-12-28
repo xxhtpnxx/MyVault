@@ -74,6 +74,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)
 #define kMVNotifyKhachSave        "com.htpn.copyhtpn/khach-save"         // 📒 nút Lưu khách: SpringBoard lấy bài vừa chép (+ link) lưu vào Sổ khách
 #define kMVNotifyKhachOpenFB      "com.htpn.copyhtpn/khach-open-fb"      // trong app nhờ SpringBoard mở link bằng Facebook chính
+#define kMVNotifyKhachFBDeliver   "com.htpn.copyhtpn/khach-fb-deliver"   // SpringBoard -> CopyHTPN trong FB chính: mở link bài đang chờ
 #define kMVNotifyScriptRead       "com.htpn.copyhtpn/script-read"        // Settings: SpringBoard đưa nội dung script (scriptReadName → scriptReadText / scriptReadBak)
 #define kMVNotifyScriptReadDone   "com.htpn.copyhtpn/script-read-done"
 #define kMVNotifyScriptSave       "com.htpn.copyhtpn/script-save"        // Settings: lưu im lặng (scriptSaveName / scriptSaveText), SB giữ bản cũ .bak

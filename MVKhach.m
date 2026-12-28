@@ -324,9 +324,16 @@ void MVKhachOpenInMainFB(NSString *u) {
     if (px && [px respondsToSelector:inst] && !((BOOL (*)(id, SEL))objc_msgSend)(px, inst)) {
         [MVToast showMessage:@"❌ Không thấy app Facebook chính (com.facebook.Facebook)"]; return;
     }
+    // Gửi link cho CopyHTPN đang chạy BÊN TRONG FB chính: nó tự đưa link vào FB như khi bấm link ngoài web
+    CFPreferencesSetAppValue(CFSTR("khachFBPending"), (__bridge CFStringRef)u, (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesSetAppValue(CFSTR("khachFBPendingT"), (__bridge CFNumberRef)@(NSDate.date.timeIntervalSince1970), (__bridge CFStringRef)kMVPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    notify_post(kMVNotifyKhachFBDeliver);
     Class S = NSClassFromString(@"FBSSystemService");
     id svc = S ? ((id (*)(id, SEL))objc_msgSend)(S, NSSelectorFromString(@"sharedService")) : nil;
-    NSDictionary *o = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES, @"__PromptUnlockDevice": @YES };
+    BOOL https = [u.lowercaseString hasPrefix:@"http"];
+    NSDictionary *o = https ? @{ @"__UnlockDevice": @YES, @"__PromptUnlockDevice": @YES }
+                            : @{ @"__PayloadURL": url, @"__UnlockDevice": @YES, @"__PromptUnlockDevice": @YES };
     void (^done)(NSError *) = ^(NSError *e) {
         if (!e) return;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -353,10 +360,64 @@ void MVKhachOpenInMainFB(NSString *u) {
     done([NSError errorWithDomain:@"KH" code:-1 userInfo:nil]);
 }
 
-static NSString *KHFBWrap(NSString *link) {
-    NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet] ?: link;
-    return [@"fb://facewebmodal/f?href=" stringByAppendingString:enc];
+// ===== Bên trong app Facebook chính: nhận link SpringBoard gửi, đưa vào FB như bấm 1 link facebook.com ngoài web =====
+static NSString *gKHFBLastURL; static double gKHFBLastT;
+static void KHFBDeliverNow(void) {
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    CFPropertyListRef pu = CFPreferencesCopyAppValue(CFSTR("khachFBPending"), (__bridge CFStringRef)kMVPrefsDomain);
+    CFPropertyListRef pt = CFPreferencesCopyAppValue(CFSTR("khachFBPendingT"), (__bridge CFStringRef)kMVPrefsDomain);
+    NSString *u = pu ? CFBridgingRelease(pu) : nil; NSNumber *t = pt ? CFBridgingRelease(pt) : nil;
+    if (![u isKindOfClass:NSString.class] || ![t isKindOfClass:NSNumber.class] || !u.length) return;
+    if (NSDate.date.timeIntervalSince1970 - t.doubleValue > 25) return;                 // link cũ
+    if ([u isEqualToString:gKHFBLastURL] && t.doubleValue == gKHFBLastT) return;          // đã đưa rồi
+    UIApplication *app = UIApplication.sharedApplication;
+    if (app.applicationState != UIApplicationStateActive) return;                         // chờ FB lên màn hình
+    gKHFBLastURL = u; gKHFBLastT = t.doubleValue;
+    NSURL *url = [NSURL URLWithString:u];
+    if (!url) return;
+    UIScene *scene = nil;
+    {
+        for (UIScene *sc in app.connectedScenes) if (sc.activationState == UISceneActivationStateForegroundActive) { scene = sc; break; }
+        if (!scene) scene = app.connectedScenes.anyObject;
+    }
+    if ([url.scheme.lowercaseString hasPrefix:@"http"]) {
+        NSUserActivity *ua = [[NSUserActivity alloc] initWithActivityType:NSUserActivityTypeBrowsingWeb];
+        ua.webpageURL = url;
+        {
+            id<UISceneDelegate> d = scene.delegate;
+            if ([d respondsToSelector:@selector(scene:continueUserActivity:)]) { [(id)d scene:scene continueUserActivity:ua]; return; }
+        }
+        id<UIApplicationDelegate> ad = app.delegate;
+        if ([ad respondsToSelector:@selector(application:continueUserActivity:restorationHandler:)]) {
+            [ad application:app continueUserActivity:ua restorationHandler:^(NSArray *r) {}];
+            return;
+        }
+    }
+    // link fb://… : giả lập mở URL vào chính FB
+    {
+        id<UISceneDelegate> d = scene.delegate;
+        Class C = NSClassFromString(@"UIOpenURLContext");
+        if (C && [d respondsToSelector:@selector(scene:openURLContexts:)]) {
+            id ctx = [C new];
+            @try { [ctx setValue:url forKey:@"URL"]; } @catch (__unused id e) { ctx = nil; }
+            if (ctx) { [(id)d scene:scene openURLContexts:[NSSet setWithObject:ctx]]; return; }
+        }
+    }
+    id<UIApplicationDelegate> ad = app.delegate;
+    if ([ad respondsToSelector:@selector(application:openURL:options:)]) [ad application:app openURL:url options:@{}];
 }
+static void KHFBDeliverNote(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef ui) {
+    dispatch_async(dispatch_get_main_queue(), ^{ KHFBDeliverNow(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ KHFBDeliverNow(); });
+}
+__attribute__((constructor)) static void KHFBReceiverInit(void) {
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:KH_MAIN_FB]) return;
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, KHFBDeliverNote, CFSTR(kMVNotifyKhachFBDeliver), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ KHFBDeliverNow(); });
+    }];
+}
+
 
 // Link thật của bài sau khi share link chuyển hướng. Bị đẩy về trang đăng nhập thì lấy tham số next=,
 // không thì tìm og:url / canonical trong trang. Trả nil nếu vẫn là link share.
@@ -391,7 +452,7 @@ static void KHOpenPost(NSString *link) {
     if (![link.lowercaseString hasPrefix:@"http"]) link = [@"https://" stringByAppendingString:link];
     NSString *low = link.lowercaseString;
     BOOL shortLink = [low containsString:@"/share/"] || [low containsString:@"fb.me/"] || [low containsString:@"fb.watch/"];
-    if (!shortLink) { MVKhachOpenInMainFB(KHFBWrap(link)); return; }
+    if (!shortLink) { MVKhachOpenInMainFB(link); return; }
     // Link dạng share: FB không mở thẳng được -> hỏi Facebook link thật của bài rồi mới mở
     [MVToast showMessage:@"🔗 Đang mở bài…"];
     NSURL *u = [NSURL URLWithString:link];
@@ -405,7 +466,7 @@ static void KHOpenPost(NSString *link) {
             if (real.length) {
                 NSString *show = [real stringByReplacingOccurrencesOfString:@"https://" withString:@""];
                 [MVToast showMessage:[@"🔗 Mở: " stringByAppendingString:show]];
-                MVKhachOpenInMainFB(KHFBWrap(real));
+                MVKhachOpenInMainFB(real);
             } else {
                 // chưa lấy được link thật: đưa thẳng link share cho FB chính tự xử lý
                 [MVToast showMessage:@"🔗 Mở link share trong FB…"];

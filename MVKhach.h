@@ -15,6 +15,8 @@
 @interface MVKhach (Quick)
 + (NSDictionary *)customerForPhone:(NSString *)phone;    // khách có SĐT này (nil nếu chưa có)
 + (BOOL)addQuickPhone:(NSString *)phone note:(NSString *)note;  // lưu nhanh số lạ; NO nếu đã có
+// 📒 Bài khách tìm nhà trên Facebook: chép nội dung + link bài (trong 2 phút) → hỏi lưu vào Sổ khách (SpringBoard)
++ (void)itemCaptured:(MVItem *)item;
 @end
 
 // Màn hình chính (đẩy vào navigation của bảng CopyHTPN)

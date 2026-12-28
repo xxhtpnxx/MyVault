@@ -1,4 +1,5 @@
 #import "MVStore.h"
+#import "MVKhach.h"
 #import "MVToast.h"
 #import "MVAutoSort.h"
 #import <CommonCrypto/CommonDigest.h>
@@ -1421,6 +1422,7 @@ static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
             [MVStore log:@"[chép] trùng tin cũ → đưa lên đầu (%@)", item.sourceApp];
             [self _saveItems];
             if (!gClient) [MVToast showCopyText:old.text images:old.imageCount];
+            if (!gClient) [MVKhach itemCaptured:old];
             return;
         }
     }
@@ -1431,6 +1433,7 @@ static NSString *MVAnyTextFromPasteboard(UIPasteboard *pb) {
     [self _saveItems];
     if (!gClient) [MVToast showCopyText:item.text images:item.imageCount];
     if (!gClient && !favDup) [MVAutoSort itemCaptured:item];
+    if (!gClient) [MVKhach itemCaptured:item];                    // 📒 bài khách tìm nhà (nội dung + link FB)
     if (_autoPhoneNotes && item.type != MVItemTypeImage) [self addPhonesToNote:item];
 }
 

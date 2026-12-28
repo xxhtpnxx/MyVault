@@ -6558,6 +6558,22 @@
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>khachFBAuto</string>
+			<key>label</key>
+			<string>📒 Chép nội dung + link bài FB khách tìm nhà → hỏi lưu Sổ khách</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
 			<string>PSEditTextCell</string>
 			<key>default</key>
 			<string>0977003393</string>

@@ -4,6 +4,7 @@
 #import "MVShared.h"
 #import "MVKho.h"
 #import "MVPanelController.h"
+#import "MVToast.h"
 
 // Từ MVFBPicker.m
 extern BOOL MVKHAIAvailable(void);
@@ -298,6 +299,17 @@ static NSString *KHMessengerUserFromFB(NSString *link) {
     NSArray *skip = @[ @"profile.php", @"groups", @"watch", @"share", @"photo", @"photo.php", @"story.php", @"events", @"marketplace", @"pages", @"messages", @"people", @"pg", @"reel", @"gaming", @"help", @"settings" ];
     if ([skip containsObject:path.lowercaseString]) return nil;
     return path;
+}
+
+// 🔗 Bài FB của khách: mở trong app Facebook chính
+static void KHOpenPost(NSString *link) {
+    link = [link stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!link.length) return;
+    if (![link.lowercaseString hasPrefix:@"http"]) link = [@"https://" stringByAppendingString:link];
+    NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet] ?: link;
+    NSString *fallback = link;
+    [UIApplication.sharedApplication openURL:[NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]] options:@{}
+                           completionHandler:^(BOOL ok) { if (!ok) KHOpenURL(fallback); }];
 }
 
 // Mess: mở theo link FB đã lưu, ÉP vào Facebook CHÍNH (không để FB clone giành).
@@ -873,11 +885,13 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
     [KHCustomerCell _build:c width:w into:_card count:n];
     // hàng nút Mess / Zalo / Gọi ở đáy thẻ
     CGFloat pad = 12, cw = _card.bounds.size.width, iw = cw - 2 * pad;
-    CGFloat bw = (iw - 16) / 3, by = _card.bounds.size.height - 44 - 10;
-    NSArray *titles = @[ @"Mess", @"Zalo", @"Gọi" ];
-    NSArray *cols = @[ UIColor.systemPurpleColor, UIColor.systemBlueColor, [UIColor colorWithRed:0.18 green:0.64 blue:0.42 alpha:1] ];
-    NSArray *syms = @[ @"ellipsis.bubble.fill", @"message.fill", @"phone.fill" ];
-    for (NSUInteger k = 0; k < 3; k++) {
+    BOOL post = [c[@"postLink"] isKindOfClass:NSString.class] && [c[@"postLink"] length];
+    NSUInteger nb = post ? 4 : 3;
+    CGFloat bw = (iw - 8 * (nb - 1)) / nb, by = _card.bounds.size.height - 44 - 10;
+    NSArray *titles = @[ @"Mess", @"Zalo", @"Gọi", @"Bài FB" ];
+    NSArray *cols = @[ UIColor.systemPurpleColor, UIColor.systemBlueColor, [UIColor colorWithRed:0.18 green:0.64 blue:0.42 alpha:1], UIColor.systemOrangeColor ];
+    NSArray *syms = @[ @"ellipsis.bubble.fill", @"message.fill", @"phone.fill", @"link" ];
+    for (NSUInteger k = 0; k < nb; k++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         b.tag = (NSInteger)k;
         [b setTitle:[@" " stringByAppendingString:titles[k]] forState:UIControlStateNormal];
@@ -896,6 +910,7 @@ static UIFont *KHTitleFont(void) { return [UIFont systemFontOfSize:15 weight:UIF
     [[UIImpactFeedbackGenerator new] impactOccurred];
     NSString *phone = [_cust[@"phone"] isKindOfClass:NSString.class] ? _cust[@"phone"] : nil;
     if (b.tag == 0) { KHOpenMess(_cust); return; }
+    if (b.tag == 3) { KHOpenPost(_cust[@"postLink"]); return; }
     if (!phone.length) { KHToast(@"Khách chưa có SĐT — thêm số ở nút Sửa"); return; }
     if (b.tag == 1) [MVKho zalo:phone];
     else [MVKho call:phone];
@@ -965,6 +980,131 @@ static NSMutableDictionary *KHNewCustomer(void);
     for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
     return nil;
 }
+#pragma mark 📒 Lưu bài khách tìm nhà (nội dung + link Facebook)
+
+static BOOL KHIsFBPostLink(NSString *t) {
+    NSString *s = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].lowercaseString;
+    if (!s.length || s.length > 500 || [s rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound) return NO;
+    if (!([s containsString:@"facebook.com"] || [s containsString:@"fb.com"] || [s containsString:@"fb.me/"] || [s containsString:@"fb.watch"])) return NO;
+    for (NSString *k in @[ @"/posts/", @"/permalink", @"story.php", @"/share/", @"/groups/", @"fbid=", @"/p/", @"/videos/", @"/photo" ]) if ([s containsString:k]) return YES;
+    return NO;
+}
+
+static BOOL KHLooksSeeking(NSString *t) {   // bài khách cần thuê / tìm nhà
+    if (t.length < 20 || KHIsFBPostLink(t)) return NO;
+    NSString *f = KHFold(t);
+    for (NSString *k in @[ @"can thue", @"tim thue", @"muon thue", @"tim nha", @"tim phong", @"tim can", @"can tim", @"can nha", @"can phong", @"can can ho",
+                           @"tim chung cu", @"can chung cu", @"can mat bang", @"tim mat bang", @"ai co nha", @"ai co can", @"ai co phong", @"nho moi nguoi", @"inbox giup", @"ib minh" ])
+        if ([f containsString:k]) return YES;
+    return NO;
+}
+
+static NSString *gKHText, *gKHLink;
+static CFAbsoluteTime gKHTextAt, gKHLinkAt;
+static UIWindow *gKHWin;
+
+static void KHHideBanner(void) {
+    UIWindow *w = gKHWin; gKHWin = nil;
+    if (!w) return;
+    [UIView animateWithDuration:0.2 animations:^{ w.alpha = 0; } completion:^(BOOL f) { w.hidden = YES; }];
+}
+
+static void KHSaveFBPost(NSString *text, NSString *link) {
+    for (NSDictionary *c in [MVKhach book])
+        if ([c[@"postLink"] isKindOfClass:NSString.class] && [c[@"postLink"] isEqualToString:link]) { [MVToast showMessage:@"📒 Bài này đã có trong Sổ khách"]; return; }
+    NSMutableDictionary *c = KHNewCustomer();
+    [c addEntriesFromDictionary:[MVKhach parseNeed:text] ?: @{}];
+    c[@"postLink"] = link;
+    c[@"postText"] = text;
+    if (![c[@"note"] length]) c[@"note"] = text;
+    c[@"src"] = @1;   // Mess (Facebook)
+    NSString *phone = [c[@"phone"] isKindOfClass:NSString.class] ? c[@"phone"] : nil;
+    NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"dd/MM HH:mm";
+    c[@"name"] = phone.length ? phone : [@"Khách FB " stringByAppendingString:[df stringFromDate:NSDate.date]];
+    NSMutableArray *b = [[MVKhach book] mutableCopy] ?: [NSMutableArray array];
+    [b insertObject:c atIndex:0];
+    [MVKhach saveBook:b];
+    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    [MVToast showMessage:[NSString stringWithFormat:@"📒 Đã lưu %@ vào Sổ khách", c[@"name"]]];
+}
+
+@interface KHFBBanner : NSObject
+@end
+@implementation KHFBBanner
++ (void)save:(UIButton *)b {
+    NSString *t = gKHText, *l = gKHLink;
+    gKHText = nil; gKHLink = nil;
+    KHHideBanner();
+    if (t.length && l.length) KHSaveFBPost(t, l);
+}
++ (void)skip:(UIButton *)b { gKHText = nil; gKHLink = nil; KHHideBanner(); }
+@end
+
+static void KHShowBanner(NSString *text) {
+    KHHideBanner();
+    UIWindowScene *scene = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) if ([sc isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)sc; break; }
+    CGRect scr = UIScreen.mainScreen.bounds;
+    CGFloat w = MIN(scr.size.width - 20, 380), h = 104;
+    CGRect fr = CGRectMake((scr.size.width - w) / 2, 54, w, h);
+    UIWindow *win = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:fr];
+    win.frame = fr;
+    win.windowLevel = UIWindowLevelStatusBar + 190;
+    win.backgroundColor = UIColor.clearColor;
+    UIView *card = [[UIView alloc] initWithFrame:win.bounds];
+    card.backgroundColor = [UIColor colorWithRed:0.17 green:0.18 blue:0.23 alpha:0.98];
+    card.layer.cornerRadius = 16; card.layer.borderWidth = 1;
+    card.layer.borderColor = [UIColor colorWithRed:0.22 green:0.54 blue:0.87 alpha:1].CGColor;
+    [win addSubview:card];
+    NSDictionary *n = [MVKhach parseNeed:text];
+    NSMutableArray *got = [NSMutableArray array];
+    if ([n[@"phone"] length]) [got addObject:@"SĐT"];
+    if ([n[@"areas"] count]) [got addObject:@"khu vực"];
+    if ([n[@"pmax"] doubleValue] > 0 || [n[@"pmin"] doubleValue] > 0) [got addObject:@"giá"];
+    UILabel *t1 = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, w - 28, 20)];
+    t1.text = @"📒 Bài khách tìm nhà — lưu vào Sổ khách?";
+    t1.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold]; t1.textColor = UIColor.whiteColor;
+    [card addSubview:t1];
+    UILabel *t2 = [[UILabel alloc] initWithFrame:CGRectMake(14, 31, w - 28, 18)];
+    t2.text = got.count ? [@"Đã có nội dung + link bài · đọc được: " stringByAppendingString:[got componentsJoinedByString:@", "]] : @"Đã có nội dung + link bài Facebook";
+    t2.font = [UIFont systemFontOfSize:12]; t2.textColor = [UIColor colorWithWhite:0.7 alpha:1];
+    [card addSubview:t2];
+    NSArray *defs = @[ @[ @"Lưu khách", @"save:", [UIColor colorWithRed:0.06 green:0.43 blue:0.34 alpha:1] ], @[ @"Bỏ qua", @"skip:", [UIColor colorWithWhite:0.3 alpha:1] ] ];
+    CGFloat bx = 14;
+    for (NSArray *d in defs) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:d[0] forState:UIControlStateNormal];
+        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+        b.backgroundColor = d[2]; b.layer.cornerRadius = 9;
+        b.frame = CGRectMake(bx, 58, (w - 28 - 10) / 2, 34);
+        [b addTarget:KHFBBanner.class action:NSSelectorFromString(d[1]) forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:b];
+        bx += (w - 28 - 10) / 2 + 10;
+    }
+    win.hidden = NO; win.alpha = 0;
+    gKHWin = win;
+    [UIView animateWithDuration:0.22 animations:^{ win.alpha = 1; }];
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    UIWindow *mine = win;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gKHWin == mine) KHHideBanner(); });
+}
+
++ (void)itemCaptured:(MVItem *)item {
+    if (item.type == MVItemTypeImage || !item.text.length) return;
+    CFPropertyListRef pv = CFPreferencesCopyAppValue(CFSTR("khachFBAuto"), (__bridge CFStringRef)kMVPrefsDomain);
+    id on = pv ? CFBridgingRelease(pv) : nil;
+    if ([on isKindOfClass:NSNumber.class] && ![on boolValue]) return;
+    NSString *t = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (KHIsFBPostLink(t)) { gKHLink = t; gKHLinkAt = now; }
+    else if (KHLooksSeeking(t)) { gKHText = t; gKHTextAt = now; }
+    else return;
+    if (gKHText.length && gKHLink.length && now - gKHTextAt < 120 && now - gKHLinkAt < 120) {
+        dispatch_async(dispatch_get_main_queue(), ^{ KHShowBanner(gKHText); });
+    }
+}
+
 + (BOOL)addQuickPhone:(NSString *)phone note:(NSString *)note {
     if (!phone.length || [self customerForPhone:phone]) return NO;
     NSMutableDictionary *c = KHNewCustomer();

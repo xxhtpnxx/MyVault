@@ -17,6 +17,7 @@
 + (BOOL)addQuickPhone:(NSString *)phone note:(NSString *)note;  // lưu nhanh số lạ; NO nếu đã có
 // 📒 Bài khách tìm nhà trên Facebook: chép nội dung + link bài (trong 2 phút) → hỏi lưu vào Sổ khách (SpringBoard)
 + (void)itemCaptured:(MVItem *)item;
++ (void)saveRecentFromHistory;   // 📒 nút Lưu khách (SpringBoard): bài chép trong 5 phút (+ link) → Sổ khách; nhiều bài thì cho chọn
 @end
 
 // Màn hình chính (đẩy vào navigation của bảng CopyHTPN)

@@ -1490,6 +1490,11 @@ static NSString *MVFold(NSString *s) {
         else [MVClipList showFolder:nil from:anchor];
         return;
     }
+    if ([act isEqualToString:@"khach"]) {               // 📒 Lưu khách: SpringBoard lấy bài vừa chép (+ link) trong 5 phút
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        notify_post(kMVNotifyKhachSave);
+        return;
+    }
     if ([act isEqualToString:@"loc"]) {                 // 🎨 Lọc căn: bảng đang mở thì hiện bảng lọc, chưa thì mở Thích rồi hiện
         if ([MVAppHost isShowing]) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVPanelShowFilter" object:nil];
         else { [MVPanelController requestFilterSheet]; if (gOpenTab) gOpenTab(1); }

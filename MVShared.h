@@ -72,6 +72,7 @@ static inline NSString *MVClientHome(void) {
 #define kMVNotifyScriptImportDone "com.htpn.copyhtpn/script-import-done"
 #define kMVNotifyScriptAssign     "com.htpn.copyhtpn/script-assign"      // Settings: gắn script cho nút CC / NC (pref scriptAssign = "cc:<tên>" / "nc:<tên>")
 #define kMVNotifyScriptDelete     "com.htpn.copyhtpn/script-delete"      // Settings: xoá script (tên trong pref scriptDeleteName)
+#define kMVNotifyKhachSave        "com.htpn.copyhtpn/khach-save"         // 📒 nút Lưu khách: SpringBoard lấy bài vừa chép (+ link) lưu vào Sổ khách
 #define kMVNotifyScriptRead       "com.htpn.copyhtpn/script-read"        // Settings: SpringBoard đưa nội dung script (scriptReadName → scriptReadText / scriptReadBak)
 #define kMVNotifyScriptReadDone   "com.htpn.copyhtpn/script-read-done"
 #define kMVNotifyScriptSave       "com.htpn.copyhtpn/script-save"        // Settings: lưu im lặng (scriptSaveName / scriptSaveText), SB giữ bản cũ .bak
@@ -499,7 +500,8 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"5 ảnh", @"photo.on.rectangle", @"rimg"],
              @[@"Thư mục", @"folder", @"fold"],
              @[@"Gần đây", @"clock.arrow.2.circlepath", @"rboth"],
-             @[@"Lọc căn", @"slider.horizontal.3", @"loc"]];         // mở bảng Thích + 🎨 Lọc căn      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
+             @[@"Lọc căn", @"slider.horizontal.3", @"loc"],
+             @[@"Lưu khách", @"person.crop.circle.badge.plus", @"khach"]];   // 📒 lưu bài vừa chép (+ link) vào Sổ khách         // mở bảng Thích + 🎨 Lọc căn      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";
@@ -571,7 +573,8 @@ static inline NSArray<NSArray<NSString *> *> *MVDockAllButtons(void) {
              @[@"Mở thư mục CHUNG CƯ", @"building.2.fill", @"fcc"],
              @[@"Mở thư mục NGUYÊN CĂN", @"house.fill", @"fnc"],
              @[@"Gọi SĐT trong tin chữ mới nhất (2 số trở lên thì chọn)", @"phone.arrow.up.right", @"call"],
-             @[@"Gộp tin chữ mới nhất + TẤT CẢ ảnh chép sau nó", @"square.stack.3d.up.fill", @"mergeall"]];   // > 31 loại: bit thứ 6 của từng ô nằm ở dockorder2 << 22 (MVDecodeDockAll)
+             @[@"Gộp tin chữ mới nhất + TẤT CẢ ảnh chép sau nó", @"square.stack.3d.up.fill", @"mergeall"],
+             @[@"📒 Lưu khách (bài vừa chép + link vào Sổ khách)", @"person.crop.circle.badge.plus", @"khach"]];   // > 31 loại: bit thứ 6 của từng ô nằm ở dockorder2 << 22 (MVDecodeDockAll)
 }
 static inline NSArray<NSString *> *MVDockDefaultOrder(void) { return @[@"pimg", @"ptext", @"again", @"myphone", @"scr", @"undo"]; }
 #define kMVNotifyDockLayout "com.htpn.copyhtpn/docklayout"   // state: cỡ pt (6 bit) | khoảng cách << 6 | (lên xuống + 32) << 12 | 1 << 20

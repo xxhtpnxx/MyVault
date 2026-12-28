@@ -1004,13 +1004,27 @@ static void KHHideBanner(void) {
 }
 
 static void KHSaveFBPost(NSString *text, NSString *link) {
-    for (NSDictionary *c in [MVKhach book])
-        if ([c[@"postLink"] isKindOfClass:NSString.class] && [c[@"postLink"] isEqualToString:link]) { [MVToast showMessage:@"📒 Bài này đã có trong Sổ khách"]; return; }
+    NSDictionary *need = text.length ? [MVKhach parseNeed:text] : @{};
+    NSString *ph0 = [need[@"phone"] isKindOfClass:NSString.class] ? need[@"phone"] : nil;
+    for (NSMutableDictionary *c in [MVKhach book]) {     // đã có (cùng link hoặc cùng SĐT): bổ sung vào khách cũ
+        BOOL sameLink = link.length && [c[@"postLink"] isKindOfClass:NSString.class] && [c[@"postLink"] isEqualToString:link];
+        BOOL samePhone = ph0.length && [c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:ph0];
+        if (!sameLink && !samePhone) continue;
+        BOOL changed = NO;
+        if (link.length && ![c[@"postLink"] length]) { c[@"postLink"] = link; changed = YES; }
+        if (text.length && ![c[@"postText"] isEqual:text]) {
+            c[@"postText"] = text; changed = YES;
+            for (NSString *k in need) if (!c[k] || ([c[k] isKindOfClass:NSArray.class] && ![c[k] count]) || ([c[k] isKindOfClass:NSString.class] && ![c[k] length])) c[k] = need[k];
+        }
+        if (changed) [MVKhach saveBook:[MVKhach book]];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [MVToast showMessage:changed ? [NSString stringWithFormat:@"📒 Đã bổ sung vào khách %@", c[@"name"]] : @"📒 Bài này đã có trong Sổ khách"];
+        return;
+    }
     NSMutableDictionary *c = KHNewCustomer();
-    [c addEntriesFromDictionary:[MVKhach parseNeed:text] ?: @{}];
-    c[@"postLink"] = link;
-    c[@"postText"] = text;
-    if (![c[@"note"] length]) c[@"note"] = text;
+    [c addEntriesFromDictionary:need ?: @{}];
+    if (link.length) c[@"postLink"] = link;
+    if (text.length) { c[@"postText"] = text; if (![c[@"note"] length]) c[@"note"] = text; }
     c[@"src"] = @1;   // Mess (Facebook)
     NSString *phone = [c[@"phone"] isKindOfClass:NSString.class] ? c[@"phone"] : nil;
     NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"dd/MM HH:mm";
@@ -1090,6 +1104,107 @@ static void KHShowBanner(NSString *text) {
     for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
     return nil;
 }
+static NSArray<NSString *> *gKHPick;   // bài để chọn (nút Lưu khách)
+static NSString *gKHPickLink;
+
+static NSString *KHAgo(NSTimeInterval s) { return s < 45 ? @"vừa xong" : [NSString stringWithFormat:@"%.0f phút trước", ceil(s / 60)]; }
+
+@interface KHPickBanner : NSObject
+@end
+@implementation KHPickBanner
++ (void)pick:(UIButton *)b {
+    NSString *t = b.tag >= 0 && b.tag < (NSInteger)gKHPick.count ? gKHPick[b.tag] : nil;
+    NSString *l = gKHPickLink;
+    gKHPick = nil; gKHPickLink = nil;
+    KHHideBanner();
+    if (t) KHSaveFBPost(t, l);
+}
++ (void)cancel:(UIButton *)b { gKHPick = nil; gKHPickLink = nil; KHHideBanner(); }
+@end
+
+static void KHShowPicker(NSArray<NSString *> *texts, NSArray<NSNumber *> *ages, NSString *link) {
+    KHHideBanner();
+    gKHPick = texts; gKHPickLink = link;
+    UIWindowScene *scene = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) if ([sc isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)sc; break; }
+    CGRect scr = UIScreen.mainScreen.bounds;
+    CGFloat w = MIN(scr.size.width - 20, 380), rowH = 66, h = 54 + texts.count * (rowH + 6) + 40;
+    CGRect fr = CGRectMake((scr.size.width - w) / 2, 54, w, h);
+    UIWindow *win = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:fr];
+    win.frame = fr; win.windowLevel = UIWindowLevelStatusBar + 190; win.backgroundColor = UIColor.clearColor;
+    UIView *card = [[UIView alloc] initWithFrame:win.bounds];
+    card.backgroundColor = [UIColor colorWithRed:0.14 green:0.15 blue:0.19 alpha:0.98];
+    card.layer.cornerRadius = 16; card.layer.borderWidth = 1; card.layer.borderColor = [UIColor colorWithRed:0.22 green:0.54 blue:0.87 alpha:1].CGColor;
+    [win addSubview:card];
+    UILabel *t1 = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, w - 28, 20)];
+    t1.text = @"📒 Lưu bài nào vào Sổ khách?";
+    t1.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold]; t1.textColor = UIColor.whiteColor;
+    [card addSubview:t1];
+    UILabel *t2 = [[UILabel alloc] initWithFrame:CGRectMake(14, 31, w - 28, 16)];
+    t2.text = link.length ? @"Mới nhất ở trên · link vừa chép sẽ gắn vào bài bạn chọn" : @"Mới nhất ở trên · chạm để lưu";
+    t2.font = [UIFont systemFontOfSize:11.5]; t2.textColor = [UIColor colorWithWhite:0.65 alpha:1];
+    [card addSubview:t2];
+    CGFloat y = 54;
+    for (NSUInteger k = 0; k < texts.count; k++) {
+        NSString *tx = texts[k];
+        NSDictionary *n = [MVKhach parseNeed:tx];
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        b.tag = (NSInteger)k;
+        b.frame = CGRectMake(10, y, w - 20, rowH);
+        b.backgroundColor = [UIColor colorWithRed:0.17 green:0.18 blue:0.21 alpha:1];
+        b.layer.cornerRadius = 10; b.layer.borderWidth = 1; b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+        [b addTarget:KHPickBanner.class action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
+        UILabel *hd = [[UILabel alloc] initWithFrame:CGRectMake(10, 5, w - 40, 14)];
+        NSString *ph = [n[@"phone"] isKindOfClass:NSString.class] && [n[@"phone"] length] ? [@"📞 " stringByAppendingString:n[@"phone"]] : @"chưa có SĐT";
+        hd.text = [NSString stringWithFormat:@"%@%@  ·  %@", k == 0 ? @"🆕 " : @"", KHAgo(ages[k].doubleValue), ph];
+        hd.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]; hd.textColor = [UIColor colorWithWhite:0.65 alpha:1];
+        hd.userInteractionEnabled = NO;
+        [b addSubview:hd];
+        UILabel *tl = [[UILabel alloc] initWithFrame:CGRectMake(10, 20, w - 40, 40)];
+        tl.text = [tx stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+        tl.numberOfLines = 2; tl.font = [UIFont systemFontOfSize:12.5]; tl.textColor = UIColor.whiteColor;
+        tl.userInteractionEnabled = NO;
+        [b addSubview:tl];
+        [card addSubview:b];
+        y += rowH + 6;
+    }
+    UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
+    [x setTitle:@"Huỷ" forState:UIControlStateNormal];
+    [x setTitleColor:[UIColor colorWithWhite:0.7 alpha:1] forState:UIControlStateNormal];
+    x.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    x.frame = CGRectMake(10, y, w - 20, 32);
+    [x addTarget:KHPickBanner.class action:@selector(cancel:) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:x];
+    win.hidden = NO; win.alpha = 0;
+    gKHWin = win;
+    [UIView animateWithDuration:0.2 animations:^{ win.alpha = 1; }];
+    UIWindow *mine = win;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gKHWin == mine) KHHideBanner(); });
+}
+
++ (void)saveRecentFromHistory {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSDate *now = NSDate.date;
+        NSMutableArray<NSString *> *texts = [NSMutableArray array];
+        NSMutableArray<NSNumber *> *ages = [NSMutableArray array];
+        NSString *link = nil;
+        NSArray *items = [[MVStore shared].items sortedArrayUsingComparator:^NSComparisonResult(MVItem *a, MVItem *b) { return [b.date compare:a.date]; }];
+        for (MVItem *it in items) {
+            NSTimeInterval age = [now timeIntervalSinceDate:it.date];
+            if (age > 300) break;
+            if (age < -5 || it.type == MVItemTypeImage || !it.text.length) continue;
+            NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (KHIsFBPostLink(t)) { if (!link) link = t; continue; }
+            if (t.length < 20 || [texts containsObject:t]) continue;
+            if (texts.count < 3) { [texts addObject:t]; [ages addObject:@(MAX(age, 0))]; }
+        }
+        if (!texts.count && !link) { [MVToast showMessage:@"📒 Chưa thấy nội dung hay link nào chép trong 5 phút qua"]; return; }
+        if (texts.count <= 1) { KHSaveFBPost(texts.firstObject, link); return; }
+        [[UIImpactFeedbackGenerator new] impactOccurred];
+        KHShowPicker(texts, ages, link);
+    });
+}
+
 + (void)itemCaptured:(MVItem *)item {
     if (item.type == MVItemTypeImage || !item.text.length) return;
     CFPropertyListRef pv = CFPreferencesCopyAppValue(CFSTR("khachFBAuto"), (__bridge CFStringRef)kMVPrefsDomain);

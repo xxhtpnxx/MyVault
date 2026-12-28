@@ -1483,6 +1483,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
 @end
 
 @implementation MVKhachDetailController {
+    BOOL _noteOpen;   // 📝 xem hết nội dung
     NSArray<NSDictionary *> *_matches;
     NSMutableOrderedSet<NSString *> *_picked;
     UIButton *_sendBar;
@@ -1714,11 +1715,37 @@ static NSMutableDictionary *KHNewCustomer(void) {
     NSArray *pv = KHPillViews(pills, 12);
     if (card) for (UIView *v in pv) [card addSubview:v];
     y += KHFlow(pv, pad, y, iw, 6) + 8;
-    if ([self.c[@"note"] length]) {
-        NSString *n = [@"📝 " stringByAppendingString:self.c[@"note"]];
-        CGFloat h = KHTextH(n, [UIFont systemFontOfSize:14], iw);
-        if (card) KHLabel(card, n, [UIFont systemFontOfSize:14], UIColor.labelColor, CGRectMake(pad, y, iw, h));
-        y += h + 8;
+    NSString *full = [self.c[@"postText"] isKindOfClass:NSString.class] && [self.c[@"postText"] length] ? self.c[@"postText"] : self.c[@"note"];
+    if ([full length]) {   // 📝 nội dung: 4 dòng, chạm để xem hết / thu gọn
+        NSString *n = [@"📝 " stringByAppendingString:full];
+        UIFont *nf = [UIFont systemFontOfSize:14];
+        CGFloat fullH = KHTextH(n, nf, iw), lineH = ceil(nf.lineHeight), shortH = MIN(fullH, lineH * 4 + 2);
+        BOOL longText = fullH > shortH + 1;
+        CGFloat h = (_noteOpen || !longText) ? fullH : shortH;
+        if (card) {
+            UILabel *l = KHLabel(card, n, nf, UIColor.labelColor, CGRectMake(pad, y, iw, h));
+            l.numberOfLines = (_noteOpen || !longText) ? 0 : 4;
+            l.lineBreakMode = NSLineBreakByTruncatingTail;
+            if (longText) {
+                l.userInteractionEnabled = YES;
+                [l addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_toggleNote)]];
+                [l addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_copyNote:)]];
+            }
+        }
+        y += h + 2;
+        if (longText) {
+            if (card) {
+                UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
+                [more setTitle:_noteOpen ? @"Thu gọn ▴" : @"Xem hết nội dung ▾" forState:UIControlStateNormal];
+                more.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+                more.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+                more.frame = CGRectMake(pad, y, iw, 22);
+                [more addTarget:self action:@selector(_toggleNote) forControlEvents:UIControlEventTouchUpInside];
+                [card addSubview:more];
+            }
+            y += 24;
+        }
+        y += 6;
     }
     // nút Gọi / Zalo / Mess / Hẹn
     CGFloat bw = (iw - 18) / 4;
@@ -1833,6 +1860,16 @@ static NSMutableDictionary *KHNewCustomer(void) {
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:2] withRowAnimation:UITableViewRowAnimationNone];
 }
 
+- (void)_toggleNote {
+    _noteOpen = !_noteOpen;
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationFade];
+}
+- (void)_copyNote:(UILongPressGestureRecognizer *)g {     // nhấn giữ nội dung: chép
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSString *t = [self.c[@"postText"] length] ? self.c[@"postText"] : self.c[@"note"];
+    if ([t length]) { KHCopy(t); KHToast(@"Đã chép nội dung"); }
+}
 - (void)_copyPost:(UILongPressGestureRecognizer *)g {     // nhấn giữ: chép link bài
     if (g.state != UIGestureRecognizerStateBegan) return;
     KHCopy(self.c[@"postLink"]); KHToast(@"Đã chép link bài FB");

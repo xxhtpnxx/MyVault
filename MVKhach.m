@@ -334,13 +334,50 @@ static NSString *KHFBWrap(NSString *link) {
     return [@"fb://facewebmodal/f?href=" stringByAppendingString:enc];
 }
 
+// Link thật của bài sau khi share link chuyển hướng. Bị đẩy về trang đăng nhập thì lấy tham số next=,
+// không thì tìm og:url / canonical trong trang. Trả nil nếu vẫn là link share.
+static NSString *KHRealPostURL(NSString *finalURL, NSData *d) {
+    NSString *cand = finalURL;
+    if (cand.length) {
+        NSURLComponents *cp = [NSURLComponents componentsWithString:cand];
+        for (NSURLQueryItem *q in cp.queryItems)
+            if ([q.name isEqualToString:@"next"] && q.value.length) { cand = q.value; break; }
+    }
+    NSString *lc = cand.lowercaseString;
+    BOOL bad = !lc.length || [lc containsString:@"/share/"] || [lc containsString:@"login"] || [lc containsString:@"checkpoint"];
+    if (!bad) return cand;
+    NSString *h = d.length ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+    for (NSString *pat in @[ @"property=\"og:url\" content=\"([^\"]+)\"", @"rel=\"canonical\" href=\"([^\"]+)\"" ]) {
+        if (!h) break;
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pat options:0 error:nil];
+        NSTextCheckingResult *m = [re firstMatchInString:h options:0 range:NSMakeRange(0, h.length)];
+        if (m) {
+            NSString *v = [[h substringWithRange:[m rangeAtIndex:1]] stringByReplacingOccurrencesOfString:@"&amp;" withString:@"&"];
+            if (![v.lowercaseString containsString:@"/share/"] && ![v.lowercaseString containsString:@"login"]) return v;
+        }
+    }
+    return nil;
+}
+
 // 🔗 Bài FB của khách: mở trong app Facebook chính
 static void KHOpenPost(NSString *link) {
     link = [link stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!link.length) return;
     if ([link.lowercaseString hasPrefix:@"fb://"]) { MVKhachOpenInMainFB(link); return; }
     if (![link.lowercaseString hasPrefix:@"http"]) link = [@"https://" stringByAppendingString:link];
-    MVKhachOpenInMainFB(KHFBWrap(link));
+    NSString *low = link.lowercaseString;
+    BOOL shortLink = [low containsString:@"/share/"] || [low containsString:@"fb.me/"] || [low containsString:@"fb.watch/"];
+    if (!shortLink) { MVKhachOpenInMainFB(KHFBWrap(link)); return; }
+    // Link dạng share: FB không mở thẳng được -> hỏi Facebook link thật của bài rồi mới mở
+    NSURL *u = [NSURL URLWithString:link];
+    if (!u) return;
+    NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:7];
+    [rq setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    [rq setValue:@"vi-VN,vi;q=0.9" forHTTPHeaderField:@"Accept-Language"];
+    [[NSURLSession.sharedSession dataTaskWithRequest:rq completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        NSString *real = KHRealPostURL(r.URL.absoluteString, d) ?: link;
+        dispatch_async(dispatch_get_main_queue(), ^{ MVKhachOpenInMainFB(KHFBWrap(real)); });
+    }] resume];
 }
 
 // Mess: mở theo link FB đã lưu, ÉP vào Facebook CHÍNH (không để FB clone giành).

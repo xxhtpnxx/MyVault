@@ -736,6 +736,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
+    if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }

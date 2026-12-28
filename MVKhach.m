@@ -308,25 +308,48 @@ static NSString *KHMessengerUserFromFB(NSString *link) {
 void MVKhachOpenInMainFB(NSString *u) {
     if (!u.length) return;
     BOOL sb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+    if (!sb && [MVStore shared].isClient) { [[MVStore shared] sendCommand:@{ @"op": @"openMainFB", @"url": u }]; return; }
     if (!sb) {
         CFPreferencesSetAppValue(CFSTR("khachOpenFBURL"), (__bridge CFStringRef)u, (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyKhachOpenFB);
         return;
     }
+    NSURL *url = [NSURL URLWithString:u];
+    if (!url) { [MVToast showMessage:@"❌ Link bài không hợp lệ"]; return; }
+    // FB chính đã cài chưa?
+    Class P = NSClassFromString(@"LSApplicationProxy");
+    id px = P ? ((id (*)(id, SEL, id))objc_msgSend)(P, NSSelectorFromString(@"applicationProxyForIdentifier:"), KH_MAIN_FB) : nil;
+    SEL inst = NSSelectorFromString(@"isInstalled");
+    if (px && [px respondsToSelector:inst] && !((BOOL (*)(id, SEL))objc_msgSend)(px, inst)) {
+        [MVToast showMessage:@"❌ Không thấy app Facebook chính (com.facebook.Facebook)"]; return;
+    }
     Class S = NSClassFromString(@"FBSSystemService");
     id svc = S ? ((id (*)(id, SEL))objc_msgSend)(S, NSSelectorFromString(@"sharedService")) : nil;
-    SEL op = NSSelectorFromString(@"openApplication:options:withResult:");
-    NSURL *url = [NSURL URLWithString:u];
-    if (svc && url && [svc respondsToSelector:op]) {
-        NSDictionary *o = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES };
-        void (^done)(NSError *) = ^(NSError *e) {
-            if (e) dispatch_async(dispatch_get_main_queue(), ^{ KHOpenURL(u); });
-        };
-        ((void (*)(id, SEL, id, id, id))objc_msgSend)(svc, op, KH_MAIN_FB, o, done);
+    NSDictionary *o = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES, @"__PromptUnlockDevice": @YES };
+    void (^done)(NSError *) = ^(NSError *e) {
+        if (!e) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // không mở được kèm link: chép link + mở FB chính để bạn dán
+            MVOwnSetString([[[u componentsSeparatedByString:@"href="].lastObject stringByRemovingPercentEncoding] ?: u);
+            id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
+            ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, NSSelectorFromString(@"openApplicationWithBundleID:"), KH_MAIN_FB);
+            [MVToast showMessage:[NSString stringWithFormat:@"⚠️ FB chưa nhận link (%ld) — đã chép link, dán vào FB nhé", (long)e.code]];
+        });
+    };
+    SEL op4 = NSSelectorFromString(@"openApplication:options:clientPort:withResult:");
+    SEL op3 = NSSelectorFromString(@"openApplication:options:withResult:");
+    SEL mk = NSSelectorFromString(@"createClientPort");
+    if (svc && [svc respondsToSelector:op4] && [svc respondsToSelector:mk]) {
+        unsigned int port = ((unsigned int (*)(id, SEL))objc_msgSend)(svc, mk);
+        ((void (*)(id, SEL, id, id, unsigned int, id))objc_msgSend)(svc, op4, KH_MAIN_FB, o, port, done);
         return;
     }
-    KHOpenURL(u);
+    if (svc && [svc respondsToSelector:op3]) {
+        ((void (*)(id, SEL, id, id, id))objc_msgSend)(svc, op3, KH_MAIN_FB, o, done);
+        return;
+    }
+    done([NSError errorWithDomain:@"KH" code:-1 userInfo:nil]);
 }
 
 static NSString *KHFBWrap(NSString *link) {
@@ -369,6 +392,7 @@ static void KHOpenPost(NSString *link) {
     BOOL shortLink = [low containsString:@"/share/"] || [low containsString:@"fb.me/"] || [low containsString:@"fb.watch/"];
     if (!shortLink) { MVKhachOpenInMainFB(KHFBWrap(link)); return; }
     // Link dạng share: FB không mở thẳng được -> hỏi Facebook link thật của bài rồi mới mở
+    [MVToast showMessage:@"🔗 Đang mở bài…"];
     NSURL *u = [NSURL URLWithString:link];
     if (!u) return;
     NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:7];

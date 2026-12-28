@@ -1737,6 +1737,22 @@ static NSMutableDictionary *KHNewCustomer(void) {
         }
     }
     y += 50;
+    if ([self.c[@"postLink"] isKindOfClass:NSString.class] && [self.c[@"postLink"] length]) {   // 🔗 bài FB khách đăng tìm nhà
+        if (card) {
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+            [b setTitle:@"🔗 Mở bài Facebook của khách" forState:UIControlStateNormal];
+            [b setTitleColor:UIColor.systemOrangeColor forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+            b.backgroundColor = [UIColor.systemOrangeColor colorWithAlphaComponent:0.15];
+            b.layer.cornerRadius = 11; b.layer.borderWidth = 1; b.layer.borderColor = [UIColor.systemOrangeColor colorWithAlphaComponent:0.6].CGColor;
+            b.tag = 10;
+            b.frame = CGRectMake(pad, y, iw, 40);
+            [b addTarget:self action:@selector(_btn:) forControlEvents:UIControlEventTouchUpInside];
+            [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_copyPost:)]];
+            [card addSubview:b];
+        }
+        y += 48;
+    }
     if (card) {
         UISegmentedControl *sg = [[UISegmentedControl alloc] initWithItems:@[ @"Đang tìm", @"Tạm dừng", @"Đã chốt" ]];
         sg.selectedSegmentIndex = [self.c[@"status"] integerValue];
@@ -1817,7 +1833,14 @@ static NSMutableDictionary *KHNewCustomer(void) {
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:2] withRowAnimation:UITableViewRowAnimationNone];
 }
 
-- (void)_btn:(UIButton *)b { if (b.tag == 3) [self _addViewing:nil]; else [self _contact:b.tag]; }
+- (void)_copyPost:(UILongPressGestureRecognizer *)g {     // nhấn giữ: chép link bài
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    KHCopy(self.c[@"postLink"]); KHToast(@"Đã chép link bài FB");
+}
+- (void)_btn:(UIButton *)b {
+    if (b.tag == 10) { [[UIImpactFeedbackGenerator new] impactOccurred]; KHOpenPost(self.c[@"postLink"]); return; }
+    if (b.tag == 3) [self _addViewing:nil]; else [self _contact:b.tag];
+}
 - (void)_status:(UISegmentedControl *)sg { self.c[@"status"] = @(sg.selectedSegmentIndex); [self _persist]; }
 
 - (void)_addViewing:(NSDictionary *)L {

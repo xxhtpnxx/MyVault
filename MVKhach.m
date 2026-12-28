@@ -1,5 +1,6 @@
 #import "MVKhach.h"
 #import <objc/message.h>
+#import <notify.h>
 #import "MVStore.h"
 #import "MVShared.h"
 #import "MVKho.h"
@@ -301,15 +302,45 @@ static NSString *KHMessengerUserFromFB(NSString *link) {
     return path;
 }
 
+// Mở URL ĐÚNG app Facebook chính (com.facebook.Facebook), không để FB clone (fb2) giành scheme fb://.
+// SpringBoard: FBSSystemService mở theo bundle id kèm URL. Trong app: nhờ SpringBoard mở qua notify.
+#define KH_MAIN_FB @"com.facebook.Facebook"
+void MVKhachOpenInMainFB(NSString *u) {
+    if (!u.length) return;
+    BOOL sb = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+    if (!sb) {
+        CFPreferencesSetAppValue(CFSTR("khachOpenFBURL"), (__bridge CFStringRef)u, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyKhachOpenFB);
+        return;
+    }
+    Class S = NSClassFromString(@"FBSSystemService");
+    id svc = S ? ((id (*)(id, SEL))objc_msgSend)(S, NSSelectorFromString(@"sharedService")) : nil;
+    SEL op = NSSelectorFromString(@"openApplication:options:withResult:");
+    NSURL *url = [NSURL URLWithString:u];
+    if (svc && url && [svc respondsToSelector:op]) {
+        NSDictionary *o = @{ @"__PayloadURL": url, @"__UnlockDevice": @YES };
+        void (^done)(NSError *) = ^(NSError *e) {
+            if (e) dispatch_async(dispatch_get_main_queue(), ^{ KHOpenURL(u); });
+        };
+        ((void (*)(id, SEL, id, id, id))objc_msgSend)(svc, op, KH_MAIN_FB, o, done);
+        return;
+    }
+    KHOpenURL(u);
+}
+
+static NSString *KHFBWrap(NSString *link) {
+    NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet] ?: link;
+    return [@"fb://facewebmodal/f?href=" stringByAppendingString:enc];
+}
+
 // 🔗 Bài FB của khách: mở trong app Facebook chính
 static void KHOpenPost(NSString *link) {
     link = [link stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!link.length) return;
+    if ([link.lowercaseString hasPrefix:@"fb://"]) { MVKhachOpenInMainFB(link); return; }
     if (![link.lowercaseString hasPrefix:@"http"]) link = [@"https://" stringByAppendingString:link];
-    NSString *enc = [link stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet] ?: link;
-    NSString *fallback = link;
-    [UIApplication.sharedApplication openURL:[NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]] options:@{}
-                           completionHandler:^(BOOL ok) { if (!ok) KHOpenURL(fallback); }];
+    MVKhachOpenInMainFB(KHFBWrap(link));
 }
 
 // Mess: mở theo link FB đã lưu, ÉP vào Facebook CHÍNH (không để FB clone giành).
@@ -321,7 +352,8 @@ static void KHOpenMess(NSDictionary *c) {
 
     NSString *low = link.lowercaseString;
     // Đã là scheme tùy biến (fb://, fb-messenger://) thì mở thẳng — vốn đã vào app chính
-    if ([low hasPrefix:@"fb://"] || [low hasPrefix:@"fb-messenger://"]) { KHOpenURL(link); return; }
+    if ([low hasPrefix:@"fb://"]) { MVKhachOpenInMainFB(link); return; }
+    if ([low hasPrefix:@"fb-messenger://"]) { KHOpenURL(link); return; }
 
     if (![low hasPrefix:@"http"]) { link = [@"https://" stringByAppendingString:link]; low = link.lowercaseString; }
 
@@ -339,15 +371,7 @@ static void KHOpenMess(NSDictionary *c) {
         if (user.length) target = [@"https://www.facebook.com/" stringByAppendingString:user];
         NSCharacterSet *safe = [NSCharacterSet alphanumericCharacterSet];
         NSString *enc = [target stringByAddingPercentEncodingWithAllowedCharacters:safe] ?: target;
-        NSURL *u = [NSURL URLWithString:[@"fb://facewebmodal/f?href=" stringByAppendingString:enc]];
-        [UIApplication.sharedApplication openURL:u options:@{} completionHandler:^(BOOL ok) {
-            if (ok) return;
-            // fb:// không ăn -> ép mở app FB CHÍNH theo bundle id
-            id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
-            SEL openApp = NSSelectorFromString(@"openApplicationWithBundleID:");
-            if ([ws respondsToSelector:openApp] && ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, openApp, @"com.facebook.Facebook")) return;
-            KHOpenURL(link);
-        }];
+        MVKhachOpenInMainFB([@"fb://facewebmodal/f?href=" stringByAppendingString:enc]);
         return;
     }
     KHOpenURL(link);

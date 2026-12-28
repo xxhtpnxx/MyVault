@@ -1075,6 +1075,10 @@ static void MVSpringBoardNotified(CFNotificationCenterRef c, void *o, CFStringRe
             MVSetPref(@"scriptAssign", @"");
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             notify_post(kMVNotifyScriptImportDone);
+        } else if ([n isEqualToString:@kMVNotifyKhachOpenFB]) {           // mở link bằng Facebook chính
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            NSString *u = MVPref(@"khachOpenFBURL", @"");
+            if (u.length) { MVSetPref(@"khachOpenFBURL", @""); MVKhachOpenInMainFB(u); }
         } else if ([n isEqualToString:@kMVNotifyKhachSave]) {             // 📒 nút Lưu khách
             [MVKhach saveRecentFromHistory];
         } else if ([n isEqualToString:@kMVNotifyScriptRead]) {            // Cài đặt cần đọc script (hộp riêng không vào được thư mục SB)
@@ -2550,6 +2554,7 @@ static void MVAppSetup(void) {
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptDelete), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptRead), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyKhachSave), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyKhachOpenFB), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptSave), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyScriptAssign), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         CFNotificationCenterAddObserver(dc, NULL, MVSpringBoardNotified, CFSTR(kMVNotifyDebugExport), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

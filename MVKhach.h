@@ -23,3 +23,8 @@
 // Màn hình chính (đẩy vào navigation của bảng CopyHTPN)
 @interface MVKhachController : UITableViewController
 @end
+
+#ifdef __cplusplus
+extern "C"
+#endif
+void MVKhachOpenInMainFB(NSString *url);   // mở URL trong Facebook CHÍNH (không vào FB clone)

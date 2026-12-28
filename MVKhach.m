@@ -1098,12 +1098,6 @@ static void KHShowBanner(NSString *text) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gKHWin == mine) KHHideBanner(); });
 }
 
-@implementation MVKhach (Quick)
-+ (NSDictionary *)customerForPhone:(NSString *)phone {
-    if (!phone.length) return nil;
-    for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
-    return nil;
-}
 static NSArray<NSString *> *gKHPick;   // bài để chọn (nút Lưu khách)
 static NSString *gKHPickLink;
 
@@ -1182,6 +1176,12 @@ static void KHShowPicker(NSArray<NSString *> *texts, NSArray<NSNumber *> *ages, 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gKHWin == mine) KHHideBanner(); });
 }
 
+@implementation MVKhach (Quick)
++ (NSDictionary *)customerForPhone:(NSString *)phone {
+    if (!phone.length) return nil;
+    for (NSDictionary *c in [self book]) if ([c[@"phone"] isKindOfClass:NSString.class] && [c[@"phone"] isEqualToString:phone]) return c;
+    return nil;
+}
 + (void)saveRecentFromHistory {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSDate *now = NSDate.date;

@@ -303,7 +303,7 @@ static NSString *CLNorm(NSString *s) {
     bar.showText = MVListingBarText();
     BOOL isText = it.type != MVItemTypeImage && it.text.length;
     NSArray *defs = @[ @[ @"photo", [NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)n], @66, @"_actAll:", @(n > 0) ],
-                       @[ @"dollarsign.circle", @"Giá", @64, @"_actPrice:", @(isText && [MVPriceChange mainPriceOfText:it.text] != nil) ],
+                       @[ @"dollarsign.circle", @"Giá", @64, @"_actPrice:", @(isText && [MVPriceChange mainPriceOfText:it.text] > 0) ],
                        @[ @"eye", @"Xem", @65, @"_actView:", @(isText) ],
                        @[ @"pencil", @"Sửa", @61, @"_actEdit:", @(it.type != MVItemTypeImage) ],
                        @[ @"arrow.down.to.line", @"Lưu", @62, @"_actSave:", @(n > 0) ],

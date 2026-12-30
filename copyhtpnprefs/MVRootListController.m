@@ -1,4 +1,5 @@
 #import "../MVAIChips.h"
+#import "../MVAIVoice.h"
 #import "../MVColorSheet.h"
 #import "MVRootListController.h"
 #import <Preferences/PSSpecifier.h>
@@ -453,6 +454,17 @@ static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *er
 }
 
 // "Khu vực NC · Chung cư CC · Nổi bật…": đọc 2 script của nút CC / NC qua SpringBoard rồi mở màn sửa
+// ✍️ Giọng viết của bạn: bài mẫu cho AI học cách viết
+- (void)editAIVoice:(PSSpecifier *)spec {
+    MVAIVoiceEditor *e = [MVAIVoiceEditor editorWithSamples:MVAIVoiceClean(MVPrefValue(@"aiVoiceSamples")) save:^(NSArray<NSString *> *samples) {
+        CFPreferencesSetAppValue(CFSTR("aiVoiceSamples"), (__bridge CFArrayRef)samples, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesSetAppValue(CFSTR("aiVoiceSamplesT"), (__bridge CFNumberRef)@(NSDate.date.timeIntervalSince1970), (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyPrefs);
+    }];
+    [self.navigationController pushViewController:e animated:YES];
+}
+
 // Nút lệnh nhanh của bảng 💬 Chat AI (cũng sửa được ngay trên bảng chat)
 - (void)editAIChips:(PSSpecifier *)spec {
     MVAIChipsEditor *e = [MVAIChipsEditor editorWithChips:MVAIChipsClean(MVPrefValue(@"kbAIChips")) save:^(NSArray<NSDictionary *> *chips) {

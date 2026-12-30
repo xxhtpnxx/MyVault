@@ -1,6 +1,7 @@
 #import "MVAIChat.h"
 #import "MVToast.h"
 #import "MVAIChips.h"
+#import "MVAIVoice.h"
 #import "MVStore.h"
 
 extern void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err));
@@ -28,6 +29,26 @@ static void MVChatSaveChips(NSArray<NSDictionary *> *chips) {
 
 static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
 
+// Bài mẫu giọng viết: bản mới hơn giữa cài đặt (SpringBoard) và bản vừa sửa trong app này
+NSArray<NSString *> *MVAIVoiceSamplesNow(void) {
+    NSDictionary *st = MVKBAISettings();
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    double snapT = [st[@"aiVoiceSamplesT"] doubleValue], locT = [ud doubleForKey:@"MVAIVoiceLocalT"];
+    if ([ud objectForKey:@"MVAIVoiceLocal"] && locT > snapT) return MVAIVoiceClean([ud objectForKey:@"MVAIVoiceLocal"]);
+    return MVAIVoiceClean(st[@"aiVoiceSamples"]);
+}
+static void MVChatSaveVoice(NSArray<NSString *> *samples) {
+    double now = NSDate.date.timeIntervalSince1970;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setObject:samples forKey:@"MVAIVoiceLocal"];
+    [ud setDouble:now forKey:@"MVAIVoiceLocalT"];
+    if ([MVStore shared].isClient) [[MVStore shared] sendCommand:@{ @"op": @"setVoiceSamples", @"samples": samples, @"t": @(now) }];
+}
+
+@interface UIViewController (MVAIVoiceClose)
+- (void)mv_close;
+@end
+
 @interface MVAIChat () <UITextFieldDelegate>
 @end
 
@@ -43,6 +64,7 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     UIButton *_send;
     BOOL _busy;
     NSLayoutConstraint *_bottom;
+    NSString *_autoCmd;
 }
 
 + (UIViewController *)_top {
@@ -57,8 +79,21 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     return vc;
 }
 
++ (void)presentVoiceEditor {
+    MVAIVoiceEditor *e = [MVAIVoiceEditor editorWithSamples:MVAIVoiceSamplesNow() save:^(NSArray<NSString *> *samples) { MVChatSaveVoice(samples); }];
+    e.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:e action:@selector(mv_close)];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:e];
+    UIViewController *top = [self _top];
+    if (top) [top presentViewController:nav animated:YES completion:nil];
+}
+
 + (void)presentWithSource:(NSString *)source use:(void (^)(NSString *))use {
+    [self presentWithSource:source autoCmd:nil use:use];
+}
+
++ (void)presentWithSource:(NSString *)source autoCmd:(NSString *)autoCmd use:(void (^)(NSString *))use {
     MVAIChat *c = [MVAIChat new];
+    c->_autoCmd = autoCmd;
     c->_src = source ?: @"";
     c->_use = [use copy];
     c->_turns = [NSMutableArray array];
@@ -213,6 +248,7 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (_autoCmd.length) { NSString *c = _autoCmd; _autoCmd = nil; [self _run:c]; return; }
     if (!_turns.count && !_busy) {
         [_field becomeFirstResponder];
         UITextPosition *end = _field.endOfDocument;
@@ -376,8 +412,9 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     UIButton *cp = [self _btn:@"📋 Copy" color:UIColor.systemGrayColor action:@selector(_copy:)];
     UIButton *ag = [self _btn:@"🔁 Viết lại" color:UIColor.systemIndigoColor action:@selector(_again:)];
     UIButton *us = [self _btn:@"✅ Dán vào ô" color:UIColor.systemGreenColor action:@selector(_useTap:)];
-    cp.tag = us.tag = ag.tag = idx;
-    for (UIButton *b in @[ cp, ag, us ]) [row addArrangedSubview:b];
+    UIButton *st = [self _btn:@"⭐ Mẫu" color:UIColor.systemOrangeColor action:@selector(_star:)];
+    cp.tag = us.tag = ag.tag = st.tag = idx;
+    for (UIButton *b in @[ cp, ag, st, us ]) [row addArrangedSubview:b];
     [v addArrangedSubview:row];
     [_stack addArrangedSubview:[self _wrap:v color:UIColor.secondarySystemBackgroundColor inset:0]];
     [self _scrollEnd];
@@ -388,6 +425,18 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     UIPasteboard.generalPasteboard.string = _turns[b.tag][@"out"];
     [MVToast showMessage:@"📋 Đã chép bản này"];
 }
+// ⭐ lưu bản này làm bài mẫu giọng viết (giữ 5 bài mới nhất)
+- (void)_star:(UIButton *)b {
+    if (b.tag < 0 || b.tag >= (NSInteger)_turns.count) return;
+    NSMutableArray *s = [MVAIVoiceSamplesNow() mutableCopy];
+    NSString *t = _turns[b.tag][@"out"];
+    if ([s containsObject:t]) { [MVToast showMessage:@"Bản này đã là bài mẫu"]; return; }
+    [s addObject:t];
+    while (s.count > kMVAIVoiceMax) [s removeObjectAtIndex:0];
+    MVChatSaveVoice(s);
+    [b setTitle:@"⭐ Đã lưu" forState:UIControlStateNormal];
+    [MVToast showMessage:[NSString stringWithFormat:@"⭐ Đã lưu làm bài mẫu (%lu/%d) — AI sẽ viết theo giọng này", (unsigned long)s.count, kMVAIVoiceMax]];
+}
 - (void)_again:(UIButton *)b { [self _run:@"Viết lại bản khác, cùng yêu cầu trên"]; }
 - (void)_useTap:(UIButton *)b {
     if (b.tag < 0 || b.tag >= (NSInteger)_turns.count) return;
@@ -395,4 +444,8 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     void (^use)(NSString *) = _use;
     [self dismissViewControllerAnimated:YES completion:^{ if (use) use(t); }];
 }
+@end
+
+@implementation UIViewController (MVAIVoiceClose)
+- (void)mv_close { [self dismissViewControllerAnimated:YES completion:nil]; }
 @end

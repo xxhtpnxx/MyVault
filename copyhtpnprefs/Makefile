@@ -5,7 +5,7 @@ include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = CopyHTPNPrefs
 
-CopyHTPNPrefs_FILES = MVRootListController.m ../MVAIChips.m ../MVAITemplates.m ../MVColorSheet.m ../MVScriptAIEdit.m ../MVScriptArea.m ../MVScriptText.m
+CopyHTPNPrefs_FILES = MVRootListController.m ../MVAIChips.m ../MVAIVoice.m ../MVAITemplates.m ../MVColorSheet.m ../MVScriptAIEdit.m ../MVScriptArea.m ../MVScriptText.m
 CopyHTPNPrefs_FRAMEWORKS = UIKit UniformTypeIdentifiers JavaScriptCore
 CopyHTPNPrefs_PRIVATE_FRAMEWORKS = Preferences
 CopyHTPNPrefs_INSTALL_PATH = /Library/PreferenceBundles

@@ -736,6 +736,15 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
+    if ([op isEqualToString:@"setVoiceSamples"]) {   // bài mẫu giọng viết sửa trong app -> lưu vào cài đặt
+        if ([c[@"samples"] isKindOfClass:NSArray.class]) {
+            CFPreferencesSetAppValue(CFSTR("aiVoiceSamples"), (__bridge CFArrayRef)c[@"samples"], (__bridge CFStringRef)kMVPrefsDomain);
+            CFPreferencesSetAppValue(CFSTR("aiVoiceSamplesT"), (__bridge CFNumberRef)(c[@"t"] ?: @(NSDate.date.timeIntervalSince1970)), (__bridge CFStringRef)kMVPrefsDomain);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyPrefs);
+        }
+        return;
+    }
     if ([op isEqualToString:@"setAIChips"]) {     // nút lệnh AI sửa trong app -> lưu vào cài đặt
         if ([c[@"chips"] isKindOfClass:NSArray.class]) {
             CFPreferencesSetAppValue(CFSTR("kbAIChips"), (__bridge CFArrayRef)c[@"chips"], (__bridge CFStringRef)kMVPrefsDomain);

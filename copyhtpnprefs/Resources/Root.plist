@@ -4293,6 +4293,58 @@
 			<string>facebook</string>
 		</dict>
 		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Lưu tối đa 5 bài bạn tự viết và ưng nhất, AI sẽ viết theo đúng giọng đó (bố cục, emoji, câu chữ, hashtag). AI chỉ học cách viết, không lấy thông tin nhà trong bài mẫu. Trong bảng 💬 Chat AI có nút ⭐ để lưu bản AI vừa ưng.</string>
+			<key>label</key>
+			<string>✍️ Giọng viết của bạn</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>editAIVoice:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>✍️ Bài mẫu giọng viết (thêm · sửa · xoá)…</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>aiVoiceKB</string>
+			<key>label</key>
+			<string>Dùng giọng của bạn cho nút AI · Chat · Nói ra tin</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>aiVoiceFB</string>
+			<key>label</key>
+			<string>Dùng giọng của bạn cho FBMagic</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>

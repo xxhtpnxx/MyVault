@@ -4,6 +4,7 @@
 #import "MVShared.h"
 #import "MVKeyBar.h"
 #import "MVAIChat.h"
+#import "MVAIDictate.h"
 #import "MVDockBar.h"
 #import "MVClipList.h"
 #import "MVScriptRunner.h"
@@ -317,6 +318,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 @interface MVKeyBar (Private)
 + (void)_layout;
 + (void)_aiChat;
++ (void)_aiDictate;
 @end
 
 @interface MVKBWrap : UIView        // thanh của mình + thanh phụ sẵn có của app (nếu có) xếp chồng
@@ -638,6 +640,8 @@ static id MVKBGeneralPref(NSString *key) {
                 btn.menu = [UIMenu menuWithTitle:@"✨ Viết lại theo mẫu" children:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
                     NSMutableArray *acts = [NSMutableArray array];
                     [acts addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"💬 Chat với %@ (tự gõ lệnh)", MVKBAIName()] image:[UIImage systemImageNamed:@"bubble.left.and.bubble.right"] identifier:nil handler:^(id _) { [MVKeyBar _aiChat]; }]];
+                    [acts addObject:[UIAction actionWithTitle:@"🎙 Nói ra tin" image:[UIImage systemImageNamed:@"mic"] identifier:nil handler:^(id _) { [MVKeyBar _aiDictate]; }]];
+                    [acts addObject:[UIAction actionWithTitle:@"✍️ Giọng viết của bạn (bài mẫu)…" image:[UIImage systemImageNamed:@"signature"] identifier:nil handler:^(id _) { [MVAIChat presentVoiceEditor]; }]];
                     for (NSDictionary *t in [MVKeyBar _aiTemplates]) {
                         NSString *body = t[@"body"];
                         [acts addObject:[UIAction actionWithTitle:t[@"name"] image:[UIImage systemImageNamed:@"sparkles"] identifier:nil handler:^(id _) { [MVKeyBar _aiWith:body]; }]];
@@ -1376,6 +1380,22 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 }
 
 + (void)_ai { [self _aiWith:nil]; }
+
+// 🎙 Nói ra tin: viết xong thì chèn vào ô đang gõ (thay chữ đang chọn) hoặc chép vào bộ nhớ tạm
++ (void)_aiDictate {
+    UITextRange *all = nil; id<UITextInput> ti = nil;
+    [self _fieldText:&all input:&ti];
+    id<UITextInput> keep = ti;
+    [MVAIDictate presentUse:^(NSString *out) {
+        id<UITextInput> t2 = keep;
+        if (t2) {
+            UITextRange *sel = t2.selectedTextRange ?: [t2 textRangeFromPosition:t2.endOfDocument toPosition:t2.endOfDocument];
+            if (sel) [t2 replaceRange:sel withText:out];
+            if ([(id)t2 isKindOfClass:UIResponder.class]) [(UIResponder *)t2 becomeFirstResponder];
+            [self _flash:@"🎙 Đã dán tin vừa nói"];
+        } else { MVOwnSetString(out); [self _flash:@"🎙 Đã chép tin vào bộ nhớ tạm"]; }
+    }];
+}
 
 // 💬 Mở bảng chat AI với bài đang có trong ô gõ (hoặc bộ nhớ tạm); chọn bản nào thì thay vào ô gõ
 + (void)_aiChat {

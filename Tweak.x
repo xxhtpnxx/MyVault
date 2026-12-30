@@ -333,7 +333,11 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmAIStyle":    MVPref(@"fbmAIStyle", @0),
         @"fbmAICmd":      MVPref(@"fbmAICmd", @""),
         @"kbAIChips":     MVPref(@"kbAIChips", @[]),         // nút lệnh nhanh bảng Chat AI
-        @"kbAIChipsT":    MVPref(@"kbAIChipsT", @0),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
+        @"kbAIChipsT":    MVPref(@"kbAIChipsT", @0),
+        @"aiVoiceSamples":  MVPref(@"aiVoiceSamples", @[]),     // ✍️ bài mẫu giọng viết
+        @"aiVoiceSamplesT": MVPref(@"aiVoiceSamplesT", @0),
+        @"aiVoiceKB":     MVPref(@"aiVoiceKB", @YES),
+        @"aiVoiceFB":     MVPref(@"aiVoiceFB", @NO),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),
         @"titleFontSize": MVPref(@"titleFontSize", @12),

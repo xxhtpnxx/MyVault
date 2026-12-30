@@ -934,8 +934,9 @@ static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAga
     });
 }
 
+static NSString *MVAIVoiceBlock(BOOL kb);
 static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
-    MVAIRequestWith(orig, MVAISystemPrompt(), nil, NO, done);
+    MVAIRequestWith(orig, [MVAISystemPrompt() stringByAppendingString:MVAIVoiceBlock(NO)], nil, NO, done);
 }
 
 // Lấy 1 bản viết sẵn (nếu bản gốc chưa đổi)
@@ -2592,6 +2593,57 @@ void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString
     MVAIRequestWith(orig, sys, MVKBStripCommission(orig), YES, done);
 }
 
+// ✍️ Giọng viết của bạn: chèn bài mẫu vào lệnh cho AI (kb = nút AI / Chat; không = FBMagic)
+extern NSArray<NSString *> *MVAIVoiceSamplesNow(void);
+static NSString *MVAIVoiceBlock(BOOL kb) {
+    NSDictionary *st = MVFBSettings();
+    BOOL on = kb ? (st[@"aiVoiceKB"] ? [st[@"aiVoiceKB"] boolValue] : YES) : [st[@"aiVoiceFB"] boolValue];
+    if (!on) return @"";
+    NSArray *s = MVAIVoiceSamplesNow();
+    if (!s.count) return @"";
+    NSMutableString *b = [NSMutableString stringWithString:
+        @"\n\nGIỌNG VIẾT CỦA NGƯỜI DÙNG — dưới đây là các bài họ tự viết. Hãy viết theo ĐÚNG phong cách này: bố cục, cách đặt tiêu đề, "
+        @"emoji đầu dòng, độ dài câu, cách xưng hô, cách ghi giá/mã/liên hệ, hashtag. CHỈ học cách viết, KHÔNG lấy bất kỳ thông tin nhà nào "
+        @"(địa chỉ, giá, số tầng, SĐT, mã) từ bài mẫu; thông tin chỉ lấy từ tin gốc. Quy tắc về \"chính chủ\" ở trên vẫn áp dụng.\n"];
+    for (NSUInteger i = 0; i < s.count; i++) [b appendFormat:@"--- Bài mẫu %lu ---\n%@\n", (unsigned long)i + 1, s[i]];
+    return b;
+}
+
+// 🎙 Chép lời: gửi file ghi âm cho Gemini. Không có khoá Gemini -> noGemini = YES (dùng nhận giọng nói của iPhone)
+void MVKBAITranscribe(NSString *wavPath, void (^done)(NSString *text, NSString *err, BOOL noGemini)) {
+    NSDictionary *st = MVFBSettings();
+    NSString *key = st[@"fbmGeminiKey"];
+    if (![key isKindOfClass:NSString.class] || key.length < 10) { done(nil, nil, YES); return; }
+    NSData *wav = [NSData dataWithContentsOfFile:wavPath];
+    if (!wav.length) { done(nil, @"Không đọc được file ghi âm", NO); return; }
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:
+        @"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"]];
+    r.HTTPMethod = @"POST";
+    r.timeoutInterval = 90;
+    [r setValue:key forHTTPHeaderField:@"x-goog-api-key"];
+    [r setValue:@"application/json" forHTTPHeaderField:@"content-type"];
+    r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
+        @"contents": @[ @{ @"role": @"user", @"parts": @[
+            @{ @"text": @"Chép lại chính xác lời nói tiếng Việt trong đoạn ghi âm (người Hà Nội nói về nhà cho thuê). Viết số bằng chữ số (8 triệu, 4 tầng, 3 phòng ngủ, 40m2). Chỉ trả về đúng lời đã chép, không thêm gì." },
+            @{ @"inline_data": @{ @"mime_type": @"audio/wav", @"data": [wav base64EncodedStringWithOptions:0] } } ] } ],
+        @"generationConfig": @{ @"temperature": @0.1, @"thinkingConfig": @{ @"thinkingLevel": @"low" } }
+    } options:0 error:nil];
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
+        NSDictionary *j = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSMutableString *t = [NSMutableString string];
+        NSString *err = error.localizedDescription;
+        if ([j isKindOfClass:NSDictionary.class]) {
+            if ([j[@"error"] isKindOfClass:NSDictionary.class]) err = [NSString stringWithFormat:@"Gemini: %@", j[@"error"][@"message"] ?: @"lỗi"];
+            NSArray *c = j[@"candidates"];
+            NSArray *parts = [c isKindOfClass:NSArray.class] && [c.firstObject isKindOfClass:NSDictionary.class] ? c.firstObject[@"content"][@"parts"] : nil;
+            if ([parts isKindOfClass:NSArray.class])
+                for (NSDictionary *pt in parts) if ([pt isKindOfClass:NSDictionary.class] && ![pt[@"thought"] boolValue] && [pt[@"text"] isKindOfClass:NSString.class]) [t appendString:pt[@"text"]];
+        }
+        NSString *out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        dispatch_async(dispatch_get_main_queue(), ^{ done(out.length ? out : nil, out.length ? nil : (err ?: @"Không nghe rõ, nói lại nhé"), NO); });
+    }] resume];
+}
+
 // 💬 Chat với AI (MVAIChat): làm theo lệnh tự gõ, sửa tiếp nhiều lượt. Chỉ cảnh báo (không bỏ bài) khi mất số liệu.
 void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err)) {
     if (!MVAIOnKB()) { done(nil, nil, @"Chưa có khoá AI cho nút AI: Cài đặt → CopyHTPN → Facebook → dán khoá Claude hoặc Gemini, rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
@@ -2607,6 +2659,7 @@ void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, v
         @"4. Không ghi \"chính chủ\", \"không qua trung gian\", \"miễn phí môi giới\", \"làm việc trực tiếp với chủ\" nếu tin gốc không ghi — kể cả khi người dùng yêu cầu; khi đó chỉ viết giọng tự nhiên như người thật đăng.\n"
         @"5. Facebook không hiện markdown: không dùng ** hay # tiêu đề (hashtag thì được). Có thể dùng emoji và chữ IN HOA cho tiêu đề.\n"
         @"6. Chỉ trả về đúng bài đăng, không lời chào, không giải thích, không đưa nhiều phương án.", phone];
+    sys = [sys stringByAppendingString:MVAIVoiceBlock(YES)];
     NSMutableString *u = [NSMutableString stringWithFormat:@"Tin gốc:\n%@\n", orig];
     for (NSDictionary *t in turns) [u appendFormat:@"\nYêu cầu: %@\nBản đã viết:\n%@\n", t[@"cmd"], t[@"out"]];
     [u appendFormat:@"\n%@: %@", turns.count ? @"Yêu cầu mới (sửa từ bản đã viết gần nhất)" : @"Yêu cầu", cmd];

@@ -704,7 +704,15 @@ static NSString *const kAICacheKey = @"FBMagicAICache";   // uid -> {src, varian
 static NSString *const kAIErrKey   = @"FBMagicAIError";   // lỗi gần nhất (hiện ở bảng đầu)
 
 static BOOL MVAIGemini(NSDictionary *st) { return [st[@"fbmAIProvider"] integerValue] == 1; }
-static NSString *MVAIName(void) { return MVAIGemini(MVFBSettings()) ? @"Gemini" : @"Claude"; }
+static NSString *MVAIName(void) {
+    NSDictionary *st = MVFBSettings();
+    if (!st[@"fbmAIProvider"]) {   // SpringBoard / chưa có bản chụp: đọc thẳng cài đặt
+        CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("fbmAIProvider"), CFSTR("com.htpn.copyhtpn"));
+        NSNumber *n = v ? CFBridgingRelease(v) : nil;
+        return [n respondsToSelector:@selector(integerValue)] && n.integerValue == 1 ? @"Gemini" : @"Claude";
+    }
+    return MVAIGemini(st) ? @"Gemini" : @"Claude";
+}
 static BOOL MVAIOn(void) {
     NSDictionary *st = MVFBSettings();
     return [st[@"fbmAIEnabled"] boolValue] && [st[MVAIGemini(st) ? @"fbmGeminiKey" : @"fbmAIKey"] length] > 10;
@@ -1941,7 +1949,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     [UD setObject:log forKey:kLogKey];
     [self _noteRecent:folder];
 
-    // Claude AI: dùng bản viết sẵn, chưa có thì viết ngay (hiện "Claude đang viết…")
+    // AI: dùng bản viết sẵn, chưa có thì viết ngay (hiện "Claude/Gemini đang viết…")
     if (text && MVAIOn()) {
         NSString *cached = MVAITakeCached(text);
         if (cached) { [UD removeObjectForKey:kAIErrKey]; [self _doPaste:text image:img output:cached]; MVAIPrefetch(text); return; }
@@ -2522,6 +2530,7 @@ static NSString *MVKBStripCommission(NSString *t) {
     return [ph stringByReplacingMatchesInString:o options:0 range:NSMakeRange(0, o.length) withTemplate:@""];
 }
 
+NSString *MVKBAIName(void) { return MVAIName(); }
 void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err)) {
     if (!MVAIOn()) { done(nil, @"Chưa bật AI: Cài đặt → Facebook · FBMagic → AI viết lại (cần API key Claude hoặc Gemini), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();

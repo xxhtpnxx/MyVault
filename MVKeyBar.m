@@ -16,6 +16,7 @@
 #import <objc/runtime.h>
 static char kMVSnipKey;
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
+extern NSString *MVKBAIName(void);   // "Claude" / "Gemini" theo Cài đặt
 
 static BOOL gOn = NO, gStarted = NO;
 static BOOL gHideLand = NO;                 // công tắc: xoay ngang thì ẩn thanh nút
@@ -1385,7 +1386,7 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
     BOOL fromField = [txt stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
     if (!fromField) txt = [UIPasteboard generalPasteboard].string ?: @"";
     if (txt.length < 20) { [self _flash:@"Cần bài viết (ô gõ hoặc bộ nhớ tạm) để AI viết lại"]; return; }
-    [self _flash:@"✨ Claude đang viết lại…"];
+    [self _flash:[NSString stringWithFormat:@"✨ %@ đang viết lại…", MVKBAIName()]];
     MVKBAIRewrite(txt, body, ^(NSString *out, NSString *err) {
         if (!out.length) { [self _flash:err ?: @"AI lỗi"]; return; }
         UITextRange *now = nil; id<UITextInput> t2 = nil;

@@ -9,6 +9,7 @@
 
 // Từ MVFBPicker.m
 extern BOOL MVKHAIAvailable(void);
+extern NSString *MVKBAIName(void);   // "Claude" / "Gemini"
 extern void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *err));
 extern BOOL MVFBSendItemsHere(NSArray<MVItem *> *texts, NSString *greeting);
 
@@ -2321,7 +2322,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
         [UIAction actionWithTitle:@"Thêm khách" image:[UIImage systemImageNamed:@"person.badge.plus"] identifier:nil handler:^(id _) { [ws _addWith:nil]; }],
         [UIAction actionWithTitle:@"📋 Từ tin nhắn đã chép" image:nil identifier:nil handler:^(id _) { [ws _fromClipboard:NO]; }], nil];
     if (MVKHAIAvailable())
-        [acts addObject:[UIAction actionWithTitle:@"✨ Claude đọc tin nhắn đã chép" image:nil identifier:nil handler:^(id _) { [ws _fromClipboard:YES]; }]];
+        [acts addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"✨ %@ đọc tin nhắn đã chép", MVKBAIName()] image:nil identifier:nil handler:^(id _) { [ws _fromClipboard:YES]; }]];
     return [UIMenu menuWithTitle:@"" children:acts];
 }
 - (void)_addMenuOn:(UIButton *)b { b.menu = [self _addMenu]; b.showsMenuAsPrimaryAction = YES; }
@@ -2405,7 +2406,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
     NSString *chat = UIPasteboard.generalPasteboard.string;
     if (chat.length < 6) { KHToast(@"Chép đoạn tin nhắn của khách trước"); return; }
     if (!ai) { [self _addWith:[MVKhach parseNeed:chat]]; return; }
-    UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"✨ Claude đang đọc…" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *wait = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"✨ %@ đang đọc…", MVKBAIName()] message:nil preferredStyle:UIAlertControllerStyleAlert];
     [self presentViewController:wait animated:YES completion:nil];
     __weak typeof(self) ws = self;
     MVKHAIExtract(chat, ^(NSDictionary *need, NSString *err) {
@@ -2419,7 +2420,7 @@ static NSMutableDictionary *KHNewCustomer(void) {
                 if ([v isKindOfClass:NSArray.class] && ![v count]) continue;
                 n[k] = v;
             }
-            if (err) KHToast([@"Claude lỗi, dùng bản tự đọc: " stringByAppendingString:err]);
+            if (err) KHToast([NSString stringWithFormat:@"%@ lỗi, dùng bản tự đọc: %@", MVKBAIName(), err]);
             [s _addWith:n];
         }];
     });

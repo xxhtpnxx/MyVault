@@ -331,6 +331,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmGeminiKey":  MVPref(@"fbmGeminiKey", @""),
         @"fbmGeminiModel": MVPref(@"fbmGeminiModel", @1),    // 0 Pro · 1 Flash
         @"fbmAIStyle":    MVPref(@"fbmAIStyle", @0),
+        @"fbmAICmd":      MVPref(@"fbmAICmd", @""),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),
         @"titleFontSize": MVPref(@"titleFontSize", @12),

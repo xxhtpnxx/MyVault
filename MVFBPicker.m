@@ -740,16 +740,20 @@ static NSString *MVAISystemPrompt(void) {
     NSString *tags = [st[@"fbmAIHashtags"] boolValue]
         ? @"Cuối bài thêm 3-5 hashtag tiếng Việt không dấu về khu vực và loại nhà (vd #HaDong #ChoThueChungCu)."
         : @"Không thêm hashtag.";
+    NSString *cmd = [st[@"fbmAICmd"] isKindOfClass:NSString.class]
+        ? [st[@"fbmAICmd"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";   // lệnh riêng (Cài đặt)
     return [NSString stringWithFormat:
         @"Bạn viết lại tin đăng cho thuê nhà bằng tiếng Việt để đăng Facebook.\n"
         @"QUY TẮC BẮT BUỘC:\n"
         @"1. Giữ CHÍNH XÁC mọi con số và thông tin: giá, diện tích, số phòng ngủ/WC, số tầng, tên dự án, tên đường, khu vực, nội thất, số điện thoại (viết số điện thoại y hệt bản gốc).\n"
         @"2. Không bịa thêm tiện ích, thông tin hay lời hứa không có trong bản gốc. Không bỏ thông tin nào. "
         @"Không tự thêm các chữ \"chính chủ\", \"miễn trung gian\", \"không qua môi giới\", \"nhà mình cho thuê\" nếu bản gốc không ghi.\n"
-        @"3. Đổi câu mở đầu, cách diễn đạt, thứ tự câu trong từng phần và emoji để bài khác bản gốc rõ rệt nhưng vẫn tự nhiên.\n"
-        @"4. Độ dài tương đương bản gốc. Không dùng markdown (không **, không #tiêu đề).\n"
-        @"5. %@ %@\n"
-        @"Chỉ trả về nội dung bài đăng, không giải thích, không lời chào.", styles[i], tags];
+        @"%@"
+        @"Chỉ trả về nội dung bài đăng, không giải thích, không lời chào.",
+        cmd.length
+          ? [NSString stringWithFormat:@"3. Không dùng markdown (không **, không #tiêu đề).\n4. %@\nYÊU CẦU RIÊNG CỦA NGƯỜI DÙNG (làm đúng theo, ưu tiên hơn cách viết mặc định nhưng vẫn giữ quy tắc 1-2): %@\n", tags, cmd]
+          : [NSString stringWithFormat:@"3. Đổi câu mở đầu, cách diễn đạt, thứ tự câu trong từng phần và emoji để bài khác bản gốc rõ rệt nhưng vẫn tự nhiên.\n"
+                                       @"4. Độ dài tương đương bản gốc. Không dùng markdown (không **, không #tiêu đề).\n5. %@ %@\n", styles[i], tags]];
 }
 
 // Các con số trong bản gốc mà bản AI làm mất (số điện thoại so theo dãy chữ số, +84 = 0;
@@ -788,7 +792,7 @@ static NSArray<NSString *> *MVAIMissing(NSString *orig, NSString *out) {
     return miss;
 }
 static BOOL MVAIValid(NSString *orig, NSString *out) {
-    if (out.length < orig.length * 0.4) return NO;
+    if (out.length < orig.length * 0.25) return NO;
     return MVAIMissing(orig, out).count == 0;
 }
 

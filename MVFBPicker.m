@@ -816,7 +816,12 @@ static NSString *MVAIUsageLine(void) {
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, void (^done)(NSString *out, NSString *err));
 static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString *out, NSString *err)) {
+    MVAICallRawOpt(user, system, YES, done);
+}
+// lowThink: Gemini nghĩ ít (nhanh hơn nhiều, viết tin không cần suy luận sâu); mẫu không nhận tham số này thì gửi lại không có
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
     BOOL gem = MVAIGemini(st);
     NSString *model;
@@ -830,7 +835,8 @@ static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString 
         r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
             @"system_instruction": @{ @"parts": @[ @{ @"text": system } ] },
             @"contents": @[ @{ @"role": @"user", @"parts": @[ @{ @"text": user } ] } ],
-            @"generationConfig": @{ @"maxOutputTokens": @8000, @"temperature": @0.9 }
+            @"generationConfig": lowThink ? @{ @"maxOutputTokens": @8000, @"temperature": @0.9, @"thinkingConfig": @{ @"thinkingLevel": @"low" } }
+                                          : @{ @"maxOutputTokens": @8000, @"temperature": @0.9 }
         } options:0 error:nil];
     } else {
         model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
@@ -843,7 +849,7 @@ static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString 
         } options:0 error:nil];
     }
     r.HTTPMethod = @"POST";
-    r.timeoutInterval = gem ? 60 : 45;
+    r.timeoutInterval = gem ? 150 : 90;
     [r setValue:@"application/json" forHTTPHeaderField:@"content-type"];
     [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
         NSString *out = nil, *err = error.localizedDescription;
@@ -871,6 +877,12 @@ static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString 
             if (usage) dispatch_async(dispatch_get_main_queue(), ^{ MVAIRecordUsage(model, usage); });
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
+        if (!out && gem && lowThink && err && ([err rangeOfString:@"think" options:NSCaseInsensitiveSearch].location != NSNotFound
+                                                || [err rangeOfString:@"Unknown name" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
+            MVAICallRawOpt(user, system, NO, done);
+            return;
+        }
+        if (!out && error.code == NSURLErrorTimedOut) err = gem ? @"Gemini trả lời quá lâu (mạng chậm hoặc mẫu Pro). Thử lại hoặc chọn Gemini Flash" : @"Claude trả lời quá lâu, thử lại";
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];
 }

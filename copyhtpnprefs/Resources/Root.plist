@@ -4040,9 +4040,43 @@
 			<key>key</key>
 			<string>fbmAIEnabled</string>
 			<key>label</key>
-			<string>Dùng Claude viết lại</string>
+			<string>Dùng AI viết lại (Claude / Gemini)</string>
 			<key>page</key>
 			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Chọn AI dùng để viết lại tin. Khoá Gemini lấy miễn phí ở aistudio.google.com › Get API key.</string>
+			<key>label</key>
+			<string>AI viết lại</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmAIProvider</string>
+			<key>page</key>
+			<string>facebook</string>
+			<key>validTitles</key>
+			<array>
+				<string>✳️ Claude</string>
+				<string>✦ Gemini</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
 		</dict>
 		<dict>
 			<key>PostNotification</key>
@@ -4058,13 +4092,35 @@
 			<key>key</key>
 			<string>fbmAIKey</string>
 			<key>label</key>
-			<string>API key</string>
+			<string>Khoá Claude</string>
 			<key>noAutoCorrect</key>
 			<true/>
 			<key>page</key>
 			<string>facebook</string>
 			<key>placeholder</key>
 			<string>sk-ant-…</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>autoCaps</key>
+			<string>none</string>
+			<key>cell</key>
+			<string>PSSecureEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmGeminiKey</string>
+			<key>label</key>
+			<string>Khoá Gemini</string>
+			<key>noAutoCorrect</key>
+			<true/>
+			<key>page</key>
+			<string>facebook</string>
+			<key>placeholder</key>
+			<string>AIza…</string>
 		</dict>
 		<dict>
 			<key>PostNotification</key>
@@ -4086,7 +4142,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Sonnet viết hay hơn, Haiku nhanh và rẻ hơn.</string>
+			<string>Claude: Sonnet viết hay hơn, Haiku nhanh và rẻ hơn. Gemini: Pro hay hơn (cần trả phí), Flash nhanh, dùng miễn phí được.</string>
 			<key>label</key>
 			<string>Model</string>
 			<key>page</key>
@@ -4107,8 +4163,32 @@
 			<string>facebook</string>
 			<key>validTitles</key>
 			<array>
-				<string>Sonnet</string>
-				<string>Haiku</string>
+				<string>Claude Sonnet</string>
+				<string>Claude Haiku</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>fbmGeminiModel</string>
+			<key>page</key>
+			<string>facebook</string>
+			<key>validTitles</key>
+			<array>
+				<string>Gemini Pro</string>
+				<string>Gemini Flash</string>
 			</array>
 			<key>validValues</key>
 			<array>
@@ -4139,10 +4219,10 @@
 			<string>facebook</string>
 			<key>validTitles</key>
 			<array>
-				<string>Tự nhiên</string>
+				<string>Người thật</string>
 				<string>Ngắn gọn</string>
 				<string>Emoji</string>
-				<string>Chính chủ</string>
+				<string>Đầy đủ</string>
 			</array>
 			<key>validValues</key>
 			<array>

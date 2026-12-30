@@ -703,9 +703,11 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 static NSString *const kAICacheKey = @"FBMagicAICache";   // uid -> {src, variants[]} (bản viết sẵn)
 static NSString *const kAIErrKey   = @"FBMagicAIError";   // lỗi gần nhất (hiện ở bảng đầu)
 
+static BOOL MVAIGemini(NSDictionary *st) { return [st[@"fbmAIProvider"] integerValue] == 1; }
+static NSString *MVAIName(void) { return MVAIGemini(MVFBSettings()) ? @"Gemini" : @"Claude"; }
 static BOOL MVAIOn(void) {
     NSDictionary *st = MVFBSettings();
-    return [st[@"fbmAIEnabled"] boolValue] && [st[@"fbmAIKey"] length] > 10;
+    return [st[@"fbmAIEnabled"] boolValue] && [st[MVAIGemini(st) ? @"fbmGeminiKey" : @"fbmAIKey"] length] > 10;
 }
 
 static NSString *MVAIHash(NSString *t) { return [NSString stringWithFormat:@"%lu-%lu", (unsigned long)t.hash, (unsigned long)t.length]; }
@@ -713,10 +715,12 @@ static NSString *MVAIHash(NSString *t) { return [NSString stringWithFormat:@"%lu
 static NSString *MVAISystemPrompt(void) {
     NSDictionary *st = MVFBSettings();
     NSArray *styles = @[
-        @"Giọng tự nhiên, thân thiện như môi giới đăng tin bình thường.",
+        @"Viết như một người bình thường tự đăng bài: câu ngắn, kể chuyện tự nhiên như đang nói với hàng xóm, "
+        @"không giật tít, không dùng từ quảng cáo (siêu phẩm, hot, giá sốc, cực rẻ...), ít emoji (0-2 cái), không gạch đầu dòng kiểu tin rao, "
+        @"có thể có một chi tiết đời thường lấy từ bản gốc. Xưng \"mình\".",
         @"Ngắn gọn, súc tích, gạch đầu dòng rõ ràng, bỏ câu thừa.",
         @"Sinh động, dùng nhiều emoji phù hợp ở đầu mỗi ý.",
-        @"Giọng chủ nhà tự đăng (xưng \"nhà mình\"), mộc mạc, đáng tin.",
+        @"Đầy đủ chi tiết, gạch đầu dòng gọn gàng, rõ ràng từng mục (vị trí, diện tích, phòng, nội thất, giá, liên hệ).",
     ];
     NSInteger i = MIN(MAX([st[@"fbmAIStyle"] integerValue], 0), 3);
     NSString *tags = [st[@"fbmAIHashtags"] boolValue]
@@ -726,7 +730,8 @@ static NSString *MVAISystemPrompt(void) {
         @"Bạn viết lại tin đăng cho thuê nhà bằng tiếng Việt để đăng Facebook.\n"
         @"QUY TẮC BẮT BUỘC:\n"
         @"1. Giữ CHÍNH XÁC mọi con số và thông tin: giá, diện tích, số phòng ngủ/WC, số tầng, tên dự án, tên đường, khu vực, nội thất, số điện thoại (viết số điện thoại y hệt bản gốc).\n"
-        @"2. Không bịa thêm tiện ích, thông tin hay lời hứa không có trong bản gốc. Không bỏ thông tin nào.\n"
+        @"2. Không bịa thêm tiện ích, thông tin hay lời hứa không có trong bản gốc. Không bỏ thông tin nào. "
+        @"Không tự thêm các chữ \"chính chủ\", \"miễn trung gian\", \"không qua môi giới\", \"nhà mình cho thuê\" nếu bản gốc không ghi.\n"
         @"3. Đổi câu mở đầu, cách diễn đạt, thứ tự câu trong từng phần và emoji để bài khác bản gốc rõ rệt nhưng vẫn tự nhiên.\n"
         @"4. Độ dài tương đương bản gốc. Không dùng markdown (không **, không #tiêu đề).\n"
         @"5. %@ %@\n"
@@ -760,6 +765,7 @@ static void MVAIRecordUsage(NSString *model, NSDictionary *usage) {
     if (![usage isKindOfClass:NSDictionary.class]) return;
     BOOL haiku = [model containsString:@"haiku"];
     double inRate = haiku ? 0.10 : 2.0, outRate = haiku ? 0.50 : 10.0;
+    if ([model hasPrefix:@"gemini"]) { BOOL pro = [model containsString:@"pro"]; inRate = pro ? 2.0 : 0.5; outRate = pro ? 12.0 : 3.0; }
     double tin = [usage[@"input_tokens"] doubleValue], tout = [usage[@"output_tokens"] doubleValue];
     double usd = (tin * inRate + tout * outRate) / 1e6;
     NSMutableDictionary *all = [([UD dictionaryForKey:kAIUsageKey] ?: @{}) mutableCopy];
@@ -779,31 +785,64 @@ static NSString *MVAIUsageLine(void) {
     double monthUSD = 0; NSInteger monthN = 0;
     for (NSString *k in all) if ([k hasPrefix:month]) { monthUSD += [all[k][@"usd"] doubleValue]; monthN += [all[k][@"n"] integerValue]; }
     NSDictionary *t = all[today] ?: @{};
-    return [NSString stringWithFormat:@"✨ Claude hôm nay: %ld lần viết · ~$%.3f\nTháng này: %ld lần · ~$%.2f (ước tính, số dư thật xem ở Console)",
+    return [NSString stringWithFormat:@"✨ AI hôm nay: %ld lần viết · ~$%.3f\nTháng này: %ld lần · ~$%.2f (ước tính, số dư thật xem ở Console)",
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
 static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
-    NSString *model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
-    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.anthropic.com/v1/messages"]];
+    BOOL gem = MVAIGemini(st);
+    NSString *model;
+    NSMutableURLRequest *r;
+    NSString *user = [@"Bản gốc:\n\n" stringByAppendingString:orig];
+    if (gem) {
+        // Gemini: tên mẫu "-latest" luôn trỏ bản mới nhất của Google
+        model = [st[@"fbmGeminiModel"] integerValue] == 1 ? @"gemini-flash-latest" : @"gemini-pro-latest";
+        r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:
+             [NSString stringWithFormat:@"https://generativelanguage.googleapis.com/v1beta/models/%@:generateContent", model]]];
+        [r setValue:st[@"fbmGeminiKey"] forHTTPHeaderField:@"x-goog-api-key"];
+        r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
+            @"system_instruction": @{ @"parts": @[ @{ @"text": system } ] },
+            @"contents": @[ @{ @"role": @"user", @"parts": @[ @{ @"text": user } ] } ],
+            @"generationConfig": @{ @"maxOutputTokens": @8000, @"temperature": @0.9 }
+        } options:0 error:nil];
+    } else {
+        model = [st[@"fbmAIModel"] integerValue] == 1 ? @"claude-haiku-5-5" : @"claude-sonnet-5-5";
+        r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.anthropic.com/v1/messages"]];
+        [r setValue:st[@"fbmAIKey"] forHTTPHeaderField:@"x-api-key"];
+        [r setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"];
+        r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
+            @"model": model, @"max_tokens": @2000, @"system": system,
+            @"messages": @[ @{ @"role": @"user", @"content": user } ]
+        } options:0 error:nil];
+    }
     r.HTTPMethod = @"POST";
-    r.timeoutInterval = 45;
-    [r setValue:st[@"fbmAIKey"] forHTTPHeaderField:@"x-api-key"];
-    [r setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"];
+    r.timeoutInterval = gem ? 60 : 45;
     [r setValue:@"application/json" forHTTPHeaderField:@"content-type"];
-    r.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
-        @"model": model, @"max_tokens": @2000, @"system": system,
-        @"messages": @[ @{ @"role": @"user", @"content": [@"Bản gốc:\n\n" stringByAppendingString:orig] } ]
-    } options:0 error:nil];
     [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
         NSString *out = nil, *err = error.localizedDescription;
         NSDictionary *j = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         if ([j isKindOfClass:NSDictionary.class]) {
-            if (j[@"usage"]) dispatch_async(dispatch_get_main_queue(), ^{ MVAIRecordUsage(model, j[@"usage"]); });
-            if (j[@"error"]) err = [NSString stringWithFormat:@"%@", j[@"error"][@"message"] ?: j[@"error"]];
             NSMutableString *t = [NSMutableString string];
-            for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
+            NSDictionary *usage = nil;
+            if (gem) {
+                NSDictionary *um = j[@"usageMetadata"];
+                if ([um isKindOfClass:NSDictionary.class])
+                    usage = @{ @"input_tokens": um[@"promptTokenCount"] ?: @0,
+                               @"output_tokens": @([um[@"candidatesTokenCount"] integerValue] + [um[@"thoughtsTokenCount"] integerValue]) };
+                if ([j[@"error"] isKindOfClass:NSDictionary.class]) err = [NSString stringWithFormat:@"%@", j[@"error"][@"message"] ?: j[@"error"]];
+                NSArray *cands = j[@"candidates"];
+                NSDictionary *c0 = [cands isKindOfClass:NSArray.class] ? cands.firstObject : nil;
+                NSArray *parts = [c0 isKindOfClass:NSDictionary.class] ? c0[@"content"][@"parts"] : nil;
+                if ([parts isKindOfClass:NSArray.class])
+                    for (NSDictionary *pt in parts) if ([pt isKindOfClass:NSDictionary.class] && ![pt[@"thought"] boolValue] && [pt[@"text"] isKindOfClass:NSString.class]) [t appendString:pt[@"text"]];
+                if (!t.length && !j[@"error"] && [c0 isKindOfClass:NSDictionary.class]) err = [NSString stringWithFormat:@"Gemini dừng: %@", c0[@"finishReason"] ?: @"?"];
+            } else {
+                usage = j[@"usage"];
+                if (j[@"error"]) err = [NSString stringWithFormat:@"%@", j[@"error"][@"message"] ?: j[@"error"]];
+                for (NSDictionary *b in j[@"content"]) if ([b[@"type"] isEqualToString:@"text"]) [t appendString:b[@"text"] ?: @""];
+            }
+            if (usage) dispatch_async(dispatch_get_main_queue(), ^{ MVAIRecordUsage(model, usage); });
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
         if (out && !(checkAgainst && !checkAgainst.length) && !MVAIValid(checkAgainst ?: orig, out)) {   /* "" = không kiểm số liệu */ out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
@@ -1629,7 +1668,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
 // Bước đầu khi bấm cây đũa: Auto / Tự chọn
 + (void)_showModes {
     NSString *aiErr = [UD stringForKey:kAIErrKey];
-    NSString *msg = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ Claude lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], aiErr]
+    NSString *msg = aiErr.length ? [NSString stringWithFormat:@"%@\n⚠️ %@ lỗi lần trước: %@ (đã dùng script/bản gốc)", [self _usageLine], MVAIName(), aiErr]
                                  : [NSString stringWithFormat:@"%@%@", [self _usageLine], MVAIOn() ? [@"\n" stringByAppendingString:MVAIUsageLine()] : @""];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"FBMagic" message:msg preferredStyle:UIAlertControllerStyleActionSheet];
     [sheet addAction:MVLeft([UIAlertAction actionWithTitle:@"🖼  Tự chọn · xem ảnh + tiêu đề từng căn" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
@@ -1871,7 +1910,7 @@ NSString *MVFBLastUsedID(void) { id d = [UD dictionaryForKey:kLastUseKey]; retur
     if (text && MVAIOn()) {
         NSString *cached = MVAITakeCached(text);
         if (cached) { [UD removeObjectForKey:kAIErrKey]; [self _doPaste:text image:img output:cached]; MVAIPrefetch(text); return; }
-        UIAlertController *wait = [UIAlertController alertControllerWithTitle:@"Claude đang viết…" message:@"\n" preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *wait = [UIAlertController alertControllerWithTitle:[MVAIName() stringByAppendingString:@" đang viết…"] message:@"\n" preferredStyle:UIAlertControllerStyleAlert];
         UIActivityIndicatorView *spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
         spin.translatesAutoresizingMaskIntoConstraints = NO;
         [spin startAnimating];
@@ -2449,7 +2488,7 @@ static NSString *MVKBStripCommission(NSString *t) {
 }
 
 void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err)) {
-    if (!MVAIOn()) { done(nil, @"Chưa bật Claude AI: Cài đặt → Facebook · FBMagic → Claude AI (cần API key), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
+    if (!MVAIOn()) { done(nil, @"Chưa bật AI: Cài đặt → Facebook · FBMagic → AI viết lại (cần API key Claude hoặc Gemini), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();
     NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
     NSString *body = templateBody.length ? templateBody : MVAIDefaultTemplates().firstObject[@"body"];
@@ -2472,7 +2511,7 @@ BOOL MVKHAIAvailable(void) { return MVAIOn(); }
 
 // Claude đọc đoạn chat của khách -> nhu cầu (JSON)
 void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *err)) {
-    if (!MVAIOn()) { done(nil, @"chưa bật Claude AI"); return; }
+    if (!MVAIOn()) { done(nil, @"chưa bật AI"); return; }
     NSString *sys = @"Bạn đọc tin nhắn của khách thuê nhà ở Hà Nội và trích nhu cầu. Chỉ trả về MỘT object JSON, không giải thích, dạng:\n"
         @"{\"name\":\"tên/cách xưng hô nếu có\",\"phone\":\"SĐT nếu có\",\"areas\":[\"khu/phường/dự án, viết có dấu\"],"
         @"\"pmin\":số triệu/tháng hoặc 0,\"pmax\":số triệu/tháng hoặc 0,\"m2\":diện tích tối thiểu hoặc 0,\"floors\":số tầng tối thiểu hoặc 0,"
@@ -2484,7 +2523,7 @@ void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *er
         NSDictionary *j = nil;
         if (a.location != NSNotFound && b.location != NSNotFound && b.location > a.location)
             j = [NSJSONSerialization JSONObjectWithData:[[out substringWithRange:NSMakeRange(a.location, b.location - a.location + 1)] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-        if (![j isKindOfClass:NSDictionary.class]) { done(nil, @"Claude trả về sai dạng"); return; }
+        if (![j isKindOfClass:NSDictionary.class]) { done(nil, @"AI trả về sai dạng"); return; }
         done(j, nil);
     });
 }

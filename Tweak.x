@@ -326,6 +326,9 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmAIKey":      MVPref(@"fbmAIKey", @""),
         @"hdAI":          MVPref(@"hdAI", @YES),           // Hợp đồng: bật / tắt AI
         @"fbmAIModel":    MVPref(@"fbmAIModel", @0),
+        @"fbmAIProvider": MVPref(@"fbmAIProvider", @0),      // 0 Claude · 1 Gemini
+        @"fbmGeminiKey":  MVPref(@"fbmGeminiKey", @""),
+        @"fbmGeminiModel": MVPref(@"fbmGeminiModel", @1),    // 0 Pro · 1 Flash
         @"fbmAIStyle":    MVPref(@"fbmAIStyle", @0),
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),

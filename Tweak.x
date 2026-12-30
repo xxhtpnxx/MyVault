@@ -326,7 +326,8 @@ static NSDictionary *MVPanelSettings(void) {
         @"fbmAIKey":      MVPref(@"fbmAIKey", @""),
         @"hdAI":          MVPref(@"hdAI", @YES),           // Hợp đồng: bật / tắt AI
         @"fbmAIModel":    MVPref(@"fbmAIModel", @0),
-        @"fbmAIProvider": MVPref(@"fbmAIProvider", @0),      // 0 Claude · 1 Gemini
+        @"fbmAIProvider": MVPref(@"fbmAIProvider", @0),      // FBMagic tự viết: 0 Claude · 1 Gemini
+        @"kbAIProvider":  MVPref(@"kbAIProvider", MVPref(@"fbmAIProvider", @0)),   // nút AI bàn phím / Sổ khách: chọn riêng
         @"fbmGeminiKey":  MVPref(@"fbmGeminiKey", @""),
         @"fbmGeminiModel": MVPref(@"fbmGeminiModel", @1),    // 0 Pro · 1 Flash
         @"fbmAIStyle":    MVPref(@"fbmAIStyle", @0),

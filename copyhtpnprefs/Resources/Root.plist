@@ -4048,7 +4048,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Chọn AI dùng để viết lại tin. Khoá Gemini lấy miễn phí ở aistudio.google.com › Get API key.</string>
+			<string>Hàng trên: AI cho FBMagic tự viết khi dán tin. Hàng dưới: AI cho nút AI trên bàn phím (Chat, viết theo mẫu) và Sổ khách, chọn riêng. Khoá Gemini lấy miễn phí ở aistudio.google.com › Get API key.</string>
 			<key>label</key>
 			<string>AI viết lại</string>
 			<key>page</key>
@@ -4069,8 +4069,32 @@
 			<string>facebook</string>
 			<key>validTitles</key>
 			<array>
-				<string>✳️ Claude</string>
-				<string>✦ Gemini</string>
+				<string>🪄 FBMagic: Claude</string>
+				<string>🪄 FBMagic: Gemini</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>kbAIProvider</string>
+			<key>page</key>
+			<string>facebook</string>
+			<key>validTitles</key>
+			<array>
+				<string>⌨️ Nút AI: Claude</string>
+				<string>⌨️ Nút AI: Gemini</string>
 			</array>
 			<key>validValues</key>
 			<array>

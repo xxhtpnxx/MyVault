@@ -703,20 +703,28 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 static NSString *const kAICacheKey = @"FBMagicAICache";   // uid -> {src, variants[]} (bản viết sẵn)
 static NSString *const kAIErrKey   = @"FBMagicAIError";   // lỗi gần nhất (hiện ở bảng đầu)
 
-static BOOL MVAIGemini(NSDictionary *st) { return [st[@"fbmAIProvider"] integerValue] == 1; }
-static NSString *MVAIName(void) {
+// kb = nút AI trên bàn phím / Sổ khách (chọn AI riêng, "kbAIProvider"); không = FBMagic tự viết khi dán tin
+static BOOL MVAIGeminiFor(NSDictionary *st, BOOL kb) {
+    id v = kb ? (st[@"kbAIProvider"] ?: st[@"fbmAIProvider"]) : st[@"fbmAIProvider"];
+    return [v integerValue] == 1;
+}
+static NSString *MVAINameFor(BOOL kb) {
     NSDictionary *st = MVFBSettings();
     if (!st[@"fbmAIProvider"]) {   // SpringBoard / chưa có bản chụp: đọc thẳng cài đặt
-        CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("fbmAIProvider"), CFSTR("com.htpn.copyhtpn"));
+        CFPropertyListRef v = CFPreferencesCopyAppValue(kb ? CFSTR("kbAIProvider") : CFSTR("fbmAIProvider"), CFSTR("com.htpn.copyhtpn"));
+        if (!v && kb) v = CFPreferencesCopyAppValue(CFSTR("fbmAIProvider"), CFSTR("com.htpn.copyhtpn"));
         NSNumber *n = v ? CFBridgingRelease(v) : nil;
         return [n respondsToSelector:@selector(integerValue)] && n.integerValue == 1 ? @"Gemini" : @"Claude";
     }
-    return MVAIGemini(st) ? @"Gemini" : @"Claude";
+    return MVAIGeminiFor(st, kb) ? @"Gemini" : @"Claude";
 }
-static BOOL MVAIOn(void) {
+static NSString *MVAIName(void) { return MVAINameFor(NO); }
+static BOOL MVAIHasKey(NSDictionary *st, BOOL kb) { return [st[MVAIGeminiFor(st, kb) ? @"fbmGeminiKey" : @"fbmAIKey"] length] > 10; }
+static BOOL MVAIOn(void) {                     // FBMagic: cần bật công tắc + có khoá
     NSDictionary *st = MVFBSettings();
-    return [st[@"fbmAIEnabled"] boolValue] && [st[MVAIGemini(st) ? @"fbmGeminiKey" : @"fbmAIKey"] length] > 10;
+    return [st[@"fbmAIEnabled"] boolValue] && MVAIHasKey(st, NO);
 }
+static BOOL MVAIOnKB(void) { return MVAIHasKey(MVFBSettings(), YES); }   // nút AI: chỉ cần có khoá
 
 static NSString *MVAIHash(NSString *t) { return [NSString stringWithFormat:@"%lu-%lu", (unsigned long)t.hash, (unsigned long)t.length]; }
 
@@ -816,14 +824,14 @@ static NSString *MVAIUsageLine(void) {
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
-static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, void (^done)(NSString *out, NSString *err));
-static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString *out, NSString *err)) {
-    MVAICallRawOpt(user, system, YES, 0, done);
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, BOOL kb, void (^done)(NSString *out, NSString *err));
+static void MVAICallRaw(NSString *user, NSString *system, BOOL kb, void (^done)(NSString *out, NSString *err)) {
+    MVAICallRawOpt(user, system, YES, 0, kb, done);
 }
 // lowThink: Gemini nghĩ ít (nhanh hơn nhiều, viết tin không cần suy luận sâu); mẫu không nhận tham số này thì gửi lại không có
-static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, void (^done)(NSString *out, NSString *err)) {
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, BOOL kb, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
-    BOOL gem = MVAIGemini(st);
+    BOOL gem = MVAIGeminiFor(st, kb);
     NSString *model;
     NSMutableURLRequest *r;
     if (gem) {
@@ -882,7 +890,7 @@ static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int 
         }
         if (!out && gem && lowThink && err && ([err rangeOfString:@"think" options:NSCaseInsensitiveSearch].location != NSNotFound
                                                 || [err rangeOfString:@"Unknown name" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
-            MVAICallRawOpt(user, system, NO, attempt, done);
+            MVAICallRawOpt(user, system, NO, attempt, kb, done);
             return;
         }
         NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
@@ -893,7 +901,7 @@ static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int 
         BOOL netDrop = error && (error.code == NSURLErrorNetworkConnectionLost || error.code == NSURLErrorNotConnectedToInternet);
         if (!out && (busy || netDrop) && attempt < 2) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                MVAICallRawOpt(user, system, lowThink, attempt + 1, done);
+                MVAICallRawOpt(user, system, lowThink, attempt + 1, kb, done);
             });
             return;
         }
@@ -905,16 +913,16 @@ static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int 
 }
 
 // Gọi AI + kiểm đủ số liệu; thiếu thì nhắc đúng số bị thiếu và cho viết lại 1 lần
-static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, void (^done)(NSString *out, NSString *err)) {
+static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, BOOL kb, void (^done)(NSString *out, NSString *err)) {
     NSString *user = [@"Bản gốc:\n\n" stringByAppendingString:orig];
     BOOL check = !(checkAgainst && !checkAgainst.length);          // "" = không kiểm số liệu
     NSString *ref = checkAgainst ?: orig;
-    MVAICallRaw(user, system, ^(NSString *out, NSString *err) {
+    MVAICallRaw(user, system, kb, ^(NSString *out, NSString *err) {
         if (!out || !check || MVAIValid(ref, out)) { done(out, err); return; }
         NSArray *miss = MVAIMissing(ref, out);
         NSString *again = [NSString stringWithFormat:@"%@\n\nBản bạn vừa viết bị THIẾU các số sau: %@. Viết lại, giữ ĐỦ và ĐÚNG y nguyên các số này (cả mã tin, số điện thoại).",
                            user, miss.count ? [miss componentsJoinedByString:@", "] : @"(bài quá ngắn)"];
-        MVAICallRaw(again, system, ^(NSString *out2, NSString *err2) {
+        MVAICallRaw(again, system, kb, ^(NSString *out2, NSString *err2) {
             if (out2 && MVAIValid(ref, out2)) { done(out2, nil); return; }
             NSArray *m2 = out2 ? MVAIMissing(ref, out2) : miss;
             done(nil, out2 ? [NSString stringWithFormat:@"AI làm mất số %@, đã bỏ bản này", m2.count ? [m2 componentsJoinedByString:@", "] : @"(bài quá ngắn)"] : err2);
@@ -923,7 +931,7 @@ static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAga
 }
 
 static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {
-    MVAIRequestWith(orig, MVAISystemPrompt(), nil, done);
+    MVAIRequestWith(orig, MVAISystemPrompt(), nil, NO, done);
 }
 
 // Lấy 1 bản viết sẵn (nếu bản gốc chưa đổi)
@@ -2559,9 +2567,9 @@ static NSString *MVKBStripCommission(NSString *t) {
     return [ph stringByReplacingMatchesInString:o options:0 range:NSMakeRange(0, o.length) withTemplate:@""];
 }
 
-NSString *MVKBAIName(void) { return MVAIName(); }
+NSString *MVKBAIName(void) { return MVAINameFor(YES); }
 void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err)) {
-    if (!MVAIOn()) { done(nil, @"Chưa bật AI: Cài đặt → Facebook · FBMagic → AI viết lại (cần API key Claude hoặc Gemini), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
+    if (!MVAIOnKB()) { done(nil, @"Chưa có khoá AI cho nút AI: Cài đặt → CopyHTPN → Facebook → dán khoá Claude hoặc Gemini, rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();
     NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
     NSString *body = templateBody.length ? templateBody : MVAIDefaultTemplates().firstObject[@"body"];
@@ -2576,12 +2584,12 @@ void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString
         @"3. Không bịa thêm thông tin. Mỗi lần đổi cách diễn đạt các ý cho khác nhau nhưng tự nhiên.\n"
         @"4. Hashtag (nếu khung có) viết thường, không dấu. Không dùng markdown (**, # tiêu đề).\n"
         @"Chỉ trả về bài đăng.", body, phone];
-    MVAIRequestWith(orig, sys, MVKBStripCommission(orig), done);
+    MVAIRequestWith(orig, sys, MVKBStripCommission(orig), YES, done);
 }
 
 // 💬 Chat với AI (MVAIChat): làm theo lệnh tự gõ, sửa tiếp nhiều lượt. Chỉ cảnh báo (không bỏ bài) khi mất số liệu.
 void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err)) {
-    if (!MVAIOn()) { done(nil, nil, @"Chưa bật AI: Cài đặt → Facebook · FBMagic → AI viết lại (cần API key Claude hoặc Gemini), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
+    if (!MVAIOnKB()) { done(nil, nil, @"Chưa có khoá AI cho nút AI: Cài đặt → CopyHTPN → Facebook → dán khoá Claude hoặc Gemini, rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();
     NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
     NSString *sys = [NSString stringWithFormat:
@@ -2598,7 +2606,7 @@ void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, v
     for (NSDictionary *t in turns) [u appendFormat:@"\nYêu cầu: %@\nBản đã viết:\n%@\n", t[@"cmd"], t[@"out"]];
     [u appendFormat:@"\n%@: %@", turns.count ? @"Yêu cầu mới (sửa từ bản đã viết gần nhất)" : @"Yêu cầu", cmd];
     NSString *ref = MVKBStripCommission(orig);
-    MVAICallRaw(u, sys, ^(NSString *out, NSString *err) {
+    MVAICallRaw(u, sys, YES, ^(NSString *out, NSString *err) {
         if (!out) { done(nil, nil, err); return; }
         NSArray *miss = MVAIMissing(ref, out);
         done(out, miss.count ? [NSString stringWithFormat:@"Bản này không có số: %@ — xem lại trước khi dán", [miss componentsJoinedByString:@", "]] : nil, nil);
@@ -2606,17 +2614,17 @@ void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, v
 }
 
 // ---- Sổ khách (MVKhach.m) ----
-BOOL MVKHAIAvailable(void) { return MVAIOn(); }
+BOOL MVKHAIAvailable(void) { return MVAIOnKB(); }
 
 // Claude đọc đoạn chat của khách -> nhu cầu (JSON)
 void MVKHAIExtract(NSString *chat, void (^done)(NSDictionary *need, NSString *err)) {
-    if (!MVAIOn()) { done(nil, @"chưa bật AI"); return; }
+    if (!MVAIOnKB()) { done(nil, @"chưa có khoá AI"); return; }
     NSString *sys = @"Bạn đọc tin nhắn của khách thuê nhà ở Hà Nội và trích nhu cầu. Chỉ trả về MỘT object JSON, không giải thích, dạng:\n"
         @"{\"name\":\"tên/cách xưng hô nếu có\",\"phone\":\"SĐT nếu có\",\"areas\":[\"khu/phường/dự án, viết có dấu\"],"
         @"\"pmin\":số triệu/tháng hoặc 0,\"pmax\":số triệu/tháng hoặc 0,\"m2\":diện tích tối thiểu hoặc 0,\"floors\":số tầng tối thiểu hoặc 0,"
         @"\"type\":\"Nguyên căn\" | \"Chung cư\" | \"MBKD\" | \"Phòng trọ\" | \"\",\"purpose\":\"Gia đình\" | \"Ở nhóm\" | \"Kinh doanh\" | \"\",\"pnote\":\"kinh doanh gì hoặc mấy người\",\"note\":\"yêu cầu khác ngắn gọn (ô tô, thú cưng, thời gian vào ở)\"}\n"
         @"Nếu khách nói \"tầm 15tr\" thì pmin 13, pmax 17. \"dưới 20tr\" thì pmax 20.";
-    MVAIRequestWith(chat, sys, @"", ^(NSString *out, NSString *err) {
+    MVAIRequestWith(chat, sys, @"", YES, ^(NSString *out, NSString *err) {
         if (!out) { done(nil, err); return; }
         NSRange a = [out rangeOfString:@"{"], b = [out rangeOfString:@"}" options:NSBackwardsSearch];
         NSDictionary *j = nil;

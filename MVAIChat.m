@@ -192,8 +192,20 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
                                      color:UIColor.tertiarySystemFillColor inset:0]];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
-    // mở ra là viết luôn với lệnh đã nhớ
-    dispatch_async(dispatch_get_main_queue(), ^{ [self _run:self->_field.text]; });
+    // mở ra KHÔNG tự viết: điền sẵn lệnh lần trước, bạn sửa lệnh rồi bấm ➤ (hoặc chọn nút nhanh) mới viết
+    UILabel *hint = [self _bubble:@"Gõ yêu cầu ở ô dưới (lệnh lần trước đã điền sẵn) rồi bấm ➤, hoặc chọn 1 nút nhanh." mine:NO dim:NO];
+    hint.font = [UIFont systemFontOfSize:12.5];
+    hint.textColor = UIColor.secondaryLabelColor;
+    [_stack addArrangedSubview:[self _wrap:hint color:UIColor.clearColor inset:0]];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!_turns.count && !_busy) {
+        [_field becomeFirstResponder];
+        UITextPosition *end = _field.endOfDocument;
+        _field.selectedTextRange = [_field textRangeFromPosition:_field.beginningOfDocument toPosition:end];   // chọn hết: gõ là thay lệnh mới
+    }
 }
 
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
@@ -223,8 +235,10 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     _busy = YES;
     _send.enabled = NO;
     // lệnh gõ tay ở lượt đầu: nhớ cho lần sau
-    if (!_turns.count && [cmd isEqualToString:_field.text]) [NSUserDefaults.standardUserDefaults setObject:cmd forKey:kMVAIChatCmdKey];
-    if (_turns.count) _field.text = @"";
+    if (!_turns.count && [cmd isEqualToString:[_field.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]])
+        [NSUserDefaults.standardUserDefaults setObject:cmd forKey:kMVAIChatCmdKey];
+    _field.text = @"";
+    [_field resignFirstResponder];
     [_stack addArrangedSubview:[self _wrap:[self _bubble:cmd mine:YES dim:NO] color:[UIColor.systemBlueColor colorWithAlphaComponent:0.16] inset:50]];
     UILabel *waitL = [self _bubble:@"Đang viết…" mine:NO dim:NO];
     waitL.textColor = UIColor.secondaryLabelColor;

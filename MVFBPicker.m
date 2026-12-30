@@ -2550,6 +2550,32 @@ void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString
     MVAIRequestWith(orig, sys, MVKBStripCommission(orig), done);
 }
 
+// 💬 Chat với AI (MVAIChat): làm theo lệnh tự gõ, sửa tiếp nhiều lượt. Chỉ cảnh báo (không bỏ bài) khi mất số liệu.
+void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err)) {
+    if (!MVAIOn()) { done(nil, nil, @"Chưa bật AI: Cài đặt → Facebook · FBMagic → AI viết lại (cần API key Claude hoặc Gemini), rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
+    NSDictionary *st = MVFBSettings();
+    NSString *phone = [st[@"allPrefs"][@"keyBarPhone"] isKindOfClass:NSString.class] && [st[@"allPrefs"][@"keyBarPhone"] length] ? st[@"allPrefs"][@"keyBarPhone"] : @"+84 977.003.393";
+    NSString *sys = [NSString stringWithFormat:
+        @"Bạn là trợ lý viết tin đăng cho thuê nhà ở Hà Nội (Hà Đông) để đăng nhóm Facebook, làm việc cho một người môi giới. "
+        @"Làm đúng theo yêu cầu của người dùng, viết thoải mái, tự nhiên, hay như khi chat trong app AI — không cần giữ bố cục hay độ dài bản gốc.\n"
+        @"QUY TẮC:\n"
+        @"1. Giữ ĐÚNG mọi thông tin thật: giá, diện tích, số tầng, số phòng ngủ/WC, nội thất, ngày nhận nhà, địa chỉ/khu vực, mã tin (#NHT…).\n"
+        @"2. Không bịa thêm tiện ích, địa điểm lân cận hay thông tin không có trong tin gốc.\n"
+        @"3. Bỏ thông tin hoa hồng/phí môi giới (HH, %%). Số liên hệ: giữ số trong tin gốc; tin gốc không có thì dùng %@.\n"
+        @"4. Không ghi \"chính chủ\", \"không qua trung gian\", \"miễn phí môi giới\", \"làm việc trực tiếp với chủ\" nếu tin gốc không ghi — kể cả khi người dùng yêu cầu; khi đó chỉ viết giọng tự nhiên như người thật đăng.\n"
+        @"5. Facebook không hiện markdown: không dùng ** hay # tiêu đề (hashtag thì được). Có thể dùng emoji và chữ IN HOA cho tiêu đề.\n"
+        @"6. Chỉ trả về đúng bài đăng, không lời chào, không giải thích, không đưa nhiều phương án.", phone];
+    NSMutableString *u = [NSMutableString stringWithFormat:@"Tin gốc:\n%@\n", orig];
+    for (NSDictionary *t in turns) [u appendFormat:@"\nYêu cầu: %@\nBản đã viết:\n%@\n", t[@"cmd"], t[@"out"]];
+    [u appendFormat:@"\n%@: %@", turns.count ? @"Yêu cầu mới (sửa từ bản đã viết gần nhất)" : @"Yêu cầu", cmd];
+    NSString *ref = MVKBStripCommission(orig);
+    MVAICallRaw(u, sys, ^(NSString *out, NSString *err) {
+        if (!out) { done(nil, nil, err); return; }
+        NSArray *miss = MVAIMissing(ref, out);
+        done(out, miss.count ? [NSString stringWithFormat:@"Bản này không có số: %@ — xem lại trước khi dán", [miss componentsJoinedByString:@", "]] : nil, nil);
+    });
+}
+
 // ---- Sổ khách (MVKhach.m) ----
 BOOL MVKHAIAvailable(void) { return MVAIOn(); }
 

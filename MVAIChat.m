@@ -1,0 +1,291 @@
+#import "MVAIChat.h"
+#import "MVToast.h"
+
+extern void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err));
+extern NSString *MVKBAIName(void);
+
+static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
+
+@interface MVAIChat () <UITextFieldDelegate>
+@end
+
+@implementation MVAIChat {
+    NSString *_src;
+    void (^_use)(NSString *);
+    NSMutableArray<NSDictionary *> *_turns;     // [{cmd, out}]
+    UIScrollView *_scroll;
+    UIStackView *_stack;
+    UITextField *_field;
+    UIButton *_send;
+    BOOL _busy;
+    NSLayoutConstraint *_bottom;
+}
+
++ (UIViewController *)_top {
+    UIWindow *win = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) { win = w; break; }
+        if (win) break;
+    }
+    UIViewController *vc = win.rootViewController;
+    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
+    return vc;
+}
+
++ (void)presentWithSource:(NSString *)source use:(void (^)(NSString *))use {
+    MVAIChat *c = [MVAIChat new];
+    c->_src = source ?: @"";
+    c->_use = [use copy];
+    c->_turns = [NSMutableArray array];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:c];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sh = nav.sheetPresentationController;
+        sh.detents = @[ UISheetPresentationControllerDetent.largeDetent ];
+        sh.prefersGrabberVisible = YES;
+    }
+    UIViewController *top = [self _top];
+    if (!top) { [MVToast showMessage:@"Không mở được bảng AI"]; return; }
+    [top presentViewController:nav animated:YES completion:nil];
+}
+
+- (UILabel *)_bubble:(NSString *)t mine:(BOOL)mine dim:(BOOL)dim {
+    UILabel *l = [UILabel new];
+    l.numberOfLines = dim ? 3 : 0;
+    l.font = [UIFont systemFontOfSize:dim ? 12 : 14];
+    l.text = t;
+    l.textColor = dim ? UIColor.secondaryLabelColor : UIColor.labelColor;
+    return l;
+}
+
+- (UIView *)_wrap:(UIView *)inner color:(UIColor *)bg inset:(CGFloat)left {
+    UIView *box = [UIView new];
+    box.backgroundColor = bg;
+    box.layer.cornerRadius = 12;
+    inner.translatesAutoresizingMaskIntoConstraints = NO;
+    [box addSubview:inner];
+    [NSLayoutConstraint activateConstraints:@[
+        [inner.topAnchor constraintEqualToAnchor:box.topAnchor constant:9],
+        [inner.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-9],
+        [inner.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:11],
+        [inner.trailingAnchor constraintEqualToAnchor:box.trailingAnchor constant:-11],
+    ]];
+    UIView *row = [UIView new];
+    box.translatesAutoresizingMaskIntoConstraints = NO;
+    [row addSubview:box];
+    [NSLayoutConstraint activateConstraints:@[
+        [box.topAnchor constraintEqualToAnchor:row.topAnchor],
+        [box.bottomAnchor constraintEqualToAnchor:row.bottomAnchor],
+        [box.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:left],
+        [box.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+    ]];
+    return row;
+}
+
+- (UIButton *)_btn:(NSString *)t color:(UIColor *)c action:(SEL)a {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:t forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [b setTitleColor:c forState:UIControlStateNormal];
+    b.backgroundColor = [c colorWithAlphaComponent:0.13];
+    b.layer.cornerRadius = 8;
+    [b.heightAnchor constraintEqualToConstant:32].active = YES;
+    if (a) [b addTarget:self action:a forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.title = [NSString stringWithFormat:@"💬 %@ viết tin", MVKBAIName()];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
+
+    _scroll = [UIScrollView new];
+    _scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    _stack = [UIStackView new];
+    _stack.axis = UILayoutConstraintAxisVertical;
+    _stack.spacing = 8;
+
+    // gợi ý lệnh nhanh
+    UIScrollView *chipsSV = [UIScrollView new];
+    chipsSV.showsHorizontalScrollIndicator = NO;
+    UIStackView *chips = [UIStackView new];
+    chips.spacing = 6;
+    NSArray *quick = @[ @"Viết như người thật đăng", @"Viết kiểu app Gemini: tiêu đề in hoa, 1 câu giới thiệu, gạch đầu dòng từng mục", @"Ngắn hơn nữa",
+                        @"Thêm cảm xúc", @"Bỏ hết emoji", @"Viết kiểu khác hẳn", @"Thêm hashtag" ];
+    NSArray *titles = @[ @"Người thật", @"Kiểu Gemini", @"Ngắn hơn", @"Thêm cảm xúc", @"Bỏ emoji", @"Kiểu khác", @"Thêm hashtag" ];
+    for (NSUInteger i = 0; i < quick.count; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:titles[i] forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+        b.contentEdgeInsets = UIEdgeInsetsMake(6, 11, 6, 11);
+        b.layer.cornerRadius = 8;
+        b.layer.borderWidth = 1;
+        b.layer.borderColor = UIColor.separatorColor.CGColor;
+        b.accessibilityHint = quick[i];
+        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
+        [chips addArrangedSubview:b];
+    }
+
+    _field = [UITextField new];
+    _field.placeholder = @"Gõ lệnh, vd: viết như người thật đăng, ngắn gọn";
+    _field.font = [UIFont systemFontOfSize:15];
+    _field.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    _field.layer.cornerRadius = 10;
+    _field.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)];
+    _field.leftViewMode = UITextFieldViewModeAlways;
+    _field.returnKeyType = UIReturnKeySend;
+    _field.delegate = self;
+    _field.text = [NSUserDefaults.standardUserDefaults stringForKey:kMVAIChatCmdKey] ?: @"Viết như người thật đăng, tự nhiên, đừng như tin rao";
+    _send = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_send setTitle:@"➤" forState:UIControlStateNormal];
+    _send.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+    [_send setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _send.backgroundColor = UIColor.systemBlueColor;
+    _send.layer.cornerRadius = 10;
+    [_send addTarget:self action:@selector(_sendTap) forControlEvents:UIControlEventTouchUpInside];
+
+    UIView *bar = [UIView new];
+    bar.backgroundColor = UIColor.systemBackgroundColor;
+    for (UIView *v in @[ _scroll, bar ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; }
+    for (UIView *v in @[ chipsSV, _field, _send ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [bar addSubview:v]; }
+    chips.translatesAutoresizingMaskIntoConstraints = NO; [chipsSV addSubview:chips];
+    _stack.translatesAutoresizingMaskIntoConstraints = NO; [_scroll addSubview:_stack];
+
+    UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+    _bottom = [bar.bottomAnchor constraintEqualToAnchor:g.bottomAnchor];
+    [NSLayoutConstraint activateConstraints:@[
+        [_scroll.topAnchor constraintEqualToAnchor:g.topAnchor],
+        [_scroll.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [_scroll.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [_scroll.bottomAnchor constraintEqualToAnchor:bar.topAnchor],
+        [_stack.topAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.topAnchor constant:10],
+        [_stack.bottomAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.bottomAnchor constant:-10],
+        [_stack.leadingAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.leadingAnchor constant:12],
+        [_stack.trailingAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.trailingAnchor constant:-12],
+        [bar.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [bar.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        _bottom,
+        [chipsSV.topAnchor constraintEqualToAnchor:bar.topAnchor constant:6],
+        [chipsSV.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:12],
+        [chipsSV.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
+        [chipsSV.heightAnchor constraintEqualToConstant:32],
+        [chips.topAnchor constraintEqualToAnchor:chipsSV.contentLayoutGuide.topAnchor],
+        [chips.bottomAnchor constraintEqualToAnchor:chipsSV.contentLayoutGuide.bottomAnchor],
+        [chips.leadingAnchor constraintEqualToAnchor:chipsSV.contentLayoutGuide.leadingAnchor],
+        [chips.trailingAnchor constraintEqualToAnchor:chipsSV.contentLayoutGuide.trailingAnchor constant:-12],
+        [chips.heightAnchor constraintEqualToAnchor:chipsSV.frameLayoutGuide.heightAnchor],
+        [_field.topAnchor constraintEqualToAnchor:chipsSV.bottomAnchor constant:6],
+        [_field.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:12],
+        [_field.heightAnchor constraintEqualToConstant:42],
+        [_field.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor constant:-8],
+        [_send.leadingAnchor constraintEqualToAnchor:_field.trailingAnchor constant:6],
+        [_send.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-12],
+        [_send.centerYAnchor constraintEqualToAnchor:_field.centerYAnchor],
+        [_send.widthAnchor constraintEqualToConstant:44],
+        [_send.heightAnchor constraintEqualToConstant:42],
+    ]];
+
+    // tin gốc (thu gọn)
+    [_stack addArrangedSubview:[self _wrap:[self _bubble:[@"Tin gốc: " stringByAppendingString:_src] mine:NO dim:YES]
+                                     color:UIColor.tertiarySystemFillColor inset:0]];
+
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    // mở ra là viết luôn với lệnh đã nhớ
+    dispatch_async(dispatch_get_main_queue(), ^{ [self _run:self->_field.text]; });
+}
+
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+
+- (void)_kb:(NSNotification *)n {
+    CGRect kb = [self.view convertRect:[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue] fromView:nil];
+    CGFloat over = MAX(0, CGRectGetMaxY(self.view.bounds) - self.view.safeAreaInsets.bottom - kb.origin.y);
+    _bottom.constant = -over;
+    [UIView animateWithDuration:0.25 animations:^{ [self.view layoutIfNeeded]; }];
+}
+
+- (void)_close { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (BOOL)textFieldShouldReturn:(UITextField *)tf { [self _sendTap]; return NO; }
+- (void)_sendTap { [self _run:_field.text]; }
+- (void)_chip:(UIButton *)b { [self _run:b.accessibilityHint]; }
+
+- (void)_scrollEnd {
+    [_scroll layoutIfNeeded];
+    CGFloat y = MAX(0, _scroll.contentSize.height - _scroll.bounds.size.height + _scroll.adjustedContentInset.bottom);
+    [_scroll setContentOffset:CGPointMake(0, y) animated:YES];
+}
+
+- (void)_run:(NSString *)cmd {
+    cmd = [cmd stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (_busy || !cmd.length) return;
+    _busy = YES;
+    _send.enabled = NO;
+    // lệnh gõ tay ở lượt đầu: nhớ cho lần sau
+    if (!_turns.count && [cmd isEqualToString:_field.text]) [NSUserDefaults.standardUserDefaults setObject:cmd forKey:kMVAIChatCmdKey];
+    if (_turns.count) _field.text = @"";
+    [_stack addArrangedSubview:[self _wrap:[self _bubble:cmd mine:YES dim:NO] color:[UIColor.systemBlueColor colorWithAlphaComponent:0.16] inset:50]];
+    UILabel *waitL = [self _bubble:@"Đang viết…" mine:NO dim:NO];
+    waitL.textColor = UIColor.secondaryLabelColor;
+    UIView *waitRow = [self _wrap:waitL color:UIColor.secondarySystemBackgroundColor inset:0];
+    [_stack addArrangedSubview:waitRow];
+    [self _scrollEnd];
+    __weak typeof(self) ws = self;
+    MVKBAIChat(_src, [_turns copy], cmd, ^(NSString *out, NSString *warn, NSString *err) {
+        typeof(self) s = ws;
+        if (!s) return;
+        s->_busy = NO;
+        s->_send.enabled = YES;
+        [waitRow removeFromSuperview];
+        if (!out.length) {
+            UILabel *e = [s _bubble:[@"❌ " stringByAppendingString:err ?: @"AI lỗi"] mine:NO dim:NO];
+            e.textColor = UIColor.systemRedColor;
+            [s->_stack addArrangedSubview:[s _wrap:e color:UIColor.secondarySystemBackgroundColor inset:0]];
+            [s _scrollEnd];
+            return;
+        }
+        [s->_turns addObject:@{ @"cmd": cmd, @"out": out }];
+        [s _addResult:out warn:warn];
+    });
+}
+
+- (void)_addResult:(NSString *)out warn:(NSString *)warn {
+    UIStackView *v = [UIStackView new];
+    v.axis = UILayoutConstraintAxisVertical;
+    v.spacing = 8;
+    UILabel *t = [self _bubble:out mine:NO dim:NO];
+    [v addArrangedSubview:t];
+    if (warn.length) {
+        UILabel *w = [self _bubble:[@"⚠️ " stringByAppendingString:warn] mine:NO dim:NO];
+        w.font = [UIFont systemFontOfSize:12];
+        w.textColor = UIColor.systemOrangeColor;
+        [v addArrangedSubview:w];
+    }
+    UIStackView *row = [UIStackView new];
+    row.spacing = 6;
+    row.distribution = UIStackViewDistributionFillEqually;
+    NSInteger idx = (NSInteger)_turns.count - 1;
+    UIButton *cp = [self _btn:@"📋 Copy" color:UIColor.systemGrayColor action:@selector(_copy:)];
+    UIButton *ag = [self _btn:@"🔁 Viết lại" color:UIColor.systemIndigoColor action:@selector(_again:)];
+    UIButton *us = [self _btn:@"✅ Dán vào ô" color:UIColor.systemGreenColor action:@selector(_useTap:)];
+    cp.tag = us.tag = ag.tag = idx;
+    for (UIButton *b in @[ cp, ag, us ]) [row addArrangedSubview:b];
+    [v addArrangedSubview:row];
+    [_stack addArrangedSubview:[self _wrap:v color:UIColor.secondarySystemBackgroundColor inset:0]];
+    [self _scrollEnd];
+}
+
+- (void)_copy:(UIButton *)b {
+    if (b.tag < 0 || b.tag >= (NSInteger)_turns.count) return;
+    UIPasteboard.generalPasteboard.string = _turns[b.tag][@"out"];
+    [MVToast showMessage:@"📋 Đã chép bản này"];
+}
+- (void)_again:(UIButton *)b { [self _run:@"Viết lại bản khác, cùng yêu cầu trên"]; }
+- (void)_useTap:(UIButton *)b {
+    if (b.tag < 0 || b.tag >= (NSInteger)_turns.count) return;
+    NSString *t = _turns[b.tag][@"out"];
+    void (^use)(NSString *) = _use;
+    [self dismissViewControllerAnimated:YES completion:^{ if (use) use(t); }];
+}
+@end

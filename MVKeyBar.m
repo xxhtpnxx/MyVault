@@ -3,6 +3,7 @@
 #import "MVSendScript.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
+#import "MVAIChat.h"
 #import "MVDockBar.h"
 #import "MVClipList.h"
 #import "MVScriptRunner.h"
@@ -315,6 +316,7 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 
 @interface MVKeyBar (Private)
 + (void)_layout;
++ (void)_aiChat;
 @end
 
 @interface MVKBWrap : UIView        // thanh của mình + thanh phụ sẵn có của app (nếu có) xếp chồng
@@ -635,6 +637,7 @@ static id MVKBGeneralPref(NSString *key) {
             if (@available(iOS 15.0, *)) {
                 btn.menu = [UIMenu menuWithTitle:@"✨ Viết lại theo mẫu" children:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
                     NSMutableArray *acts = [NSMutableArray array];
+                    [acts addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"💬 Chat với %@ (tự gõ lệnh)", MVKBAIName()] image:[UIImage systemImageNamed:@"bubble.left.and.bubble.right"] identifier:nil handler:^(id _) { [MVKeyBar _aiChat]; }]];
                     for (NSDictionary *t in [MVKeyBar _aiTemplates]) {
                         NSString *body = t[@"body"];
                         [acts addObject:[UIAction actionWithTitle:t[@"name"] image:[UIImage systemImageNamed:@"sparkles"] identifier:nil handler:^(id _) { [MVKeyBar _aiWith:body]; }]];
@@ -1373,6 +1376,26 @@ static NSMutableDictionary<NSString *, NSString *> *gSnippetsSB;
 }
 
 + (void)_ai { [self _aiWith:nil]; }
+
+// 💬 Mở bảng chat AI với bài đang có trong ô gõ (hoặc bộ nhớ tạm); chọn bản nào thì thay vào ô gõ
++ (void)_aiChat {
+    UITextRange *all = nil; id<UITextInput> ti = nil;
+    NSString *txt = [self _fieldText:&all input:&ti];
+    BOOL fromField = [txt stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
+    if (!fromField) txt = [UIPasteboard generalPasteboard].string ?: @"";
+    if (txt.length < 20) { [self _flash:@"Cần bài viết (ô gõ hoặc bộ nhớ tạm) để AI viết lại"]; return; }
+    id<UITextInput> keep = ti;
+    [MVAIChat presentWithSource:txt use:^(NSString *out) {
+        id<UITextInput> t2 = keep;
+        if (t2) {
+            UITextRange *now = [t2 textRangeFromPosition:t2.beginningOfDocument toPosition:t2.endOfDocument];
+            if (fromField && now) [t2 replaceRange:now withText:out];
+            else [t2 replaceRange:t2.selectedTextRange ?: now withText:out];
+            if ([(id)t2 isKindOfClass:UIResponder.class]) [(UIResponder *)t2 becomeFirstResponder];
+            [self _flash:@"✨ Đã dán bản AI"];
+        } else { MVOwnSetString(out); [self _flash:@"✨ Đã chép bản AI vào bộ nhớ tạm"]; }
+    }];
+}
 
 + (NSArray<NSDictionary *> *)_aiTemplates {
     NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName "/settings.plist"];

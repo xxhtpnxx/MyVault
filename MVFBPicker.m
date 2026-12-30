@@ -715,9 +715,7 @@ static NSString *MVAIHash(NSString *t) { return [NSString stringWithFormat:@"%lu
 static NSString *MVAISystemPrompt(void) {
     NSDictionary *st = MVFBSettings();
     NSArray *styles = @[
-        @"Viết như một người bình thường tự đăng bài: câu ngắn, kể chuyện tự nhiên như đang nói với hàng xóm, "
-        @"không giật tít, không dùng từ quảng cáo (siêu phẩm, hot, giá sốc, cực rẻ...), ít emoji (0-2 cái), không gạch đầu dòng kiểu tin rao, "
-        @"có thể có một chi tiết đời thường lấy từ bản gốc. Xưng \"mình\".",
+        @"Viết như một người bình thường tự đăng bài: câu ngắn, kể chuyện tự nhiên như đang nói với hàng xóm, không giật tít, không dùng từ quảng cáo (siêu phẩm, hot, giá sốc, cực rẻ...), ít emoji (0-2 cái), không gạch đầu dòng kiểu tin rao, có thể có một chi tiết đời thường lấy từ bản gốc. Xưng \"mình\".",
         @"Ngắn gọn, súc tích, gạch đầu dòng rõ ràng, bỏ câu thừa.",
         @"Sinh động, dùng nhiều emoji phù hợp ở đầu mỗi ý.",
         @"Đầy đủ chi tiết, gạch đầu dòng gọn gàng, rõ ràng từng mục (vị trí, diện tích, phòng, nội thất, giá, liên hệ).",

@@ -806,39 +806,73 @@ static NSString *MVICloudDir(void) {
     return @"/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/CopyHTPN";
 }
 
+// ---- Sao lưu tự động: chọn phần nào (bkP_*), lưu chỗ nào (bkToICloud / bkToPhone), giữ mấy bản (bkKeep) ----
+static NSString *MVPhoneBackupDir(void) { return [[MVStore dataDirectory] stringByAppendingPathComponent:@"Backups/TuDong"]; }
+
+static void MVPruneAuto(NSString *dir, NSInteger keep) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray *old = [[[fm contentsOfDirectoryAtPath:dir error:nil]
+                     filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"self BEGINSWITH 'CopyHTPN-tudong-' AND self ENDSWITH '.copyhtpn'"]]
+                    sortedArrayUsingSelector:@selector(compare:)];
+    for (NSUInteger i = 0; (NSInteger)(old.count - i) > keep; i++)
+        [fm removeItemAtPath:[dir stringByAppendingPathComponent:old[i]] error:nil];
+}
+
 static void MVRunICloudBackup(BOOL manual) {
     static BOOL busy = NO;
     if (busy) return;
     busy = YES;
+    NSMutableSet *parts = [NSMutableSet set];
+    NSDictionary *defOn = @{ @"tin": @YES, @"anh": @YES, @"khach": @YES, @"script": @YES, @"hopdong": @YES, @"caidat": @YES };
+    for (NSString *p in [MVBackup allParts])
+        if ([MVPref([@"bkP_" stringByAppendingString:p], defOn[p]) boolValue]) [parts addObject:p];
+    BOOL toCloud = [MVPref(@"bkToICloud", @YES) boolValue], toPhone = [MVPref(@"bkToPhone", @NO) boolValue];
+    NSInteger keep = MAX(1, [MVPref(@"bkKeep", @3) integerValue]);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSFileManager *fm = [NSFileManager defaultManager];
-        NSString *msg = nil;
-        BOOL ok = NO;
-        NSString *root = [MVICloudDir() stringByDeletingLastPathComponent];
-        if (![fm fileExistsAtPath:root]) {
-            msg = @"Chưa bật iCloud Drive trên máy này (Cài đặt → Apple ID → iCloud → iCloud Drive).";
-        } else {
-            [fm createDirectoryAtPath:MVICloudDir() withIntermediateDirectories:YES attributes:nil error:nil];
+        NSMutableArray *done = [NSMutableArray array], *fails = [NSMutableArray array];
+        if (!parts.count) [fails addObject:@"chưa chọn phần nào để sao lưu"];
+        else if (!toCloud && !toPhone) [fails addObject:@"chưa chọn nơi lưu (iCloud / trên máy)"];
+        else {
+            NSDateFormatter *nf = [NSDateFormatter new]; nf.dateFormat = @"yyyy-MM-dd_HH-mm";
+            NSString *name = [NSString stringWithFormat:@"CopyHTPN-tudong-%@.copyhtpn", [nf stringFromDate:[NSDate date]]];
+            NSString *tmp = [[MVStore dataDirectory] stringByAppendingPathComponent:[@"Backups/" stringByAppendingString:name]];
             NSString *err = nil;
-            NSString *path = [MVBackup createBackupError:&err];
-            if (!path) msg = err ?: @"Không tạo được bản sao lưu.";
+            if (![MVBackup writeBackupParts:parts toPath:tmp error:&err]) [fails addObject:err ?: @"không tạo được bản sao lưu"];
             else {
-                NSString *dest = [MVICloudDir() stringByAppendingPathComponent:@"CopyHTPN-tu-dong.copyhtpn"];
-                NSString *tmp = [dest stringByAppendingString:@".tmp"];
-                [fm removeItemAtPath:tmp error:nil];
-                NSError *e = nil;
-                if ([fm moveItemAtPath:path toPath:tmp error:&e]) {
-                    [fm removeItemAtPath:dest error:nil];
-                    ok = [fm moveItemAtPath:tmp toPath:dest error:&e];
+                unsigned long long size = [[fm attributesOfItemAtPath:tmp error:nil] fileSize];
+                if (toCloud) {
+                    NSString *root = [MVICloudDir() stringByDeletingLastPathComponent];
+                    if (![fm fileExistsAtPath:root]) [fails addObject:@"iCloud Drive chưa bật (Cài đặt → Apple ID → iCloud → iCloud Drive)"];
+                    else {
+                        [fm createDirectoryAtPath:MVICloudDir() withIntermediateDirectories:YES attributes:nil error:nil];
+                        NSString *dest = [MVICloudDir() stringByAppendingPathComponent:name];
+                        NSError *e = nil;
+                        if ([fm copyItemAtPath:tmp toPath:dest error:&e]) { MVPruneAuto(MVICloudDir(), keep); [done addObject:@"iCloud"]; }
+                        else [fails addObject:[@"iCloud: " stringByAppendingString:e.localizedDescription ?: @"không ghi được"]];
+                    }
                 }
-                if (!ok) { msg = e.localizedDescription ?: @"Không ghi được vào iCloud Drive."; [fm removeItemAtPath:path error:nil]; }
+                if (toPhone) {
+                    [fm createDirectoryAtPath:MVPhoneBackupDir() withIntermediateDirectories:YES attributes:nil error:nil];
+                    NSString *dest = [MVPhoneBackupDir() stringByAppendingPathComponent:name];
+                    NSError *e = nil;
+                    if ([fm copyItemAtPath:tmp toPath:dest error:&e]) { MVPruneAuto(MVPhoneBackupDir(), keep); [done addObject:@"trên máy"]; }
+                    else [fails addObject:[@"Trên máy: " stringByAppendingString:e.localizedDescription ?: @"không ghi được"]];
+                }
+                [fm removeItemAtPath:tmp error:nil];
+                if (done.count) [done addObject:[NSByteCountFormatter stringFromByteCount:(long long)size countStyle:NSByteCountFormatterCountStyleFile]];
             }
         }
-        NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM/yyyy";
-        NSString *status = ok ? [NSString stringWithFormat:@"✅ %@", [df stringFromDate:[NSDate date]]] : [@"❌ " stringByAppendingString:msg];
+        NSDateFormatter *df = [NSDateFormatter new]; df.dateFormat = @"HH:mm dd/MM";
+        NSString *status = done.count
+            ? [NSString stringWithFormat:@"✅ %@ · %@%@", [df stringFromDate:[NSDate date]], [done componentsJoinedByString:@" · "],
+               fails.count ? [@" · ⚠️ " stringByAppendingString:[fails componentsJoinedByString:@"; "]] : @""]
+            : [@"❌ " stringByAppendingString:[fails componentsJoinedByString:@"; "]];
+        BOOL ok = done.count > 0;
         dispatch_async(dispatch_get_main_queue(), ^{
             busy = NO;
             if (ok) MVSetPref(@"icloudLast", [NSDate date]);
+            else MVSetPref(@"bkLastTry", [NSDate date]);
             MVSetPref(@"icloudStatus", status);
             CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
             if (manual) notify_post(kMVNotifyICloudDone);
@@ -857,9 +891,16 @@ static void MVHousekeeping(void) {
     NSInteger favDays = [MVPref(@"favCleanDays", @0) integerValue];
     if (favDays > 0 && !store.isClient) [store purgeFavoritesUnusedForDays:favDays];
     // iCloud: once a day
-    if ([MVPref(@"icloudAuto", @NO) boolValue]) {
-        NSDate *last = MVPref(@"icloudLast", nil);
-        if (![last isKindOfClass:NSDate.class] || -[last timeIntervalSinceNow] > 23 * 3600) MVRunICloudBackup(NO);
+    // Sao lưu tự động: bkFreq 0 tắt · 1 mỗi ngày · 2 mỗi tuần (bản cũ: icloudAuto = mỗi ngày); bkNight = chỉ chạy 0–6h
+    NSInteger freq = [MVPref(@"bkFreq", [MVPref(@"icloudAuto", @NO) boolValue] ? @1 : @0) integerValue];
+    if (freq > 0) {
+        NSDate *last = MVPref(@"icloudLast", nil), *tried = MVPref(@"bkLastTry", nil);
+        double gap = freq == 2 ? 7 * 24 * 3600 - 3600 : 23 * 3600;
+        BOOL due = ![last isKindOfClass:NSDate.class] || -[last timeIntervalSinceNow] > gap;
+        BOOL backoff = [tried isKindOfClass:NSDate.class] && -[tried timeIntervalSinceNow] < 3 * 3600;   // lỗi thì 3 tiếng sau thử lại
+        NSInteger hour = [[NSCalendar currentCalendar] component:NSCalendarUnitHour fromDate:[NSDate date]];
+        BOOL timeOK = ![MVPref(@"bkNight", @NO) boolValue] || hour < 6;
+        if (due && !backoff && timeOK) MVRunICloudBackup(NO);
     }
 }
 

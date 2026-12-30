@@ -8,6 +8,10 @@
 @interface MVBackup : NSObject
 // Writes a new backup and returns its path (in <data folder>/Backups), or nil + error text.
 + (NSString *)createBackupError:(NSString **)error;
+// Các phần: tin (lịch sử + thư mục), anh (ảnh của tin), khach (Sổ khách + ảnh), script, hopdong (hợp đồng + phê duyệt), caidat
++ (NSArray<NSString *> *)allParts;
+// Sao lưu đúng các phần đã chọn ra file `path`
++ (BOOL)writeBackupParts:(NSSet<NSString *> *)parts toPath:(NSString *)path error:(NSString **)error;
 // Replaces history, folders, images and settings with the backup's content.
 // Returns a short summary ("Đã khôi phục 120 mục, 8 thư mục") or nil + error text.
 + (NSString *)restoreFromFile:(NSString *)path error:(NSString **)error;

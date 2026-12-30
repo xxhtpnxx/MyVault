@@ -6878,9 +6878,183 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Mỗi ngày tự lưu 1 bản vào iCloud Drive → CopyHTPN → CopyHTPN-tu-dong.copyhtpn (ghi đè bản cũ). Trên máy khác: Khôi phục từ file… → iCloud Drive → chọn file đó. Cần bật iCloud Drive.</string>
+			<string>Máy tự sao lưu theo lịch (khi máy đang mở). Chọn “Chỉ ban đêm” để chạy lúc 0–6h, không làm chậm máy ban ngày. Lỗi (mất mạng, iCloud đầy…) thì 3 tiếng sau tự thử lại.</string>
 			<key>label</key>
-			<string>iCloud Drive</string>
+			<string>☁️ Sao lưu tự động</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkFreq</string>
+			<key>page</key>
+			<string>backup</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tắt</string>
+				<string>Mỗi ngày</string>
+				<string>Mỗi tuần</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkNight</string>
+			<key>label</key>
+			<string>🌙 Chỉ chạy ban đêm (0–6h)</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Ảnh của tin chiếm nhiều dung lượng nhất; tắt đi thì file sao lưu nhẹ hơn nhiều. Khi khôi phục, phần nào không có trong file thì giữ nguyên trên máy.</string>
+			<key>label</key>
+			<string>Sao lưu phần nào</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_tin</string>
+			<key>label</key>
+			<string>📋 Tin đã lưu · Lịch sử · Thư mục</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_anh</string>
+			<key>label</key>
+			<string>🖼 Ảnh của tin</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_khach</string>
+			<key>label</key>
+			<string>📒 Sổ khách (kèm ảnh khách)</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_script</string>
+			<key>label</key>
+			<string>📜 Script · khu vực</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_hopdong</string>
+			<key>label</key>
+			<string>📄 Hợp đồng · Phê duyệt · mẫu HĐ</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkP_caidat</string>
+			<key>label</key>
+			<string>⚙️ Cài đặt khác (nút, màu, AI…)</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>iCloud Drive: mở app Tệp → iCloud Drive → CopyHTPN (xem được cả trên máy khác, mất máy vẫn còn). Trên máy: /var/mobile/Library/CopyHTPN/Backups/TuDong (mở bằng Filza; nhanh, không cần mạng, nhưng mất máy là mất). Khôi phục: Khôi phục từ file… → chọn file CopyHTPN-tudong-….</string>
+			<key>label</key>
+			<string>Lưu vào đâu</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkToICloud</string>
+			<key>label</key>
+			<string>☁️ iCloud Drive</string>
 			<key>page</key>
 			<string>backup</string>
 		</dict>
@@ -6894,11 +7068,49 @@
 			<key>defaults</key>
 			<string>com.htpn.copyhtpn</string>
 			<key>key</key>
-			<string>icloudAuto</string>
+			<string>bkToPhone</string>
 			<key>label</key>
-			<string>Tự sao lưu lên iCloud mỗi ngày</string>
+			<string>📱 Trên máy</string>
 			<key>page</key>
 			<string>backup</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mỗi nơi giữ số bản mới nhất này, bản cũ hơn tự xoá.</string>
+			<key>label</key>
+			<string>Giữ mấy bản</string>
+			<key>page</key>
+			<string>backup</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>bkKeep</string>
+			<key>page</key>
+			<string>backup</string>
+			<key>validTitles</key>
+			<array>
+				<string>1 bản</string>
+				<string>3 bản</string>
+				<string>7 bản</string>
+				<string>14 bản</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>1</integer>
+				<integer>3</integer>
+				<integer>7</integer>
+				<integer>14</integer>
+			</array>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -6916,7 +7128,7 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Sao lưu lên iCloud ngay</string>
+			<string>☁️ Sao lưu ngay theo lựa chọn trên</string>
 			<key>page</key>
 			<string>backup</string>
 		</dict>

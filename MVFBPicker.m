@@ -340,7 +340,10 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
     UIBarButtonItem *m = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:[self _strip] ? @"list.bullet" : @"photo.on.rectangle"]
                                                           style:UIBarButtonItemStylePlain target:self action:@selector(_toggleMode)];
-    self.navigationItem.leftBarButtonItems = @[ back, m ];
+    __weak typeof(self) ws = self;      // Aa: chọn kiểu hiển thị (Ảnh to / Thanh nút / cũ · chữ trên nút)
+    UIBarButtonItem *lk = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"textformat.size"]
+                                                            menu:MVListingLookMenu(^{ [ws _modeButton]; [ws.tableView reloadData]; })];
+    self.navigationItem.leftBarButtonItems = @[ back, m, lk ];
 }
 
 - (void)_allPhotos:(UIButton *)b {     // 🖼 N: xổ / thu dàn ảnh
@@ -353,8 +356,144 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     if (ip) [self.tableView reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
+// Kiểu mới: 1 = Ảnh to (ảnh 92 + nhãn thông số, thanh nút ở dưới) · 2 = Thanh nút (ảnh 72, thanh nút cạnh chữ)
+- (UITableViewCell *)_lookCell:(UITableView *)tv ip:(NSIndexPath *)ip look:(NSInteger)look {
+    BOOL showText = MVListingBarText();
+    NSString *rid = [NSString stringWithFormat:@"K%ld%d", (long)look, showText];
+    UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:rid];
+    CGFloat side = look == 1 ? 92 : 72;
+    if (!c) {
+        c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:rid];
+        c.backgroundColor = UIColor.clearColor;
+        UIImageView *iv = [UIImageView new]; iv.tag = 1;
+        iv.userInteractionEnabled = YES;
+        [iv addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_thumbTap:)]];
+        iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 10;
+        iv.backgroundColor = UIColor.tertiarySystemFillColor;
+        UILabel *num = [UILabel new], *pics = [UILabel new]; num.tag = 2; pics.tag = 3;
+        for (UILabel *bl in @[ num, pics ]) {
+            bl.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold]; bl.textColor = UIColor.whiteColor;
+            bl.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6]; bl.layer.cornerRadius = 4; bl.clipsToBounds = YES;
+            bl.textAlignment = NSTextAlignmentCenter; bl.translatesAutoresizingMaskIntoConstraints = NO;
+            [iv addSubview:bl];
+        }
+        UILabel *title = [UILabel new]; title.tag = 4; title.numberOfLines = 2; title.font = [UIFont systemFontOfSize:14];
+        title.textColor = [UIColor colorWithWhite:0.95 alpha:1];
+        UILabel *state = [UILabel new]; state.tag = 5; state.font = [UIFont systemFontOfSize:11.5];
+        state.lineBreakMode = NSLineBreakByTruncatingTail;
+        state.userInteractionEnabled = YES;
+        [state addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_postHistory:)]];
+        [c addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];
+        MVListingChips *chips = [MVListingChips new]; chips.tag = 10;
+        MVListingBar *bar = [MVListingBar new]; bar.tag = 6; bar.showText = showText;
+        NSArray *defs = @[ @[ @"photo", @"", @66, @"_allPhotos:" ], @[ @"dollarsign.circle", @"Giá", @64, @"_rowPrice:" ], @[ @"eye", @"Xem", @65, @"_rowView:" ],
+                           @[ @"pencil", @"Sửa", @61, @"_rowEdit:" ], @[ @"arrow.down.to.line", @"Lưu", @62, @"_rowSave:" ], @[ @"trash", @"Xoá", @63, @"_rowDel:" ] ];
+        for (NSArray *d in defs) {
+            UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
+            [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
+        }
+        [bar.heightAnchor constraintEqualToConstant:30].active = YES;
+        MVListingStrip *strip = [MVListingStrip new]; strip.tag = 7;
+        [strip.heightAnchor constraintEqualToConstant:80].active = YES;
+        __weak typeof(self) ws = self; __weak UITableViewCell *wc = c;
+        strip.onTap = ^(NSUInteger k) {
+            __strong typeof(ws) s = ws; if (!s || !wc) return;
+            NSDictionary *L = [s _listingFor:wc];
+            MVItem *photo = L[@"img"] ?: ([L[@"text"] imageCount] ? L[@"text"] : nil);
+            if (photo) [MVImageViewer presentForItem:photo from:s index:k];
+        };
+        NSArray *rows = look == 1 ? @[ title, chips, state ] : @[ title, state, bar ];
+        UIStackView *txt = [[UIStackView alloc] initWithArrangedSubviews:rows];
+        txt.axis = UILayoutConstraintAxisVertical; txt.spacing = look == 1 ? 5 : 4; txt.alignment = UIStackViewAlignmentFill;
+        if (look == 1) [txt setCustomSpacing:6 afterView:chips];
+        UIView *top = [UIView new];
+        for (UIView *v in @[ iv, txt ]) { v.translatesAutoresizingMaskIntoConstraints = NO; [top addSubview:v]; }
+        NSArray *outerRows = look == 1 ? @[ top, bar, strip ] : @[ top, strip ];
+        UIStackView *outer = [[UIStackView alloc] initWithArrangedSubviews:outerRows];
+        outer.axis = UILayoutConstraintAxisVertical; outer.spacing = 8;
+        outer.translatesAutoresizingMaskIntoConstraints = NO;
+        [c.contentView addSubview:outer];
+        UILayoutGuide *m = c.contentView.layoutMarginsGuide;
+        NSLayoutConstraint *bot = [outer.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-10];
+        bot.priority = UILayoutPriorityDefaultHigh;
+        [NSLayoutConstraint activateConstraints:@[
+            [outer.leadingAnchor constraintEqualToAnchor:m.leadingAnchor], [outer.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
+            [outer.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:10], bot,
+            [iv.leadingAnchor constraintEqualToAnchor:top.leadingAnchor], [iv.topAnchor constraintEqualToAnchor:top.topAnchor],
+            [iv.widthAnchor constraintEqualToConstant:side], [iv.heightAnchor constraintEqualToConstant:side],
+            [iv.bottomAnchor constraintLessThanOrEqualToAnchor:top.bottomAnchor],
+            [top.heightAnchor constraintGreaterThanOrEqualToConstant:side],
+            [txt.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:10],
+            [txt.trailingAnchor constraintEqualToAnchor:top.trailingAnchor],
+            [txt.topAnchor constraintEqualToAnchor:top.topAnchor],
+            [txt.bottomAnchor constraintLessThanOrEqualToAnchor:top.bottomAnchor],
+            [num.leadingAnchor constraintEqualToAnchor:iv.leadingAnchor constant:4], [num.topAnchor constraintEqualToAnchor:iv.topAnchor constant:4],
+            [num.heightAnchor constraintEqualToConstant:15], [num.widthAnchor constraintGreaterThanOrEqualToConstant:20],
+            [pics.trailingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:-4], [pics.bottomAnchor constraintEqualToAnchor:iv.bottomAnchor constant:-4],
+            [pics.heightAnchor constraintEqualToConstant:15], [pics.widthAnchor constraintGreaterThanOrEqualToConstant:32],
+        ]];
+    }
+    UIImageView *iv = [c.contentView viewWithTag:1];
+    UILabel *num = [iv viewWithTag:2], *pics = [iv viewWithTag:3];
+    UILabel *title = [c.contentView viewWithTag:4], *state = [c.contentView viewWithTag:5];
+    MVListingChips *chips = [c.contentView viewWithTag:10];
+    MVListingBar *bar = [c.contentView viewWithTag:6];
+    MVListingStrip *strip = [c.contentView viewWithTag:7];
+
+    NSDictionary *L = self.listings[ip.row];
+    MVItem *text = L[@"text"], *img = L[@"img"];
+    MVItem *photo = img ?: (text.imageCount ? text : nil);
+    NSUInteger photos = photo.imageCount;
+    NSUInteger number = [self _numberOf:L];
+    num.text = [NSString stringWithFormat:@" %lu ", (unsigned long)number];
+    pics.text = photos ? [NSString stringWithFormat:@" %lu ảnh ", (unsigned long)photos] : nil;
+    pics.hidden = !photos;
+    NSString *tt = text ? MVListingCleanTitle([MVFBListingPickController _fullFirstLine:text]) : @"(chỉ có ảnh)";
+    if (!self.folder) {
+        MVFolder *lf = [self _folderOf:L];
+        if (lf.name.length) tt = [NSString stringWithFormat:@"📁 %@ · %@", lf.name, tt];
+    }
+    title.text = tt;
+    NSDate *when = ([UD dictionaryForKey:kPostedKey] ?: @{})[(text ?: img).uid];
+    NSUInteger posts = (text ?: img).postLog.count;
+    NSString *st = when ? [NSString stringWithFormat:@"%@ · đăng %lu lần", MVFBAgo(when), (unsigned long)MAX(posts, 1)] : @"chưa đăng";
+    NSUInteger pick = gSendMode ? MVFBSendIndex(L) : gBatchPick ? MVFBBatchIndex(L) : NSNotFound;
+    if (pick != NSNotFound) st = [NSString stringWithFormat:gSendMode ? @"📨 căn %lu · %@" : @"🚀 bài %lu · %@", (unsigned long)pick + 1, st];
+    c.accessoryType = pick != NSNotFound ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    NSMutableAttributedString *as = [MVListingStatus(when, when ? MAX(posts, 1) : 0, st) mutableCopy];
+    if (look == 2 && text) {
+        NSAttributedString *sp = MVListingSpecsMuted(text, [UIFont systemFontOfSize:11.5]);
+        if (sp.length) {
+            [as appendAttributedString:[[NSAttributedString alloc] initWithString:@" · " attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11.5], NSForegroundColorAttributeName: [UIColor colorWithWhite:0.42 alpha:1] }]];
+            [as appendAttributedString:sp];
+        }
+    }
+    state.attributedText = as;
+    [chips showItem:text];
+    chips.hidden = look != 1 || !text;
+    [bar viewWithTag:61].hidden = !text;
+    [bar viewWithTag:64].hidden = !text || ![MVPriceChange mainPriceOfText:text.text];
+    [bar viewWithTag:65].hidden = !text;
+    [bar viewWithTag:62].hidden = photos == 0;
+    [bar viewWithTag:66].hidden = photos == 0;
+    BOOL opened = photo.uid && [_open containsObject:photo.uid];
+    [bar setTitle:[NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)photos] forTag:66];
+    [bar setNeedsLayout];
+    BOOL showStrip = photos > 0 && opened;
+    strip.hidden = !showStrip;
+    if (showStrip) [strip showItem:photo]; else [strip showItem:nil];
+    NSString *key = photo.uid;
+    UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
+    iv.image = cached;
+    c.accessibilityIdentifier = key;
+    if (photo && !cached) [self _loadThumb:photo key:key cell:c tries:0];
+    return c;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     BOOL stripMode = [self _strip];
+    NSInteger look = MVListingLook();
+    if (!stripMode && look) return [self _lookCell:tv ip:ip look:look];
     NSString *rid = stripMode ? @"S" : @"L";
     UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:rid];
     UIImageView *iv; UILabel *num, *pics, *title, *state;

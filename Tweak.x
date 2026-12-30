@@ -337,6 +337,9 @@ static NSDictionary *MVPanelSettings(void) {
         @"aiVoiceSamples":  MVPref(@"aiVoiceSamples", @[]),     // ✍️ bài mẫu giọng viết
         @"aiVoiceSamplesT": MVPref(@"aiVoiceSamplesT", @0),
         @"aiVoiceKB":     MVPref(@"aiVoiceKB", @YES),
+        @"listLook":      MVPref(@"listLook", @1),            // kiểu danh sách tin: 0 cũ · 1 Ảnh to · 2 Thanh nút
+        @"listBarText":   MVPref(@"listBarText", @NO),
+        @"listLookT":     MVPref(@"listLookT", @0),
         @"aiVoiceFB":     MVPref(@"aiVoiceFB", @NO),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),

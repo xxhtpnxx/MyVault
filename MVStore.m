@@ -736,6 +736,15 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
+    if ([op isEqualToString:@"setListLook"]) {       // kiểu hiển thị tin đổi trong app -> lưu cài đặt chung
+        CFStringRef d = (__bridge CFStringRef)kMVPrefsDomain;
+        CFPreferencesSetAppValue(CFSTR("listLook"), (__bridge CFNumberRef)(c[@"look"] ?: @1), d);
+        CFPreferencesSetAppValue(CFSTR("listBarText"), (__bridge CFBooleanRef)([c[@"text"] boolValue] ? @YES : @NO), d);
+        CFPreferencesSetAppValue(CFSTR("listLookT"), (__bridge CFNumberRef)(c[@"t"] ?: @(NSDate.date.timeIntervalSince1970)), d);
+        CFPreferencesAppSynchronize(d);
+        notify_post(kMVNotifyPrefs);
+        return;
+    }
     if ([op isEqualToString:@"setVoiceSamples"]) {   // bài mẫu giọng viết sửa trong app -> lưu vào cài đặt
         if ([c[@"samples"] isKindOfClass:NSArray.class]) {
             CFPreferencesSetAppValue(CFSTR("aiVoiceSamples"), (__bridge CFArrayRef)c[@"samples"], (__bridge CFStringRef)kMVPrefsDomain);

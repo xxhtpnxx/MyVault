@@ -225,6 +225,132 @@ static NSString *CLNorm(NSString *s) {
     });
 }
 
++ (void)_relist {
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    gCLKeepY = 0; gCLQuiet = YES;
+    if (gCLCurF) [self _listFolder:gCLCurF from:gCLAnchor ?: [MVKeyBar barView] picking:NO group:gCLCurG];
+    gCLQuiet = NO;
+}
+
+// Kiểu mới (1 = Ảnh to: ảnh 92 + nhãn thông số, thanh nút dưới cùng · 2 = Thanh nút: ảnh 72, thanh nút cạnh chữ)
+// Không khung, đường kẻ mảnh; nút đơn sắc, chỉ Dán có màu. Trả về chiều cao hàng.
++ (CGFloat)_lookRow:(MVItem *)it no:(NSUInteger)no_ look:(NSInteger)look width:(CGFloat)cw y:(CGFloat)y in:(UIScrollView *)sc {
+    MVCLRow *row = [MVCLRow buttonWithType:UIButtonTypeCustom];
+    row.item = it;
+    row.backgroundColor = UIColor.clearColor;
+    NSUInteger n = it.imageCount;
+    BOOL opened = n && [gCLOpen containsObject:it.uid];
+    CGFloat th = look == 1 ? 92 : 72, x0 = 6;
+    if (n) {
+        UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectMake(6, 10, th, th)];
+        iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 10;
+        iv.backgroundColor = CLHex(0x3a3f4a, 1); iv.userInteractionEnabled = NO;
+        [row addSubview:iv];
+        [self _loadThumb:iv item:it tries:0];
+        UIButton *tt = [UIButton buttonWithType:UIButtonTypeCustom];
+        tt.frame = iv.frame;
+        objc_setAssociatedObject(tt, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [tt addTarget:self action:@selector(_thumbTap:) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:tt];
+        UILabel *nb = [self _badge:[NSString stringWithFormat:@"%lu", (unsigned long)no_]];
+        nb.frame = CGRectMake(10, 14, MAX(20, nb.bounds.size.width), 17);
+        [row addSubview:nb];
+        UILabel *cn = [self _badge:[NSString stringWithFormat:@"%lu ảnh", (unsigned long)n]];
+        cn.frame = CGRectMake(6 + th - cn.bounds.size.width - 4, 10 + th - 21, cn.bounds.size.width, 17);
+        [row addSubview:cn];
+        x0 = 6 + th + 10;
+    }
+    CGFloat tw = cw - x0 - 6, ry = 10;
+    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (t.length) {
+        NSString *first = [t componentsSeparatedByString:@"\n"].firstObject;
+        UILabel *l = [UILabel new];
+        l.numberOfLines = 2; l.lineBreakMode = NSLineBreakByTruncatingTail;
+        l.text = n ? MVListingCleanTitle(first) : [NSString stringWithFormat:@"#%lu · %@", (unsigned long)no_, MVListingCleanTitle(first)];
+        l.font = [UIFont systemFontOfSize:14]; l.textColor = CLHex(0xf2f2f4, 1);
+        CGFloat lh = ceil([l sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height);
+        l.frame = CGRectMake(x0, ry, tw, lh); l.userInteractionEnabled = NO;
+        [row addSubview:l];
+        ry += lh + 5;
+    }
+    NSString *ago = CLAgo(it.date);
+    NSString *st = it.postLog.count ? [NSString stringWithFormat:@"%@ · đăng %lu lần", ago, (unsigned long)it.postLog.count] : [ago stringByAppendingString:@" · chưa đăng"];
+    if (look == 1) {
+        MVListingChips *ch = [[MVListingChips alloc] initWithFrame:CGRectMake(x0, ry, tw, 20)];
+        [ch showItem:it];
+        ch.userInteractionEnabled = NO;
+        if ([ch sizeThatFits:CGSizeMake(tw, 20)].height > 0) { [row addSubview:ch]; ry += 26; }
+        UILabel *sl = [[UILabel alloc] initWithFrame:CGRectMake(x0, ry, tw, 16)];
+        sl.attributedText = MVListingStatus(nil, it.postLog.count, st);
+        sl.userInteractionEnabled = NO;
+        [row addSubview:sl];
+        ry += 18;
+    } else {
+        NSMutableAttributedString *as = [MVListingStatus(nil, it.postLog.count, ago) mutableCopy];
+        NSAttributedString *sp = MVListingSpecsMuted(it, [UIFont systemFontOfSize:11.5]);
+        if (sp.length) {
+            [as appendAttributedString:[[NSAttributedString alloc] initWithString:@" · " attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11.5], NSForegroundColorAttributeName: CLHex(0x6a6a70, 1) }]];
+            [as appendAttributedString:sp];
+        }
+        UILabel *sl = [[UILabel alloc] initWithFrame:CGRectMake(x0, ry, tw, 16)];
+        sl.attributedText = as; sl.lineBreakMode = NSLineBreakByTruncatingTail;
+        sl.userInteractionEnabled = NO;
+        [row addSubview:sl];
+        ry += 20;
+    }
+    // thanh nút: 🖼 N · Giá · Xem · Sửa · Lưu · Xoá · chia sẻ · ⋯ · Dán
+    MVListingBar *bar = [MVListingBar new];
+    bar.showText = MVListingBarText();
+    BOOL isText = it.type != MVItemTypeImage && it.text.length;
+    NSArray *defs = @[ @[ @"photo", [NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)n], @66, @"_actAll:", @(n > 0) ],
+                       @[ @"dollarsign.circle", @"Giá", @64, @"_actPrice:", @(isText && [MVPriceChange mainPriceOfText:it.text] != nil) ],
+                       @[ @"eye", @"Xem", @65, @"_actView:", @(isText) ],
+                       @[ @"pencil", @"Sửa", @61, @"_actEdit:", @(it.type != MVItemTypeImage) ],
+                       @[ @"arrow.down.to.line", @"Lưu", @62, @"_actSave:", @(n > 0) ],
+                       @[ @"trash", @"Xoá", @63, @"_actDel:", @YES ],
+                       @[ @"square.and.arrow.up", @"", @67, @"_shareTap:", @YES ] ];
+    for (NSArray *d in defs) {
+        if (![d[4] boolValue]) continue;
+        UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
+        objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
+    }
+    UIButton *dots = [bar addSym:@"ellipsis" title:@"" tag:68 danger:NO];
+    dots.menu = [MVDockBar clipMenuForItem:it]; dots.showsMenuAsPrimaryAction = YES;
+    UIButton *paste = [bar addPaste];
+    objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
+    [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];
+    if (look == 1) {
+        CGFloat by = MAX(ry, n ? 10 + th : ry) + 8;
+        bar.frame = CGRectMake(6, by, cw - 12, 30);
+        ry = by + 30;
+    } else {
+        CGFloat by = MAX(ry, n ? 10 + th - 30 : ry);
+        bar.frame = CGRectMake(x0, by, tw, 30);
+        ry = by + 30;
+    }
+    [row addSubview:bar];
+    if (opened) {
+        MVListingStrip *strip = [[MVListingStrip alloc] initWithFrame:CGRectMake(6, ry + 8, cw - 12, 80)];
+        MVItem *ii = it;
+        strip.onTap = ^(NSUInteger k) { [MVClipList _openPhotos:ii index:k]; };
+        [strip showItem:it];
+        [row addSubview:strip];
+        ry += 8 + 80;
+    }
+    CGFloat rh = ry + 10;
+    UIView *ln = [[UIView alloc] initWithFrame:CGRectMake(6, rh - 0.5, cw - 12, 0.5)];
+    ln.backgroundColor = CLHex(0x2e2e33, 1); ln.userInteractionEnabled = NO;
+    [row addSubview:ln];
+    row.frame = CGRectMake(8, y, cw, rh);
+    [row addTarget:self action:@selector(_rowTap:) forControlEvents:UIControlEventTouchUpInside];
+    [row addTarget:self action:@selector(_rowDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+    [row addTarget:self action:@selector(_rowUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [row addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowLong:)]];
+    [sc addSubview:row];
+    return rh;
+}
+
 // hàng nút 1 dòng, không nền, vạch ngăn: 🖼 N · 💰 Giá · 📄 Xem · ✏️ Sửa · ⬇ Lưu · 🗑 Xoá
 + (CGFloat)_addActions2:(MVCLRow *)row item:(MVItem *)it x:(CGFloat)x y:(CGFloat)y width:(CGFloat)w all:(BOOL)all opened:(BOOL)opened {
     NSMutableArray *defs = [NSMutableArray array];
@@ -429,7 +555,15 @@ static NSString *CLNorm(NSString *s) {
         BOOL sm = MVListingStripMode(@"cl");
         UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"☰ Danh sách", @"🖼 Ảnh trải ngang" ]];
         seg.selectedSegmentIndex = sm ? 1 : 0;
-        seg.frame = CGRectMake(8, y, cw, 26);
+        seg.frame = CGRectMake(8, y, cw - 40, 26);
+        UIButton *lk = [UIButton buttonWithType:UIButtonTypeSystem];   // Aa: kiểu hiển thị (Ảnh to / Thanh nút / cũ · chữ trên nút)
+        [lk setImage:[UIImage systemImageNamed:@"textformat.size" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+        lk.tintColor = CLHex(0xd7d7db, 1);
+        lk.backgroundColor = CLHex(0x2c2c31, 1); lk.layer.cornerRadius = 8;
+        lk.frame = CGRectMake(8 + cw - 34, y, 34, 26);
+        lk.menu = MVListingLookMenu(^{ [MVClipList _relist]; });
+        lk.showsMenuAsPrimaryAction = YES;
+        [sc addSubview:lk];
         seg.selectedSegmentTintColor = CLHex(0x0F6E56, 1);
         [seg setTitleTextAttributes:@{ NSForegroundColorAttributeName: CLHex(0xb4b4bc, 1), NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold] } forState:UIControlStateNormal];
         [seg setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold] } forState:UIControlStateSelected];
@@ -444,8 +578,13 @@ static NSString *CLNorm(NSString *s) {
     }
     NSUInteger total = items.count, idx = 0;
     UIFont *tf = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];   // chữ thường cho dễ đọc
+    NSInteger look = MVListingLook();
     for (MVItem *it in items) {
         idx++;
+        if (look && !(MVListingStripMode(@"cl") && it.imageCount)) {   // kiểu mới: Ảnh to / Thanh nút
+            y += [self _lookRow:it no:total - idx + 1 look:look width:cw y:y in:sc] + 0;
+            continue;
+        }
         MVCLRow *row = [MVCLRow buttonWithType:UIButtonTypeCustom];
         row.item = it;
         row.backgroundColor = CLHex(kCLRowBG, 1);

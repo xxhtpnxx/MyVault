@@ -14,3 +14,26 @@ void MVListingSetStripMode(NSString *place, BOOL on);
 @property (nonatomic) CGFloat side;            // cạnh ô ảnh (mặc định 80)
 - (void)showItem:(MVItem *)photo;              // nil = trống
 @end
+
+// ---- Kiểu hiển thị tin (chung cho Gửi căn / Gửi HD / FBMagic / T.mục NC·CC) ----
+// 0 = cũ · 1 = Ảnh to (ảnh 92, nhãn thông số, thanh nút ở dưới) · 2 = Thanh nút (ảnh 72, thanh nút cạnh chữ)
+NSInteger MVListingLook(void);
+BOOL MVListingBarText(void);                 // YES = nút có chữ, NO = chỉ icon
+void MVListingSetLook(NSInteger look, BOOL barText);
+UIMenu *MVListingLookMenu(void (^changed)(void));   // menu chọn kiểu (gắn vào nút trên thanh tiêu đề)
+NSString *MVListingCleanTitle(NSString *line);     // bỏ emoji / ký hiệu ở đầu và cuối dòng tiêu đề
+NSAttributedString *MVListingStatus(NSDate *posted, NSUInteger posts, NSString *extra);   // "● hôm nay · đăng 3 lần"
+NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font);                         // "18tr · 60m² · 7T" xám, giá xanh
+
+// Nhãn thông số nhỏ: [18tr] [60m²] [7T] [4PN] (giá màu xanh)
+@interface MVListingChips : UIView
+- (void)showItem:(MVItem *)t;
+@end
+
+// Thanh nút chia vạch: nền tối bo góc, nút icon xám (Xoá đỏ), Dán xanh ở cuối
+@interface MVListingBar : UIView
+@property (nonatomic) BOOL showText;
+- (UIButton *)addSym:(NSString *)sym title:(NSString *)title tag:(NSInteger)tag danger:(BOOL)danger;
+- (UIButton *)addPaste;                                  // nút "Dán" xanh ở cuối
+- (void)setTitle:(NSString *)title forTag:(NSInteger)tag; // đổi chữ (vd số ảnh)
+@end

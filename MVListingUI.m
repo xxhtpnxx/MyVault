@@ -1,4 +1,5 @@
 #import "MVListingUI.h"
+#import <objc/runtime.h>
 #import "MVStore.h"
 #import "MVFilterSheet.h"
 
@@ -126,4 +127,230 @@ void MVListingSetStripMode(NSString *place, BOOL on) { [NSUserDefaults.standardU
 }
 
 - (void)_tap:(UITapGestureRecognizer *)g { if (self.onTap) self.onTap((NSUInteger)(g.view.tag - 100)); }
+@end
+
+#pragma mark - Kiểu hiển thị (Ảnh to / Thanh nút)
+
+extern NSDictionary *MVKBAISettings(void);
+
+// Cài đặt chung mọi app: bản mới hơn giữa cài đặt (SpringBoard) và lần vừa đổi trong app này
+static id LSLookPref(NSString *key) {
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSDictionary *st = MVKBAISettings();
+    double snapT = [st[@"listLookT"] doubleValue], locT = [ud doubleForKey:@"MVListLookLocalT"];
+    if ([ud objectForKey:[@"MVLocal_" stringByAppendingString:key]] && locT >= snapT) return [ud objectForKey:[@"MVLocal_" stringByAppendingString:key]];
+    if (st[key]) return st[key];
+    CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.htpn.copyhtpn"));   // SpringBoard
+    return v ? CFBridgingRelease(v) : nil;
+}
+NSInteger MVListingLook(void) { id v = LSLookPref(@"listLook"); return v ? MIN(MAX([v integerValue], 0), 2) : 1; }
+BOOL MVListingBarText(void) { id v = LSLookPref(@"listBarText"); return v ? [v boolValue] : NO; }
+
+void MVListingSetLook(NSInteger look, BOOL text) {
+    double now = NSDate.date.timeIntervalSince1970;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setObject:@(look) forKey:@"MVLocal_listLook"];
+    [ud setObject:@(text) forKey:@"MVLocal_listBarText"];
+    [ud setDouble:now forKey:@"MVListLookLocalT"];
+    MVStore *s = [MVStore shared];
+    if (s.isClient) [s sendCommand:@{ @"op": @"setListLook", @"look": @(look), @"text": @(text), @"t": @(now) }];
+    else {
+        CFStringRef d = CFSTR("com.htpn.copyhtpn");
+        CFPreferencesSetAppValue(CFSTR("listLook"), (__bridge CFNumberRef)@(look), d);
+        CFPreferencesSetAppValue(CFSTR("listBarText"), (__bridge CFBooleanRef)@(text), d);
+        CFPreferencesSetAppValue(CFSTR("listLookT"), (__bridge CFNumberRef)@(now), d);
+        CFPreferencesAppSynchronize(d);
+    }
+}
+
+UIMenu *MVListingLookMenu(void (^changed)(void)) {
+    NSInteger cur = MVListingLook(); BOOL txt = MVListingBarText();
+    void (^pick)(NSInteger, BOOL) = ^(NSInteger l, BOOL t) { MVListingSetLook(l, t); if (changed) changed(); };
+    UIAction *a1 = [UIAction actionWithTitle:@"🖼 Ảnh to + thanh nút" image:nil identifier:nil handler:^(id x) { pick(1, txt); }];
+    UIAction *a2 = [UIAction actionWithTitle:@"▤ Thanh nút (ảnh vừa)" image:nil identifier:nil handler:^(id x) { pick(2, txt); }];
+    UIAction *a0 = [UIAction actionWithTitle:@"☰ Kiểu cũ (nhiều màu)" image:nil identifier:nil handler:^(id x) { pick(0, txt); }];
+    a1.state = cur == 1 ? UIMenuElementStateOn : UIMenuElementStateOff;
+    a2.state = cur == 2 ? UIMenuElementStateOn : UIMenuElementStateOff;
+    a0.state = cur == 0 ? UIMenuElementStateOn : UIMenuElementStateOff;
+    UIAction *t = [UIAction actionWithTitle:@"Chữ trên nút (Giá, Xem, Sửa…)" image:nil identifier:nil handler:^(id x) { pick(cur, !txt); }];
+    t.state = txt ? UIMenuElementStateOn : UIMenuElementStateOff;
+    UIMenu *looks = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ a1, a2, a0 ]];
+    UIMenu *opts = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ t ]];
+    return [UIMenu menuWithTitle:@"Kiểu hiển thị tin" children:@[ looks, opts ]];
+}
+
+NSString *MVListingCleanTitle(NSString *line) {
+    NSString *s = line ?: @"";
+    NSCharacterSet *keep = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
+    BOOL (^junk)(NSString *) = ^BOOL(NSString *ch) {
+        if (!ch.length) return NO;
+        unichar c = [ch characterAtIndex:0];
+        if ([keep characterIsMember:c]) return NO;
+        if ([NSCharacterSet.letterCharacterSet characterIsMember:c]) return NO;
+        return YES;   // emoji, ký hiệu, khoảng trắng, dấu
+    };
+    // đầu dòng
+    while (s.length) {
+        NSRange r = [s rangeOfComposedCharacterSequenceAtIndex:0];
+        NSString *ch = [s substringWithRange:r];
+        if ([ch isEqualToString:@"["] || [ch isEqualToString:@"("] || [ch isEqualToString:@"#"]) break;
+        if (!junk(ch)) break;
+        s = [s substringFromIndex:NSMaxRange(r)];
+    }
+    // cuối dòng (giữ ] ) ² … và số)
+    while (s.length) {
+        NSRange r = [s rangeOfComposedCharacterSequenceAtIndex:s.length - 1];
+        NSString *ch = [s substringWithRange:r];
+        if ([@[ @"]", @")", @"²", @"…", @"." ] containsObject:ch]) break;
+        if (!junk(ch)) break;
+        s = [s substringToIndex:r.location];
+    }
+    return s.length ? s : line;
+}
+
+NSAttributedString *MVListingStatus(NSDate *posted, NSUInteger posts, NSString *extra) {
+    UIFont *f = [UIFont systemFontOfSize:11.5];
+    UIColor *grey = LSHex(0x8e8e93);
+    NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:@"● "
+        attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:8], NSForegroundColorAttributeName: posts ? LSHex(0x5DCAA5) : LSHex(0x5a5a60),
+                      NSBaselineOffsetAttributeName: @1.5 }];
+    NSString *t = extra.length ? extra : @"";
+    if (!t.length) t = posts ? [NSString stringWithFormat:@"đăng %lu lần", (unsigned long)posts] : @"chưa đăng";
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:t attributes:@{ NSFontAttributeName: f, NSForegroundColorAttributeName: grey }]];
+    return a;
+}
+
+NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
+    NSMutableAttributedString *a = [NSMutableAttributedString new];
+    if (!t.text.length || t.type == MVItemTypeImage) return a;
+    double p = NAN, ar = NAN; NSInteger fl = 0;
+    MVParseListing(t, &p, &ar, &fl);
+    NSInteger beds = MVBeds(t);
+    NSMutableArray *parts = [NSMutableArray array];
+    if (!isnan(p) && p > 0) [parts addObject:@[ p >= 1000 ? [LSNum(p / 1000) stringByAppendingString:@" tỷ"] : [LSNum(p) stringByAppendingString:@"tr"], LSHex(0x7CF2B0) ]];
+    if (!isnan(ar) && ar > 0) [parts addObject:@[ [LSNum(ar) stringByAppendingString:@"m²"], LSHex(0xd7d7db) ]];
+    if (fl > 0) [parts addObject:@[ [NSString stringWithFormat:@"%ldT", (long)fl], LSHex(0xd7d7db) ]];
+    if (beds > 0) [parts addObject:@[ [NSString stringWithFormat:@"%ldPN", (long)beds], LSHex(0xd7d7db) ]];
+    UIFont *m = [UIFont systemFontOfSize:font.pointSize weight:UIFontWeightMedium];
+    for (NSArray *x in parts) {
+        if (a.length) [a appendAttributedString:[[NSAttributedString alloc] initWithString:@" · " attributes:@{ NSFontAttributeName: font, NSForegroundColorAttributeName: LSHex(0x6a6a70) }]];
+        [a appendAttributedString:[[NSAttributedString alloc] initWithString:x[0] attributes:@{ NSFontAttributeName: m, NSForegroundColorAttributeName: x[1] }]];
+    }
+    return a;
+}
+
+@implementation MVListingChips { NSMutableArray<UILabel *> *_ls; }
+- (void)showItem:(MVItem *)t {
+    for (UILabel *l in _ls) [l removeFromSuperview];
+    _ls = [NSMutableArray array];
+    if (t.text.length && t.type != MVItemTypeImage) {
+        double p = NAN, ar = NAN; NSInteger fl = 0;
+        MVParseListing(t, &p, &ar, &fl);
+        NSInteger beds = MVBeds(t);
+        NSMutableArray *parts = [NSMutableArray array];
+        if (!isnan(p) && p > 0) [parts addObject:@[ p >= 1000 ? [LSNum(p / 1000) stringByAppendingString:@" tỷ"] : [LSNum(p) stringByAppendingString:@"tr"], @YES ]];
+        if (!isnan(ar) && ar > 0) [parts addObject:@[ [LSNum(ar) stringByAppendingString:@"m²"], @NO ]];
+        if (fl > 0) [parts addObject:@[ [NSString stringWithFormat:@"%ldT", (long)fl], @NO ]];
+        if (beds > 0) [parts addObject:@[ [NSString stringWithFormat:@"%ldPN", (long)beds], @NO ]];
+        for (NSArray *x in parts) {
+            UILabel *l = [UILabel new];
+            BOOL price = [x[1] boolValue];
+            l.text = x[0];
+            l.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+            l.textColor = price ? LSHex(0x7CF2B0) : LSHex(0xcfcfd4);
+            l.backgroundColor = price ? [LSHex(0x7CF2B0) colorWithAlphaComponent:0.12] : LSHex(0x2a2a2f);
+            l.textAlignment = NSTextAlignmentCenter;
+            l.layer.cornerRadius = 5; l.clipsToBounds = YES;
+            [self addSubview:l];
+            [_ls addObject:l];
+        }
+    }
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsLayout];
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, _ls.count ? 20 : 0); }
+- (CGSize)sizeThatFits:(CGSize)s { return CGSizeMake(s.width, _ls.count ? 20 : 0); }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat x = 0, W = self.bounds.size.width;
+    for (UILabel *l in _ls) {
+        CGFloat w = ceil([l sizeThatFits:CGSizeMake(200, 20)].width) + 12;
+        l.hidden = x + w > W + 0.5;
+        l.frame = CGRectMake(x, 0, w, 20);
+        x += w + 5;
+    }
+}
+@end
+
+@implementation MVListingBar { NSMutableArray<UIButton *> *_bs; UIButton *_paste; NSMutableArray<UIView *> *_seps; }
+- (instancetype)initWithFrame:(CGRect)f {
+    if ((self = [super initWithFrame:f])) {
+        self.backgroundColor = LSHex(0x232327);
+        self.layer.cornerRadius = 9; self.clipsToBounds = YES;
+        _bs = [NSMutableArray array]; _seps = [NSMutableArray array];
+    }
+    return self;
+}
+- (UIButton *)addSym:(NSString *)sym title:(NSString *)title tag:(NSInteger)tag danger:(BOOL)danger {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    b.tag = tag;
+    UIColor *c = danger ? LSHex(0xc46a6a) : LSHex(0xa0a0a6);
+    b.tintColor = c;
+    [b setTitleColor:c forState:UIControlStateNormal];
+    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
+    b.accessibilityLabel = title;
+    objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [self _applyTitle:b];
+    [self addSubview:b];
+    [_bs addObject:b];
+    UIView *sp = [UIView new];
+    sp.backgroundColor = LSHex(0x34343a);
+    sp.userInteractionEnabled = NO;
+    [self addSubview:sp];
+    [_seps addObject:sp];
+    return b;
+}
+- (void)_applyTitle:(UIButton *)b {
+    NSString *t = objc_getAssociatedObject(b, "mvTitle");
+    BOOL always = b.tag == 66;                         // nút ảnh: luôn hiện số ảnh
+    NSString *show = (self.showText || always) && t.length ? t : nil;
+    [b setTitle:show forState:UIControlStateNormal];
+    b.titleEdgeInsets = show ? UIEdgeInsetsMake(0, 3, 0, -3) : UIEdgeInsetsZero;
+}
+- (void)setShowText:(BOOL)v { _showText = v; for (UIButton *b in _bs) [self _applyTitle:b]; [self setNeedsLayout]; }
+- (void)setTitle:(NSString *)title forTag:(NSInteger)tag {
+    for (UIButton *b in _bs) if (b.tag == tag) { objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC); [self _applyTitle:b]; }
+}
+- (UIButton *)addPaste {
+    _paste = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_paste setTitle:@"Dán" forState:UIControlStateNormal];
+    _paste.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    [_paste setTitleColor:LSHex(0xd8ffe9) forState:UIControlStateNormal];
+    _paste.backgroundColor = LSHex(0x2f6b4f);
+    [self addSubview:_paste];
+    return _paste;
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 30); }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat H = self.bounds.size.height, W = self.bounds.size.width;
+    CGFloat pw = _paste && !_paste.hidden ? 50 : 0;
+    _paste.frame = CGRectMake(W - pw, 0, pw, H);
+    NSMutableArray *vis = [NSMutableArray array];
+    for (UIButton *b in _bs) if (!b.hidden) [vis addObject:b];
+    // nút chỉ icon (chia sẻ, ⋯) hẹp hơn nút có chữ
+    CGFloat units = 0;
+    for (UIButton *b in vis) units += [objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7;
+    CGFloat unit = units > 0 ? (W - pw) / units : 0, x = 0;
+    NSUInteger i = 0;
+    for (UIView *sp in _seps) sp.hidden = YES;
+    for (UIButton *b in vis) {
+        CGFloat w = floor(unit * ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7));
+        b.frame = CGRectMake(x, 0, w, H);
+        if (i > 0) { UIView *sp = _seps[[_bs indexOfObject:b]]; sp.hidden = NO; sp.frame = CGRectMake(x, 7, 0.5, H - 14); }
+        x += w; i++;
+    }
+}
 @end

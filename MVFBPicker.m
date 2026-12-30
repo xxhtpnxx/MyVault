@@ -736,23 +736,44 @@ static NSString *MVAISystemPrompt(void) {
         @"Chỉ trả về nội dung bài đăng, không giải thích, không lời chào.", styles[i], tags];
 }
 
-// Mọi con số trong bản gốc phải có trong bản AI (số điện thoại so theo dãy chữ số)
-static BOOL MVAIValid(NSString *orig, NSString *out) {
-    if (out.length < orig.length * 0.4) return NO;
+// Các con số trong bản gốc mà bản AI làm mất (số điện thoại so theo dãy chữ số, +84 = 0;
+// bỏ qua số nằm trong hashtag vì chỉ là nhắc lại). Rỗng = đủ.
+static NSArray<NSString *> *MVAIMissing(NSString *orig, NSString *out) {
     NSString *(^digits)(NSString *) = ^NSString *(NSString *x) {
         return [[x componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet] componentsJoinedByString:@""];
     };
+    NSString *(^phone)(NSString *) = ^NSString *(NSString *d) {   // 84xxxxxxxxx -> 0xxxxxxxxx
+        return (d.length == 11 && [d hasPrefix:@"84"]) ? [@"0" stringByAppendingString:[d substringFromIndex:2]] : d;
+    };
     NSString *outDigits = digits(out);
+    NSRegularExpression *tagRe = [NSRegularExpression regularExpressionWithPattern:@"#[^\\s#]+" options:0 error:nil];
+    NSMutableIndexSet *tagged = [NSMutableIndexSet indexSet];
+    for (NSTextCheckingResult *m in [tagRe matchesInString:orig options:0 range:NSMakeRange(0, orig.length)]) {
+        NSString *tag = [orig substringWithRange:m.range];
+        if ([tag rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound
+            && [out containsString:[tag substringFromIndex:1]]) continue;   // mã tin (#NHT…) vẫn phải giữ
+        if ([tag rangeOfString:@"^#[A-Za-z]+\\d*[A-Za-z]*$" options:NSRegularExpressionSearch].location != NSNotFound
+            && digits(tag).length <= 2) [tagged addIndexesInRange:m.range];
+    }
     NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"\\d+(?:[.,]\\d+)?" options:0 error:nil];
+    NSMutableArray *miss = [NSMutableArray array];
     for (NSTextCheckingResult *m in [re matchesInString:orig options:0 range:NSMakeRange(0, orig.length)]) {
+        if ([tagged containsIndex:m.range.location]) continue;
         NSString *tok = [orig substringWithRange:m.range];
         NSString *alt = [tok containsString:@"."] ? [tok stringByReplacingOccurrencesOfString:@"." withString:@","]
                                                   : [tok stringByReplacingOccurrencesOfString:@"," withString:@"."];
         if ([out containsString:tok] || [out containsString:alt]) continue;
-        if (tok.length >= 3 && [outDigits containsString:digits(tok)]) continue;   // số điện thoại viết khác khoảng cách
-        return NO;
+        NSString *d = digits(tok);
+        if (d.length >= 3 && ([outDigits containsString:d] || [phone(outDigits) containsString:phone(d)]
+                              || [[outDigits stringByReplacingOccurrencesOfString:@"84" withString:@"0"] containsString:phone(d)])) continue;
+        if (d.length >= 9 && [outDigits containsString:phone(d)]) continue;
+        if (![miss containsObject:tok]) [miss addObject:tok];
     }
-    return YES;
+    return miss;
+}
+static BOOL MVAIValid(NSString *orig, NSString *out) {
+    if (out.length < orig.length * 0.4) return NO;
+    return MVAIMissing(orig, out).count == 0;
 }
 
 // Chi phí Claude ước tính trên máy (USD / 1 triệu token), cộng dồn theo ngày
@@ -787,12 +808,11 @@ static NSString *MVAIUsageLine(void) {
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
-static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, void (^done)(NSString *out, NSString *err)) {
+static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
     BOOL gem = MVAIGemini(st);
     NSString *model;
     NSMutableURLRequest *r;
-    NSString *user = [@"Bản gốc:\n\n" stringByAppendingString:orig];
     if (gem) {
         // Gemini: tên mẫu "-latest" luôn trỏ bản mới nhất của Google
         model = [st[@"fbmGeminiModel"] integerValue] == 1 ? @"gemini-flash-latest" : @"gemini-pro-latest";
@@ -843,9 +863,26 @@ static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAga
             if (usage) dispatch_async(dispatch_get_main_queue(), ^{ MVAIRecordUsage(model, usage); });
             if (t.length) out = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         }
-        if (out && !(checkAgainst && !checkAgainst.length) && !MVAIValid(checkAgainst ?: orig, out)) {   /* "" = không kiểm số liệu */ out = nil; err = @"bản AI thiếu/sai số liệu, đã bỏ"; }
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];
+}
+
+// Gọi AI + kiểm đủ số liệu; thiếu thì nhắc đúng số bị thiếu và cho viết lại 1 lần
+static void MVAIRequestWith(NSString *orig, NSString *system, NSString *checkAgainst, void (^done)(NSString *out, NSString *err)) {
+    NSString *user = [@"Bản gốc:\n\n" stringByAppendingString:orig];
+    BOOL check = !(checkAgainst && !checkAgainst.length);          // "" = không kiểm số liệu
+    NSString *ref = checkAgainst ?: orig;
+    MVAICallRaw(user, system, ^(NSString *out, NSString *err) {
+        if (!out || !check || MVAIValid(ref, out)) { done(out, err); return; }
+        NSArray *miss = MVAIMissing(ref, out);
+        NSString *again = [NSString stringWithFormat:@"%@\n\nBản bạn vừa viết bị THIẾU các số sau: %@. Viết lại, giữ ĐỦ và ĐÚNG y nguyên các số này (cả mã tin, số điện thoại).",
+                           user, miss.count ? [miss componentsJoinedByString:@", "] : @"(bài quá ngắn)"];
+        MVAICallRaw(again, system, ^(NSString *out2, NSString *err2) {
+            if (out2 && MVAIValid(ref, out2)) { done(out2, nil); return; }
+            NSArray *m2 = out2 ? MVAIMissing(ref, out2) : miss;
+            done(nil, out2 ? [NSString stringWithFormat:@"AI làm mất số %@, đã bỏ bản này", m2.count ? [m2 componentsJoinedByString:@", "] : @"(bài quá ngắn)"] : err2);
+        });
+    });
 }
 
 static void MVAIRequest(NSString *orig, void (^done)(NSString *out, NSString *err)) {

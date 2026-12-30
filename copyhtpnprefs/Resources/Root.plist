@@ -4283,6 +4283,16 @@
 			<string>Viết như người thật đăng…</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>editAIChips:</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>💬 Nút lệnh nhanh của Chat AI (sửa · thêm · xoá)…</string>
+			<key>page</key>
+			<string>facebook</string>
+		</dict>
+		<dict>
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>

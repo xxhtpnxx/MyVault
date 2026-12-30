@@ -736,6 +736,15 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
+    if ([op isEqualToString:@"setAIChips"]) {     // nút lệnh AI sửa trong app -> lưu vào cài đặt
+        if ([c[@"chips"] isKindOfClass:NSArray.class]) {
+            CFPreferencesSetAppValue(CFSTR("kbAIChips"), (__bridge CFArrayRef)c[@"chips"], (__bridge CFStringRef)kMVPrefsDomain);
+            CFPreferencesSetAppValue(CFSTR("kbAIChipsT"), (__bridge CFNumberRef)(c[@"t"] ?: @(NSDate.date.timeIntervalSince1970)), (__bridge CFStringRef)kMVPrefsDomain);
+            CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+            notify_post(kMVNotifyPrefs);
+        }
+        return;
+    }
     if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }

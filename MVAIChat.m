@@ -1,8 +1,30 @@
 #import "MVAIChat.h"
 #import "MVToast.h"
+#import "MVAIChips.h"
+#import "MVStore.h"
 
 extern void MVKBAIChat(NSString *orig, NSArray<NSDictionary *> *turns, NSString *cmd, void (^done)(NSString *out, NSString *warn, NSString *err));
 extern NSString *MVKBAIName(void);
+extern NSDictionary *MVKBAISettings(void);
+
+// Nút lệnh: lấy bản mới hơn giữa cài đặt (SpringBoard) và bản vừa sửa trong app này
+static NSArray<NSDictionary *> *MVChatLoadChips(void) {
+    NSDictionary *st = MVKBAISettings();
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSArray *snap = MVAIChipsClean(st[@"kbAIChips"]);
+    double snapT = [st[@"kbAIChipsT"] doubleValue];
+    NSArray *loc = MVAIChipsClean([ud objectForKey:@"MVAIChipsLocal"]);
+    double locT = [ud doubleForKey:@"MVAIChipsLocalT"];
+    if (loc && (locT > snapT || !snap)) return loc;
+    return snap ?: MVAIChipsDefault();
+}
+static void MVChatSaveChips(NSArray<NSDictionary *> *chips) {
+    double now = NSDate.date.timeIntervalSince1970;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setObject:chips forKey:@"MVAIChipsLocal"];
+    [ud setDouble:now forKey:@"MVAIChipsLocalT"];
+    if ([MVStore shared].isClient) [[MVStore shared] sendCommand:@{ @"op": @"setAIChips", @"chips": chips, @"t": @(now) }];
+}
 
 static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
 
@@ -15,6 +37,8 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     NSMutableArray<NSDictionary *> *_turns;     // [{cmd, out}]
     UIScrollView *_scroll;
     UIStackView *_stack;
+    UIStackView *_chipRow;
+    NSMutableArray<NSDictionary *> *_chipData;
     UITextField *_field;
     UIButton *_send;
     BOOL _busy;
@@ -112,21 +136,9 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
     chipsSV.showsHorizontalScrollIndicator = NO;
     UIStackView *chips = [UIStackView new];
     chips.spacing = 6;
-    NSArray *quick = @[ @"Viết như người thật đăng", @"Viết kiểu app Gemini: tiêu đề in hoa, 1 câu giới thiệu, gạch đầu dòng từng mục", @"Ngắn hơn nữa",
-                        @"Thêm cảm xúc", @"Bỏ hết emoji", @"Viết kiểu khác hẳn", @"Thêm hashtag" ];
-    NSArray *titles = @[ @"Người thật", @"Kiểu Gemini", @"Ngắn hơn", @"Thêm cảm xúc", @"Bỏ emoji", @"Kiểu khác", @"Thêm hashtag" ];
-    for (NSUInteger i = 0; i < quick.count; i++) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        [b setTitle:titles[i] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        b.contentEdgeInsets = UIEdgeInsetsMake(6, 11, 6, 11);
-        b.layer.cornerRadius = 8;
-        b.layer.borderWidth = 1;
-        b.layer.borderColor = UIColor.separatorColor.CGColor;
-        b.accessibilityHint = quick[i];
-        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
-        [chips addArrangedSubview:b];
-    }
+    _chipRow = chips;
+    _chipData = [MVChatLoadChips() mutableCopy];
+    [self _buildChips];
 
     _field = [UITextField new];
     _field.placeholder = @"Gõ lệnh, vd: viết như người thật đăng, ngắn gọn";
@@ -221,7 +233,88 @@ static NSString *const kMVAIChatCmdKey = @"MVAIChatCmd";
 
 - (BOOL)textFieldShouldReturn:(UITextField *)tf { [self _sendTap]; return NO; }
 - (void)_sendTap { [self _run:_field.text]; }
-- (void)_chip:(UIButton *)b { [self _run:b.accessibilityHint]; }
+- (void)_chip:(UIButton *)b {
+    if (b.tag >= 0 && b.tag < (NSInteger)_chipData.count) [self _run:_chipData[b.tag][@"c"]];
+}
+
+- (UIButton *)_chipButton:(NSString *)title tag:(NSInteger)tag {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    b.contentEdgeInsets = UIEdgeInsetsMake(6, 11, 6, 11);
+    b.layer.cornerRadius = 8;
+    b.layer.borderWidth = 1;
+    b.layer.borderColor = UIColor.separatorColor.CGColor;
+    b.tag = tag;
+    return b;
+}
+
+// Nút lệnh nhanh: chạm = gửi lệnh · giữ = sửa / xoá / đổi chỗ · ＋ thêm · ⚙︎ quản lý cả danh sách
+- (void)_buildChips {
+    for (UIView *v in _chipRow.arrangedSubviews.copy) { [_chipRow removeArrangedSubview:v]; [v removeFromSuperview]; }
+    for (NSUInteger i = 0; i < _chipData.count; i++) {
+        UIButton *b = [self _chipButton:_chipData[i][@"t"] tag:(NSInteger)i];
+        [b addTarget:self action:@selector(_chip:) forControlEvents:UIControlEventTouchUpInside];
+        [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_chipHold:)]];
+        [_chipRow addArrangedSubview:b];
+    }
+    UIButton *add = [self _chipButton:@"＋" tag:-1];
+    [add addTarget:self action:@selector(_chipAdd) forControlEvents:UIControlEventTouchUpInside];
+    [_chipRow addArrangedSubview:add];
+    UIButton *mg = [self _chipButton:@"⚙︎" tag:-2];
+    [mg addTarget:self action:@selector(_chipManage) forControlEvents:UIControlEventTouchUpInside];
+    [_chipRow addArrangedSubview:mg];
+}
+
+- (void)_chipsChanged { MVChatSaveChips([_chipData copy]); [self _buildChips]; }
+
+- (void)_chipAdd {
+    __weak typeof(self) ws = self;
+    MVAIChipEditAlert(self, nil, ^(NSDictionary *chip) {
+        typeof(self) s = ws; if (!s) return;
+        [s->_chipData addObject:chip]; [s _chipsChanged];
+    });
+}
+
+- (void)_chipManage {
+    __weak typeof(self) ws = self;
+    MVAIChipsEditor *e = [MVAIChipsEditor editorWithChips:[_chipData copy] save:^(NSArray<NSDictionary *> *chips) {
+        typeof(self) s = ws; if (!s) return;
+        s->_chipData = [chips mutableCopy]; [s _chipsChanged];
+    }];
+    [self.navigationController pushViewController:e animated:YES];
+}
+
+- (void)_chipHold:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSInteger i = g.view.tag;
+    if (i < 0 || i >= (NSInteger)_chipData.count) return;
+    NSDictionary *d = _chipData[i];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:d[@"t"] message:d[@"c"] preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"✏️ Sửa" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        typeof(self) s = ws; if (!s) return;
+        MVAIChipEditAlert(s, d, ^(NSDictionary *chip) {
+            typeof(self) s2 = ws; if (!s2 || i >= (NSInteger)s2->_chipData.count) return;
+            s2->_chipData[i] = chip; [s2 _chipsChanged];
+        });
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📝 Đưa lệnh vào ô gõ" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        typeof(self) s = ws; if (!s) return;
+        s->_field.text = d[@"c"]; [s->_field becomeFirstResponder];
+    }]];
+    if (i > 0) [a addAction:[UIAlertAction actionWithTitle:@"⬅️ Đưa lên đầu" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        typeof(self) s = ws; if (!s || i >= (NSInteger)s->_chipData.count) return;
+        [s->_chipData removeObjectAtIndex:i]; [s->_chipData insertObject:d atIndex:0]; [s _chipsChanged];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🗑 Xoá nút này" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
+        typeof(self) s = ws; if (!s || i >= (NSInteger)s->_chipData.count) return;
+        [s->_chipData removeObjectAtIndex:i]; [s _chipsChanged];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = g.view;
+    [self presentViewController:a animated:YES completion:nil];
+}
 
 - (void)_scrollEnd {
     [_scroll layoutIfNeeded];

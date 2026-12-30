@@ -2572,6 +2572,7 @@ static NSString *MVKBStripCommission(NSString *t) {
 }
 
 NSString *MVKBAIName(void) { return MVAINameFor(YES); }
+NSDictionary *MVKBAISettings(void) { return MVFBSettings(); }
 void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err)) {
     if (!MVAIOnKB()) { done(nil, @"Chưa có khoá AI cho nút AI: Cài đặt → CopyHTPN → Facebook → dán khoá Claude hoặc Gemini, rồi mở bảng CopyHTPN 1 lần trong app này"); return; }
     NSDictionary *st = MVFBSettings();

@@ -1,3 +1,4 @@
+#import "../MVAIChips.h"
 #import "../MVColorSheet.h"
 #import "MVRootListController.h"
 #import <Preferences/PSSpecifier.h>
@@ -452,6 +453,17 @@ static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *er
 }
 
 // "Khu vực NC · Chung cư CC · Nổi bật…": đọc 2 script của nút CC / NC qua SpringBoard rồi mở màn sửa
+// Nút lệnh nhanh của bảng 💬 Chat AI (cũng sửa được ngay trên bảng chat)
+- (void)editAIChips:(PSSpecifier *)spec {
+    MVAIChipsEditor *e = [MVAIChipsEditor editorWithChips:MVAIChipsClean(MVPrefValue(@"kbAIChips")) save:^(NSArray<NSDictionary *> *chips) {
+        CFPreferencesSetAppValue(CFSTR("kbAIChips"), (__bridge CFArrayRef)chips, (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesSetAppValue(CFSTR("kbAIChipsT"), (__bridge CFNumberRef)@(NSDate.date.timeIntervalSince1970), (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyPrefs);
+    }];
+    [self.navigationController pushViewController:e animated:YES];
+}
+
 - (void)editAreas:(PSSpecifier *)spec {
     id lv = MVPrefValue(@"scriptList"), bv = MVPrefValue(@"scriptButtons");
     NSArray *list = [lv isKindOfClass:NSArray.class] ? lv : @[];

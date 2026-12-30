@@ -816,19 +816,22 @@ static NSString *MVAIUsageLine(void) {
             (long)[t[@"n"] integerValue], [t[@"usd"] doubleValue], (long)monthN, monthUSD];
 }
 
-static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, void (^done)(NSString *out, NSString *err));
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, void (^done)(NSString *out, NSString *err));
 static void MVAICallRaw(NSString *user, NSString *system, void (^done)(NSString *out, NSString *err)) {
-    MVAICallRawOpt(user, system, YES, done);
+    MVAICallRawOpt(user, system, YES, 0, done);
 }
 // lowThink: Gemini nghĩ ít (nhanh hơn nhiều, viết tin không cần suy luận sâu); mẫu không nhận tham số này thì gửi lại không có
-static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, void (^done)(NSString *out, NSString *err)) {
+static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, int attempt, void (^done)(NSString *out, NSString *err)) {
     NSDictionary *st = MVFBSettings();
     BOOL gem = MVAIGemini(st);
     NSString *model;
     NSMutableURLRequest *r;
     if (gem) {
         // Gemini: tên mẫu "-latest" luôn trỏ bản mới nhất của Google
-        model = [st[@"fbmGeminiModel"] integerValue] == 1 ? @"gemini-flash-latest" : @"gemini-pro-latest";
+        // mẫu đang quá tải / hết lượt: lần sau tự đổi sang mẫu nhẹ hơn
+        NSMutableArray *chain = [NSMutableArray arrayWithObject:[st[@"fbmGeminiModel"] integerValue] == 1 ? @"gemini-flash-latest" : @"gemini-pro-latest"];
+        for (NSString *m in @[ @"gemini-flash-latest", @"gemini-flash-lite-latest" ]) if (![chain containsObject:m]) [chain addObject:m];
+        model = chain[MIN((NSUInteger)attempt, chain.count - 1)];
         r = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:
              [NSString stringWithFormat:@"https://generativelanguage.googleapis.com/v1beta/models/%@:generateContent", model]]];
         [r setValue:st[@"fbmGeminiKey"] forHTTPHeaderField:@"x-goog-api-key"];
@@ -879,9 +882,23 @@ static void MVAICallRawOpt(NSString *user, NSString *system, BOOL lowThink, void
         }
         if (!out && gem && lowThink && err && ([err rangeOfString:@"think" options:NSCaseInsensitiveSearch].location != NSNotFound
                                                 || [err rangeOfString:@"Unknown name" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
-            MVAICallRawOpt(user, system, NO, done);
+            MVAICallRawOpt(user, system, NO, attempt, done);
             return;
         }
+        NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        BOOL busy = code == 503 || code == 429 || code == 529 || code == 500
+                 || (err && ([err rangeOfString:@"demand" options:NSCaseInsensitiveSearch].location != NSNotFound
+                          || [err rangeOfString:@"overloaded" options:NSCaseInsensitiveSearch].location != NSNotFound
+                          || [err rangeOfString:@"quota" options:NSCaseInsensitiveSearch].location != NSNotFound));
+        BOOL netDrop = error && (error.code == NSURLErrorNetworkConnectionLost || error.code == NSURLErrorNotConnectedToInternet);
+        if (!out && (busy || netDrop) && attempt < 2) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                MVAICallRawOpt(user, system, lowThink, attempt + 1, done);
+            });
+            return;
+        }
+        if (!out && busy) err = [NSString stringWithFormat:@"%@ đang quá tải hoặc hết lượt dùng miễn phí, đã thử lại 3 lần. Chờ 1–2 phút rồi bấm lại", gem ? @"Gemini" : @"Claude"];
+        if (!out && netDrop) err = @"Mạng chập chờn, đã thử lại 3 lần. Kiểm tra mạng rồi bấm lại";
         if (!out && error.code == NSURLErrorTimedOut) err = gem ? @"Gemini trả lời quá lâu (mạng chậm hoặc mẫu Pro). Thử lại hoặc chọn Gemini Flash" : @"Claude trả lời quá lâu, thử lại";
         dispatch_async(dispatch_get_main_queue(), ^{ done(out, out ? nil : (err ?: @"không rõ lỗi")); });
     }] resume];

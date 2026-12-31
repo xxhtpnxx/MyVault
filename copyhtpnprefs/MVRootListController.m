@@ -86,6 +86,7 @@ static void MVBackupFinished(CFNotificationCenterRef c, void *observer, CFString
 @implementation MVRootListController {
     UIAlertController *_progress;
     BOOL _pickingScript;
+    NSString *_replaceScript;   // 🔄 thay nội dung script này bằng file mới chọn
     NSString *_colorKey;   // which "Màu riêng" is being picked
 }
 
@@ -410,6 +411,7 @@ static id MVPrefValue(NSString *key) {
 // "Thêm script (.js)…"
 - (void)importScript:(PSSpecifier *)spec {
     _pickingScript = YES;
+    _replaceScript = nil;
     NSArray *types = @[[UTType typeWithFilenameExtension:@"js"] ?: UTTypeSourceCode, UTTypePlainText, UTTypeData];
     UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
     p.delegate = self;
@@ -561,6 +563,15 @@ static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *er
                     });
                 }];
             }]];
+            [c addAction:[UIAlertAction actionWithTitle:@"🔄  Thay bằng file khác…" style:UIAlertActionStyleDefault handler:^(id _) {
+                typeof(self) me = ws; if (!me) return;
+                me->_replaceScript = name;
+                me->_pickingScript = YES;
+                NSArray *types = @[[UTType typeWithFilenameExtension:@"js"] ?: UTTypeSourceCode, UTTypePlainText, UTTypeData];
+                UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+                p.delegate = me;
+                [me presentViewController:p animated:YES completion:nil];
+            }]];
             [c addAction:[UIAlertAction actionWithTitle:@"📤  Xuất file (chia sẻ)…" style:UIAlertActionStyleDefault handler:^(id _) {
                 if (src.length) [MVScriptAIEdit shareScript:name text:src from:ws];
                 else [ws _toast:@"Script" message:@"Không đọc được script. Respring rồi thử lại."];
@@ -596,6 +607,7 @@ static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *er
 // "Khôi phục từ file…"
 - (void)restoreFromFile:(PSSpecifier *)spec {
     _pickingScript = NO;
+    _replaceScript = nil;
     UTType *t = [UTType typeWithFilenameExtension:@"copyhtpn"] ?: UTTypeData;
     UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[t, UTTypeData] asCopy:YES];
     p.delegate = self;
@@ -615,6 +627,26 @@ static void MVSaveScript(NSString *name, NSString *text, void (^cb)(NSString *er
             UIAlertController *e = [UIAlertController alertControllerWithTitle:@"Script" message:@"❌ Không đọc được file (cần file văn bản UTF-8)." preferredStyle:UIAlertControllerStyleAlert];
             [e addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:e animated:YES completion:nil];
+            return;
+        }
+        NSString *target = _replaceScript;
+        _replaceScript = nil;
+        if (target.length) {   // 🔄 thay nội dung: giữ tên, nút CC/NC, thư mục đang dùng; bản cũ thành "bản trước"
+            __weak typeof(self) ws = self;
+            UIAlertController *q = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Thay %@?", target]
+                message:[NSString stringWithFormat:@"Nội dung %@ sẽ được thay bằng file %@.\n\nTên script, nút CC/NC và các thư mục đang dùng script này giữ nguyên. Bản cũ được giữ lại: vào script → ↩ Lấy lại bản trước nếu muốn quay về.", target, url.lastPathComponent]
+                preferredStyle:UIAlertControllerStyleAlert];
+            [q addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+            [q addAction:[UIAlertAction actionWithTitle:@"Thay" style:UIAlertActionStyleDefault handler:^(id _) {
+                [ws _showProgress:@"Đang thay script"];
+                MVSaveScript(target, text, ^(NSString *err) {
+                    [ws _hideProgressThen:^{
+                        [ws _toast:@"Script" message:err ? [@"❌ " stringByAppendingString:err]
+                                                         : [NSString stringWithFormat:@"🔄 Đã thay %@ bằng nội dung của %@.", target, url.lastPathComponent]];
+                    }];
+                });
+            }]];
+            [self presentViewController:q animated:YES completion:nil];
             return;
         }
         CFPreferencesSetAppValue(CFSTR("scriptImportText"), (__bridge CFStringRef)text, (__bridge CFStringRef)kMVPrefsDomain);

@@ -35,6 +35,7 @@ static NSAttributedString *CLPostBadge(NSString *t, NSUInteger n) {
 static BOOL gCLBrowse;
 static MVFilterState *gCLFilt;              // 🎨 Lọc trong khung T.mục NC / CC (nil = không lọc)
 static NSString *gCLQ;                      // chữ đang tìm
+static BOOL gCLShareKeep;                   // chia sẻ từ khung: giữ khung
 static MVFilterSheet *gCLSheet;             // bảng lọc đang mở trong khung
 static __weak UIResponder *gCLFR;           // ô chat đang gõ (trả lại sau khi đóng bảng lọc)
 static MVFolder *gCLCurF, *gCLCurG;         // thư mục / nhóm đang xem
@@ -796,7 +797,9 @@ static NSString *CLNorm(NSString *s) {
 
 + (void)_shareTap:(UIButton *)b {
     MVCLRow *r = objc_getAssociatedObject(b, "row");
+    gCLShareKeep = gCLOverlay != nil;   // chia sẻ từ khung: khung giữ nguyên, bảng chia sẻ nằm trên
     [self shareItem:r.item];
+    gCLShareKeep = NO;
 }
 
 // ---- Menu nhấn giữ (giống menu ở Yêu thích) ----------------------------------
@@ -1039,7 +1042,8 @@ static NSInteger const kCLMenuTag = 7700;
 + (void)shareItem:(MVItem *)it {
     if (![it isKindOfClass:MVItem.class]) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    [self dismiss];
+    BOOL keep = gCLShareKeep;
+    if (!keep) [self dismiss];
     MVStore *st = [self _store] ?: [MVStore shared];
     NSUInteger n = it.imageCount;
     if (n) { [st requestFullImagesForItem:it]; [MVToast showMessage:@"Đang chuẩn bị ảnh…"]; }
@@ -1072,9 +1076,18 @@ static NSInteger const kCLMenuTag = 7700;
         if (t.length) [things addObject:t];
         [things addObjectsFromArray:files];
         if (!things.count) { [MVToast showMessage:@"Tin này không có gì để chia sẻ"]; return; }
+        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
+        if (keep && gCLOverlay) {
+            MVOwnWindowNext([self _aboveLevel], nil);
+            MVRunInOwnWindow(^(UIViewController *host) {
+                sh.popoverPresentationController.sourceView = host.view;
+                sh.popoverPresentationController.sourceRect = CGRectMake(host.view.bounds.size.width / 2, host.view.bounds.size.height - 40, 1, 1);
+                [host presentViewController:sh animated:YES completion:nil];
+            });
+            return;
+        }
         UIViewController *top = [self _appTopVC];
         if (!top) return;
-        UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
         sh.popoverPresentationController.sourceView = top.view;
         sh.popoverPresentationController.sourceRect = CGRectMake(top.view.bounds.size.width / 2, top.view.bounds.size.height - 40, 1, 1);
         [top presentViewController:sh animated:YES completion:nil];
@@ -1114,22 +1127,34 @@ static NSInteger const kCLMenuTag = 7700;
     return h;
 }
 
+// Xem / Giá / Sửa / Chia sẻ: mở đè lên khung, khung giữ nguyên (không đóng)
+// Xem, Chia sẻ: cửa sổ nằm trên khung (khung nằm ở tầng bàn phím) · Giá, Sửa cần gõ phím: tạm ẩn khung, đóng xong hiện lại đúng chỗ
++ (UIWindowLevel)_aboveLevel { UIWindow *w = gCLOverlay.window; return w ? w.windowLevel + 1 : 0; }
++ (void (^)(void))_hideKeep:(UIView *)from {
+    UIView *ov = gCLOverlay;
+    ov.hidden = YES;
+    __weak UIView *wf = from;
+    return ^{
+        if (gCLOverlay != ov) return;   // đã đóng / mở bảng khác
+        ov.hidden = NO;
+        UIView *f = wf; if (f) [self _redrawKeepingScroll:f];   // cập nhật chữ / giá vừa sửa, giữ vị trí cuộn
+    };
+}
+
 + (void)_actView:(UIButton *)b {
     MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
     if (!it.text.length) return;
-    [self dismiss];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [MVTextViewer showItem:it from:nil paste:^{ [MVDockBar pasteItem:it]; }];
-    });
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    MVOwnWindowNext([self _aboveLevel], nil);
+    [MVTextViewer showItem:it from:nil paste:^{ [self dismiss]; [MVDockBar pasteItem:it]; }];
 }
 
 + (void)_actPrice:(UIButton *)b {
     MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
     if (!it) return;
-    [self dismiss];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        MVRunInOwnWindow(^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; });
-    });
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    MVOwnWindowNext(0, [self _hideKeep:b]);
+    MVRunInOwnWindow(^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; });
 }
 
 + (void)_thumbTap:(UIButton *)b {
@@ -1145,12 +1170,12 @@ static NSInteger const kCLMenuTag = 7700;
     MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
     if (!it) return;
     MVStore *st = [self _store] ?: [MVStore shared];
-    [self dismiss];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
-            if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }
-        } onCancel:nil];
-    });
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    void (^back)(void) = [self _hideKeep:b];
+    [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
+        if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), back);
+    } onCancel:back];
 }
 
 + (void)_actSave:(UIButton *)b {

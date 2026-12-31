@@ -529,7 +529,23 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
 - (void)markOwnCopy { _ownUntil = MAX(_ownUntil, CFAbsoluteTimeGetCurrent() + 3); }
 - (void)noteOwnCopy { if (gClient) [self _send:@{ @"op": @"ownCopy" }]; else [self markOwnCopy]; }
 
-- (void)pasteItem:(MVItem *)item text:(NSString *)text {
+static BOOL MVImgVaryOn(void);
+static NSString *gPasteNote;   // tên script của lượt dán đang chạy (SpringBoard)
+- (void)pasteItem:(MVItem *)item text:(NSString *)text { [self pasteItem:item text:text note:nil]; }
+- (void)pasteItem:(MVItem *)item text:(NSString *)text note:(NSString *)note {
+    if (gClient) {
+        NSMutableDictionary *c = [@{ @"op": @"paste", @"uid": item.uid ?: @"" } mutableCopy];
+        if (text) c[@"text"] = text;
+        if (note.length) c[@"note"] = note;
+        [self _send:c]; return;
+    }
+    [self _pasteItem:item text:text];
+    if (note.length && item) {
+        if (item.imageCount > 1 && MVImgVaryOn()) gPasteNote = [note copy];   // kiểu ảnh chọn xong mới báo (cùng 1 dòng)
+        else { gPasteNote = nil; [MVToast showMessage:[@"✨ Dán qua script " stringByAppendingString:note]]; }
+    }
+}
+- (void)_pasteItem:(MVItem *)item text:(NSString *)text {
     if (!gClient) [self markOwnCopy];
     if (!gClient && item) [MVToast suppressCopy];
     if (!gClient && item) [MVToast showPaste:(text ?: (item.type == MVItemTypeImage ? nil : item.text)) images:item.imageCount];
@@ -774,7 +790,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
         return;
     }
     if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
-    if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
+    if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"] note:[c[@"note"] isKindOfClass:NSString.class] ? c[@"note"] : nil]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
     else if ([op isEqualToString:@"pasteComment"]) { if (item) { gGridCap = c[@"capOn"] ? [c[@"capOn"] boolValue] : -1; [self pasteComment:c[@"text"] item:item caption:[self itemWithUID:c[@"cap"]] ?: item]; } }
     else if ([op isEqualToString:@"copyCollage"]) { if (item) { gGridCap = c[@"capOn"] ? [c[@"capOn"] boolValue] : -1; [self copyCollageOfItem:item caption:[self itemWithUID:c[@"cap"]] ?: item]; } }
@@ -1774,6 +1790,12 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
     cnt[item.uid] = @(n + 1); last[item.uid] = @(mode); bags[item.uid] = bag;
     if (cnt.count > 3000) { [cnt removeAllObjects]; [last removeAllObjects]; [bags removeAllObjects]; }
     [ud setObject:cnt forKey:@"MVImgVaryCount"]; [ud setObject:last forKey:@"MVImgVaryLast"]; [ud setObject:bags forKey:@"MVImgVaryBag"];
+    {   // báo kiểu ảnh lần này (kèm tên script nếu dán qua script)
+        NSString *lbl = @[ @"🔀 Đổi ảnh bìa", @"⇅ Đảo thứ tự ảnh", @"▦ Ghép ảnh bìa", @"🖼 Ghép tất cả ảnh" ][MIN(MAX(mode, 0), 3)];
+        NSString *note = gPasteNote; gPasteNote = nil;
+        NSString *msg = note.length ? [NSString stringWithFormat:@"✨ Dán qua script %@\n🖼 Ảnh: %@", note, lbl] : [@"🖼 Ảnh lần này: " stringByAppendingString:lbl];
+        dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showMessage:msg]; });
+    }
     if (mode == 3) {   // 🖼 All: thay cả bộ bằng 1 ảnh ghép tất cả ảnh (như bình luận)
         gGridCap = -1;
         NSData *j = MVGridAllJPEG(datas, item);

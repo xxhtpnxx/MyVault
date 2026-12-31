@@ -128,6 +128,7 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text completion:(void (^)(void))done; // may re-make photos first
 - (void)pasteItem:(MVItem *)item text:(NSString *)text;
+- (void)pasteItem:(MVItem *)item text:(NSString *)text note:(NSString *)note;   // note = tên script (hiện cùng kiểu ảnh lần này)
 // Chỉ một vài ảnh của tin (thứ tự = thứ tự trong idx): dán / chép. Trong app: gửi lệnh cho SpringBoard
 - (void)pasteItem:(MVItem *)item imageIndexes:(NSArray<NSNumber *> *)idx;
 - (void)savePhotosOfItems:(NSArray<MVItem *> *)items indexes:(NSArray *)idxs;   // tải ảnh (bản gốc) về Thư viện Ảnh; idxs[k] = NSArray chỉ số ảnh hoặc NSNull = tất cả

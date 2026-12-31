@@ -11,10 +11,15 @@
 @end
 static UIWindow *gOwnWin;
 static __weak UIWindow *gOwnPrevKey;
+static UIWindowLevel gOwnNextLevel;           // 0 = mặc định (Alert + 1)
+static void (^gOwnNextClose)(void), (^gOwnOnClose)(void);
+void MVOwnWindowNext(UIWindowLevel level, void (^onClose)(void)) { gOwnNextLevel = level; gOwnNextClose = [onClose copy]; }
 static void MVOwnClose(void) {
     if (!gOwnWin) return;
     gOwnWin.hidden = YES; gOwnWin.rootViewController = nil; gOwnWin = nil;
     [gOwnPrevKey makeKeyWindow];
+    void (^cb)(void) = gOwnOnClose; gOwnOnClose = nil;
+    if (cb) cb();
 }
 @implementation MVOwnHostVC
 - (void)viewDidAppear:(BOOL)a {
@@ -25,7 +30,10 @@ static void MVOwnClose(void) {
 
 void MVRunInOwnWindow(void (^run)(UIViewController *host)) {
     if (!run) return;
-    if (gOwnWin) {   // đang có cửa sổ: dùng màn trên cùng
+    UIWindowLevel lvl = gOwnNextLevel; void (^oc)(void) = gOwnNextClose;
+    gOwnNextLevel = 0; gOwnNextClose = nil;
+    if (gOwnWin) {
+        if (oc) { void (^prev)(void) = gOwnOnClose; gOwnOnClose = ^{ if (prev) prev(); oc(); }; }   // đang có cửa sổ: dùng màn trên cùng
         UIViewController *top = gOwnWin.rootViewController;
         while (top.presentedViewController) top = top.presentedViewController;
         run(top);
@@ -39,7 +47,8 @@ void MVRunInOwnWindow(void (^run)(UIViewController *host)) {
     }
     for (UIWindow *w in scene.windows) if (w.isKeyWindow) gOwnPrevKey = w;
     gOwnWin = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    gOwnWin.windowLevel = UIWindowLevelAlert + 1;
+    gOwnWin.windowLevel = lvl > 0 ? lvl : UIWindowLevelAlert + 1;
+    gOwnOnClose = oc;
     gOwnWin.backgroundColor = UIColor.clearColor;
     gOwnWin.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     MVOwnHostVC *root = [MVOwnHostVC new];

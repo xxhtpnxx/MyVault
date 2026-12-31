@@ -184,9 +184,13 @@ static void MVDockPaste(MVItem *it) {
         return;
     }
     [MVScriptRunner recordOutput:out forItemUID:it.uid];
-    if (it.isBundle) { [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPaste" object:nil]; [st pasteItem:it text:out]; }
-    else [st pasteLocally:it text:out];
-    [MVToast showMessage:[@"✨ Dán qua script " stringByAppendingString:name.stringByDeletingPathExtension]];
+    if (it.isBundle) {   // chữ + ảnh: SpringBoard báo 1 dòng "script … · ảnh: kiểu lần này"
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPaste" object:nil];
+        [st pasteItem:it text:out note:name.stringByDeletingPathExtension];
+    } else {
+        [st pasteLocally:it text:out];
+        [MVToast showMessage:[@"✨ Dán qua script " stringByAppendingString:name.stringByDeletingPathExtension]];
+    }
 }
 + (MVStore *)clientStore { return MVDockStore() ?: [MVStore shared]; }
 + (UIMenu *)folderMenuPick:(void (^)(id folder))pick {

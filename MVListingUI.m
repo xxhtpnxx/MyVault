@@ -435,8 +435,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     UIColor *c = danger ? LSHex(0xc46a6a) : LSHex(0xa0a0a6);
     b.tintColor = c;
     [b setTitleColor:c forState:UIControlStateNormal];
-    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightMedium];
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.accessibilityLabel = title;
     objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -458,7 +458,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     if (b.tag == 69) { [b setTitle:nil forState:UIControlStateNormal]; b.titleEdgeInsets = UIEdgeInsetsZero; return; }
     NSString *show = (self.showText || always) && t.length ? t : nil;
     [b setTitle:show forState:UIControlStateNormal];
-    b.titleEdgeInsets = show ? UIEdgeInsetsMake(0, 3, 0, -3) : UIEdgeInsetsZero;
+    b.titleEdgeInsets = show ? UIEdgeInsetsMake(0, 2, 0, -2) : UIEdgeInsetsZero;
+    b.imageEdgeInsets = show ? UIEdgeInsetsMake(0, -1, 0, 1) : UIEdgeInsetsZero;   // icon + số: cân giữa ô
 }
 - (void)setShowText:(BOOL)v { _showText = v; for (UIButton *b in _bs) [self _applyTitle:b]; [self setNeedsLayout]; }
 - (void)setTitle:(NSString *)title forTag:(NSInteger)tag {
@@ -467,7 +468,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 - (UIButton *)addPaste {
     _paste = [UIButton buttonWithType:UIButtonTypeSystem];
     _paste.accessibilityLabel = @"Dán chữ";    // chỉ dán chữ (chạm vào tin = dán chữ + ảnh) · đen trắng như các nút khác
-    [_paste setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    [_paste setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
     _paste.tintColor = LSHex(0xa0a0a6);
     _paste.layer.cornerRadius = 5;
     _paste.backgroundColor = LSHex(0x232327);

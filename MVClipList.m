@@ -1130,12 +1130,10 @@ static NSInteger const kCLMenuTag = 7700;
     MVItem *it = row.item;
     if (!it) return;
     NSString *t = [[it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\n"].firstObject;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá tin này?"
-        message:[NSString stringWithFormat:@"%@\n\nVào Thùng rác (giữ 7 ngày, lấy lại được).", t.length ? t : @"(chỉ có ảnh)"] preferredStyle:UIAlertControllerStyleActionSheet];
-    a.popoverPresentationController.sourceView = b;
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     __weak MVCLRow *wr = row;
-    [a addAction:[UIAlertAction actionWithTitle:@"🗑 Xoá tin" style:UIAlertActionStyleDestructive handler:^(id _) {
+    UIView *host = row.superview.superview ?: gCLOverlay;   // khung T.mục: bảng xoá nằm ngay trên khung, khung vẫn mở
+    if (!host) return;
+    [self _confirmIn:host title:@"Xoá tin này?" name:t.length ? t : @"(chỉ có ảnh)" note:@"Vào Thùng rác (giữ 7 ngày, lấy lại được)" action:@"🗑 Xoá tin" done:^{
         MVCLRow *r = wr;
         [([MVClipList _store] ?: [MVStore shared]) deleteItems:@[ it ]];
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
@@ -1152,9 +1150,69 @@ static NSInteger const kCLMenuTag = 7700;
             [r removeFromSuperview];
             if ([sc isKindOfClass:UIScrollView.class]) sc.contentSize = CGSizeMake(sc.contentSize.width, MAX(0, sc.contentSize.height - h));
         }];
-    }]];
-    UIViewController *top = MVListingTopVC();
-    if (top) [top presentViewController:a animated:YES completion:nil];
+    }];
+}
+
+// Bảng xác nhận nằm trong khung (không mở cửa sổ mới → khung T.mục không bị ẩn)
++ (void)_confirmIn:(UIView *)host title:(NSString *)title name:(NSString *)name note:(NSString *)note action:(NSString *)action done:(void (^)(void))done {
+    UIView *dim = [[UIView alloc] initWithFrame:host.bounds];
+    dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+    dim.alpha = 0;
+    CGFloat W = host.bounds.size.width - 16;
+    UIView *card = [UIView new];
+    card.backgroundColor = CLHex(0x2c2c2e, 1); card.layer.cornerRadius = 13; card.clipsToBounds = YES;
+    UILabel *tl = [UILabel new], *nl = [UILabel new], *ml = [UILabel new];
+    tl.text = title; tl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold]; tl.textColor = CLHex(0x9a9aa0, 1);
+    nl.text = name.length > 90 ? [[name substringToIndex:88] stringByAppendingString:@"…"] : name;
+    nl.font = [UIFont systemFontOfSize:13]; nl.textColor = UIColor.whiteColor; nl.numberOfLines = 2;
+    ml.text = note; ml.font = [UIFont systemFontOfSize:11]; ml.textColor = CLHex(0x8e8e93, 1);
+    CGFloat y = 12;
+    for (UILabel *l in @[ tl, nl, ml ]) {
+        l.textAlignment = NSTextAlignmentCenter;
+        CGSize sz = [l sizeThatFits:CGSizeMake(W - 28, 60)];
+        l.frame = CGRectMake(14, y, W - 28, ceil(sz.height));
+        y = CGRectGetMaxY(l.frame) + 4;
+        [card addSubview:l];
+    }
+    y += 8;
+    UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, y, W, 0.5)]; line.backgroundColor = CLHex(0x3a3a3e, 1); [card addSubview:line];
+    UIButton *ok = [UIButton buttonWithType:UIButtonTypeSystem];
+    [ok setTitle:action forState:UIControlStateNormal]; [ok setTitleColor:CLHex(0xff6b6b, 1) forState:UIControlStateNormal];
+    ok.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    ok.frame = CGRectMake(0, y + 0.5, W, 48); [card addSubview:ok];
+    card.frame = CGRectMake(8, 0, W, CGRectGetMaxY(ok.frame));
+    UIButton *no = [UIButton buttonWithType:UIButtonTypeSystem];
+    [no setTitle:@"Huỷ" forState:UIControlStateNormal]; [no setTitleColor:CLHex(0x4A9CFF, 1) forState:UIControlStateNormal];
+    no.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    no.backgroundColor = CLHex(0x2c2c2e, 1); no.layer.cornerRadius = 13;
+    CGFloat H = host.bounds.size.height, bottom = 8;
+    if (host.window) bottom = MAX(8, CGRectGetMaxY([host convertRect:host.bounds toView:nil]) - (host.window.bounds.size.height - host.window.safeAreaInsets.bottom) + 8);
+    no.frame = CGRectMake(8, H - bottom - 48, W, 48);
+    card.frame = CGRectOffset(card.frame, 0, CGRectGetMinY(no.frame) - 6 - card.frame.size.height);
+    card.autoresizingMask = no.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
+    [dim addSubview:card]; [dim addSubview:no];
+    [host addSubview:dim];
+    __weak UIView *wd = dim;
+    void (^close)(void) = ^{ UIView *d = wd; [UIView animateWithDuration:0.18 animations:^{ d.alpha = 0; } completion:^(BOOL f) { [d removeFromSuperview]; }]; };
+    objc_setAssociatedObject(no, "h", close, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(ok, "h", ^{ close(); if (done) done(); }, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [no addTarget:self action:@selector(_confirmTap:) forControlEvents:UIControlEventTouchUpInside];
+    [ok addTarget:self action:@selector(_confirmTap:) forControlEvents:UIControlEventTouchUpInside];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(_confirmDimTap:)];
+    tap.cancelsTouchesInView = NO; [dim addGestureRecognizer:tap];
+    objc_setAssociatedObject(dim, "h", close, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    CGAffineTransform t0 = CGAffineTransformMakeTranslation(0, 40);
+    card.transform = no.transform = t0;
+    [UIView animateWithDuration:0.22 animations:^{ dim.alpha = 1; card.transform = no.transform = CGAffineTransformIdentity; }];
+}
++ (void)_confirmTap:(UIButton *)b { void (^h)(void) = objc_getAssociatedObject(b, "h"); if (h) h(); }
++ (void)_confirmDimTap:(UITapGestureRecognizer *)g {
+    UIView *d = g.view;
+    CGPoint p = [g locationInView:d];
+    for (UIView *v in d.subviews) if (CGRectContainsPoint(v.frame, p)) return;
+    void (^h)(void) = objc_getAssociatedObject(d, "h"); if (h) h();
 }
 
 + (UILabel *)_badge:(NSString *)t {

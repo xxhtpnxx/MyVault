@@ -245,6 +245,13 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _thumbs = [NSCache new];
+    {   // 🖼 Ảnh khi đăng: công tắc nhanh ngay trên danh sách
+        UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 44)];
+        MVImgVaryBar *vb = [[MVImgVaryBar alloc] initWithFrame:CGRectMake(16, 8, hd.bounds.size.width - 32, 30)];
+        vb.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [hd addSubview:vb];
+        self.tableView.tableHeaderView = hd;
+    }
     {   // làm nóng ảnh nhỏ: mở danh sách là hiện ảnh ngay
         NSMutableArray *ph = [NSMutableArray array];
         for (NSDictionary *L in self.listings) { MVItem *p = L[@"img"] ?: L[@"text"]; if (p.imageCount) [ph addObject:p]; }

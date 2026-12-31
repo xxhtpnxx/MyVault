@@ -508,3 +508,58 @@ void MVListingThumbPrefetch(NSArray<MVItem *> *items) {
         if (++n >= 40) break;
     }
 }
+
+@implementation MVImgVaryBar { NSArray<UIButton *> *_bs; UIButton *_more; }
+- (instancetype)initWithFrame:(CGRect)f {
+    if ((self = [super initWithFrame:f])) {
+        NSMutableArray *bs = [NSMutableArray array];
+        NSArray *t = @[ @"🔀 Đổi bìa", @"↕️ Đảo ảnh", @"🧩 Ghép bìa" ];
+        for (NSUInteger i = 0; i < 3; i++) {
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+            b.tag = (NSInteger)i;
+            [b setTitle:t[i] forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+            b.layer.cornerRadius = 8; b.layer.borderWidth = 1;
+            [b addTarget:self action:@selector(_tap:) forControlEvents:UIControlEventTouchUpInside];
+            [self addSubview:b];
+            [bs addObject:b];
+        }
+        _bs = bs;
+        _more = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_more setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
+        _more.tintColor = LSHex(0xd7d7db);
+        _more.backgroundColor = LSHex(0x2c2c31); _more.layer.cornerRadius = 8;
+        _more.showsMenuAsPrimaryAction = YES;
+        [self addSubview:_more];
+        [self _refresh];
+    }
+    return self;
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 30); }
+- (void)_refresh {
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    for (UIButton *b in _bs) {
+        BOOL on = [LSImgPref(keys[b.tag], @NO) boolValue];
+        UIColor *c = on ? LSHex(0x7CF2B0) : LSHex(0x8e8e93);
+        [b setTitleColor:c forState:UIControlStateNormal];
+        b.backgroundColor = on ? [LSHex(0x7CF2B0) colorWithAlphaComponent:0.12] : UIColor.clearColor;
+        b.layer.borderColor = (on ? [LSHex(0x7CF2B0) colorWithAlphaComponent:0.5] : LSHex(0x3a3a40)).CGColor;
+    }
+    __weak typeof(self) ws = self;
+    _more.menu = MVListingImgMenu(^{ [ws _refresh]; });
+}
+- (void)_tap:(UIButton *)b {
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    BOOL on = [LSImgPref(keys[b.tag], @NO) boolValue];
+    LSImgSet(@{ keys[b.tag]: @(!on) });
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _refresh];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat W = self.bounds.size.width, H = self.bounds.size.height, g = 6, mw = 34;
+    CGFloat w = floor((W - mw - g * 3) / 3);
+    for (UIButton *b in _bs) b.frame = CGRectMake(b.tag * (w + g), 0, w, H);
+    _more.frame = CGRectMake(W - mw, 0, mw, H);
+}
+@end

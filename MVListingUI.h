@@ -43,3 +43,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font);               
 UIImage *MVListingThumbCached(MVItem *it);                       // có sẵn thì trả ngay (đọc nhanh), không thì nil
 void MVListingThumbLoad(MVItem *it, void (^done)(UIImage *img));  // tải nền + tự thử lại; done gọi trên main (chỉ khi có ảnh)
 void MVListingThumbPrefetch(NSArray<MVItem *> *items);           // làm nóng trước cho các tin sắp hiện
+
+// Hàng công tắc nhanh 🖼 Ảnh khi đăng (đặt ngay trên danh sách tin): [🔀 Đổi bìa] [↕️ Đảo] [🧩 Ghép] [⚙︎]
+@interface MVImgVaryBar : UIView
+@end

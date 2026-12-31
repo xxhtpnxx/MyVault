@@ -560,6 +560,9 @@ static NSString *CLNorm(NSString *s) {
         [seg addTarget:self action:@selector(_modeSeg:) forControlEvents:UIControlEventValueChanged];
         [sc addSubview:seg];
         y += 34;
+        MVImgVaryBar *vb = [[MVImgVaryBar alloc] initWithFrame:CGRectMake(8, y, cw, 28)];   // 🖼 Ảnh khi đăng
+        [sc addSubview:vb];
+        y += 36;
     }
     if (!items.count) {
         UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 24, W - 28, 40)];

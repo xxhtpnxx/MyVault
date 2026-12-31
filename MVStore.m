@@ -1739,34 +1739,53 @@ static NSData *MVCollageJPEG(NSArray<NSData *> *datas, NSUInteger cnt, MVItem *i
     return UIImageJPEGRepresentation(out, 0.9);
 }
 
-// Áp dụng lên bộ ảnh sắp dán; lần đăng thứ n của tin (đếm riêng từng tin)
+// Áp dụng lên bộ ảnh sắp dán. Bật nhiều cách thì mỗi lần đăng chọn ngẫu nhiên 1 cách, không trùng cách lần trước của tin đó.
+// 0 = đổi ảnh bìa (xoay vòng) · 1 = đảo thứ tự ảnh sau bìa · 2 = ghép ảnh bìa (ảnh đã ghép không lặp lại phía sau)
 static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
     NSUInteger N = datas.count;
     if (N < 2 || !item.uid) return;
+    NSMutableArray *modes = [NSMutableArray array];
+    if (MVImgPref(CFSTR("imgRotCover"), NO)) [modes addObject:@0];
+    if (MVImgPref(CFSTR("imgShuffle"), NO) && N > 2) [modes addObject:@1];
+    if (MVImgPref(CFSTR("imgCollage"), NO)) [modes addObject:@2];
+    if (!modes.count) return;
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *cnt = [[ud dictionaryForKey:@"MVImgVaryCount"] ?: @{} mutableCopy];
+    NSMutableDictionary *last = [[ud dictionaryForKey:@"MVImgVaryLast"] ?: @{} mutableCopy];
     NSUInteger n = [cnt[item.uid] unsignedIntegerValue];
-    cnt[item.uid] = @(n + 1);
-    if (cnt.count > 3000) [cnt removeAllObjects];
-    [ud setObject:cnt forKey:@"MVImgVaryCount"];
+    NSNumber *prev = last[item.uid];
+    NSMutableArray *pool = [modes mutableCopy];
+    if (pool.count > 1 && prev) [pool removeObject:prev];          // khác cách lần trước
+    NSInteger mode = [pool[arc4random_uniform((uint32_t)pool.count)] integerValue];
+    cnt[item.uid] = @(n + 1); last[item.uid] = @(mode);
+    if (cnt.count > 3000) { [cnt removeAllObjects]; [last removeAllObjects]; }
+    [ud setObject:cnt forKey:@"MVImgVaryCount"]; [ud setObject:last forKey:@"MVImgVaryLast"];
+
     NSMutableArray *order = [NSMutableArray array];
     for (NSUInteger k = 0; k < N; k++) [order addObject:@(k)];
-    if (MVImgPref(CFSTR("imgRotCover"), NO)) {          // ảnh bìa xoay vòng
-        NSNumber *c = order[n % N]; [order removeObject:c]; [order insertObject:c atIndex:0];
+    NSUInteger shift = (n / MAX(modes.count, 1)) % N;               // vòng bìa riêng của tin, chạy dần theo số lần đăng
+    if (mode == 0 || mode == 2) {
+        NSUInteger c0 = mode == 0 ? (shift == 0 && N > 1 ? 1 : shift) : shift;   // cách 0 luôn đổi bìa khác ảnh gốc
+        NSArray *rot = [[order subarrayWithRange:NSMakeRange(c0, N - c0)] arrayByAddingObjectsFromArray:[order subarrayWithRange:NSMakeRange(0, c0)]];
+        if (mode == 0) { NSNumber *cover = rot.firstObject; [order removeObject:cover]; [order insertObject:cover atIndex:0]; }
+        else order = [rot mutableCopy];
     }
-    if (MVImgPref(CFSTR("imgShuffle"), NO) && N > 2) {  // đảo các ảnh sau ảnh bìa (theo lần đăng, khác nhau mỗi lần)
-        srand48((long)(n * 7919 + item.uid.hash % 10007));
+    if (mode == 1) {   // giữ bìa, xáo phần sau (hạt giống theo lần đăng: mỗi lần một thứ tự)
+        srand48((long)(n * 7919 + item.uid.hash % 10007 + arc4random_uniform(997)));
         for (NSUInteger i = N - 1; i > 1; i--) { NSUInteger j = 1 + (NSUInteger)(drand48() * i); [order exchangeObjectAtIndex:i withObjectAtIndex:j]; }
     }
     NSArray *p0 = [pbItems copy], *d0 = [datas copy], *e0 = [exts copy];
     [pbItems removeAllObjects]; [datas removeAllObjects]; [exts removeAllObjects];
     for (NSNumber *k in order) { [pbItems addObject:p0[k.unsignedIntegerValue]]; [datas addObject:d0[k.unsignedIntegerValue]]; [exts addObject:e0[k.unsignedIntegerValue]]; }
-    if (MVImgPref(CFSTR("imgCollage"), NO)) {           // ghép ảnh bìa: 0 = 2 ảnh · 1 = 3 · 2 = 4 · 3 = xen kẽ (lần chẵn ghép 3, lần lẻ ảnh đơn)
+    if (mode == 2) {   // ghép: 0 = 2 ảnh · 1 = 3 · 2 = 4 · 3 = xen kẽ (lần ghép, lần ảnh đơn)
         NSInteger lay = MVImgPrefInt(CFSTR("imgCollageN"), 1);
-        BOOL doIt = lay != 3 || n % 2 == 0;
-        NSUInteger c = lay == 0 ? 2 : lay == 2 ? 4 : 3;
-        NSData *j = doIt ? MVCollageJPEG(datas, MIN(c, N), item) : nil;
-        if (j) { [pbItems insertObject:@{ @"public.jpeg": j } atIndex:0]; [datas insertObject:j atIndex:0]; [exts insertObject:@"jpg" atIndex:0]; }
+        if (lay == 3 && (n / MAX(modes.count, 1)) % 2 == 1) return;  // lượt ảnh đơn
+        NSUInteger c = MIN((NSUInteger)(lay == 0 ? 2 : lay == 2 ? 4 : 3), N);
+        NSData *j = MVCollageJPEG(datas, c, item);
+        if (!j) return;
+        NSRange used = NSMakeRange(0, c);                            // ảnh đã nằm trong ảnh ghép: bỏ, không lặp lại phía sau
+        [pbItems removeObjectsInRange:used]; [datas removeObjectsInRange:used]; [exts removeObjectsInRange:used];
+        [pbItems insertObject:@{ @"public.jpeg": j } atIndex:0]; [datas insertObject:j atIndex:0]; [exts insertObject:@"jpg" atIndex:0];
     }
 }
 

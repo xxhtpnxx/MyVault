@@ -6862,6 +6862,22 @@
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgAllOn</string>
+			<key>label</key>
+			<string>🖼 Ghép tất cả ảnh thành 1 (All)</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
 			<string>PSSegmentCell</string>
 			<key>default</key>
 			<integer>1</integer>

@@ -740,7 +740,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -1650,7 +1650,7 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
 }
 static BOOL MVImgVaryOn(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
-    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO); }
+    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO); }
 
 // Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
 static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
@@ -1742,6 +1742,8 @@ static NSData *MVCollageJPEG(NSArray<NSData *> *datas, NSUInteger cnt, MVItem *i
     return UIImageJPEGRepresentation(out, 0.9);
 }
 
+static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem);
+static int gGridCap;
 // Áp dụng lên bộ ảnh sắp dán. Bật nhiều cách thì mỗi lần đăng chọn ngẫu nhiên 1 cách, không trùng cách lần trước của tin đó.
 // 0 = đổi ảnh bìa (xoay vòng) · 1 = đảo thứ tự ảnh sau bìa · 2 = ghép ảnh bìa (ảnh đã ghép không lặp lại phía sau)
 static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
@@ -1751,18 +1753,35 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
     if (MVImgPref(CFSTR("imgRotCover"), NO)) [modes addObject:@0];
     if (MVImgPref(CFSTR("imgShuffle"), NO) && N > 2) [modes addObject:@1];
     if (MVImgPref(CFSTR("imgCollage"), NO)) [modes addObject:@2];
+    if (MVImgPref(CFSTR("imgAllOn"), NO)) [modes addObject:@3];
     if (!modes.count) return;
+    // xoay vòng: mỗi tin đi hết các cách đang bật theo thứ tự ngẫu nhiên rồi mới lặp, 2 lần liền nhau không trùng
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *cnt = [[ud dictionaryForKey:@"MVImgVaryCount"] ?: @{} mutableCopy];
     NSMutableDictionary *last = [[ud dictionaryForKey:@"MVImgVaryLast"] ?: @{} mutableCopy];
+    NSMutableDictionary *bags = [[ud dictionaryForKey:@"MVImgVaryBag"] ?: @{} mutableCopy];
     NSUInteger n = [cnt[item.uid] unsignedIntegerValue];
     NSNumber *prev = last[item.uid];
-    NSMutableArray *pool = [modes mutableCopy];
-    if (pool.count > 1 && prev) [pool removeObject:prev];          // khác cách lần trước
-    NSInteger mode = [pool[arc4random_uniform((uint32_t)pool.count)] integerValue];
-    cnt[item.uid] = @(n + 1); last[item.uid] = @(mode);
-    if (cnt.count > 3000) { [cnt removeAllObjects]; [last removeAllObjects]; }
-    [ud setObject:cnt forKey:@"MVImgVaryCount"]; [ud setObject:last forKey:@"MVImgVaryLast"];
+    NSMutableArray *bag = [NSMutableArray array];
+    for (NSNumber *m in ([bags[item.uid] isKindOfClass:NSArray.class] ? bags[item.uid] : @[])) if ([modes containsObject:m]) [bag addObject:m];
+    if (!bag.count) {
+        bag = [modes mutableCopy];
+        for (NSUInteger i = bag.count; i > 1; i--) [bag exchangeObjectAtIndex:i - 1 withObjectAtIndex:arc4random_uniform((uint32_t)i)];
+        if (bag.count > 1 && prev && [bag.firstObject isEqual:prev]) { [bag addObject:bag.firstObject]; [bag removeObjectAtIndex:0]; }
+    }
+    NSInteger mode = [bag.firstObject integerValue];
+    [bag removeObjectAtIndex:0];
+    cnt[item.uid] = @(n + 1); last[item.uid] = @(mode); bags[item.uid] = bag;
+    if (cnt.count > 3000) { [cnt removeAllObjects]; [last removeAllObjects]; [bags removeAllObjects]; }
+    [ud setObject:cnt forKey:@"MVImgVaryCount"]; [ud setObject:last forKey:@"MVImgVaryLast"]; [ud setObject:bags forKey:@"MVImgVaryBag"];
+    if (mode == 3) {   // 🖼 All: thay cả bộ bằng 1 ảnh ghép tất cả ảnh (như bình luận)
+        gGridCap = -1;
+        NSData *j = MVGridAllJPEG(datas, item);
+        if (!j) return;
+        [pbItems removeAllObjects]; [datas removeAllObjects]; [exts removeAllObjects];
+        [pbItems addObject:@{ @"public.jpeg": j }]; [datas addObject:j]; [exts addObject:@"jpg"];
+        return;
+    }
 
     NSMutableArray *order = [NSMutableArray array];
     for (NSUInteger k = 0; k < N; k++) [order addObject:@(k)];

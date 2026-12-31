@@ -352,8 +352,9 @@ static NSString *CLNorm(NSString *s) {
         objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
         [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
     }
-    UIButton *dots = [bar addSym:@"ellipsis" title:@"" tag:68 danger:NO];
-    dots.menu = [MVDockBar clipMenuForItem:it]; dots.showsMenuAsPrimaryAction = YES;
+    UIButton *dots = [bar addSym:@"ellipsis" title:@"" tag:68 danger:NO];   // ⋯ = menu đầy đủ như nhấn giữ
+    objc_setAssociatedObject(dots, "row", row, OBJC_ASSOCIATION_ASSIGN);
+    [dots addTarget:self action:@selector(_dotsTap:) forControlEvents:UIControlEventTouchUpInside];
     if (n) {   // 💬 Bình luận: dán chữ + 1 ảnh ghép tất cả ảnh
         UIButton *cm = [bar addSym:@"bubble.left" title:@"Bình luận" tag:69 danger:NO];
         objc_setAssociatedObject(cm, "row", row, OBJC_ASSOCIATION_ASSIGN);
@@ -772,6 +773,20 @@ static NSString *CLNorm(NSString *s) {
     [[UIImpactFeedbackGenerator new] impactOccurred];
     __weak MVCLRow *wr = row;
     // bảng KHÔNG đóng: menu nổi ngay trên bảng; xoá / chuyển thư mục thì ẩn tin khỏi danh sách
+    [self _menuFor:it photo:nil host:host vc:nil anchor:[row convertRect:row.bounds toView:host] gone:^{
+        MVCLRow *r = wr; if (!r) return;
+        [UIView animateWithDuration:0.2 animations:^{ r.alpha = 0; r.transform = CGAffineTransformMakeScale(0.96, 0.96); }
+                         completion:^(BOOL d) { r.hidden = YES; }];
+    } changed:nil];
+}
+
++ (void)_dotsTap:(UIButton *)b {
+    MVCLRow *row = objc_getAssociatedObject(b, "row");
+    MVItem *it = row.item;
+    UIView *host = gCLOverlay;
+    if (!it || !host) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    __weak MVCLRow *wr = row;
     [self _menuFor:it photo:nil host:host vc:nil anchor:[row convertRect:row.bounds toView:host] gone:^{
         MVCLRow *r = wr; if (!r) return;
         [UIView animateWithDuration:0.2 animations:^{ r.alpha = 0; r.transform = CGAffineTransformMakeScale(0.96, 0.96); }

@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "MVStore.h"
 #import "MVFilterSheet.h"
+#import "MVToast.h"
 
 static UIColor *LSHex(unsigned v) { return [UIColor colorWithRed:((v >> 16) & 255) / 255.0 green:((v >> 8) & 255) / 255.0 blue:(v & 255) / 255.0 alpha:1]; }
 
@@ -242,7 +243,13 @@ UIMenu *MVListingImgMenu(void (^changed)(void)) {
     a.state = rot ? UIMenuElementStateOn : UIMenuElementStateOff;
     b.state = shu ? UIMenuElementStateOn : UIMenuElementStateOff;
     c.state = col ? UIMenuElementStateOn : UIMenuElementStateOff;
-    NSMutableArray *kids = [NSMutableArray arrayWithObjects:a, b, c, nil];
+    BOOL all = [LSImgPref(@"imgAllOn", @NO) boolValue];
+    UIAction *d = [UIAction actionWithTitle:@"🖼 Ghép tất cả ảnh thành 1 (All)" image:nil identifier:nil handler:^(id x) { set(@"imgAllOn", @(!all)); }];
+    d.state = all ? UIMenuElementStateOn : UIMenuElementStateOff;
+    NSMutableArray *kids = [NSMutableArray arrayWithObjects:a, b, c, d, nil];
+    if (rot + shu + col + all > 1)
+        { UIAction *info = [UIAction actionWithTitle:@"🔄 Đang bật nhiều cách: mỗi tin xoay vòng ngẫu nhiên" image:nil identifier:nil handler:^(id x) {}];
+          info.attributes = UIMenuElementAttributesDisabled; [kids addObject:info]; }
     if (col) {
         NSArray *ln = @[ @"Ghép 2 ảnh", @"Ghép 3 ảnh", @"Ghép 4 ảnh", @"Xen kẽ (ghép / ảnh đơn)" ];
         NSMutableArray *ls = [NSMutableArray array];
@@ -425,7 +432,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 - (UIButton *)addSym:(NSString *)sym title:(NSString *)title tag:(NSInteger)tag danger:(BOOL)danger {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     b.tag = tag;
-    UIColor *c = danger ? LSHex(0xc46a6a) : tag == 69 ? LSHex(0xFAC775) : LSHex(0xa0a0a6);
+    UIColor *c = danger ? LSHex(0xc46a6a) : LSHex(0xa0a0a6);
     b.tintColor = c;
     [b setTitleColor:c forState:UIControlStateNormal];
     [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
@@ -433,9 +440,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.accessibilityLabel = title;
     objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    b.backgroundColor = tag == 69 ? [LSHex(0xFAC775) colorWithAlphaComponent:0.11] : LSHex(0x232327);
+    b.backgroundColor = LSHex(0x232327);
     b.layer.cornerRadius = 5;
-    if (tag == 69) [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.5 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     [self _applyTitle:b];
     [self addSubview:b];
     [_bs addObject:b];
@@ -460,13 +466,11 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (UIButton *)addPaste {
     _paste = [UIButton buttonWithType:UIButtonTypeSystem];
-    _paste.accessibilityLabel = @"Dán chữ";    // chỉ dán chữ (chạm vào tin = dán chữ + ảnh)
-    [_paste setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.5 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-    _paste.tintColor = LSHex(0xd8ffe9);
+    _paste.accessibilityLabel = @"Dán chữ";    // chỉ dán chữ (chạm vào tin = dán chữ + ảnh) · đen trắng như các nút khác
+    [_paste setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    _paste.tintColor = LSHex(0xa0a0a6);
     _paste.layer.cornerRadius = 5;
-    _paste.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
-    [_paste setTitleColor:LSHex(0xd8ffe9) forState:UIControlStateNormal];
-    _paste.backgroundColor = LSHex(0x2f6b4f);
+    _paste.backgroundColor = LSHex(0x232327);
     [self addSubview:_paste];
     return _paste;
 }
@@ -694,7 +698,7 @@ UIMenu *MVListingAllMenu(void (^changed)(void)) {
     b.layer.borderColor = (on ? [c colorWithAlphaComponent:0.45] : UIColor.clearColor).CGColor;
 }
 - (void)_refresh {
-    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn" ];
     __weak typeof(self) ws = self;
     void (^ch)(void) = ^{ [ws _refresh]; };
     for (UIButton *b in _bs) {
@@ -704,20 +708,23 @@ UIMenu *MVListingAllMenu(void (^changed)(void)) {
             case 0: [self _style:b on:_strip color:LSHex(0x85B7EB)]; [b addTarget:self action:@selector(_tapStrip) forControlEvents:UIControlEventTouchUpInside]; break;
             case 1: { [self _style:b on:NO color:LSHex(0xcfcfd4)];
                     b.menu = MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); b.showsMenuAsPrimaryAction = YES; break; }
-            case 2: case 3: case 4:
+            case 2: case 3: case 4: case 5:
                     [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:LSHex(0x7CF2B0)];
                     [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside]; break;
-            case 5: { [self _style:b on:YES color:LSHex(0xFAC775)]; b.menu = MVListingAllMenu(ch); b.showsMenuAsPrimaryAction = YES; break; }
             default: { [self _style:b on:NO color:LSHex(0xcfcfd4)]; b.menu = MVListingImgMenu(ch); b.showsMenuAsPrimaryAction = YES; break; }
         }
     }
 }
 - (void)_tapStrip { _strip = !_strip; [[UISelectionFeedbackGenerator new] selectionChanged]; if (_onStrip) _onStrip(); [self _refresh]; }
 - (void)_tapImg:(UIButton *)b {
-    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn" ];
     NSString *k = keys[b.tag - 2];
-    LSImgSet(@{ k: @(![LSImgPref(k, @NO) boolValue]) });
+    BOOL on = ![LSImgPref(k, @NO) boolValue];
+    LSImgSet(@{ k: @(on) });
     [[UISelectionFeedbackGenerator new] selectionChanged];
+    NSInteger n = 0; for (NSString *x in keys) n += [LSImgPref(x, @NO) boolValue];
+    if (b.tag == 5 && on) [MVToast showMessage:n > 1 ? @"🖼 All bật · xoay vòng cùng các kiểu đang bật" : @"🖼 All bật · đăng chữ + 1 ảnh ghép tất cả ảnh"];
+    else if (on && n > 1) [MVToast showMessage:[NSString stringWithFormat:@"🔄 %ld kiểu ảnh · mỗi tin xoay vòng ngẫu nhiên", (long)n]];
     [self _refresh];
 }
 - (void)layoutSubviews {

@@ -225,6 +225,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     UIBarButtonItem *_closeItem;
     NSCache *_thumbs;
     NSMutableSet<NSString *> *_open;   // tin đang xổ dàn ảnh (🖼 N)
+    CGFloat _hdW;                      // bề ngang khung tên đang dựng
 }
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
@@ -375,8 +376,14 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (void)_closeAll { [self.navigationController dismissViewControllerAnimated:YES completion:nil]; }
 
 // khung tên (nhãn bảng + tên thư mục + số tin) và hàng công tắc: Ngang · Kiểu · Bìa · Đảo · Ghép · All · ⚙︎
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = self.tableView.bounds.size.width;   // bảng đổi bề ngang (mở dạng sheet…): dựng lại khung tên cho vừa, không tràn
+    if (w > 0 && fabs(w - _hdW) > 0.5) [self _headerView];
+}
 - (void)_headerView {
-    CGFloat W = self.view.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width;
+    CGFloat W = self.tableView.bounds.size.width ?: (self.view.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width);
+    _hdW = W;
     UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 76)];
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 6, W - 32, 34)];
     box.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; box.layer.cornerRadius = 8;
@@ -459,6 +466,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         MVListingBar *bar = [MVListingBar new]; bar.tag = 6; bar.showText = showText;
         NSArray *defs = @[ @[ @"photo", @"", @66, @"_allPhotos:" ], @[ @"dollarsign.circle", @"Giá", @64, @"_rowPrice:" ], @[ @"eye", @"Xem", @65, @"_rowView:" ],
                            @[ @"pencil", @"Sửa", @61, @"_rowEdit:" ], @[ @"arrow.down.to.line", @"Lưu", @62, @"_rowSave:" ], @[ @"trash", @"Xoá", @63, @"_rowDel:" ],
+                           @[ @"square.and.arrow.up", @"", @67, @"_rowShare:" ], @[ @"ellipsis", @"", @68, @"_rowMore:" ],
                            @[ @"bubble.left", @"Bình luận", @69, @"_rowComment:" ] ];
         for (NSArray *d in defs) {
             UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
@@ -780,9 +788,21 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     }];
 }
 
+- (void)_rowShare:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *t = L[@"text"] ?: L[@"img"];
+    if (!t) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [MVClipList shareItem:t];
+}
+- (void)_rowMore:(UIButton *)b { [self _rowMenuFor:b]; }   // ⋯ = menu đầy đủ như nhấn giữ
+
 - (void)_rowLong:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
-    NSDictionary *L = [self _listingFor:g.view];
+    [self _rowMenuFor:g.view];
+}
+- (void)_rowMenuFor:(UIView *)v {
+    NSDictionary *L = [self _listingFor:v];
     MVItem *t = L[@"text"], *img = L[@"img"];
     if (!t && !img) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];

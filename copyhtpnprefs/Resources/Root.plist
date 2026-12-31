@@ -6939,6 +6939,22 @@
 			<string>{gia} · {tang} · {sdt}</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgAllCaption</string>
+			<key>label</key>
+			<string>🧩 Ghi chữ trên ảnh ghép tất cả (bình luận)</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>

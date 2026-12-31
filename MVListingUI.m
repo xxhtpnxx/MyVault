@@ -199,6 +199,7 @@ static UIViewController *LSTopVC(void) {
 }
 
 #define kMVCmtTplDef @"{tieude} · {gia}\nIb hoặc gọi {sdt} xem nhà ạ"
+BOOL MVListingGridCaption(void) { return [LSImgPref(@"imgAllCaption", @YES) boolValue]; }
 BOOL MVCommentShort(void) { return [LSImgPref(@"cmtShort", @NO) boolValue]; }
 NSString *MVCommentShortText(MVItem *t) {
     NSString *tpl = LSImgPref(@"cmtShortTpl", kMVCmtTplDef);

@@ -51,3 +51,4 @@ void MVListingThumbPrefetch(NSArray<MVItem *> *items);           // làm nóng t
 // 💬 Bình luận: chữ dán kèm ảnh ghép (đầy đủ = nguyên tin / script; ngắn = theo mẫu "cmtShortTpl")
 BOOL MVCommentShort(void);
 NSString *MVCommentShortText(MVItem *t);
+BOOL MVListingGridCaption(void);   // 🧩 chữ trên ảnh ghép tất cả: đang bật?

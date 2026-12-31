@@ -22,6 +22,7 @@
 #import "MVPhotoEnhance.h"
 #import "MVBackup.h"
 #import "MVFilterSheet.h"
+#import "MVListingUI.h"
 
 int gMVTheme = 0;
 uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
@@ -775,8 +776,8 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
-    else if ([op isEqualToString:@"pasteComment"]) { if (item) [self pasteComment:c[@"text"] item:item caption:[self itemWithUID:c[@"cap"]] ?: item]; }
-    else if ([op isEqualToString:@"copyCollage"]) { if (item) [self copyCollageOfItem:item caption:[self itemWithUID:c[@"cap"]] ?: item]; }
+    else if ([op isEqualToString:@"pasteComment"]) { if (item) { gGridCap = c[@"capOn"] ? [c[@"capOn"] boolValue] : -1; [self pasteComment:c[@"text"] item:item caption:[self itemWithUID:c[@"cap"]] ?: item]; } }
+    else if ([op isEqualToString:@"copyCollage"]) { if (item) { gGridCap = c[@"capOn"] ? [c[@"capOn"] boolValue] : -1; [self copyCollageOfItem:item caption:[self itemWithUID:c[@"cap"]] ?: item]; } }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
     else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
     else if ([op isEqualToString:@"folderBackup"]) {
@@ -1792,6 +1793,7 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
 }
 
 // 🧩 Ghép TẤT CẢ ảnh của tin thành 1 ảnh lớn (lưới), kèm dải chữ dưới cùng — để đi bình luận (bình luận chỉ gửi được 1 ảnh)
+static int gGridCap = -1;   // -1: theo cài đặt · 0/1: app gửi kèm (bật/tắt chữ trên ảnh ghép, đúng như menu đang hiện)
 static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
     NSMutableArray<UIImage *> *ims = [NSMutableArray array];
     for (NSData *d in datas) @autoreleasepool {
@@ -1809,7 +1811,8 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
     NSUInteger cols = N <= 4 ? 2 : N <= 9 ? 3 : 4, rows = (N + cols - 1) / cols;
     CGFloat W = 1800, g = 6, cw = floor((W - g * (cols - 1)) / cols), ch = cw;
     if (N == 2) ch = cw * 1.3;   // 2 ảnh: ô cao hơn cho đỡ trống
-    NSString *l2 = nil, *l1 = MVImgPref(CFSTR("imgAllCaption"), YES) ? MVCollageCaption(capItem, &l2) : nil;
+    BOOL capOn = gGridCap >= 0 ? gGridCap == 1 : MVImgPref(CFSTR("imgAllCaption"), YES);
+    NSString *l2 = nil, *l1 = capOn ? MVCollageCaption(capItem, &l2) : nil;
     CGFloat band = (l1.length || l2.length) ? (l2.length ? 200 : 130) : 0;
     CGSize S = CGSizeMake(W, rows * ch + (rows - 1) * g + band);
     UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat];
@@ -1841,7 +1844,7 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
 
 // 💬 Bình luận: dán chữ, rồi tự dán 1 ảnh ghép tất cả ảnh (ảnh dựng song song trong lúc dán chữ)
 - (void)pasteComment:(NSString *)text item:(MVItem *)item caption:(MVItem *)capItem {
-    if (gClient) { [self _send:@{ @"op": @"pasteComment", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"", @"text": text ?: @"" }]; return; }
+    if (gClient) { [self _send:@{ @"op": @"pasteComment", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"", @"text": text ?: @"", @"capOn": @(MVListingGridCaption()) }]; return; }
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
     MVItem *cap = capItem ?: item;
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
@@ -1875,7 +1878,7 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
 
 - (void)copyCollageOfItem:(MVItem *)item caption:(MVItem *)capItem {
     if (!item.imageCount) return;
-    if (gClient) { [self _send:@{ @"op": @"copyCollage", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"" }]; [MVToast showMessage:@"🧩 Đang ghép ảnh…"]; return; }
+    if (gClient) { [self _send:@{ @"op": @"copyCollage", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"", @"capOn": @(MVListingGridCaption()) }]; [MVToast showMessage:@"🧩 Đang ghép ảnh…"]; return; }
     if (item.imageCount < 2) { [self copyImagesOfItem:item]; [MVToast showMessage:@"Tin chỉ có 1 ảnh: đã chép ảnh đó"]; return; }
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
     MVItem *cap = capItem ?: item;

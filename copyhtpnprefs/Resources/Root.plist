@@ -6804,7 +6804,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Áp dụng mỗi lần dán tin có từ 2 ảnh (Gửi căn, Gửi HD, FBMagic, T.mục NC/CC, bảng): mỗi lần đăng, ảnh đầu tiên và thứ tự ảnh khác đi; ghép ảnh bìa thì thêm 1 ảnh ghép ở đầu kèm dải chữ tiêu đề · giá · tầng · m² · SĐT (SĐT lấy ở Cài đặt bàn phím). Ảnh trong kho giữ nguyên, máy đếm số lần đăng riêng từng tin.</string>
+			<string>Áp dụng mỗi lần dán tin có từ 2 ảnh (Gửi căn, Gửi HD, FBMagic, T.mục NC/CC, bảng): mỗi lần đăng, ảnh đầu tiên và thứ tự ảnh khác đi; ghép ảnh bìa thì thêm 1 ảnh ghép ở đầu kèm dải chữ tiêu đề · giá · tầng · m² · SĐT (SĐT lấy ở Cài đặt bàn phím). Ảnh trong kho giữ nguyên, máy đếm số lần đăng riêng từng tin. Chữ trên ảnh ghép (Dòng 1, Dòng 2) dùng được {tieude} {gia} {tang} {dt} {pn} {sdt} và chữ tự gõ, vd: "HTPN · {gia} · Zalo {sdt}". Để trống = bỏ dòng. Bật/tắt nhanh trong danh sách tin: nút Aa → 🖼 Ảnh khi đăng.</string>
 			<key>label</key>
 			<string>🖼 Ảnh khi đăng (mỗi lần một kiểu)</string>
 			<key>page</key>
@@ -6901,6 +6901,42 @@
 			<string>☎ Ghi SĐT trên ảnh ghép</string>
 			<key>page</key>
 			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>{tieude}</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgCollageL1</string>
+			<key>label</key>
+			<string>Dòng 1</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>placeholder</key>
+			<string>{tieude}</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>{gia} · {tang} · {dt} · {sdt}</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgCollageL2</string>
+			<key>label</key>
+			<string>Dòng 2</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>placeholder</key>
+			<string>{gia} · {tang} · {sdt}</string>
 		</dict>
 		<dict>
 			<key>cell</key>

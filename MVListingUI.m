@@ -163,6 +163,82 @@ void MVListingSetLook(NSInteger look, BOOL text) {
     }
 }
 
+// ---- 🖼 Ảnh khi đăng (cài đặt chung, lưu ở SpringBoard) ----
+static id LSImgPref(NSString *k, id def) {
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    id loc = [ud objectForKey:[@"MVImgLocal_" stringByAppendingString:k]];
+    double locT = [ud doubleForKey:@"MVImgLocalT"];
+    NSDictionary *st = MVKBAISettings();
+    if (loc && NSDate.date.timeIntervalSince1970 - locT < 600) return loc;   // vừa đổi trong app: tin bản này
+    if (st[k]) return st[k];
+    CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)k, CFSTR("com.htpn.copyhtpn"));
+    return v ? CFBridgingRelease(v) : (loc ?: def);
+}
+static void LSImgSet(NSDictionary *vals) {
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    for (NSString *k in vals) [ud setObject:vals[k] forKey:[@"MVImgLocal_" stringByAppendingString:k]];
+    [ud setDouble:NSDate.date.timeIntervalSince1970 forKey:@"MVImgLocalT"];
+    MVStore *s = [MVStore shared];
+    if (s.isClient) [s sendCommand:@{ @"op": @"setImgPrefs", @"vals": vals }];
+    else {
+        for (NSString *k in vals) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)vals[k], CFSTR("com.htpn.copyhtpn"));
+        CFPreferencesAppSynchronize(CFSTR("com.htpn.copyhtpn"));
+    }
+}
+
+static UIViewController *LSTopVC(void) {
+    UIWindow *win = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) if (w.isKeyWindow) { win = w; break; }
+        if (win) break;
+    }
+    UIViewController *vc = win.rootViewController;
+    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
+    return vc;
+}
+
+UIMenu *MVListingImgMenu(void (^changed)(void)) {
+    BOOL rot = [LSImgPref(@"imgRotCover", @NO) boolValue], shu = [LSImgPref(@"imgShuffle", @NO) boolValue];
+    BOOL col = [LSImgPref(@"imgCollage", @NO) boolValue], ph = [LSImgPref(@"imgCollagePhone", @YES) boolValue];
+    NSInteger lay = [LSImgPref(@"imgCollageN", @1) integerValue];
+    void (^set)(NSString *, id) = ^(NSString *k, id v) { LSImgSet(@{ k: v }); if (changed) changed(); };
+    UIAction *a = [UIAction actionWithTitle:@"🔀 Đổi ảnh bìa mỗi lần đăng" image:nil identifier:nil handler:^(id x) { set(@"imgRotCover", @(!rot)); }];
+    UIAction *b = [UIAction actionWithTitle:@"↕️ Đảo thứ tự ảnh còn lại" image:nil identifier:nil handler:^(id x) { set(@"imgShuffle", @(!shu)); }];
+    UIAction *c = [UIAction actionWithTitle:@"🧩 Ghép ảnh bìa" image:nil identifier:nil handler:^(id x) { set(@"imgCollage", @(!col)); }];
+    a.state = rot ? UIMenuElementStateOn : UIMenuElementStateOff;
+    b.state = shu ? UIMenuElementStateOn : UIMenuElementStateOff;
+    c.state = col ? UIMenuElementStateOn : UIMenuElementStateOff;
+    NSMutableArray *kids = [NSMutableArray arrayWithObjects:a, b, c, nil];
+    if (col) {
+        NSArray *ln = @[ @"Ghép 2 ảnh", @"Ghép 3 ảnh", @"Ghép 4 ảnh", @"Xen kẽ (ghép / ảnh đơn)" ];
+        NSMutableArray *ls = [NSMutableArray array];
+        for (NSInteger i = 0; i < 4; i++) {
+            UIAction *x = [UIAction actionWithTitle:ln[i] image:nil identifier:nil handler:^(id y) { set(@"imgCollageN", @(i)); }];
+            x.state = lay == i ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [ls addObject:x];
+        }
+        [kids addObject:[UIMenu menuWithTitle:[@"Kiểu ghép: " stringByAppendingString:ln[MIN(MAX(lay, 0), 3)]] children:ls]];
+        UIAction *p = [UIAction actionWithTitle:@"☎ Ghi SĐT trên ảnh ghép" image:nil identifier:nil handler:^(id x) { set(@"imgCollagePhone", @(!ph)); }];
+        p.state = ph ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [kids addObject:p];
+        [kids addObject:[UIAction actionWithTitle:@"✏️ Chữ trên ảnh ghép…" image:nil identifier:nil handler:^(id x) {
+            UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Chữ trên ảnh ghép"
+                message:@"Dùng được: {tieude} {gia} {tang} {dt} {pn} {sdt}. Để trống 1 dòng = bỏ dòng đó." preferredStyle:UIAlertControllerStyleAlert];
+            [al addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Dòng 1, vd: {tieude}"; f.text = LSImgPref(@"imgCollageL1", @"{tieude}"); }];
+            [al addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Dòng 2, vd: {gia} · {tang} · {sdt}"; f.text = LSImgPref(@"imgCollageL2", @"{gia} · {tang} · {dt} · {sdt}"); }];
+            [al addAction:[UIAlertAction actionWithTitle:@"Mặc định" style:UIAlertActionStyleDestructive handler:^(id y) {
+                LSImgSet(@{ @"imgCollageL1": @"{tieude}", @"imgCollageL2": @"{gia} · {tang} · {dt} · {sdt}" }); if (changed) changed(); }]];
+            [al addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+            __weak UIAlertController *wa = al;
+            [al addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id y) {
+                LSImgSet(@{ @"imgCollageL1": wa.textFields[0].text ?: @"", @"imgCollageL2": wa.textFields[1].text ?: @"" }); if (changed) changed(); }]];
+            [LSTopVC() presentViewController:al animated:YES completion:nil];
+        }]];
+    }
+    return [UIMenu menuWithTitle:@"🖼 Ảnh khi đăng" children:kids];
+}
+
 UIMenu *MVListingLookMenu(void (^changed)(void)) {
     NSInteger cur = MVListingLook(); BOOL txt = MVListingBarText();
     void (^pick)(NSInteger, BOOL) = ^(NSInteger l, BOOL t) { MVListingSetLook(l, t); if (changed) changed(); };
@@ -176,7 +252,7 @@ UIMenu *MVListingLookMenu(void (^changed)(void)) {
     t.state = txt ? UIMenuElementStateOn : UIMenuElementStateOff;
     UIMenu *looks = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ a1, a2, a0 ]];
     UIMenu *opts = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ t ]];
-    return [UIMenu menuWithTitle:@"Kiểu hiển thị tin" children:@[ looks, opts ]];
+    return [UIMenu menuWithTitle:@"Kiểu hiển thị tin" children:@[ looks, opts, MVListingImgMenu(changed) ]];
 }
 
 NSString *MVListingCleanTitle(NSString *line) {

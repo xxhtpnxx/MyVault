@@ -340,6 +340,13 @@ static NSDictionary *MVPanelSettings(void) {
         @"listLook":      MVPref(@"listLook", @1),            // kiểu danh sách tin: 0 cũ · 1 Ảnh to · 2 Thanh nút
         @"listBarText":   MVPref(@"listBarText", @NO),
         @"listLookT":     MVPref(@"listLookT", @0),
+        @"imgRotCover":   MVPref(@"imgRotCover", @NO),        // 🖼 Ảnh khi đăng (để menu trong app hiện đúng trạng thái)
+        @"imgShuffle":    MVPref(@"imgShuffle", @NO),
+        @"imgCollage":    MVPref(@"imgCollage", @NO),
+        @"imgCollageN":   MVPref(@"imgCollageN", @1),
+        @"imgCollagePhone": MVPref(@"imgCollagePhone", @YES),
+        @"imgCollageL1":  MVPref(@"imgCollageL1", @"{tieude}"),
+        @"imgCollageL2":  MVPref(@"imgCollageL2", @"{gia} · {tang} · {dt} · {sdt}"),
         @"aiVoiceFB":     MVPref(@"aiVoiceFB", @NO),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),
         @"fontSize":     MVPref(@"fontSize", @13),

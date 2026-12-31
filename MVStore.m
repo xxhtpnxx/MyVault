@@ -737,6 +737,14 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     MVItem *item = [self itemWithUID:c[@"uid"]];
     MVFolder *folder = [self folderWithID:c[@"folder"]];
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
+    if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
+        NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2" ]];
+        for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
+        CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+        notify_post(kMVNotifyPrefs);
+        return;
+    }
     if ([op isEqualToString:@"setListLook"]) {       // kiểu hiển thị tin đổi trong app -> lưu cài đặt chung
         CFStringRef d = (__bridge CFStringRef)kMVPrefsDomain;
         CFPreferencesSetAppValue(CFSTR("listLook"), (__bridge CFNumberRef)(c[@"look"] ?: @1), d);
@@ -1637,28 +1645,51 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
     CFRelease(v);
     return n;
 }
-static BOOL MVImgVaryOn(void) { return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO); }
+static BOOL MVImgVaryOn(void) {
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
+    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO); }
 
+// Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
+static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
+    CFPropertyListRef v = CFPreferencesCopyAppValue(k, (__bridge CFStringRef)kMVPrefsDomain);
+    NSString *s = v ? CFBridgingRelease(v) : nil;
+    return [s isKindOfClass:NSString.class] ? s : def;
+}
+static NSString *MVCollageFill(NSString *tpl, NSDictionary *vals) {
+    NSString *out = tpl ?: @"";
+    for (NSString *k in vals) out = [out stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"{%@}", k] withString:vals[k]];
+    // dọn dấu ngăn thừa khi có ô trống: "8 triệu ·  · 4 tầng" -> "8 triệu · 4 tầng"
+    for (NSString *sep in @[ @"·", @"|", @"-", @"•" ]) {
+        NSString *dbl = [NSString stringWithFormat:@"%@ %@", sep, sep];
+        while ([out containsString:[NSString stringWithFormat:@"%@  %@", sep, sep]]) out = [out stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"%@  %@", sep, sep] withString:sep];
+        while ([out containsString:dbl]) out = [out stringByReplacingOccurrencesOfString:dbl withString:sep];
+    }
+    NSCharacterSet *trim = [NSCharacterSet characterSetWithCharactersInString:@" ·|-•"];
+    return [out stringByTrimmingCharactersInSet:trim];
+}
 static NSString *MVCollageCaption(MVItem *it, NSString **line2) {
     NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSString *first = [t componentsSeparatedByString:@"\n"].firstObject ?: @"";
-    // bỏ emoji / ký hiệu đầu, cuối
-    NSMutableString *f = [first mutableCopy];
+    NSMutableString *f = [first mutableCopy];   // bỏ emoji / ký hiệu đầu, cuối
     while (f.length) { NSRange r = [f rangeOfComposedCharacterSequenceAtIndex:0]; unichar c = [f characterAtIndex:0];
         if ([NSCharacterSet.alphanumericCharacterSet characterIsMember:c]) break; [f deleteCharactersInRange:r]; }
     while (f.length) { NSRange r = [f rangeOfComposedCharacterSequenceAtIndex:f.length - 1]; unichar c = [f characterAtIndex:r.location];
         if ([NSCharacterSet.alphanumericCharacterSet characterIsMember:c] || c == ']' || c == ')' || c == 0xB2) break; [f deleteCharactersInRange:r]; }
-    NSString *l1 = f.length > 58 ? [[f substringToIndex:56] stringByAppendingString:@"…"] : f;
     double p = NAN, ar = NAN; NSInteger fl = 0;
     MVParseListing(it, &p, &ar, &fl);
-    NSMutableArray *parts = [NSMutableArray array];
-    if (!isnan(p) && p > 0) [parts addObject:p >= 1000 ? [NSString stringWithFormat:@"%.3g tỷ", p / 1000] : [NSString stringWithFormat:@"%.3g triệu", p]];
-    if (fl > 0) [parts addObject:[NSString stringWithFormat:@"%ld tầng", (long)fl]];
-    if (!isnan(ar) && ar > 0) [parts addObject:[NSString stringWithFormat:@"%.4gm²", ar]];
-    CFPropertyListRef ph = CFPreferencesCopyAppValue(CFSTR("keyBarPhone"), (__bridge CFStringRef)kMVPrefsDomain);
-    NSString *phone = ph ? CFBridgingRelease(ph) : nil;
-    if ([phone isKindOfClass:NSString.class] && phone.length && MVImgPref(CFSTR("imgCollagePhone"), YES)) [parts addObject:[@"☎ " stringByAppendingString:phone]];
-    if (line2) *line2 = [parts componentsJoinedByString:@"  ·  "];
+    NSInteger beds = MVBeds(it);
+    NSString *phone = MVImgPref(CFSTR("imgCollagePhone"), YES) ? MVImgPrefStr(CFSTR("keyBarPhone"), @"") : @"";
+    NSDictionary *vals = @{
+        @"tieude": f.length > 58 ? [[f substringToIndex:56] stringByAppendingString:@"…"] : f,
+        @"gia": !isnan(p) && p > 0 ? (p >= 1000 ? [NSString stringWithFormat:@"%.3g tỷ", p / 1000] : [NSString stringWithFormat:@"%.3g triệu", p]) : @"",
+        @"tang": fl > 0 ? [NSString stringWithFormat:@"%ld tầng", (long)fl] : @"",
+        @"dt": !isnan(ar) && ar > 0 ? [NSString stringWithFormat:@"%.4gm²", ar] : @"",
+        @"pn": beds > 0 ? [NSString stringWithFormat:@"%ld PN", (long)beds] : @"",
+        @"sdt": phone.length ? [@"☎ " stringByAppendingString:phone] : @"",
+    };
+    NSString *l1 = MVCollageFill(MVImgPrefStr(CFSTR("imgCollageL1"), @"{tieude}"), vals);
+    NSString *l2 = MVCollageFill(MVImgPrefStr(CFSTR("imgCollageL2"), @"{gia} · {tang} · {dt} · {sdt}"), vals);
+    if (line2) *line2 = l2;
     return l1;
 }
 

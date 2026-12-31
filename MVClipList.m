@@ -901,6 +901,8 @@ static NSInteger const kCLMenuTag = 7700;
                          @"h": ^{ close(); MVOwnSetString(it.text ?: @""); if (st.isClient) [st syncChangeCount]; [MVToast showMessage:@"⧉ Đã chép chữ"]; } }];
         if (pics) [g2 addObject:@{ @"t": @"Chỉ copy ảnh", @"i": @"photo.on.rectangle", @"c": UIColor.systemTealColor,
                          @"h": ^{ close(); [st copyImagesOfItem:pics]; [MVToast showMessage:@"⧉ Đã chép ảnh"]; } }];
+        if (pics.imageCount >= 2) [g2 addObject:@{ @"t": @"Ghép tất cả ảnh thành 1 (để bình luận)", @"i": @"square.grid.3x3.fill", @"c": UIColor.systemPinkColor,
+                         @"h": ^{ close(); [st copyCollageOfItem:pics caption:it]; } }];
         if (pics) [g3 addObject:@{ @"t": @"Xem ảnh lớn", @"i": @"photo", @"c": [UIColor colorWithRed:0.35 green:0.7 blue:1 alpha:1],
                          @"h": ^{ outside(^(UIViewController *h) { [MVImageViewer presentForItem:pics from:h]; }); } }];
         if (pics) [g3 addObject:@{ @"t": @"Tải ảnh về máy", @"i": @"arrow.down.circle", @"c": UIColor.systemGreenColor,

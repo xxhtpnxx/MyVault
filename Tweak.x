@@ -346,6 +346,7 @@ static NSDictionary *MVPanelSettings(void) {
         @"imgCollageN":   MVPref(@"imgCollageN", @1),
         @"imgCollagePhone": MVPref(@"imgCollagePhone", @YES),
         @"imgCollageL1":  MVPref(@"imgCollageL1", @"{tieude}"),
+        @"imgAllCaption": MVPref(@"imgAllCaption", @YES),
         @"imgCollageL2":  MVPref(@"imgCollageL2", @"{gia} · {tang} · {dt} · {sdt}"),
         @"aiVoiceFB":     MVPref(@"aiVoiceFB", @NO),          // lệnh riêng cho FBMagic (có thì thay giọng văn)
         @"fbmAIHashtags": MVPref(@"fbmAIHashtags", @NO),

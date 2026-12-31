@@ -739,7 +739,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -775,6 +775,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"copyCollage"]) { if (item) [self copyCollageOfItem:item caption:[self itemWithUID:c[@"cap"]] ?: item]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
     else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
     else if ([op isEqualToString:@"folderBackup"]) {
@@ -1788,6 +1789,77 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
         [pbItems insertObject:@{ @"public.jpeg": j } atIndex:0]; [datas insertObject:j atIndex:0]; [exts insertObject:@"jpg" atIndex:0];
     }
 }
+
+// 🧩 Ghép TẤT CẢ ảnh của tin thành 1 ảnh lớn (lưới), kèm dải chữ dưới cùng — để đi bình luận (bình luận chỉ gửi được 1 ảnh)
+static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
+    NSMutableArray<UIImage *> *ims = [NSMutableArray array];
+    for (NSData *d in datas) @autoreleasepool {
+        UIImage *im = [UIImage imageWithData:d];
+        if (!im) continue;
+        CGFloat side = 720, sc = MIN(1, side / MAX(MIN(im.size.width, im.size.height), 1));   // thu nhỏ trước cho nhẹ máy
+        CGSize z = CGSizeMake(ceil(im.size.width * sc), ceil(im.size.height * sc));
+        UIGraphicsImageRendererFormat *f0 = [UIGraphicsImageRendererFormat preferredFormat]; f0.scale = 1;
+        UIImage *sm = [[[UIGraphicsImageRenderer alloc] initWithSize:z format:f0] imageWithActions:^(__unused UIGraphicsImageRendererContext *c) { [im drawInRect:CGRectMake(0, 0, z.width, z.height)]; }];
+        [ims addObject:sm];
+        if (ims.count >= 16) break;
+    }
+    NSUInteger N = ims.count;
+    if (N < 2) return nil;
+    NSUInteger cols = N <= 4 ? 2 : N <= 9 ? 3 : 4, rows = (N + cols - 1) / cols;
+    CGFloat W = 1800, g = 6, cw = floor((W - g * (cols - 1)) / cols), ch = cw;
+    if (N == 2) ch = cw * 1.3;   // 2 ảnh: ô cao hơn cho đỡ trống
+    NSString *l2 = nil, *l1 = MVImgPref(CFSTR("imgAllCaption"), YES) ? MVCollageCaption(capItem, &l2) : nil;
+    CGFloat band = (l1.length || l2.length) ? (l2.length ? 200 : 130) : 0;
+    CGSize S = CGSizeMake(W, rows * ch + (rows - 1) * g + band);
+    UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat];
+    fm.scale = 1; fm.opaque = YES;
+    UIImage *out = [[[UIGraphicsImageRenderer alloc] initWithSize:S format:fm] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [[UIColor colorWithWhite:0.08 alpha:1] setFill]; UIRectFill(CGRectMake(0, 0, S.width, S.height));
+        for (NSUInteger k = 0; k < N; k++) {
+            NSUInteger r = k / cols, inRow = (r == rows - 1) ? N - r * cols : cols, c = k % cols;
+            CGFloat w = inRow == cols ? cw : floor((W - g * (inRow - 1)) / inRow);   // hàng cuối thiếu ảnh: giãn cho kín
+            CGRect rc = CGRectMake(c * (w + g), r * (ch + g), w, ch);
+            UIImage *im = ims[k];
+            CGFloat sc = MAX(rc.size.width / MAX(im.size.width, 1), rc.size.height / MAX(im.size.height, 1));
+            CGSize d = CGSizeMake(im.size.width * sc, im.size.height * sc);
+            CGContextSaveGState(ctx.CGContext);
+            UIRectClip(rc);
+            [im drawInRect:CGRectMake(CGRectGetMidX(rc) - d.width / 2, CGRectGetMidY(rc) - d.height / 2, d.width, d.height)];
+            CGContextRestoreGState(ctx.CGContext);
+        }
+        if (band > 0) {
+            CGFloat y0 = S.height - band;
+            [[UIColor colorWithWhite:0.05 alpha:1] setFill]; UIRectFill(CGRectMake(0, y0, W, band));
+            NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new]; ps.lineBreakMode = NSLineBreakByTruncatingTail;
+            if (l1.length) [l1 drawInRect:CGRectMake(44, y0 + 26, W - 88, 76) withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:60 weight:UIFontWeightBold], NSForegroundColorAttributeName: UIColor.whiteColor, NSParagraphStyleAttributeName: ps }];
+            if (l2.length) [l2 drawInRect:CGRectMake(44, y0 + (l1.length ? 112 : 30), W - 88, 64) withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:46 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.86 blue:0.45 alpha:1], NSParagraphStyleAttributeName: ps }];
+        }
+    }];
+    return UIImageJPEGRepresentation(out, 0.88);
+}
+
+- (void)copyCollageOfItem:(MVItem *)item caption:(MVItem *)capItem {
+    if (!item.imageCount) return;
+    if (gClient) { [self _send:@{ @"op": @"copyCollage", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"" }]; [MVToast showMessage:@"🧩 Đang ghép ảnh…"]; return; }
+    if (item.imageCount < 2) { [self copyImagesOfItem:item]; [MVToast showMessage:@"Tin chỉ có 1 ảnh: đã chép ảnh đó"]; return; }
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    MVItem *cap = capItem ?: item;
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    [MVToast showMessage:[NSString stringWithFormat:@"🧩 Đang ghép %lu ảnh…", (unsigned long)MIN(names.count, 16)]];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray *datas = [NSMutableArray array];
+        for (NSString *n in names) { NSString *u = nil; NSData *d = MVPasteData(n, &u); if (d) [datas addObject:d]; if (datas.count >= 16) break; }
+        NSData *j = MVGridAllJPEG(datas, cap);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!j) { [MVToast showMessage:@"Không ghép được ảnh, thử lại"]; return; }
+            [UIPasteboard generalPasteboard].items = @[ @{ @"public.jpeg": j } ];
+            self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount;
+            [self markOwnCopy];
+            [MVToast showMessage:[NSString stringWithFormat:@"🧩 Đã chép 1 ảnh ghép %lu ảnh: vào bình luận bấm giữ → Dán", (unsigned long)MIN(datas.count, 16)]];
+        });
+    });
+}
+
 
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override completion:(void (^)(void))done {
     [self _copyItem:item text:override pasting:NO completion:done];

@@ -204,9 +204,10 @@ static void MVDockPaste(MVItem *it) {
     UIMenu *fav = [UIMenu menuWithTitle:@"★ Thích (lưu vào thư mục)" image:[UIImage systemImageNamed:@"star"] identifier:nil options:0
                                children:MVDockFolderTree(st, ^(MVFolder *f) { [MVAutoSort moveItem:it toFolder:f]; [MVToast showMessage:[@"★ Đã lưu vào 📁 " stringByAppendingString:f.name]]; })];
     UIAction *share = [UIAction actionWithTitle:@"Chia sẻ" image:[UIImage systemImageNamed:@"square.and.arrow.up"] identifier:nil handler:^(id _) { [MVClipList shareItem:it]; }];
+    UIAction *grid = [UIAction actionWithTitle:@"🧩 Ghép tất cả ảnh thành 1 (bình luận)" image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] identifier:nil handler:^(id _) { [st copyCollageOfItem:it caption:it]; }];
     UIAction *del = [UIAction actionWithTitle:@"Xoá khỏi Lịch sử" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(id _) { [st deleteItems:@[it]]; }];
     del.attributes = UIMenuElementAttributesDestructive;
-    return [UIMenu menuWithTitle:t ?: @"" children:@[paste, share, fav, del]];
+    return [UIMenu menuWithTitle:t ?: @"" children:it.imageCount >= 2 ? @[paste, grid, share, fav, del] : @[paste, share, fav, del]];
 }
 
 static BOOL gFull = NO;

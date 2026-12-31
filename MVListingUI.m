@@ -236,6 +236,10 @@ UIMenu *MVListingImgMenu(void (^changed)(void)) {
             [LSTopVC() presentViewController:al animated:YES completion:nil];
         }]];
     }
+    BOOL capAll = [LSImgPref(@"imgAllCaption", @YES) boolValue];
+    UIAction *ca = [UIAction actionWithTitle:@"🧩 Ghi chữ trên ảnh ghép tất cả (bình luận)" image:nil identifier:nil handler:^(id x) { set(@"imgAllCaption", @(!capAll)); }];
+    ca.state = capAll ? UIMenuElementStateOn : UIMenuElementStateOff;
+    [kids addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ ca ]]];
     return [UIMenu menuWithTitle:@"🖼 Ảnh khi đăng" children:kids];
 }
 

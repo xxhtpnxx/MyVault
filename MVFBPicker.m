@@ -116,6 +116,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 @interface MVFBPicker : NSObject
 + (void)_commentListing:(NSDictionary *)L;   // 💬 dán chữ + 1 ảnh ghép
++ (void)_pasteTextOnly:(NSDictionary *)L;    // chỉ dán chữ
 @end
 
 @interface MVFBPicker (Multi)
@@ -259,6 +260,23 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         MVListingThumbPrefetch(ph);
     }
     self.title = self.folder ? self.folder.name : self.searchTitle;
+    {   // tên bảng trên đầu: 📨 Gửi căn · 📄 Gửi HD · 🪄 FBMagic (+ tên thư mục)
+        NSString *bn = gHDMode ? @"📄 Gửi HD" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 FBMagic nhiều bài" : @"🪄 FBMagic";
+        UIColor *bc = gHDMode ? [UIColor colorWithRed:0.69 green:0.66 blue:0.93 alpha:1] : gSendMode ? [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1]
+                                                                                       : [UIColor colorWithRed:0.94 green:0.62 blue:0.15 alpha:1];
+        UILabel *b1 = [UILabel new];
+        b1.text = [NSString stringWithFormat:@" %@ ", bn];
+        b1.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+        b1.textColor = bc; b1.backgroundColor = [bc colorWithAlphaComponent:0.16];
+        b1.layer.cornerRadius = 5; b1.clipsToBounds = YES;
+        UILabel *b2 = [UILabel new];
+        b2.text = self.title; b2.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        b2.textColor = UIColor.labelColor; b2.lineBreakMode = NSLineBreakByTruncatingTail;
+        UIStackView *tv = [[UIStackView alloc] initWithArrangedSubviews:@[ b1, b2 ]];
+        tv.axis = UILayoutConstraintAxisVertical; tv.alignment = UIStackViewAlignmentCenter; tv.spacing = 1;
+        [b2.widthAnchor constraintLessThanOrEqualToConstant:200].active = YES;
+        self.navigationItem.titleView = tv;
+    }
     if (![UD boolForKey:@"FBMagicPostLogMigrated"]) {   // lần đầu: căn đã từng đăng (chỉ có ngày gần nhất) bắt đầu ở 1 lần
         [UD setBool:YES forKey:@"FBMagicPostLogMigrated"];
         // lấy từ nhật ký FBMagic (mỗi lượt đăng 1 dòng); căn không có trong nhật ký mà có ngày "đã đăng" → 1 lần
@@ -406,7 +424,9 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
             UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
             [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
         }
-        [bar.heightAnchor constraintEqualToConstant:30].active = YES;
+        UIButton *pt = [bar addPaste];
+        [pt addTarget:self action:@selector(_rowPasteText:) forControlEvents:UIControlEventTouchUpInside];
+        [bar.heightAnchor constraintEqualToConstant:kMVBarH].active = YES;
         MVListingStrip *strip = [MVListingStrip new]; strip.tag = 7;
         [strip.heightAnchor constraintEqualToConstant:80].active = YES;
         __weak typeof(self) ws = self; __weak UITableViewCell *wc = c;
@@ -490,7 +510,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [bar viewWithTag:65].hidden = !text;
     [bar viewWithTag:62].hidden = photos == 0;
     [bar viewWithTag:66].hidden = photos == 0;
-    [bar viewWithTag:69].hidden = photos == 0 || gSendMode || gBatchPick;
+    [bar viewWithTag:69].hidden = photos == 0 || gBatchPick;
     BOOL opened = photo.uid && [_open containsObject:photo.uid];
     [bar setTitle:[NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)photos] forTag:66];
     [bar setNeedsLayout];
@@ -736,6 +756,15 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         }
         [s.tableView reloadData];
     }];
+}
+
+// "Dán chữ": đóng bảng, chỉ dán chữ của tin (chạy script nếu có), không ảnh, không tự tích nhóm
+- (void)_rowPasteText:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    MVItem *t = L[@"text"];
+    if (!t.text.length) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _pasteTextOnly:L]; }];
 }
 
 // 💬 Bình luận: đóng bảng, dán chữ (đầy đủ / ngắn) rồi tự dán 1 ảnh ghép tất cả ảnh vào ô đang gõ
@@ -2360,9 +2389,27 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
     return out;
 }
 
++ (void)_pasteTextOnly:(NSDictionary *)L {
+    MVItem *text = L[@"text"];
+    NSString *t = [self _sendOutputFor:text] ?: text.text;
+    if (!t.length) return;
+    UIResponder *cur = gFBResponder;
+    if (!cur || ([cur isKindOfClass:UIView.class] && !((UIView *)cur).window)) {
+        gFBResponder = nil;
+        [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
+    }
+    [gFBResponder becomeFirstResponder];
+    [self _next:^{ [self _pasteText:t item:text then:^{}]; }];
+}
+
 + (void)_commentListing:(NSDictionary *)L {
     MVItem *text = L[@"text"], *img = L[@"img"] ?: (text.imageCount ? text : nil);
     if (!img.imageCount) return;
+    BOOL fbMagic = !gSendMode && !gHDMode && !gBatchPick;   // bảng FBMagic: chạy như chạm vào tin (tự tích nhóm, tính lượt đăng)
+    if (fbMagic) {
+        notify_post("com.htpn.fbmagic/picked");
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) [[MVStore shared] logFacebookPostForItem:text ?: img];
+    }
     NSString *t = nil;
     if (text.text.length) t = MVCommentShort() ? MVCommentShortText(text) : ([self _sendOutputFor:text] ?: text.text);
     UIResponder *cur = gFBResponder;

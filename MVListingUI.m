@@ -417,7 +417,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
         self.backgroundColor = LSHex(0x232327);
-        self.layer.cornerRadius = 9; self.clipsToBounds = YES;
+        self.layer.cornerRadius = 7; self.clipsToBounds = YES;
         _bs = [NSMutableArray array]; _seps = [NSMutableArray array];
     }
     return self;
@@ -428,8 +428,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     UIColor *c = danger ? LSHex(0xc46a6a) : tag == 69 ? LSHex(0xFAC775) : LSHex(0xa0a0a6);
     b.tintColor = c;
     [b setTitleColor:c forState:UIControlStateNormal];
-    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.accessibilityLabel = title;
     objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -457,18 +457,35 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (UIButton *)addPaste {
     _paste = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_paste setTitle:@"Dán" forState:UIControlStateNormal];
-    _paste.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    [_paste setTitle:@"Dán chữ" forState:UIControlStateNormal];   // chỉ dán chữ (chạm vào tin = dán chữ + ảnh)
+    [_paste setImage:[UIImage systemImageNamed:@"text.alignleft" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _paste.tintColor = LSHex(0xd8ffe9);
+    _paste.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    _paste.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [_paste setTitleColor:LSHex(0xd8ffe9) forState:UIControlStateNormal];
     _paste.backgroundColor = LSHex(0x2f6b4f);
     [self addSubview:_paste];
     return _paste;
 }
-- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 30); }
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, kMVBarH); }
+// thanh thấp 20 nhưng vùng chạm vẫn cao 30: nhận chạm lố 5 điểm trên / dưới và chuyển cho nút đúng cột
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e {
+    CGFloat pad = MAX(0, (30 - self.bounds.size.height) / 2);
+    return CGRectContainsPoint(CGRectInset(self.bounds, 0, -pad), p);
+}
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    if (self.hidden || !self.userInteractionEnabled || self.alpha < 0.01 || ![self pointInside:p withEvent:e]) return nil;
+    CGFloat y = MIN(MAX(p.y, 1), self.bounds.size.height - 1);
+    NSMutableArray *all = [_bs mutableCopy];
+    if (_paste) [all addObject:_paste];
+    for (UIButton *b in all) if (!b.hidden && p.x >= CGRectGetMinX(b.frame) && p.x <= CGRectGetMaxX(b.frame))
+        return [b hitTest:[self convertPoint:CGPointMake(p.x, y) toView:b] withEvent:e] ?: b;
+    return self;
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat H = self.bounds.size.height, W = self.bounds.size.width;
-    CGFloat pw = _paste && !_paste.hidden ? 50 : 0;
+    CGFloat pw = _paste && !_paste.hidden ? 64 : 0;
     _paste.frame = CGRectMake(W - pw, 0, pw, H);
     NSMutableArray *vis = [NSMutableArray array];
     for (UIButton *b in _bs) if (!b.hidden) [vis addObject:b];
@@ -481,7 +498,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     for (UIButton *b in vis) {
         CGFloat w = floor(unit * (b.tag == 69 ? 1.7 : ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7)));
         b.frame = CGRectMake(x, 0, w, H);
-        if (i > 0) { UIView *sp = _seps[[_bs indexOfObject:b]]; sp.hidden = NO; sp.frame = CGRectMake(x, 7, 0.5, H - 14); }
+        if (i > 0) { UIView *sp = _seps[[_bs indexOfObject:b]]; sp.hidden = NO; sp.frame = CGRectMake(x, 4, 0.5, H - 8); }
         x += w; i++;
     }
 }

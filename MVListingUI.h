@@ -31,6 +31,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font);               
 - (void)showItem:(MVItem *)t;
 @end
 
+#define kMVBarH 20   // chiều cao thanh nút (vùng chạm vẫn 30)
 // Thanh nút chia vạch: nền tối bo góc, nút icon xám (Xoá đỏ), Dán xanh ở cuối
 @interface MVListingBar : UIView
 @property (nonatomic) BOOL showText;

@@ -216,6 +216,25 @@ static NSString *CLNorm(NSString *s) {
     });
 }
 
+// "Dán chữ": chỉ dán chữ của tin (chạy script thư mục / nút NC·CC), không dán ảnh
++ (void)_pasteTextBtn:(UIButton *)b {
+    MVCLRow *r = objc_getAssociatedObject(b, "row");
+    MVItem *it = r.item;
+    if (!it.text.length || it.type == MVItemTypeImage) { if (r) [self _rowTap:r]; return; }
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    MVStore *st = [self _store] ?: [MVStore shared];
+    NSString *name = [MVScriptRunner scriptForItem:it];
+    if (!name) {
+        BOOL cc = [MVKeyBar textLooksCC:it.text folder:[st folderWithID:it.folderID]];
+        NSString *bs = [MVScriptRunner buttonScript:cc];
+        if (bs.length && [[NSFileManager defaultManager] fileExistsAtPath:[[MVScriptRunner scriptsDirectory] stringByAppendingPathComponent:bs]]) name = bs;
+    }
+    NSString *err = nil, *out = name ? [MVScriptRunner freshOutput:name forItem:it error:&err] : nil;
+    if (out.length) [MVScriptRunner recordOutput:out forItemUID:it.uid];
+    [st pasteLocally:it text:out.length ? out : it.text];   // chỉ chữ (app tự dán)
+    [MVToast showMessage:out.length ? [@"✨ Dán chữ qua script " stringByAppendingString:name.stringByDeletingPathExtension] : @"Đã dán chữ"];
+}
+
 + (void)_commentBtn:(UIButton *)b {
     MVCLRow *r = objc_getAssociatedObject(b, "row");
     MVItem *it = r.item;
@@ -341,15 +360,15 @@ static NSString *CLNorm(NSString *s) {
     }
     UIButton *paste = [bar addPaste];
     objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
-    [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];
+    [paste addTarget:self action:@selector(_pasteTextBtn:) forControlEvents:UIControlEventTouchUpInside];
     if (look == 1) {
         CGFloat by = MAX(ry, n ? 10 + th : ry) + 8;
-        bar.frame = CGRectMake(6, by, cw - 12, 30);
-        ry = by + 30;
+        bar.frame = CGRectMake(6, by, cw - 12, kMVBarH);
+        ry = by + kMVBarH;
     } else {
-        CGFloat by = MAX(ry, n ? 10 + th - 30 : ry);
-        bar.frame = CGRectMake(x0, by, tw, 30);
-        ry = by + 30;
+        CGFloat by = MAX(ry, n ? 10 + th - kMVBarH : ry);
+        bar.frame = CGRectMake(x0, by, tw, kMVBarH);
+        ry = by + kMVBarH;
     }
     [row addSubview:bar];
     if (opened) {
@@ -471,7 +490,7 @@ static NSString *CLNorm(NSString *s) {
         items = a;
     }
     UIView *card = [self _cardWithTitle:filt ? [NSString stringWithFormat:@"🎨 Lọc · %lu căn", (unsigned long)items.count]
-                                             : [NSString stringWithFormat:@"📁 %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
+                                             : [NSString stringWithFormat:@"🏠 T.mục · %@ · %lu tin", f.name, (unsigned long)items.count] from:anchor];
     if (!card) return;
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     // nút trên đầu: ‹ Thư mục (đổi thư mục)

@@ -1130,9 +1130,8 @@ static NSInteger const kCLMenuTag = 7700;
 // Xem / Giá / Sửa / Chia sẻ: mở đè lên khung, khung giữ nguyên (không đóng)
 // Xem, Chia sẻ: cửa sổ nằm trên khung (khung nằm ở tầng bàn phím) · Giá, Sửa cần gõ phím: tạm ẩn khung, đóng xong hiện lại đúng chỗ
 + (UIWindowLevel)_aboveLevel { UIWindow *w = gCLOverlay.window; return w ? w.windowLevel + 1 : 0; }
-+ (void (^)(void))_hideKeep:(UIView *)from {
++ (void (^)(void))_hideKeep:(UIView *)from {   // không ẩn khung nữa: đóng xong chỉ cập nhật chữ / giá, giữ vị trí cuộn
     UIView *ov = gCLOverlay;
-    ov.hidden = YES;
     __weak UIView *wf = from;
     return ^{
         if (gCLOverlay != ov) return;   // đã đóng / mở bảng khác
@@ -1153,7 +1152,7 @@ static NSInteger const kCLMenuTag = 7700;
     MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
     if (!it) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    MVOwnWindowNext(0, [self _hideKeep:b]);
+    MVOwnWindowNext([self _aboveLevel], [self _hideKeep:b]);
     MVRunInOwnWindow(^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; });
 }
 
@@ -1172,6 +1171,7 @@ static NSInteger const kCLMenuTag = 7700;
     MVStore *st = [self _store] ?: [MVStore shared];
     [[UIImpactFeedbackGenerator new] impactOccurred];
     void (^back)(void) = [self _hideKeep:b];
+    [MVEditorController setNextWindowLevel:[self _aboveLevel]];
     [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
         if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), back);

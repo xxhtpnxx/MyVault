@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "MVTextViewer.h"
 #import "MVStore.h"
 #import "MVToast.h"
@@ -5,6 +6,61 @@
 #import "MVPriceChange.h"
 
 #pragma mark - Cửa sổ riêng
+
+// ---- bàn phím: nhớ khung bàn phím hiện tại (toạ độ màn hình) ----
+static CGRect gKBFrame;
+__attribute__((constructor)) static void MVKBWatchInit(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+        [nc addObserverForName:UIKeyboardWillChangeFrameNotification object:nil queue:nil usingBlock:^(NSNotification *n) { gKBFrame = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue]; }];
+        [nc addObserverForName:UIKeyboardDidShowNotification object:nil queue:nil usingBlock:^(NSNotification *n) { gKBFrame = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue]; }];
+        [nc addObserverForName:UIKeyboardWillHideNotification object:nil queue:nil usingBlock:^(NSNotification *n) { gKBFrame = CGRectZero; }];
+    });
+}
+static __weak UIResponder *gFR;
+@interface UIResponder (MVFR) - (void)mv_captureFR:(id)s; @end
+@implementation UIResponder (MVFR) - (void)mv_captureFR:(id)s { gFR = self; } @end
+UIResponder *MVCurrentFirstResponder(void) {
+    gFR = nil;
+    [UIApplication.sharedApplication sendAction:@selector(mv_captureFR:) to:nil from:nil forEvent:nil];
+    return gFR;
+}
+
+@interface MVKBFitter : NSObject
+@property (nonatomic, weak) UIWindow *win;
+@property (nonatomic, strong) NSMutableArray *tokens;
+@property (nonatomic, weak) UIResponder *prevFR;
+@end
+@implementation MVKBFitter
+- (void)fit {
+    UIWindow *w = self.win; if (!w) return;
+    CGRect full = w.screen.bounds;
+    CGRect kb = gKBFrame;
+    BOOL typing = w.isKeyWindow && kb.size.height > 40 && kb.origin.y < full.size.height - 40;
+    CGRect fr = typing ? CGRectMake(0, 0, full.size.width, MAX(200, kb.origin.y)) : full;
+    if (CGRectEqualToRect(fr, w.frame)) return;
+    [UIView animateWithDuration:0.25 animations:^{ w.frame = fr; [w layoutIfNeeded]; }];
+}
+- (void)dealloc { for (id t in self.tokens) [NSNotificationCenter.defaultCenter removeObserver:t]; }
+@end
+void MVWindowFloatAbove(UIWindow *w) {
+    if (!w) return;
+    MVKBFitter *f = [MVKBFitter new]; f.win = w; f.tokens = [NSMutableArray array];
+    f.prevFR = MVCurrentFirstResponder();   // ô gõ của app: đóng cửa sổ thì trả lại (bàn phím + khung T.mục vẫn còn)
+    __weak MVKBFitter *wf = f;
+    for (NSString *nm in @[ UIKeyboardDidChangeFrameNotification, UIKeyboardDidShowNotification, UIKeyboardDidHideNotification, UIWindowDidBecomeKeyNotification, UIWindowDidResignKeyNotification ])
+        [f.tokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:nm object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [wf fit]; }); }]];
+    objc_setAssociatedObject(w, "mvFit", f, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    w.hidden = NO;   // hiện nhưng KHÔNG makeKey
+}
+static void MVWindowFloatEnd(UIWindow *w) {
+    MVKBFitter *f = objc_getAssociatedObject(w, "mvFit");
+    if (!f) return;
+    UIResponder *prev = f.prevFR;
+    objc_setAssociatedObject(w, "mvFit", nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (prev && !prev.isFirstResponder) dispatch_async(dispatch_get_main_queue(), ^{ [prev becomeFirstResponder]; });
+}
 
 @interface MVOwnHostVC : UIViewController
 @property (nonatomic, assign) BOOL shown;
@@ -16,8 +72,10 @@ static void (^gOwnNextClose)(void), (^gOwnOnClose)(void);
 void MVOwnWindowNext(UIWindowLevel level, void (^onClose)(void)) { gOwnNextLevel = level; gOwnNextClose = [onClose copy]; }
 static void MVOwnClose(void) {
     if (!gOwnWin) return;
+    BOOL floated = objc_getAssociatedObject(gOwnWin, "mvFit") != nil;
+    MVWindowFloatEnd(gOwnWin);
     gOwnWin.hidden = YES; gOwnWin.rootViewController = nil; gOwnWin = nil;
-    [gOwnPrevKey makeKeyWindow];
+    if (!floated) [gOwnPrevKey makeKeyWindow];
     void (^cb)(void) = gOwnOnClose; gOwnOnClose = nil;
     if (cb) cb();
 }
@@ -54,7 +112,8 @@ void MVRunInOwnWindow(void (^run)(UIViewController *host)) {
     MVOwnHostVC *root = [MVOwnHostVC new];
     root.view.backgroundColor = UIColor.clearColor;
     gOwnWin.rootViewController = root;
-    [gOwnWin makeKeyAndVisible];
+    if (lvl > 0) MVWindowFloatAbove(gOwnWin);   // nổi trên khung bàn phím, không làm mất bàn phím
+    else [gOwnWin makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
         run(root);
         if (!root.presentedViewController) { MVOwnClose(); return; }   // không mở gì: bỏ cửa sổ

@@ -8,6 +8,7 @@
 
 // Used inside an app process: shows the editor in its own window on top of the app,
 // where the keyboard works normally.
++ (void)setNextWindowLevel:(UIWindowLevel)level;   // lần mở tới: nổi trên khung bàn phím (0 = bình thường)
 + (void)presentInOwnWindowWithText:(NSString *)text
                             onSave:(void (^)(NSString *text))onSave
                           onCancel:(void (^)(void))onCancel;

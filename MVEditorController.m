@@ -1,4 +1,5 @@
 #import "MVEditorController.h"
+#import "MVTextViewer.h"
 #import "MVShared.h"
 
 @implementation MVEditorController {
@@ -93,6 +94,8 @@
 
 static UIWindow *gEditorWindow;
 static __weak UIWindow *gPreviousKey;
+static UIWindowLevel gEdNextLevel;
++ (void)setNextWindowLevel:(UIWindowLevel)level { gEdNextLevel = level; }
 
 + (void)presentInOwnWindowWithText:(NSString *)text onSave:(void (^)(NSString *))onSave onCancel:(void (^)(void))onCancel {
     if (gEditorWindow) return; // already editing
@@ -106,18 +109,24 @@ static __weak UIWindow *gPreviousKey;
     for (UIWindow *w in scene.windows) if (w.isKeyWindow) gPreviousKey = w;
 
     gEditorWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    gEditorWindow.windowLevel = UIWindowLevelAlert + 1;
+    UIWindowLevel lvl = gEdNextLevel; gEdNextLevel = 0;
+    gEditorWindow.windowLevel = lvl > 0 ? lvl : UIWindowLevelAlert + 1;
     gEditorWindow.backgroundColor = UIColor.clearColor;
     gEditorWindow.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = UIColor.clearColor;
     gEditorWindow.rootViewController = root;
-    [gEditorWindow makeKeyAndVisible];
+    UIResponder *prevFR = lvl > 0 ? MVCurrentFirstResponder() : nil;
+    if (lvl > 0) MVWindowFloatAbove(gEditorWindow);   // nổi trên khung T.mục; gõ thì tự thu lên trên bàn phím
+    else [gEditorWindow makeKeyAndVisible];
+    __weak UIResponder *wprev = prevFR;
 
     void (^close)(void) = ^{
         gEditorWindow.hidden = YES;
         gEditorWindow = nil;
-        [gPreviousKey makeKeyWindow];
+        UIResponder *p = wprev;
+        if (lvl > 0) { if (p && !p.isFirstResponder) [p becomeFirstResponder]; }   // trả bàn phím về ô gõ cũ: khung T.mục vẫn mở
+        else [gPreviousKey makeKeyWindow];
     };
     MVEditorController *ed = [[MVEditorController alloc] initWithText:text];
     ed.onSave = ^(NSString *t) { close(); if (onSave) onSave(t); };

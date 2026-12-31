@@ -702,13 +702,13 @@ UIMenu *MVListingAllMenu(void (^changed)(void)) {
         b.menu = nil; b.showsMenuAsPrimaryAction = NO;
         switch (b.tag) {
             case 0: [self _style:b on:_strip color:LSHex(0x85B7EB)]; [b addTarget:self action:@selector(_tapStrip) forControlEvents:UIControlEventTouchUpInside]; break;
-            case 1: [self _style:b on:NO color:LSHex(0xcfcfd4)];
-                    b.menu = MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); b.showsMenuAsPrimaryAction = YES; break;
+            case 1: { [self _style:b on:NO color:LSHex(0xcfcfd4)];
+                    b.menu = MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); b.showsMenuAsPrimaryAction = YES; break; }
             case 2: case 3: case 4:
                     [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:LSHex(0x7CF2B0)];
                     [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside]; break;
-            case 5: [self _style:b on:YES color:LSHex(0xFAC775)]; b.menu = MVListingAllMenu(ch); b.showsMenuAsPrimaryAction = YES; break;
-            default: [self _style:b on:NO color:LSHex(0xcfcfd4)]; b.menu = MVListingImgMenu(ch); b.showsMenuAsPrimaryAction = YES; break;
+            case 5: { [self _style:b on:YES color:LSHex(0xFAC775)]; b.menu = MVListingAllMenu(ch); b.showsMenuAsPrimaryAction = YES; break; }
+            default: { [self _style:b on:NO color:LSHex(0xcfcfd4)]; b.menu = MVListingImgMenu(ch); b.showsMenuAsPrimaryAction = YES; break; }
         }
     }
 }

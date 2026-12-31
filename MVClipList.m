@@ -496,22 +496,58 @@ static NSString *CLNorm(NSString *s) {
     if (!card) return;
     CGFloat W = card.bounds.size.width, H = card.bounds.size.height;
     // nút trên đầu: ‹ Thư mục (đổi thư mục)
-    UIButton *chg = [self _pill:group ? @"Mở bảng đầy đủ" : (picking ? @"‹ Quay lại" : @"Đổi 📁") color:0x0A84FF];
-    chg.layer.cornerRadius = 5;
-    chg.frame = CGRectMake(W - 50 - (group ? 132 : 92), 7, group ? 126 : 86, 30);
-    objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
-    [chg addTarget:self action:group ? @selector(_openFull) : @selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:chg];
-    if (group) {                                           // 🎨 Tìm · Lọc (bảng nút màu như Yêu thích)
-        UIButton *fb = [self _pill:filt ? @"🎨 ✓" : @"🎨 Lọc" color:0x1D9E75];
-        fb.layer.cornerRadius = 5;
-        fb.frame = CGRectMake(W - 50 - 132 - 64, 7, 58, 30);
+    CGFloat hy = 0;   // T.mục NC/CC: đầu bảng 2 hàng → mọi thứ bên dưới lùi xuống
+    if (group) {
+        // Kiểu A: hàng 1 = khung tên rộng hết cỡ [🏠 T.mục] tên thư mục ··· N tin ▾ · hàng 2 = 🎨 Lọc | ⤢ Mở bảng đầy đủ | ✕
+        hy = 36;
+        for (UIView *v in card.subviews) {
+            if ([v isKindOfClass:UIButton.class] && [[(UIButton *)v titleForState:UIControlStateNormal] isEqualToString:@"✕"]) v.frame = CGRectMake(W - 48, 44, 38, 30);
+            else if (v.frame.size.height < 1 && fabs(v.frame.origin.y - 44) < 1) v.frame = CGRectMake(0, 44 + hy, W, 0.5);
+        }
+        if ([card.subviews[0] isKindOfClass:UILabel.class]) card.subviews[0].hidden = YES;
+        UIButton *box = [UIButton buttonWithType:UIButtonTypeCustom];
+        box.frame = CGRectMake(10, 6, W - 20, 32);
+        box.backgroundColor = CLHex(0x232327, 1); box.layer.cornerRadius = 9;
+        [box addTarget:self action:@selector(_browse) forControlEvents:UIControlEventTouchUpInside];   // chạm: chọn thư mục khác
+        UILabel *bd = [UILabel new];
+        bd.text = filt ? @" 🎨 Lọc " : @" 🏠 T.mục ";
+        bd.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+        bd.textColor = CLHex(0x7CF2B0, 1); bd.backgroundColor = [CLHex(0x7CF2B0, 1) colorWithAlphaComponent:0.14];
+        bd.layer.cornerRadius = 4; bd.clipsToBounds = YES;
+        [bd sizeToFit]; bd.frame = CGRectMake(8, 7, bd.bounds.size.width + 2, 18);
+        UILabel *ct = [UILabel new];
+        ct.text = [NSString stringWithFormat:filt ? @"%lu căn ▾" : @"%lu tin ▾", (unsigned long)items.count];
+        ct.font = [UIFont systemFontOfSize:11.5]; ct.textColor = CLHex(0x8e8e93, 1);
+        [ct sizeToFit]; ct.frame = CGRectMake(box.bounds.size.width - ct.bounds.size.width - 10, 0, ct.bounds.size.width, 32);
+        UILabel *nm = [UILabel new];
+        nm.text = filt ? (gCLQ.length ? [@"🔍 " stringByAppendingString:gCLQ] : @"Kết quả lọc") : f.name;
+        nm.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold]; nm.textColor = UIColor.whiteColor;
+        nm.adjustsFontSizeToFitWidth = YES; nm.minimumScaleFactor = 0.72; nm.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        CGFloat nx = CGRectGetMaxX(bd.frame) + 8;
+        nm.frame = CGRectMake(nx, 0, CGRectGetMinX(ct.frame) - nx - 8, 32);
+        for (UILabel *l in @[ bd, nm, ct ]) { l.userInteractionEnabled = NO; [box addSubview:l]; }
+        [card addSubview:box];
+        CGFloat bw = W - 20 - 38 - 12, lw = floor(bw / 3);
+        UIButton *fb = [self _pill:filt ? @"🎨 ✓ Lọc" : @"🎨 Lọc" color:0x1D9E75];
+        fb.layer.cornerRadius = 7;
+        fb.frame = CGRectMake(10, 44, lw, 30);
         [fb addTarget:self action:@selector(_openFilter) forControlEvents:UIControlEventTouchUpInside];
         [card addSubview:fb];
-    }
+        UIButton *chg = [self _pill:@"⤢ Mở bảng đầy đủ" color:0x0A84FF];
+        chg.layer.cornerRadius = 7;
+        chg.frame = CGRectMake(10 + lw + 6, 44, bw - lw, 30);
+        [chg addTarget:self action:@selector(_openFull) forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:chg];
+    } else {
+    UIButton *chg = [self _pill:picking ? @"‹ Quay lại" : @"Đổi 📁" color:0x0A84FF];
+    chg.layer.cornerRadius = 5;
+    chg.frame = CGRectMake(W - 50 - 92, 7, 86, 30);
+    objc_setAssociatedObject(chg, "anchor", anchor, OBJC_ASSOCIATION_ASSIGN);
+    [chg addTarget:self action:@selector(_openPicker:) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:chg];
     UILabel *hl = (UILabel *)card.subviews[0];
     if ([hl isKindOfClass:UILabel.class]) {   // tên thư mục + ▾: chạm để chọn thư mục khác
-        CGFloat hw = W - (group ? 206 + 64 : 166);
+        CGFloat hw = W - 166;
         hl.hidden = YES;
         UIButton *tb = [UIButton buttonWithType:UIButtonTypeCustom];
         tb.frame = CGRectMake(10, 4, hw, 36);
@@ -523,10 +559,11 @@ static NSString *CLNorm(NSString *s) {
         [tb setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
         tb.backgroundColor = CLHex(0x1f1f24, 1); tb.layer.cornerRadius = 10;
         tb.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
-        [tb addTarget:self action:@selector(_browse) forControlEvents:UIControlEventTouchUpInside];   // ▾: bảng chọn thư mục để xem
+        [tb addTarget:self action:@selector(_browse) forControlEvents:UIControlEventTouchUpInside];
         [card addSubview:tb];
     }
-    CGFloat top = 45;
+    }
+    CGFloat top = 45 + hy;
     if (group) {   // ô thư mục con: lưới 4 cột, ô bằng nhau, tên + số tin cùng dòng, tối đa 3 hàng (+N ▾ để mở hết)
         NSMutableArray<MVFolder *> *kids = [NSMutableArray array];
         for (MVFolder *c in [self _store].folders) if ([c.parentID isEqualToString:group.uid]) [kids addObject:c];
@@ -537,7 +574,7 @@ static NSString *CLNorm(NSString *s) {
             NSUInteger shown = clip ? cols * maxRows - 1 : kids.count, cells = shown + (clip ? 1 : 0);
             CGFloat gx = 10, gap = 4, ch = 22, cwid = floor((W - 2 * gx - (cols - 1) * gap) / cols);
             NSUInteger rows = (cells + cols - 1) / cols;
-            UIView *grid = [[UIView alloc] initWithFrame:CGRectMake(0, 50, W, rows * ch + (rows - 1) * gap)];
+            UIView *grid = [[UIView alloc] initWithFrame:CGRectMake(0, 50 + hy, W, rows * ch + (rows - 1) * gap)];
             for (NSUInteger k = 0; k < cells; k++) {
                 CGRect fr = CGRectMake(gx + (k % cols) * (cwid + gap), (k / cols) * (ch + gap), cwid, ch);
                 UIButton *bt = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -575,7 +612,7 @@ static NSString *CLNorm(NSString *s) {
                 [grid addSubview:bt];
             }
             if (gCLChipsAll && rows > maxRows) {   // mở hết mà quá dài: cho cuộn trong tối đa ~6 hàng
-                UIScrollView *gs = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50, W, MIN(grid.bounds.size.height, 6 * (ch + gap) - gap))];
+                UIScrollView *gs = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 50 + hy, W, MIN(grid.bounds.size.height, 6 * (ch + gap) - gap))];
                 grid.frame = CGRectMake(0, 0, W, grid.bounds.size.height);
                 [gs addSubview:grid]; gs.contentSize = grid.bounds.size;
                 [card addSubview:gs];

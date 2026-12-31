@@ -6804,6 +6804,108 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
+			<string>Áp dụng mỗi lần dán tin có từ 2 ảnh (Gửi căn, Gửi HD, FBMagic, T.mục NC/CC, bảng): mỗi lần đăng, ảnh đầu tiên và thứ tự ảnh khác đi; ghép ảnh bìa thì thêm 1 ảnh ghép ở đầu kèm dải chữ tiêu đề · giá · tầng · m² · SĐT (SĐT lấy ở Cài đặt bàn phím). Ảnh trong kho giữ nguyên, máy đếm số lần đăng riêng từng tin.</string>
+			<key>label</key>
+			<string>🖼 Ảnh khi đăng (mỗi lần một kiểu)</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgRotCover</string>
+			<key>label</key>
+			<string>🔀 Đổi ảnh bìa mỗi lần đăng</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgShuffle</string>
+			<key>label</key>
+			<string>↕️ Đảo thứ tự các ảnh còn lại</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgCollage</string>
+			<key>label</key>
+			<string>🧩 Ghép ảnh bìa</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgCollageN</string>
+			<key>page</key>
+			<string>tools</string>
+			<key>validTitles</key>
+			<array>
+				<string>Ghép 2</string>
+				<string>Ghép 3</string>
+				<string>Ghép 4</string>
+				<string>Xen kẽ</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgCollagePhone</string>
+			<key>label</key>
+			<string>☎ Ghi SĐT trên ảnh ghép</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
 			<string>Thêm file .js kiểu SquidExtender (có hàm main(text)). Sau đó nhấn giữ thư mục trong bảng → Script khi dán → chọn script. Mỗi lần bấm dán 1 tin trong thư mục đó, tweak chạy script trên tin gốc và dán bản mới, không trùng 10 lần dán gần nhất. Làm mới ảnh: cắt 1–2px mép và lưu lại ảnh của tin gộp để mỗi lần đăng ảnh không giống hệt nhau.</string>
 			<key>label</key>
 			<string>Script khi dán (chống trùng tin)</string>

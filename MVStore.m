@@ -21,6 +21,7 @@
 #import "MVSnapshot.h"
 #import "MVPhotoEnhance.h"
 #import "MVBackup.h"
+#import "MVFilterSheet.h"
 
 int gMVTheme = 0;
 uint32_t gMVCustomColor[MV_COLOR_ROLES] = {0};
@@ -1621,12 +1622,132 @@ static NSData *MVFreshJPEG(NSData *src) {
     return UIImageJPEGRepresentation(out, q);
 }
 
+// ---- 🖼 Ảnh khi đăng: đổi ảnh bìa xoay vòng · đảo thứ tự · ghép ảnh bìa (chỉ lúc dán, ảnh trong kho giữ nguyên) ----
+static BOOL MVImgPref(CFStringRef k, BOOL def) {
+    CFPropertyListRef v = CFPreferencesCopyAppValue(k, (__bridge CFStringRef)kMVPrefsDomain);
+    if (!v) return def;
+    BOOL b = [(__bridge id)v respondsToSelector:@selector(boolValue)] ? [(__bridge id)v boolValue] : def;
+    CFRelease(v);
+    return b;
+}
+static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
+    CFPropertyListRef v = CFPreferencesCopyAppValue(k, (__bridge CFStringRef)kMVPrefsDomain);
+    if (!v) return def;
+    NSInteger n = [(__bridge id)v respondsToSelector:@selector(integerValue)] ? [(__bridge id)v integerValue] : def;
+    CFRelease(v);
+    return n;
+}
+static BOOL MVImgVaryOn(void) { return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO); }
+
+static NSString *MVCollageCaption(MVItem *it, NSString **line2) {
+    NSString *t = [it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    NSString *first = [t componentsSeparatedByString:@"\n"].firstObject ?: @"";
+    // bỏ emoji / ký hiệu đầu, cuối
+    NSMutableString *f = [first mutableCopy];
+    while (f.length) { NSRange r = [f rangeOfComposedCharacterSequenceAtIndex:0]; unichar c = [f characterAtIndex:0];
+        if ([NSCharacterSet.alphanumericCharacterSet characterIsMember:c]) break; [f deleteCharactersInRange:r]; }
+    while (f.length) { NSRange r = [f rangeOfComposedCharacterSequenceAtIndex:f.length - 1]; unichar c = [f characterAtIndex:r.location];
+        if ([NSCharacterSet.alphanumericCharacterSet characterIsMember:c] || c == ']' || c == ')' || c == 0xB2) break; [f deleteCharactersInRange:r]; }
+    NSString *l1 = f.length > 58 ? [[f substringToIndex:56] stringByAppendingString:@"…"] : f;
+    double p = NAN, ar = NAN; NSInteger fl = 0;
+    MVParseListing(it, &p, &ar, &fl);
+    NSMutableArray *parts = [NSMutableArray array];
+    if (!isnan(p) && p > 0) [parts addObject:p >= 1000 ? [NSString stringWithFormat:@"%.3g tỷ", p / 1000] : [NSString stringWithFormat:@"%.3g triệu", p]];
+    if (fl > 0) [parts addObject:[NSString stringWithFormat:@"%ld tầng", (long)fl]];
+    if (!isnan(ar) && ar > 0) [parts addObject:[NSString stringWithFormat:@"%.4gm²", ar]];
+    CFPropertyListRef ph = CFPreferencesCopyAppValue(CFSTR("keyBarPhone"), (__bridge CFStringRef)kMVPrefsDomain);
+    NSString *phone = ph ? CFBridgingRelease(ph) : nil;
+    if ([phone isKindOfClass:NSString.class] && phone.length && MVImgPref(CFSTR("imgCollagePhone"), YES)) [parts addObject:[@"☎ " stringByAppendingString:phone]];
+    if (line2) *line2 = [parts componentsJoinedByString:@"  ·  "];
+    return l1;
+}
+
+static NSData *MVCollageJPEG(NSArray<NSData *> *datas, NSUInteger cnt, MVItem *it) {
+    NSMutableArray<UIImage *> *ims = [NSMutableArray array];
+    for (NSData *d in datas) { UIImage *im = [UIImage imageWithData:d]; if (im) [ims addObject:im]; if (ims.count >= cnt) break; }
+    if (ims.count < 2) return nil;
+    cnt = ims.count;
+    CGSize S = CGSizeMake(1440, 1080);
+    CGFloat g = 6;
+    NSMutableArray<NSValue *> *rs = [NSMutableArray array];
+    if (cnt == 2) { CGFloat w = (S.width - g) / 2; [rs addObject:@(CGRectMake(0, 0, w, S.height))]; [rs addObject:@(CGRectMake(w + g, 0, w, S.height))]; }
+    else if (cnt == 3) { CGFloat w = S.width * 0.62, h = (S.height - g) / 2;
+        [rs addObject:@(CGRectMake(0, 0, w, S.height))]; [rs addObject:@(CGRectMake(w + g, 0, S.width - w - g, h))]; [rs addObject:@(CGRectMake(w + g, h + g, S.width - w - g, h))]; }
+    else { CGFloat w = (S.width - g) / 2, h = (S.height - g) / 2;
+        for (int k = 0; k < 4; k++) [rs addObject:@(CGRectMake((k % 2) * (w + g), (k / 2) * (h + g), w, h))]; }
+    NSString *l2 = nil, *l1 = MVCollageCaption(it, &l2);
+    UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat];
+    fm.scale = 1; fm.opaque = YES;
+    UIImage *out = [[[UIGraphicsImageRenderer alloc] initWithSize:S format:fm] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [UIColor.blackColor setFill]; UIRectFill(CGRectMake(0, 0, S.width, S.height));
+        for (NSUInteger k = 0; k < rs.count && k < ims.count; k++) {
+            CGRect r = rs[k].CGRectValue; UIImage *im = ims[k];
+            CGFloat sc = MAX(r.size.width / MAX(im.size.width, 1), r.size.height / MAX(im.size.height, 1));
+            CGSize d = CGSizeMake(im.size.width * sc, im.size.height * sc);
+            CGContextSaveGState(ctx.CGContext);
+            UIRectClip(r);
+            [im drawInRect:CGRectMake(CGRectGetMidX(r) - d.width / 2, CGRectGetMidY(r) - d.height / 2, d.width, d.height)];
+            CGContextRestoreGState(ctx.CGContext);
+        }
+        if (l1.length || l2.length) {   // dải chữ dưới cùng
+            CGFloat bh = l2.length ? 190 : 130;
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            CGFloat comps[] = { 0, 0, 0, 0, 0, 0, 0, 0.78 };
+            CGGradientRef gr = CGGradientCreateWithColorComponents(cs, comps, NULL, 2);
+            CGContextDrawLinearGradient(ctx.CGContext, gr, CGPointMake(0, S.height - bh - 60), CGPointMake(0, S.height), 0);
+            CGGradientRelease(gr); CGColorSpaceRelease(cs);
+            NSShadow *sh = [NSShadow new]; sh.shadowColor = [UIColor colorWithWhite:0 alpha:0.6]; sh.shadowBlurRadius = 6;
+            NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new]; ps.lineBreakMode = NSLineBreakByTruncatingTail;
+            [l1 drawInRect:CGRectMake(40, S.height - bh + 20, S.width - 80, 70)
+            withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:52 weight:UIFontWeightBold], NSForegroundColorAttributeName: UIColor.whiteColor, NSShadowAttributeName: sh, NSParagraphStyleAttributeName: ps }];
+            if (l2.length)
+                [l2 drawInRect:CGRectMake(40, S.height - bh + 100, S.width - 80, 60)
+                withAttributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:40 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.86 blue:0.45 alpha:1], NSShadowAttributeName: sh, NSParagraphStyleAttributeName: ps }];
+        }
+    }];
+    return UIImageJPEGRepresentation(out, 0.9);
+}
+
+// Áp dụng lên bộ ảnh sắp dán; lần đăng thứ n của tin (đếm riêng từng tin)
+static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
+    NSUInteger N = datas.count;
+    if (N < 2 || !item.uid) return;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSMutableDictionary *cnt = [[ud dictionaryForKey:@"MVImgVaryCount"] ?: @{} mutableCopy];
+    NSUInteger n = [cnt[item.uid] unsignedIntegerValue];
+    cnt[item.uid] = @(n + 1);
+    if (cnt.count > 3000) [cnt removeAllObjects];
+    [ud setObject:cnt forKey:@"MVImgVaryCount"];
+    NSMutableArray *order = [NSMutableArray array];
+    for (NSUInteger k = 0; k < N; k++) [order addObject:@(k)];
+    if (MVImgPref(CFSTR("imgRotCover"), NO)) {          // ảnh bìa xoay vòng
+        NSNumber *c = order[n % N]; [order removeObject:c]; [order insertObject:c atIndex:0];
+    }
+    if (MVImgPref(CFSTR("imgShuffle"), NO) && N > 2) {  // đảo các ảnh sau ảnh bìa (theo lần đăng, khác nhau mỗi lần)
+        srand48((long)(n * 7919 + item.uid.hash % 10007));
+        for (NSUInteger i = N - 1; i > 1; i--) { NSUInteger j = 1 + (NSUInteger)(drand48() * i); [order exchangeObjectAtIndex:i withObjectAtIndex:j]; }
+    }
+    NSArray *p0 = [pbItems copy], *d0 = [datas copy], *e0 = [exts copy];
+    [pbItems removeAllObjects]; [datas removeAllObjects]; [exts removeAllObjects];
+    for (NSNumber *k in order) { [pbItems addObject:p0[k.unsignedIntegerValue]]; [datas addObject:d0[k.unsignedIntegerValue]]; [exts addObject:e0[k.unsignedIntegerValue]]; }
+    if (MVImgPref(CFSTR("imgCollage"), NO)) {           // ghép ảnh bìa: 0 = 2 ảnh · 1 = 3 · 2 = 4 · 3 = xen kẽ (lần chẵn ghép 3, lần lẻ ảnh đơn)
+        NSInteger lay = MVImgPrefInt(CFSTR("imgCollageN"), 1);
+        BOOL doIt = lay != 3 || n % 2 == 0;
+        NSUInteger c = lay == 0 ? 2 : lay == 2 ? 4 : 3;
+        NSData *j = doIt ? MVCollageJPEG(datas, MIN(c, N), item) : nil;
+        if (j) { [pbItems insertObject:@{ @"public.jpeg": j } atIndex:0]; [datas insertObject:j atIndex:0]; [exts insertObject:@"jpg" atIndex:0]; }
+    }
+}
+
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)override completion:(void (^)(void))done {
     [self _copyItem:item text:override pasting:NO completion:done];
 }
 
 // Photos of an item as pasteboard items (+ raw bytes and file extensions), re-made when asked
 - (void)_photosOf:(MVItem *)item fresh:(BOOL)fresh completion:(void (^)(NSArray *pbItems, NSArray *datas, NSArray *exts))done {
+    [self _photosOf:item fresh:fresh vary:NO completion:done];
+}
+- (void)_photosOf:(MVItem *)item fresh:(BOOL)fresh vary:(BOOL)vary completion:(void (^)(NSArray *pbItems, NSArray *datas, NSArray *exts))done {
     NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray *pbItems = [NSMutableArray array], *datas = [NSMutableArray array], *exts = [NSMutableArray array];
@@ -1644,6 +1765,7 @@ static NSData *MVFreshJPEG(NSData *src) {
                 [exts addObject:ext];
             }
         }
+        if (vary) @autoreleasepool { MVVaryPhotos(item, pbItems, datas, exts); }
         dispatch_async(dispatch_get_main_queue(), ^{ done(pbItems, datas, exts); });
     });
 }
@@ -1656,13 +1778,14 @@ static NSData *MVFreshJPEG(NSData *src) {
 - (void)_copyItem:(MVItem *)item text:(NSString *)override pasting:(BOOL)pasting completion:(void (^)(void))done {
     BOOL scripted = [MVScriptRunner scriptForItem:item] != nil;
     BOOL fresh = (_refreshImages && scripted && item.imageCount > 0) || (pasting && gVaryPhotos && item.imageCount > 0);   // đổi nhẹ ảnh mỗi lần dán
-    if (gClient || (!item.isBundle && !fresh)) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
+    BOOL vary = pasting && item.imageCount > 1 && MVImgVaryOn();   // 🖼 đổi ảnh bìa / đảo thứ tự / ghép ảnh bìa
+    if (gClient || (!item.isBundle && !fresh && !vary)) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
     NSString *text = override ?: item.text ?: @"";
     NSInteger mode = _bundlePasteMode;
     NSString *appRoot = pasting ? _commandRoot : nil;           // set while applying a command from an app
     if (mode == 2) mode = 0;                                     // "save to Photos" mode was removed
     if (item.type == MVItemTypeImage) mode = -1;                 // plain photo item, just re-made
-    [self _photosOf:item fresh:fresh completion:^(NSArray *imgs, NSArray *datas, NSArray *exts) {
+    [self _photosOf:item fresh:fresh vary:vary completion:^(NSArray *imgs, NSArray *datas, NSArray *exts) {
         UIPasteboard *pb = [UIPasteboard generalPasteboard];
         void (^mark)(void) = ^{ self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount; [self markOwnCopy]; };
         if (mode == -1) { if (imgs.count) pb.items = imgs; mark(); }

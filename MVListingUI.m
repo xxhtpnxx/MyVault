@@ -198,6 +198,38 @@ static UIViewController *LSTopVC(void) {
     return vc;
 }
 
+#define kMVCmtTplDef @"{tieude} · {gia}\nIb hoặc gọi {sdt} xem nhà ạ"
+BOOL MVCommentShort(void) { return [LSImgPref(@"cmtShort", @NO) boolValue]; }
+NSString *MVCommentShortText(MVItem *t) {
+    NSString *tpl = LSImgPref(@"cmtShortTpl", kMVCmtTplDef);
+    if (![tpl isKindOfClass:NSString.class] || !tpl.length) tpl = kMVCmtTplDef;
+    double p = NAN, ar = NAN; NSInteger fl = 0;
+    MVParseListing(t, &p, &ar, &fl);
+    NSInteger beds = MVBeds(t);
+    NSString *first = [[t.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\n"].firstObject ?: @"";
+    NSDictionary *st = MVKBAISettings();
+    id ph = [st[@"allPrefs"] isKindOfClass:NSDictionary.class] ? st[@"allPrefs"][@"keyBarPhone"] : nil;
+    if (![ph isKindOfClass:NSString.class]) { CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("keyBarPhone"), CFSTR("com.htpn.copyhtpn")); ph = v ? CFBridgingRelease(v) : @""; }
+    NSDictionary *vals = @{
+        @"tieude": MVListingCleanTitle(first),
+        @"gia": !isnan(p) && p > 0 ? (p >= 1000 ? [LSNum(p / 1000) stringByAppendingString:@" tỷ"] : [LSNum(p) stringByAppendingString:@" triệu"]) : @"",
+        @"tang": fl > 0 ? [NSString stringWithFormat:@"%ld tầng", (long)fl] : @"",
+        @"dt": !isnan(ar) && ar > 0 ? [LSNum(ar) stringByAppendingString:@"m²"] : @"",
+        @"pn": beds > 0 ? [NSString stringWithFormat:@"%ld PN", (long)beds] : @"",
+        @"sdt": [ph isKindOfClass:NSString.class] ? ph : @"",
+    };
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSString *ln in [tpl componentsSeparatedByString:@"\n"]) {
+        NSString *o = ln;
+        for (NSString *k in vals) o = [o stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"{%@}", k] withString:vals[k]];
+        while ([o containsString:@"·  ·"]) o = [o stringByReplacingOccurrencesOfString:@"·  ·" withString:@"·"];
+        while ([o containsString:@"· ·"]) o = [o stringByReplacingOccurrencesOfString:@"· ·" withString:@"·"];
+        o = [o stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ·"]];
+        if (o.length) [lines addObject:o];
+    }
+    return [lines componentsJoinedByString:@"\n"];
+}
+
 UIMenu *MVListingImgMenu(void (^changed)(void)) {
     BOOL rot = [LSImgPref(@"imgRotCover", @NO) boolValue], shu = [LSImgPref(@"imgShuffle", @NO) boolValue];
     BOOL col = [LSImgPref(@"imgCollage", @NO) boolValue], ph = [LSImgPref(@"imgCollagePhone", @YES) boolValue];
@@ -239,7 +271,25 @@ UIMenu *MVListingImgMenu(void (^changed)(void)) {
     BOOL capAll = [LSImgPref(@"imgAllCaption", @YES) boolValue];
     UIAction *ca = [UIAction actionWithTitle:@"🧩 Ghi chữ trên ảnh ghép tất cả (bình luận)" image:nil identifier:nil handler:^(id x) { set(@"imgAllCaption", @(!capAll)); }];
     ca.state = capAll ? UIMenuElementStateOn : UIMenuElementStateOff;
-    [kids addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ ca ]]];
+    BOOL csh = MVCommentShort();
+    UIAction *cs = [UIAction actionWithTitle:@"💬 Bình luận: chữ ngắn gọn (tắt = chữ đầy đủ)" image:nil identifier:nil handler:^(id x) { set(@"cmtShort", @(!csh)); }];
+    cs.state = csh ? UIMenuElementStateOn : UIMenuElementStateOff;
+    UIAction *ct = [UIAction actionWithTitle:@"✏️ Mẫu chữ bình luận ngắn…" image:nil identifier:nil handler:^(id x) {
+        UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Mẫu chữ bình luận ngắn"
+            message:@"Dùng được: {tieude} {gia} {tang} {dt} {pn} {sdt}. Xuống dòng: gõ \\n" preferredStyle:UIAlertControllerStyleAlert];
+        [al addTextFieldWithConfigurationHandler:^(UITextField *f) {
+            NSString *cur = LSImgPref(@"cmtShortTpl", kMVCmtTplDef);
+            f.text = [[cur isKindOfClass:NSString.class] ? cur : kMVCmtTplDef stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"];
+        }];
+        [al addAction:[UIAlertAction actionWithTitle:@"Mặc định" style:UIAlertActionStyleDestructive handler:^(id y) { LSImgSet(@{ @"cmtShortTpl": kMVCmtTplDef }); if (changed) changed(); }]];
+        [al addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        __weak UIAlertController *wa = al;
+        [al addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id y) {
+            NSString *v = [wa.textFields[0].text ?: @"" stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
+            LSImgSet(@{ @"cmtShortTpl": v.length ? v : kMVCmtTplDef }); if (changed) changed(); }]];
+        [LSTopVC() presentViewController:al animated:YES completion:nil];
+    }];
+    [kids addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ ca, cs, ct ]]];
     return [UIMenu menuWithTitle:@"🖼 Ảnh khi đăng" children:kids];
 }
 
@@ -374,7 +424,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 - (UIButton *)addSym:(NSString *)sym title:(NSString *)title tag:(NSInteger)tag danger:(BOOL)danger {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     b.tag = tag;
-    UIColor *c = danger ? LSHex(0xc46a6a) : LSHex(0xa0a0a6);
+    UIColor *c = danger ? LSHex(0xc46a6a) : tag == 69 ? LSHex(0xFAC775) : LSHex(0xa0a0a6);
     b.tintColor = c;
     [b setTitleColor:c forState:UIControlStateNormal];
     [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
@@ -382,6 +432,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.accessibilityLabel = title;
     objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (tag == 69) b.backgroundColor = [LSHex(0xFAC775) colorWithAlphaComponent:0.09];
     [self _applyTitle:b];
     [self addSubview:b];
     [_bs addObject:b];
@@ -394,7 +445,7 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (void)_applyTitle:(UIButton *)b {
     NSString *t = objc_getAssociatedObject(b, "mvTitle");
-    BOOL always = b.tag == 66;                         // nút ảnh: luôn hiện số ảnh
+    BOOL always = b.tag == 66 || b.tag == 69;          // nút ảnh (số ảnh) và 💬 Bình luận: luôn hiện chữ
     NSString *show = (self.showText || always) && t.length ? t : nil;
     [b setTitle:show forState:UIControlStateNormal];
     b.titleEdgeInsets = show ? UIEdgeInsetsMake(0, 3, 0, -3) : UIEdgeInsetsZero;
@@ -422,12 +473,12 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     for (UIButton *b in _bs) if (!b.hidden) [vis addObject:b];
     // nút chỉ icon (chia sẻ, ⋯) hẹp hơn nút có chữ
     CGFloat units = 0;
-    for (UIButton *b in vis) units += [objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7;
+    for (UIButton *b in vis) units += b.tag == 69 ? 1.7 : ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7);
     CGFloat unit = units > 0 ? (W - pw) / units : 0, x = 0;
     NSUInteger i = 0;
     for (UIView *sp in _seps) sp.hidden = YES;
     for (UIButton *b in vis) {
-        CGFloat w = floor(unit * ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7));
+        CGFloat w = floor(unit * (b.tag == 69 ? 1.7 : ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7)));
         b.frame = CGRectMake(x, 0, w, H);
         if (i > 0) { UIView *sp = _seps[[_bs indexOfObject:b]]; sp.hidden = NO; sp.frame = CGRectMake(x, 7, 0.5, H - 14); }
         x += w; i++;

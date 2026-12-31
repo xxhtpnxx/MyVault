@@ -47,3 +47,7 @@ void MVListingThumbPrefetch(NSArray<MVItem *> *items);           // làm nóng t
 // Hàng công tắc nhanh 🖼 Ảnh khi đăng (đặt ngay trên danh sách tin): [🔀 Đổi bìa] [↕️ Đảo] [🧩 Ghép] [⚙︎]
 @interface MVImgVaryBar : UIView
 @end
+
+// 💬 Bình luận: chữ dán kèm ảnh ghép (đầy đủ = nguyên tin / script; ngắn = theo mẫu "cmtShortTpl")
+BOOL MVCommentShort(void);
+NSString *MVCommentShortText(MVItem *t);

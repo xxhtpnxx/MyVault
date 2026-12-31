@@ -12,6 +12,7 @@
 #import "MVShared.h"
 #import "MVFilterSheet.h"
 #import "MVListingUI.h"
+#import "MVScriptRunner.h"
 
 // màu kiểu Ⓐ (dễ đọc): nền khung gần đen, thẻ xám vừa, chữ trắng tinh hơi đậm
 #define kCLCardBG  0x101012
@@ -215,6 +216,24 @@ static NSString *CLNorm(NSString *s) {
     });
 }
 
++ (void)_commentBtn:(UIButton *)b {
+    MVCLRow *r = objc_getAssociatedObject(b, "row");
+    MVItem *it = r.item;
+    if (!it.imageCount) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    NSString *text = nil;
+    if (it.type != MVItemTypeImage && it.text.length) {
+        if (MVCommentShort()) text = MVCommentShortText(it);
+        else {
+            NSString *err = nil;
+            text = [MVScriptRunner scriptForItem:it] ? [MVScriptRunner freshOutputForItem:it error:&err] : nil;
+            if (text.length) [MVScriptRunner recordOutput:text forItemUID:it.uid];
+            if (!text.length) text = it.text;
+        }
+    }
+    [[self _store] ?: [MVStore shared] pasteComment:text item:it caption:it];
+}
+
 + (void)_relist {
     [[UISelectionFeedbackGenerator new] selectionChanged];
     gCLKeepY = 0; gCLQuiet = YES;
@@ -307,6 +326,11 @@ static NSString *CLNorm(NSString *s) {
     }
     UIButton *dots = [bar addSym:@"ellipsis" title:@"" tag:68 danger:NO];
     dots.menu = [MVDockBar clipMenuForItem:it]; dots.showsMenuAsPrimaryAction = YES;
+    if (n) {   // 💬 Bình luận: dán chữ + 1 ảnh ghép tất cả ảnh
+        UIButton *cm = [bar addSym:@"bubble.left" title:@"Bình luận" tag:69 danger:NO];
+        objc_setAssociatedObject(cm, "row", row, OBJC_ASSOCIATION_ASSIGN);
+        [cm addTarget:self action:@selector(_commentBtn:) forControlEvents:UIControlEventTouchUpInside];
+    }
     UIButton *paste = [bar addPaste];
     objc_setAssociatedObject(paste, "row", row, OBJC_ASSOCIATION_ASSIGN);
     [paste addTarget:self action:@selector(_pasteBtn:) forControlEvents:UIControlEventTouchUpInside];

@@ -121,7 +121,8 @@ FOUNDATION_EXPORT NSComparisonResult MVCompareFavOrder(MVItem *a, MVItem *b);
 - (void)attachImagesOf:(MVItem *)imageItem toItem:(MVItem *)textItem; // makes a bundle
 - (void)detachImagesFrom:(MVItem *)bundle;
 - (void)copyImagesOfItem:(MVItem *)item;
-- (void)copyCollageOfItem:(MVItem *)item caption:(MVItem *)capItem;   // 🧩 ghép tất cả ảnh thành 1 ảnh, chép vào bộ nhớ tạm
+- (void)copyCollageOfItem:(MVItem *)item caption:(MVItem *)capItem;
+- (void)pasteComment:(NSString *)text item:(MVItem *)item caption:(MVItem *)capItem;   // 💬 dán chữ rồi tự dán 1 ảnh ghép tất cả ảnh   // 🧩 ghép tất cả ảnh thành 1 ảnh, chép vào bộ nhớ tạm
 - (void)addImages:(NSArray<UIImage *> *)images toItem:(MVItem *)item;   // Kho: thêm ảnh (nén nhẹ) vào 1 tin
 - (void)warmAllPasteCopies;                                  // JPEG copies of HEIC photos, made ahead of time                     // only the photos of a bundle                   // photos become their own item again
 - (void)copyItemToPasteboard:(MVItem *)item text:(NSString *)text; // text = filled template (nil = as is)

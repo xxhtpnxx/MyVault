@@ -739,7 +739,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -775,6 +775,7 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
     if ([op isEqualToString:@"openMainFB"])       { if ([c[@"url"] isKindOfClass:NSString.class]) MVKhachOpenInMainFB(c[@"url"]); return; }
     if ([op isEqualToString:@"paste"])            { if (item) [self pasteItem:item text:c[@"text"]]; }
     else if ([op isEqualToString:@"copy"])        { if (item) [self copyItemToPasteboard:item text:c[@"text"] completion:nil]; }
+    else if ([op isEqualToString:@"pasteComment"]) { if (item) [self pasteComment:c[@"text"] item:item caption:[self itemWithUID:c[@"cap"]] ?: item]; }
     else if ([op isEqualToString:@"copyCollage"]) { if (item) [self copyCollageOfItem:item caption:[self itemWithUID:c[@"cap"]] ?: item]; }
     else if ([op isEqualToString:@"pasteIdx"])    { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self pasteItem:item imageIndexes:c[@"idx"]]; }
     else if ([op isEqualToString:@"copyIdx"])     { if (item && [c[@"idx"] isKindOfClass:NSArray.class]) [self copyItem:item imageIndexes:c[@"idx"] completion:nil]; }
@@ -1836,6 +1837,40 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
         }
     }];
     return UIImageJPEGRepresentation(out, 0.88);
+}
+
+// 💬 Bình luận: dán chữ, rồi tự dán 1 ảnh ghép tất cả ảnh (ảnh dựng song song trong lúc dán chữ)
+- (void)pasteComment:(NSString *)text item:(MVItem *)item caption:(MVItem *)capItem {
+    if (gClient) { [self _send:@{ @"op": @"pasteComment", @"uid": item.uid ?: @"", @"cap": capItem.uid ?: item.uid ?: @"", @"text": text ?: @"" }]; return; }
+    NSArray *names = item.imageNames ?: (item.imageName ? @[item.imageName] : @[]);
+    MVItem *cap = capItem ?: item;
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
+    __block NSData *grid = nil; __block BOOL built = NO, textDone = NO;
+    void (^finish)(void) = ^{
+        if (!built || !textDone) return;
+        UIPasteboard *pb = [UIPasteboard generalPasteboard];
+        if (grid) pb.items = @[ @{ @"public.jpeg": grid } ];
+        else if (names.count == 1) { [self copyImagesOfItem:item]; }
+        self->_selfChangeCount = pb.changeCount; self->_lastChangeCount = self->_selfChangeCount;
+        [self markOwnCopy];
+        if (grid || names.count == 1) notify_post(kMVNotifyPaste);
+    };
+    if (names.count >= 2) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSMutableArray *datas = [NSMutableArray array];
+            for (NSString *n in names) { NSString *u = nil; NSData *d = MVPasteData(n, &u); if (d) [datas addObject:d]; if (datas.count >= 16) break; }
+            NSData *j = MVGridAllJPEG(datas, cap);
+            dispatch_async(dispatch_get_main_queue(), ^{ grid = j; built = YES; finish(); });
+        });
+    } else built = YES;
+    if (text.length) {
+        [self markOwnCopy];
+        MVOwnSetString(text);
+        self->_selfChangeCount = [UIPasteboard generalPasteboard].changeCount; self->_lastChangeCount = self->_selfChangeCount;
+        notify_post(kMVNotifyPaste);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ textDone = YES; finish(); });
+    } else { textDone = YES; finish(); }
+    [MVToast showMessage:names.count >= 2 ? [NSString stringWithFormat:@"💬 Dán chữ + 1 ảnh ghép %lu ảnh…", (unsigned long)MIN(names.count, 16)] : @"💬 Đang dán…"];
 }
 
 - (void)copyCollageOfItem:(MVItem *)item caption:(MVItem *)capItem {

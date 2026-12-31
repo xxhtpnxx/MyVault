@@ -115,6 +115,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 }
 
 @interface MVFBPicker : NSObject
++ (void)_commentListing:(NSDictionary *)L;   // 💬 dán chữ + 1 ảnh ghép
 @end
 
 @interface MVFBPicker (Multi)
@@ -399,7 +400,8 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         MVListingChips *chips = [MVListingChips new]; chips.tag = 10;
         MVListingBar *bar = [MVListingBar new]; bar.tag = 6; bar.showText = showText;
         NSArray *defs = @[ @[ @"photo", @"", @66, @"_allPhotos:" ], @[ @"dollarsign.circle", @"Giá", @64, @"_rowPrice:" ], @[ @"eye", @"Xem", @65, @"_rowView:" ],
-                           @[ @"pencil", @"Sửa", @61, @"_rowEdit:" ], @[ @"arrow.down.to.line", @"Lưu", @62, @"_rowSave:" ], @[ @"trash", @"Xoá", @63, @"_rowDel:" ] ];
+                           @[ @"pencil", @"Sửa", @61, @"_rowEdit:" ], @[ @"arrow.down.to.line", @"Lưu", @62, @"_rowSave:" ], @[ @"trash", @"Xoá", @63, @"_rowDel:" ],
+                           @[ @"bubble.left", @"Bình luận", @69, @"_rowComment:" ] ];
         for (NSArray *d in defs) {
             UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
             [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
@@ -488,6 +490,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [bar viewWithTag:65].hidden = !text;
     [bar viewWithTag:62].hidden = photos == 0;
     [bar viewWithTag:66].hidden = photos == 0;
+    [bar viewWithTag:69].hidden = photos == 0 || gSendMode || gBatchPick;
     BOOL opened = photo.uid && [_open containsObject:photo.uid];
     [bar setTitle:[NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)photos] forTag:66];
     [bar setNeedsLayout];
@@ -733,6 +736,14 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         }
         [s.tableView reloadData];
     }];
+}
+
+// 💬 Bình luận: đóng bảng, dán chữ (đầy đủ / ngắn) rồi tự dán 1 ảnh ghép tất cả ảnh vào ô đang gõ
+- (void)_rowComment:(UIButton *)b {
+    NSDictionary *L = [self _listingFor:b];
+    if (!L) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    [self dismissViewControllerAnimated:YES completion:^{ [MVFBPicker _commentListing:L]; }];
 }
 
 - (void)_rowPrice:(UIButton *)b {
@@ -2347,6 +2358,23 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
     if (!out.length) { [MVToast showMessage:[@"Script lỗi, gửi bản gốc · " stringByAppendingString:err ?: @"lỗi không rõ"]]; return nil; }
     [MVScriptRunner recordOutput:out forItemUID:text.uid];   // căn sau / lần sau ra bản khác
     return out;
+}
+
++ (void)_commentListing:(NSDictionary *)L {
+    MVItem *text = L[@"text"], *img = L[@"img"] ?: (text.imageCount ? text : nil);
+    if (!img.imageCount) return;
+    NSString *t = nil;
+    if (text.text.length) t = MVCommentShort() ? MVCommentShortText(text) : ([self _sendOutputFor:text] ?: text.text);
+    UIResponder *cur = gFBResponder;
+    if (!cur || ([cur isKindOfClass:UIView.class] && !((UIView *)cur).window)) {
+        gFBResponder = nil;
+        [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
+    }
+    [gFBResponder becomeFirstResponder];
+    [self _next:^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
+        [[MVStore shared] pasteComment:t item:img caption:text ?: img];
+    }];
 }
 
 + (void)_sendOne:(NSDictionary *)L {

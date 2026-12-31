@@ -222,6 +222,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 @end
 
 @implementation MVFBListingPickController {
+    UIBarButtonItem *_closeItem;
     NSCache *_thumbs;
     NSMutableSet<NSString *> *_open;   // tin đang xổ dàn ảnh (🖼 N)
 }
@@ -247,36 +248,13 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _thumbs = [NSCache new];
-    {   // 🖼 Ảnh khi đăng: công tắc nhanh ngay trên danh sách
-        UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 44)];
-        MVImgVaryBar *vb = [[MVImgVaryBar alloc] initWithFrame:CGRectMake(16, 8, hd.bounds.size.width - 32, 30)];
-        vb.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [hd addSubview:vb];
-        self.tableView.tableHeaderView = hd;
-    }
     {   // làm nóng ảnh nhỏ: mở danh sách là hiện ảnh ngay
         NSMutableArray *ph = [NSMutableArray array];
         for (NSDictionary *L in self.listings) { MVItem *p = L[@"img"] ?: L[@"text"]; if (p.imageCount) [ph addObject:p]; }
         MVListingThumbPrefetch(ph);
     }
     self.title = self.folder ? self.folder.name : self.searchTitle;
-    {   // tên bảng trên đầu: 📨 Gửi căn · 📄 Gửi HD · 🪄 FBMagic (+ tên thư mục)
-        NSString *bn = gHDMode ? @"📄 Gửi HD" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 FBMagic nhiều bài" : @"🪄 FBMagic";
-        UIColor *bc = gHDMode ? [UIColor colorWithRed:0.69 green:0.66 blue:0.93 alpha:1] : gSendMode ? [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1]
-                                                                                       : [UIColor colorWithRed:0.94 green:0.62 blue:0.15 alpha:1];
-        UILabel *b1 = [UILabel new];
-        b1.text = [NSString stringWithFormat:@" %@ ", bn];
-        b1.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
-        b1.textColor = bc; b1.backgroundColor = [bc colorWithAlphaComponent:0.16];
-        b1.layer.cornerRadius = 5; b1.clipsToBounds = YES;
-        UILabel *b2 = [UILabel new];
-        b2.text = self.title; b2.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-        b2.textColor = UIColor.labelColor; b2.lineBreakMode = NSLineBreakByTruncatingTail;
-        UIStackView *tv = [[UIStackView alloc] initWithArrangedSubviews:@[ b1, b2 ]];
-        tv.axis = UILayoutConstraintAxisVertical; tv.alignment = UIStackViewAlignmentCenter; tv.spacing = 1;
-        [b2.widthAnchor constraintLessThanOrEqualToConstant:200].active = YES;
-        self.navigationItem.titleView = tv;
-    }
+    [self _headerView];
     if (![UD boolForKey:@"FBMagicPostLogMigrated"]) {   // lần đầu: căn đã từng đăng (chỉ có ngày gần nhất) bắt đầu ở 1 lần
         [UD setBool:YES forKey:@"FBMagicPostLogMigrated"];
         // lấy từ nhật ký FBMagic (mỗi lượt đăng 1 dòng); căn không có trong nhật ký mà có ngày "đã đăng" → 1 lần
@@ -306,7 +284,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"Bắt đầu (%lu)", (unsigned long)gBatchSel.count]
                                                           style:UIBarButtonItemStyleDone target:self action:@selector(_batchGo)];
     b.enabled = gBatchSel.count > 0;
-    self.navigationItem.rightBarButtonItem = b;
+    [self _rightItems:b];
 }
 
 - (void)_batchGo {
@@ -318,7 +296,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:gSendSel.count ? [NSString stringWithFormat:@"Gửi (%lu)", (unsigned long)gSendSel.count] : @"Gửi"
                                                           style:UIBarButtonItemStyleDone target:self action:@selector(_sendGo)];
     b.enabled = gSendSel.count > 0;
-    self.navigationItem.rightBarButtonItem = b;
+    [self _rightItems:b];
 }
 - (void)_sendGo {
     NSArray *Ls = [gSendSel valueForKey:@"L"];
@@ -367,14 +345,76 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [self.tableView reloadData];
     [[UISelectionFeedbackGenerator new] selectionChanged];
 }
-- (void)_modeButton {      // ☰ Danh sách ⇄ 🖼 Ảnh trải ngang (nhớ theo nơi: Gửi căn / Gửi HD / FBMagic)
-    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"‹ Quay lại" style:UIBarButtonItemStylePlain target:self action:@selector(_back)];
-    UIBarButtonItem *m = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:[self _strip] ? @"list.bullet" : @"photo.on.rectangle"]
-                                                          style:UIBarButtonItemStylePlain target:self action:@selector(_toggleMode)];
-    __weak typeof(self) ws = self;      // Aa: chọn kiểu hiển thị (Ảnh to / Thanh nút / cũ · chữ trên nút)
-    UIBarButtonItem *lk = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"textformat.size"]
-                                                            menu:MVListingLookMenu(^{ [ws _modeButton]; [ws.tableView reloadData]; })];
-    self.navigationItem.leftBarButtonItems = @[ back, m, lk ];
+- (void)_modeButton {      // hàng 1: [‹ Quay lại] ……… [Gửi] [✕]  (Ảnh ngang, Kiểu nằm ở hàng công tắc bên dưới)
+    UIButton *bk = [UIButton buttonWithType:UIButtonTypeSystem];
+    [bk setImage:[UIImage systemImageNamed:@"chevron.left" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    [bk setTitle:@" Quay lại" forState:UIControlStateNormal];
+    bk.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    bk.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; bk.layer.cornerRadius = 7;
+    bk.contentEdgeInsets = UIEdgeInsetsMake(5, 10, 5, 13);
+    [bk addTarget:self action:@selector(_back) forControlEvents:UIControlEventTouchUpInside];
+    [bk sizeToFit];
+    bk.frame = CGRectMake(0, 0, MAX(bk.bounds.size.width, 96), 30);
+    self.navigationItem.leftBarButtonItems = @[ [[UIBarButtonItem alloc] initWithCustomView:bk] ];
+    UIBarButtonItem *main = nil;
+    for (UIBarButtonItem *it in self.navigationItem.rightBarButtonItems) if (it != _closeItem) main = it;
+    [self _rightItems:main];
+}
+- (void)_rightItems:(UIBarButtonItem *)main {   // [Gửi / Bắt đầu] + [✕ đóng bảng]
+    if (!_closeItem) {
+        UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];
+        [x setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        x.tintColor = [UIColor colorWithRed:1 green:0.54 blue:0.54 alpha:1];
+        x.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; x.layer.cornerRadius = 7;
+        x.frame = CGRectMake(0, 0, 32, 30);
+        [x addTarget:self action:@selector(_closeAll) forControlEvents:UIControlEventTouchUpInside];
+        _closeItem = [[UIBarButtonItem alloc] initWithCustomView:x];
+    }
+    self.navigationItem.rightBarButtonItems = main ? @[ _closeItem, main ] : @[ _closeItem ];
+}
+- (void)_closeAll { [self.navigationController dismissViewControllerAnimated:YES completion:nil]; }
+
+// khung tên (nhãn bảng + tên thư mục + số tin) và hàng công tắc: Ngang · Kiểu · Bìa · Đảo · Ghép · All · ⚙︎
+- (void)_headerView {
+    CGFloat W = self.view.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width;
+    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 76)];
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 6, W - 32, 34)];
+    box.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; box.layer.cornerRadius = 8;
+    box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    NSString *bn = gHDMode ? @"📄 Gửi HD" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 FBMagic nhiều bài" : @"🪄 FBMagic";
+    UIColor *bc = gHDMode ? [UIColor colorWithRed:0.69 green:0.66 blue:0.93 alpha:1] : gSendMode ? [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1]
+                                                                                   : [UIColor colorWithRed:0.94 green:0.62 blue:0.15 alpha:1];
+    UILabel *b1 = [UILabel new];
+    b1.text = [NSString stringWithFormat:@" %@ ", bn];
+    b1.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    b1.textColor = bc; b1.backgroundColor = [bc colorWithAlphaComponent:0.16];
+    b1.layer.cornerRadius = 4; b1.clipsToBounds = YES;
+    [b1 sizeToFit];
+    b1.frame = CGRectMake(9, (34 - 18) / 2, b1.bounds.size.width + 2, 18);
+    UILabel *ct = [UILabel new];
+    ct.text = [NSString stringWithFormat:@"%lu tin", (unsigned long)self.listings.count];
+    ct.font = [UIFont systemFontOfSize:11]; ct.textColor = [UIColor colorWithWhite:0.56 alpha:1];
+    [ct sizeToFit];
+    ct.frame = CGRectMake(box.bounds.size.width - ct.bounds.size.width - 10, 0, ct.bounds.size.width, 34);
+    ct.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    UILabel *nm = [UILabel new];
+    nm.text = self.folder ? self.folder.name : (self.searchTitle ?: @"");
+    nm.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    nm.textColor = UIColor.labelColor;
+    nm.adjustsFontSizeToFitWidth = YES; nm.minimumScaleFactor = 0.72;
+    CGFloat nx = CGRectGetMaxX(b1.frame) + 8;
+    nm.frame = CGRectMake(nx, 0, CGRectGetMinX(ct.frame) - nx - 8, 34);
+    nm.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [box addSubview:b1]; [box addSubview:nm]; [box addSubview:ct];
+    [hd addSubview:box];
+    __weak typeof(self) ws = self;
+    MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(16, 46, W - 32, 22) strip:[self _strip]
+                                                 onStrip:^{ [ws _toggleMode]; }
+                                                  onLook:^{ [ws.tableView reloadData]; }];
+    tl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [hd addSubview:tl];
+    self.tableView.tableHeaderView = hd;
+    self.navigationItem.titleView = [UIView new];
 }
 
 - (void)_allPhotos:(UIButton *)b {     // 🖼 N: xổ / thu dàn ảnh
@@ -809,11 +849,13 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     if (!L) return;
     MVItem *t = L[@"text"], *img = L[@"img"];
     NSString *name = t ? [MVFBListingPickController _fullFirstLine:t] : @"căn chỉ có ảnh";
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá căn này?"
-        message:[NSString stringWithFormat:@"%@\n\nChữ và ảnh của căn sẽ vào Thùng rác (giữ 7 ngày, lấy lại được).", name] preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá tin này?"
+        message:[NSString stringWithFormat:@"%@\n\nChữ và ảnh vào Thùng rác (giữ 7 ngày, lấy lại được).", name] preferredStyle:UIAlertControllerStyleActionSheet];
+    a.popoverPresentationController.sourceView = b;
     [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(id _) {
+    NSIndexPath *delIP = [self.tableView indexPathForCell:(UITableViewCell *)[self _cellOf:b]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🗑 Xoá tin" style:UIAlertActionStyleDestructive handler:^(id _) {
         NSMutableArray *del = [NSMutableArray array];
         if (t) [del addObject:t];
         if (img && img != t) [del addObject:img];
@@ -823,7 +865,10 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         NSMutableArray *al = [s.all mutableCopy]; [al removeObject:L]; s.all = al;
         if (gSendMode) { NSUInteger k = MVFBSendIndex(L); if (k != NSNotFound) [gSendSel removeObjectAtIndex:k]; [s _sendButton]; }
         if (gBatchPick) { NSUInteger k = MVFBBatchIndex(L); if (k != NSNotFound) [gBatchSel removeObjectAtIndex:k]; [s _batchButton]; }
-        [s.tableView reloadData];
+        if (delIP && delIP.row < [s.tableView numberOfRowsInSection:delIP.section]
+            && [s.tableView numberOfRowsInSection:delIP.section] == (NSInteger)s.listings.count + 1)
+            [s.tableView deleteRowsAtIndexPaths:@[ delIP ] withRowAnimation:UITableViewRowAnimationFade];   // các tin dưới dồn lên
+        else [s.tableView reloadData];
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
     }]];

@@ -53,3 +53,10 @@ void MVListingThumbPrefetch(NSArray<MVItem *> *items);           // làm nóng t
 BOOL MVCommentShort(void);
 NSString *MVCommentShortText(MVItem *t);
 BOOL MVListingGridCaption(void);   // 🧩 chữ trên ảnh ghép tất cả: đang bật?
+
+// Hàng công tắc chung trên danh sách tin: Ngang · Kiểu · Bìa · Đảo · Ghép · 🖼 All · ⚙︎
+@interface MVListTools : UIView
+- (instancetype)initWithFrame:(CGRect)f strip:(BOOL)strip onStrip:(void (^)(void))onStrip onLook:(void (^)(void))onLook;
+@end
+UIMenu *MVListingAllMenu(void (^changed)(void));   // 🖼 All: cách dán bình luận (chữ ngắn / đầy đủ, mẫu, chữ trên ảnh ghép)
+UIViewController *MVListingTopVC(void);

@@ -416,8 +416,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 @implementation MVListingBar { NSMutableArray<UIButton *> *_bs; UIButton *_paste; NSMutableArray<UIView *> *_seps; }
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
-        self.backgroundColor = LSHex(0x232327);
-        self.layer.cornerRadius = 7; self.clipsToBounds = YES;
+        self.backgroundColor = UIColor.clearColor;   // nút tách rời: mỗi nút 1 ô bo góc
+        self.clipsToBounds = NO;
         _bs = [NSMutableArray array]; _seps = [NSMutableArray array];
     }
     return self;
@@ -433,7 +433,9 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.accessibilityLabel = title;
     objc_setAssociatedObject(b, "mvTitle", title, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (tag == 69) b.backgroundColor = [LSHex(0xFAC775) colorWithAlphaComponent:0.09];
+    b.backgroundColor = tag == 69 ? [LSHex(0xFAC775) colorWithAlphaComponent:0.11] : LSHex(0x232327);
+    b.layer.cornerRadius = 5;
+    if (tag == 69) [b setImage:[UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.5 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     [self _applyTitle:b];
     [self addSubview:b];
     [_bs addObject:b];
@@ -446,7 +448,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (void)_applyTitle:(UIButton *)b {
     NSString *t = objc_getAssociatedObject(b, "mvTitle");
-    BOOL always = b.tag == 66 || b.tag == 69;          // nút ảnh (số ảnh) và 💬 Bình luận: luôn hiện chữ
+    BOOL always = b.tag == 66;                         // nút ảnh: luôn hiện số ảnh (💬 chỉ icon)
+    if (b.tag == 69) { [b setTitle:nil forState:UIControlStateNormal]; b.titleEdgeInsets = UIEdgeInsetsZero; return; }
     NSString *show = (self.showText || always) && t.length ? t : nil;
     [b setTitle:show forState:UIControlStateNormal];
     b.titleEdgeInsets = show ? UIEdgeInsetsMake(0, 3, 0, -3) : UIEdgeInsetsZero;
@@ -457,10 +460,10 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (UIButton *)addPaste {
     _paste = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_paste setTitle:@"Dán chữ" forState:UIControlStateNormal];   // chỉ dán chữ (chạm vào tin = dán chữ + ảnh)
-    [_paste setImage:[UIImage systemImageNamed:@"text.alignleft" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _paste.accessibilityLabel = @"Dán chữ";    // chỉ dán chữ (chạm vào tin = dán chữ + ảnh)
+    [_paste setImage:[UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.5 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     _paste.tintColor = LSHex(0xd8ffe9);
-    _paste.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    _paste.layer.cornerRadius = 5;
     _paste.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [_paste setTitleColor:LSHex(0xd8ffe9) forState:UIControlStateNormal];
     _paste.backgroundColor = LSHex(0x2f6b4f);
@@ -484,23 +487,24 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat H = self.bounds.size.height, W = self.bounds.size.width;
-    CGFloat pw = _paste && !_paste.hidden ? 64 : 0;
-    _paste.frame = CGRectMake(W - pw, 0, pw, H);
-    NSMutableArray *vis = [NSMutableArray array];
-    for (UIButton *b in _bs) if (!b.hidden) [vis addObject:b];
-    // nút chỉ icon (chia sẻ, ⋯) hẹp hơn nút có chữ
-    CGFloat units = 0;
-    for (UIButton *b in vis) units += b.tag == 69 ? 1.7 : ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7);
-    CGFloat unit = units > 0 ? (W - pw) / units : 0, x = 0;
-    NSUInteger i = 0;
+    // 2 nhóm: trái = nút công cụ (ảnh 34, còn lại 24), phải = 💬 + Dán chữ (48 mỗi nút), cách nhau 4
+    CGFloat H = self.bounds.size.height, W = self.bounds.size.width, g = 4;
     for (UIView *sp in _seps) sp.hidden = YES;
-    for (UIButton *b in vis) {
-        CGFloat w = floor(unit * (b.tag == 69 ? 1.7 : ([objc_getAssociatedObject(b, "mvTitle") length] || b.tag == 66 ? 1 : 0.7)));
-        b.frame = CGRectMake(x, 0, w, H);
-        if (i > 0) { UIView *sp = _seps[[_bs indexOfObject:b]]; sp.hidden = NO; sp.frame = CGRectMake(x, 4, 0.5, H - 8); }
-        x += w; i++;
-    }
+    NSMutableArray *left = [NSMutableArray array]; UIButton *cm = nil;
+    for (UIButton *b in _bs) { if (b.hidden) continue; if (b.tag == 69) cm = b; else [left addObject:b]; }
+    NSMutableArray *right = [NSMutableArray array];
+    if (cm) [right addObject:cm];
+    if (_paste && !_paste.hidden) [right addObject:_paste];
+    CGFloat rw = 48, need = 0;
+    for (UIButton *b in left) need += b.tag == 66 ? 34 : 24;
+    need += g * MAX((NSInteger)left.count - 1, 0);
+    CGFloat rightW = right.count * rw + g * MAX((NSInteger)right.count - 1, 0);
+    CGFloat sc = 1;
+    if (need + rightW + 8 > W && need > 0) { sc = MAX(0.6, (W - rightW - 8) / need); if (need * sc + rightW + 8 > W) { rw = MAX(30, (W - need * sc - 8 - g) / MAX(right.count, 1)); rightW = right.count * rw + g * MAX((NSInteger)right.count - 1, 0); } }
+    CGFloat x = 0;
+    for (UIButton *b in left) { CGFloat w = floor((b.tag == 66 ? 34 : 24) * sc); b.frame = CGRectMake(x, 0, w, H); x += w + g * sc; }
+    x = W - rightW;
+    for (UIButton *b in right) { b.frame = CGRectMake(x, 0, rw, H); x += rw + g; }
 }
 @end
 
@@ -634,5 +638,92 @@ void MVListingThumbPrefetch(NSArray<MVItem *> *items) {
     CGFloat w = floor((W - mw - g * 3) / 3);
     for (UIButton *b in _bs) b.frame = CGRectMake(b.tag * (w + g), 0, w, H);
     _more.frame = CGRectMake(W - mw, 0, mw, H);
+}
+@end
+
+UIViewController *MVListingTopVC(void) { return LSTopVC(); }
+
+UIMenu *MVListingAllMenu(void (^changed)(void)) {
+    BOOL csh = MVCommentShort(), capAll = [LSImgPref(@"imgAllCaption", @YES) boolValue];
+    void (^set)(NSString *, id) = ^(NSString *k, id v) { LSImgSet(@{ k: v }); if (changed) changed(); };
+    UIAction *a = [UIAction actionWithTitle:@"Chữ ngắn gọn + ảnh ghép" image:nil identifier:nil handler:^(id x) { set(@"cmtShort", @YES); }];
+    UIAction *b = [UIAction actionWithTitle:@"Chữ đầy đủ + ảnh ghép" image:nil identifier:nil handler:^(id x) { set(@"cmtShort", @NO); }];
+    a.state = csh ? UIMenuElementStateOn : UIMenuElementStateOff;
+    b.state = csh ? UIMenuElementStateOff : UIMenuElementStateOn;
+    UIAction *c = [UIAction actionWithTitle:@"🧩 Ghi chữ trên ảnh ghép" image:nil identifier:nil handler:^(id x) { set(@"imgAllCaption", @(!capAll)); }];
+    c.state = capAll ? UIMenuElementStateOn : UIMenuElementStateOff;
+    UIMenu *img = MVListingImgMenu(changed);
+    UIMenuElement *tpl = nil;   // ✏️ mẫu chữ ngắn: lấy từ menu ảnh (đã có sẵn)
+    for (UIMenuElement *e in img.children) if ([e isKindOfClass:UIMenu.class])
+        for (UIMenuElement *x in ((UIMenu *)e).children) if ([x.title hasPrefix:@"✏️ Mẫu chữ bình luận"]) tpl = x;
+    NSMutableArray *k = [NSMutableArray arrayWithObjects:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ a, b ]], c, nil];
+    if (tpl) [k addObject:tpl];
+    return [UIMenu menuWithTitle:@"🖼 All · 💬 bình luận (dán chữ + 1 ảnh ghép tất cả)" children:k];
+}
+
+@implementation MVListTools { NSMutableArray<UIButton *> *_bs; BOOL _strip; void (^_onStrip)(void); void (^_onLook)(void); }
+- (instancetype)initWithFrame:(CGRect)f strip:(BOOL)strip onStrip:(void (^)(void))onStrip onLook:(void (^)(void))onLook {
+    if ((self = [super initWithFrame:f])) {
+        _strip = strip; _onStrip = [onStrip copy]; _onLook = [onLook copy];
+        _bs = [NSMutableArray array];
+        NSArray *defs = @[ @[ @"rectangle.split.3x1", @"Ngang" ], @[ @"textformat.size", @"Kiểu" ], @[ @"shuffle", @"Bìa" ],
+                           @[ @"arrow.up.arrow.down", @"Đảo" ], @[ @"square.grid.2x2", @"Ghép" ], @[ @"photo.on.rectangle", @"All" ], @[ @"slider.horizontal.3", @"" ] ];
+        for (NSUInteger i = 0; i < defs.count; i++) {
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+            b.tag = (NSInteger)i;
+            [b setImage:[UIImage systemImageNamed:defs[i][0] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+            [b setTitle:defs[i][1] forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+            b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.75;
+            b.titleLabel.lineBreakMode = NSLineBreakByClipping;
+            if ([defs[i][1] length]) b.titleEdgeInsets = UIEdgeInsetsMake(0, 2, 0, -2);
+            b.layer.cornerRadius = 5; b.layer.borderWidth = 1;
+            b.clipsToBounds = YES;
+            [self addSubview:b];
+            [_bs addObject:b];
+        }
+        [self _refresh];
+    }
+    return self;
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, 22); }
+- (void)_style:(UIButton *)b on:(BOOL)on color:(UIColor *)c {
+    UIColor *fg = on ? c : LSHex(0xcfcfd4);
+    b.tintColor = fg; [b setTitleColor:fg forState:UIControlStateNormal];
+    b.backgroundColor = on ? [c colorWithAlphaComponent:0.10] : LSHex(0x232327);
+    b.layer.borderColor = (on ? [c colorWithAlphaComponent:0.45] : UIColor.clearColor).CGColor;
+}
+- (void)_refresh {
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    __weak typeof(self) ws = self;
+    void (^ch)(void) = ^{ [ws _refresh]; };
+    for (UIButton *b in _bs) {
+        [b removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
+        b.menu = nil; b.showsMenuAsPrimaryAction = NO;
+        switch (b.tag) {
+            case 0: [self _style:b on:_strip color:LSHex(0x85B7EB)]; [b addTarget:self action:@selector(_tapStrip) forControlEvents:UIControlEventTouchUpInside]; break;
+            case 1: [self _style:b on:NO color:LSHex(0xcfcfd4)];
+                    b.menu = MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); b.showsMenuAsPrimaryAction = YES; break;
+            case 2: case 3: case 4:
+                    [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:LSHex(0x7CF2B0)];
+                    [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside]; break;
+            case 5: [self _style:b on:YES color:LSHex(0xFAC775)]; b.menu = MVListingAllMenu(ch); b.showsMenuAsPrimaryAction = YES; break;
+            default: [self _style:b on:NO color:LSHex(0xcfcfd4)]; b.menu = MVListingImgMenu(ch); b.showsMenuAsPrimaryAction = YES; break;
+        }
+    }
+}
+- (void)_tapStrip { _strip = !_strip; [[UISelectionFeedbackGenerator new] selectionChanged]; if (_onStrip) _onStrip(); [self _refresh]; }
+- (void)_tapImg:(UIButton *)b {
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage" ];
+    NSString *k = keys[b.tag - 2];
+    LSImgSet(@{ k: @(![LSImgPref(k, @NO) boolValue]) });
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self _refresh];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat W = self.bounds.size.width, H = self.bounds.size.height, g = 4, last = 24;
+    CGFloat w = floor((W - last - g * 6) / 6);
+    for (UIButton *b in _bs) b.frame = b.tag < 6 ? CGRectMake(b.tag * (w + g), 0, w, H) : CGRectMake(W - last, 0, last, H);
 }
 @end

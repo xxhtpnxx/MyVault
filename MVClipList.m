@@ -251,6 +251,7 @@ static NSString *CLNorm(NSString *s) {
         }
     }
     MVStore *st = [self _store] ?: [MVStore shared];
+    [self dismiss];   // bình luận: đóng bảng để dán vào ô bình luận
     // cho phép app này nhận 2 lần dán liền nhau (chữ rồi ảnh ghép) trong 20 giây
     [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPasteMulti" object:nil];
     if (text.length) [st pasteLocally:it text:text];          // chữ: app tự dán ngay
@@ -593,27 +594,16 @@ static NSString *CLNorm(NSString *s) {
     [card addSubview:sc];
     CGFloat y = 8, cw = W - 16;
     if (items.count) {   // kiểu hiển thị: ☰ Danh sách · 🖼 Ảnh trải ngang (nhớ lần chọn)
-        BOOL sm = MVListingStripMode(@"cl");
-        UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"☰ Danh sách", @"🖼 Ảnh trải ngang" ]];
-        seg.selectedSegmentIndex = sm ? 1 : 0;
-        seg.frame = CGRectMake(8, y, cw - 40, 26);
-        UIButton *lk = [UIButton buttonWithType:UIButtonTypeSystem];   // Aa: kiểu hiển thị (Ảnh to / Thanh nút / cũ · chữ trên nút)
-        [lk setImage:[UIImage systemImageNamed:@"textformat.size" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-        lk.tintColor = CLHex(0xd7d7db, 1);
-        lk.backgroundColor = CLHex(0x2c2c31, 1); lk.layer.cornerRadius = 8;
-        lk.frame = CGRectMake(8 + cw - 34, y, 34, 26);
-        lk.menu = MVListingLookMenu(^{ [MVClipList _relist]; });
-        lk.showsMenuAsPrimaryAction = YES;
-        [sc addSubview:lk];
-        seg.selectedSegmentTintColor = CLHex(0x0F6E56, 1);
-        [seg setTitleTextAttributes:@{ NSForegroundColorAttributeName: CLHex(0xb4b4bc, 1), NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold] } forState:UIControlStateNormal];
-        [seg setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold] } forState:UIControlStateSelected];
-        [seg addTarget:self action:@selector(_modeSeg:) forControlEvents:UIControlEventValueChanged];
-        [sc addSubview:seg];
-        y += 34;
-        MVImgVaryBar *vb = [[MVImgVaryBar alloc] initWithFrame:CGRectMake(8, y, cw, 28)];   // 🖼 Ảnh khi đăng
-        [sc addSubview:vb];
-        y += 36;
+        // hàng công tắc chung: Ngang · Kiểu · Bìa · Đảo · Ghép · 🖼 All · ⚙︎
+        MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(8, y, cw, 22) strip:MVListingStripMode(@"cl")
+            onStrip:^{
+                MVListingSetStripMode(@"cl", !MVListingStripMode(@"cl"));
+                [gCLOpen removeAllObjects];
+                dispatch_async(dispatch_get_main_queue(), ^{ [MVClipList _relist]; });
+            }
+            onLook:^{ dispatch_async(dispatch_get_main_queue(), ^{ [MVClipList _relist]; }); }];
+        [sc addSubview:tl];
+        y += 30;
     }
     if (!items.count) {
         UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 24, W - 28, 40)];
@@ -1124,28 +1114,32 @@ static NSInteger const kCLMenuTag = 7700;
     MVCLRow *row = objc_getAssociatedObject(b, "row");
     MVItem *it = row.item;
     if (!it) return;
-    if (![objc_getAssociatedObject(b, "armed") boolValue]) {
-        objc_setAssociatedObject(b, "armed", @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        NSString *old = [b titleForState:UIControlStateNormal];
-        [b setTitle:@"Xoá?" forState:UIControlStateNormal];
-        [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        b.backgroundColor = CLHex(0xd63a3a, 1);
-        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
-        __weak UIButton *wb = b;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            UIButton *x = wb; if (!x || ![objc_getAssociatedObject(x, "armed") boolValue]) return;
-            objc_setAssociatedObject(x, "armed", nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [x setTitle:old forState:UIControlStateNormal];
-            [x setTitleColor:CLHex(0xff6b6b, 1) forState:UIControlStateNormal];
-            x.backgroundColor = CLHex(0x4b4b55, 1);
-        });
-        return;
-    }
-    [([self _store] ?: [MVStore shared]) deleteItems:@[ it ]];
-    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    [UIView animateWithDuration:0.2 animations:^{ row.alpha = 0; row.transform = CGAffineTransformMakeScale(0.96, 0.96); }
-                     completion:^(BOOL d) { row.hidden = YES; }];
-    [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
+    NSString *t = [[it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\n"].firstObject;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xoá tin này?"
+        message:[NSString stringWithFormat:@"%@\n\nVào Thùng rác (giữ 7 ngày, lấy lại được).", t.length ? t : @"(chỉ có ảnh)"] preferredStyle:UIAlertControllerStyleActionSheet];
+    a.popoverPresentationController.sourceView = b;
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak MVCLRow *wr = row;
+    [a addAction:[UIAlertAction actionWithTitle:@"🗑 Xoá tin" style:UIAlertActionStyleDestructive handler:^(id _) {
+        MVCLRow *r = wr;
+        [([MVClipList _store] ?: [MVStore shared]) deleteItems:@[ it ]];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [MVToast showMessage:@"🗑 Đã xoá (vào Thùng rác 7 ngày)"];
+        if (!r) return;
+        UIScrollView *sc = (UIScrollView *)r.superview;
+        CGFloat y0 = r.frame.origin.y, h = r.frame.size.height, nextY = CGFLOAT_MAX;
+        for (UIView *v in sc.subviews) if (v != r && v.frame.origin.y > y0 + 1) nextY = MIN(nextY, v.frame.origin.y);
+        if (nextY < CGFLOAT_MAX) h = nextY - y0;
+        [UIView animateWithDuration:0.25 animations:^{
+            r.alpha = 0;
+            for (UIView *v in sc.subviews) if (v != r && v.frame.origin.y > y0 + 1) v.frame = CGRectOffset(v.frame, 0, -h);   // các tin dưới dồn lên
+        } completion:^(BOOL d) {
+            [r removeFromSuperview];
+            if ([sc isKindOfClass:UIScrollView.class]) sc.contentSize = CGSizeMake(sc.contentSize.width, MAX(0, sc.contentSize.height - h));
+        }];
+    }]];
+    UIViewController *top = MVListingTopVC();
+    if (top) [top presentViewController:a animated:YES completion:nil];
 }
 
 + (UILabel *)_badge:(NSString *)t {

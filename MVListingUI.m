@@ -354,3 +354,81 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font) {
     }
 }
 @end
+
+#pragma mark - Ảnh nhỏ (cache)
+
+static NSCache *LSThumbMem(void) {
+    static NSCache *c; static dispatch_once_t once;
+    dispatch_once(&once, ^{ c = [NSCache new]; c.countLimit = 600; });
+    return c;
+}
+static NSString *LSThumbKey(MVItem *it) {
+    return it.uid ? [NSString stringWithFormat:@"%@-%lu", it.uid, (unsigned long)it.imageCount] : nil;
+}
+static NSString *LSThumbDir(void) {
+    static NSString *d; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        d = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"MVListThumbs"];
+        [NSFileManager.defaultManager createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    });
+    return d;
+}
+static NSString *LSThumbFile(NSString *key) { return [LSThumbDir() stringByAppendingPathComponent:[key stringByAppendingString:@".jpg"]]; }
+
+UIImage *MVListingThumbCached(MVItem *it) {
+    NSString *key = LSThumbKey(it);
+    if (!key) return nil;
+    UIImage *m = [LSThumbMem() objectForKey:key];
+    if (m) return m;
+    NSData *d = [NSData dataWithContentsOfFile:LSThumbFile(key)];   // ~10 KB: đọc ngay được
+    UIImage *im = d ? [UIImage imageWithData:d scale:UIScreen.mainScreen.scale] : nil;
+    if (im) [LSThumbMem() setObject:im forKey:key];
+    return im;
+}
+
+static UIImage *LSShrink(UIImage *im) {
+    CGFloat side = 96;   // điểm (≈ 288 px trên máy @3x): đủ nét cho ảnh 92
+    CGFloat sc = MAX(side / MAX(im.size.width, 1), side / MAX(im.size.height, 1));
+    if (sc >= 1) return im;
+    CGSize sz = CGSizeMake(ceil(im.size.width * sc), ceil(im.size.height * sc));
+    UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
+    f.opaque = YES;
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:sz format:f];
+    return [r imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) { [im drawInRect:CGRectMake(0, 0, sz.width, sz.height)]; }];
+}
+
+static void LSThumbTry(MVItem *it, NSString *key, NSUInteger tries, void (^done)(UIImage *)) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *im = [it imageAtIndex:0] ?: [[MVStore shared] fullImageForItem:it index:0];
+        if (im) {
+            UIImage *small = LSShrink(im);
+            NSData *jpg = UIImageJPEGRepresentation(small, 0.8);
+            if (jpg) [jpg writeToFile:LSThumbFile(key) atomically:YES];
+            [LSThumbMem() setObject:small forKey:key];
+            if (done) dispatch_async(dispatch_get_main_queue(), ^{ done(small); });
+            return;
+        }
+        if (tries >= 15) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (tries == 0) [[MVStore shared] requestFullImagesForItem:it];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ LSThumbTry(it, key, tries + 1, done); });
+        });
+    });
+}
+
+void MVListingThumbLoad(MVItem *it, void (^done)(UIImage *)) {
+    NSString *key = LSThumbKey(it);
+    if (!key || !it.imageCount) return;
+    UIImage *m = MVListingThumbCached(it);
+    if (m) { if (done) done(m); return; }
+    LSThumbTry(it, key, 0, done);
+}
+
+void MVListingThumbPrefetch(NSArray<MVItem *> *items) {
+    NSUInteger n = 0;
+    for (MVItem *it in items) {
+        if (!it.imageCount || [LSThumbMem() objectForKey:LSThumbKey(it) ?: @""]) continue;
+        MVListingThumbLoad(it, nil);
+        if (++n >= 40) break;
+    }
+}

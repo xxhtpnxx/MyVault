@@ -37,3 +37,8 @@ NSAttributedString *MVListingSpecsMuted(MVItem *t, UIFont *font);               
 - (UIButton *)addPaste;                                  // nút "Dán" xanh ở cuối
 - (void)setTitle:(NSString *)title forTag:(NSInteger)tag; // đổi chữ (vd số ảnh)
 @end
+
+// ---- Ảnh nhỏ của tin: nhớ trong bộ nhớ + lưu đĩa (mở lại danh sách là hiện ngay, không chờ SpringBoard chép ảnh) ----
+UIImage *MVListingThumbCached(MVItem *it);                       // có sẵn thì trả ngay (đọc nhanh), không thì nil
+void MVListingThumbLoad(MVItem *it, void (^done)(UIImage *img));  // tải nền + tự thử lại; done gọi trên main (chỉ khi có ảnh)
+void MVListingThumbPrefetch(NSArray<MVItem *> *items);           // làm nóng trước cho các tin sắp hiện

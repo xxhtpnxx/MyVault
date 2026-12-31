@@ -245,6 +245,11 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _thumbs = [NSCache new];
+    {   // làm nóng ảnh nhỏ: mở danh sách là hiện ảnh ngay
+        NSMutableArray *ph = [NSMutableArray array];
+        for (NSDictionary *L in self.listings) { MVItem *p = L[@"img"] ?: L[@"text"]; if (p.imageCount) [ph addObject:p]; }
+        MVListingThumbPrefetch(ph);
+    }
     self.title = self.folder ? self.folder.name : self.searchTitle;
     if (![UD boolForKey:@"FBMagicPostLogMigrated"]) {   // lần đầu: căn đã từng đăng (chỉ có ngày gần nhất) bắt đầu ở 1 lần
         [UD setBool:YES forKey:@"FBMagicPostLogMigrated"];
@@ -483,7 +488,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     strip.hidden = !showStrip;
     if (showStrip) [strip showItem:photo]; else [strip showItem:nil];
     NSString *key = photo.uid;
-    UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
+    UIImage *cached = photo ? MVListingThumbCached(photo) : nil;
     iv.image = cached;
     c.accessibilityIdentifier = key;
     if (photo && !cached) [self _loadThumb:photo key:key cell:c tries:0];
@@ -636,7 +641,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     if (showStrip) [strip showItem:photo]; else [strip showItem:nil];
 
     NSString *key = photo.uid;
-    UIImage *cached = key ? [_thumbs objectForKey:key] : nil;
+    UIImage *cached = photo ? MVListingThumbCached(photo) : nil;
     iv.image = cached;
     c.accessibilityIdentifier = key;
     if (photo && !cached && !stripMode) [self _loadThumb:photo key:key cell:c tries:0];
@@ -645,29 +650,11 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 
 // ảnh nhỏ do SpringBoard chép sang có thể tới chậm vài giây sau khi mở: chưa có thì thử lại
 - (void)_loadThumb:(MVItem *)photo key:(NSString *)key cell:(UITableViewCell *)c tries:(NSUInteger)tries {
-    {
-        __weak typeof(self) ws = self;
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            UIImage *im = [photo image];
-            if (!im) {
-                if (tries < 15) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    __strong typeof(ws) s = ws;
-                    if (s && [c.accessibilityIdentifier isEqualToString:key]) [s _loadThumb:photo key:key cell:c tries:tries + 1];
-                });
-                return;
-            }
-            CGFloat side = 168;
-            CGFloat sc = MAX(side / MAX(im.size.width, 1), side / MAX(im.size.height, 1));
-            CGSize sz = CGSizeMake(im.size.width * sc, im.size.height * sc);
-            UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:sz];
-            UIImage *small = [r imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) { [im drawInRect:CGRectMake(0, 0, sz.width, sz.height)]; }];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong typeof(ws) s = ws; if (!s) return;
-                [s->_thumbs setObject:small forKey:key];
-                if ([c.accessibilityIdentifier isEqualToString:key]) ((UIImageView *)[c.contentView viewWithTag:1]).image = small;
-            });
-        });
-    }
+    __weak UITableViewCell *wc = c;
+    MVListingThumbLoad(photo, ^(UIImage *img) {
+        UITableViewCell *cc = wc;
+        if (cc && [cc.accessibilityIdentifier isEqualToString:key]) ((UIImageView *)[cc.contentView viewWithTag:1]).image = img;
+    });
 }
 
 - (NSDictionary *)_listingFor:(UIView *)v {

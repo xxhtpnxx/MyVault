@@ -173,20 +173,10 @@ static NSString *CLNorm(NSString *s) {
 }
 
 + (void)_loadThumb:(UIImageView *)iv item:(MVItem *)it tries:(NSUInteger)tries {
+    UIImage *now = MVListingThumbCached(it);          // đã từng hiện: lấy ngay từ bộ nhớ / đĩa, không chờ
+    if (now) { iv.image = now; return; }
     __weak UIImageView *wiv = iv;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        UIImage *im = [it imageAtIndex:0] ?: [[MVStore shared] fullImageForItem:it index:0];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            UIImageView *v = wiv;
-            if (!v || (!v.window && tries > 0)) return;
-            if (im) { v.image = im; return; }
-            if (tries >= 12) return;
-            if (tries == 0) [[MVStore shared] requestFullImagesForItem:it];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (wiv) [MVClipList _loadThumb:wiv item:it tries:tries + 1];
-            });
-        });
-    });
+    MVListingThumbLoad(it, ^(UIImage *img) { UIImageView *v = wiv; if (v) v.image = img; });
 }
 
 + (void)_redrawKeepingScroll:(UIView *)from {
@@ -579,6 +569,7 @@ static NSString *CLNorm(NSString *s) {
     NSUInteger total = items.count, idx = 0;
     UIFont *tf = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];   // chữ thường cho dễ đọc
     NSInteger look = MVListingLook();
+    MVListingThumbPrefetch(items);
     for (MVItem *it in items) {
         idx++;
         if (look && !(MVListingStripMode(@"cl") && it.imageCount)) {   // kiểu mới: Ảnh to / Thanh nút

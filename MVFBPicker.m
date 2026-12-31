@@ -2371,9 +2371,14 @@ static BOOL MVFBFolderIsCC(MVFolder *f) {
         [[UIApplication sharedApplication] sendAction:@selector(mvfb_capture:) to:nil from:nil forEvent:nil];
     }
     [gFBResponder becomeFirstResponder];
+    MVItem *cap = text ?: img;
+    void (^image)(void) = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPasteMulti" object:nil];   // nhận lần dán ảnh ghép (dựng mất vài giây)
+        [[MVStore shared] pasteComment:nil item:img caption:cap];
+    };
     [self _next:^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:MVArmPasteNotification object:nil];
-        [[MVStore shared] pasteComment:t item:img caption:text ?: img];
+        if (t.length && text) [self _pasteText:t item:text then:image];
+        else image();
     }];
 }
 

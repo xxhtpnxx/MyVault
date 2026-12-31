@@ -231,7 +231,15 @@ static NSString *CLNorm(NSString *s) {
             if (!text.length) text = it.text;
         }
     }
-    [[self _store] ?: [MVStore shared] pasteComment:text item:it caption:it];
+    MVStore *st = [self _store] ?: [MVStore shared];
+    // cho phép app này nhận 2 lần dán liền nhau (chữ rồi ảnh ghép) trong 20 giây
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPasteMulti" object:nil];
+    if (text.length) [st pasteLocally:it text:text];          // chữ: app tự dán ngay
+    MVItem *ii = it;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"MVArmPasteMulti" object:nil];
+        [st pasteComment:nil item:ii caption:ii];              // ảnh ghép: SpringBoard dựng xong rồi báo app dán
+    });
 }
 
 + (void)_relist {

@@ -402,7 +402,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     _hdW = W * 10000 + lf.origin.x * 100 + lf.size.width;
     CGFloat X = lf.size.width > 120 ? MAX(8, lf.origin.x) : 16;
     CGFloat IW = lf.size.width > 120 ? MIN(lf.size.width, W - 2 * X) : W - 32;   // không vượt quá mép bảng
-    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 76)];
+    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 102)];
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(X, 6, IW, 34)];
     box.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; box.layer.cornerRadius = 8;
     NSString *bn = gHDMode ? @"📄 Gửi HD" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 FBMagic nhiều bài" : @"🪄 FBMagic";
@@ -432,7 +432,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [box addSubview:b1]; [box addSubview:nm]; [box addSubview:ct];
     [hd addSubview:box];
     __weak typeof(self) ws = self;
-    MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(X, 46, IW, 22) strip:[self _strip]
+    MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(X, 46, IW, 48) strip:[self _strip]
                                                  onStrip:^{ [ws _toggleMode]; }
                                                   onLook:^{ [ws.tableView reloadData]; }];
     [hd addSubview:tl];

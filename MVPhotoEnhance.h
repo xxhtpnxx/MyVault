@@ -4,6 +4,8 @@
 // level: 1 nhẹ · 2 vừa · 3 mạnh
 @interface MVPhotoEnhance : NSObject
 + (UIImage *)enhance:(UIImage *)img level:(NSInteger)level;
+// Khi đăng: làm sáng (0 tắt / 1–3) và chỉnh màu (0 tắt / 1 cân màu / 2 tươi / 3 tươi đậm) tách riêng
++ (UIImage *)adjust:(UIImage *)img light:(NSInteger)light color:(NSInteger)color;
 // Tuỳ chọn: @{ bright 0–3, sharp 0–3, denoise BOOL, fb BOOL } — làm sáng → khử nhiễu → thu 2048px (Facebook) → làm nét độ sáng
 + (UIImage *)enhance:(UIImage *)img options:(NSDictionary *)opts scaleHint:(double)hint;
 + (NSData *)enhanceFile:(NSString *)path options:(NSDictionary *)opts;

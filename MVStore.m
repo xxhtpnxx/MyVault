@@ -756,7 +756,7 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2", @"imgLightOn", @"imgLightLvl" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2", @"imgLightOn", @"imgLightLvl", @"imgColorOn", @"imgColorLvl", @"imgCrop45", @"imgLite" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -1670,7 +1670,8 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
 }
 static BOOL MVImgVaryOn(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
-    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO) || MVImgPref(CFSTR("imgLightOn"), NO); }
+    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO) || MVImgPref(CFSTR("imgLightOn"), NO)
+        || MVImgPref(CFSTR("imgColorOn"), NO) || MVImgPref(CFSTR("imgCrop45"), NO) || MVImgPref(CFSTR("imgLite"), NO); }
 
 // Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
 static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
@@ -2031,19 +2032,51 @@ static void MVVaryAll(MVItem *item, NSMutableArray *pbItems, NSMutableArray *dat
     gVaryLbl = nil;
     MVVaryPhotos(item, pbItems, datas, exts);
     NSString *lightLbl = nil;
-    if (MVImgPref(CFSTR("imgLightOn"), NO) && datas.count) {   // ☀️ làm sáng + chỉnh màu nhẹ (chỉ bản dán, ảnh trong kho giữ nguyên)
-        NSInteger lv = MIN(MAX(MVImgPrefInt(CFSTR("imgLightLvl"), 1), 1), 3);
-        NSDictionary *o = MVPEOptionsFromLevel(lv);
-        NSUInteger done = 0;
-        for (NSUInteger i = 0; i < datas.count; i++) @autoreleasepool {
-            UIImage *im = [UIImage imageWithData:datas[i]];
-            UIImage *en = im ? [MVPhotoEnhance enhance:im options:o scaleHint:1] : nil;
-            NSData *j = en ? UIImageJPEGRepresentation(en, 0.9) : nil;
-            if (!j) continue;
-            pbItems[i] = @{ @"public.jpeg": j }; datas[i] = j; exts[i] = @"jpg"; done++;
-        }
-        if (done) lightLbl = [NSString stringWithFormat:@"☀️ Làm sáng %@ · %lu ảnh", @[ @"nhẹ", @"vừa", @"mạnh" ][lv - 1], (unsigned long)done];
+    // ảnh đã upright (ảnh chụp dọc có hướng) → vẽ lại đúng chiều, cỡ tối đa maxSide (0 = giữ cỡ)
+    UIImage *(^upright)(UIImage *, CGFloat) = ^UIImage *(UIImage *im, CGFloat maxSide) {
+        CGSize z = im.size; CGFloat m = MAX(z.width, z.height);
+        CGFloat k = maxSide > 0 && m > maxSide ? maxSide / m : 1;
+        if (k == 1 && im.imageOrientation == UIImageOrientationUp) return im;
+        CGSize d = CGSizeMake(round(z.width * k), round(z.height * k));
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1; f.opaque = YES;
+        return [[[UIGraphicsImageRenderer alloc] initWithSize:d format:f] imageWithActions:^(__unused id c) { [im drawInRect:CGRectMake(0, 0, d.width, d.height)]; }];
+    };
+    BOOL lite = MVImgPref(CFSTR("imgLite"), NO);
+    NSInteger L = MVImgPref(CFSTR("imgLightOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgLightLvl"), 1), 1), 3) : 0;
+    NSInteger C = MVImgPref(CFSTR("imgColorOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgColorLvl"), 1), 1), 3) : 0;
+    NSUInteger shrunk = 0, lit = 0;
+    if (lite || L || C) for (NSUInteger i = 0; i < datas.count; i++) @autoreleasepool {   // 🪶 thu 2048 trước cho các bước sau nhanh · ☀️ 🎨
+        UIImage *im = [UIImage imageWithData:datas[i]];
+        if (!im) continue;
+        UIImage *u = lite ? upright(im, 2048) : im;
+        BOOL changed = u != im;
+        if (L || C) { UIImage *a2 = [MVPhotoEnhance adjust:upright(u, 0) light:L color:C]; if (a2) { u = a2; changed = YES; lit++; } }
+        if (!changed) continue;
+        NSData *j = UIImageJPEGRepresentation(u, 0.9);
+        if (!j) continue;
+        if (lite && u.size.width * u.scale <= 2048.5 && u.size.height * u.scale <= 2048.5 && MAX(im.size.width, im.size.height) > 2048) shrunk++;
+        pbItems[i] = @{ @"public.jpeg": j }; datas[i] = j; exts[i] = @"jpg";
     }
+    NSMutableArray *fx = [NSMutableArray array];
+    if (L && lit) [fx addObject:[@"☀️ sáng " stringByAppendingString:@[ @"nhẹ", @"vừa", @"mạnh" ][L - 1]]];
+    if (C && lit) [fx addObject:[@"🎨 màu " stringByAppendingString:@[ @"cân", @"tươi", @"đậm" ][C - 1]]];
+    if (shrunk) [fx addObject:[NSString stringWithFormat:@"🪶 %lu ảnh về 2048px", (unsigned long)shrunk]];
+    if (MVImgPref(CFSTR("imgCrop45"), NO) && datas.count) @autoreleasepool {   // 📐 ảnh bìa: cắt giữa thành khung dọc 4:5
+        UIImage *im = [UIImage imageWithData:datas[0]];
+        if (im) {
+            im = upright(im, 0);
+            CGSize z = im.size; CGRect r;
+            if (z.width / z.height > 0.8) { CGFloat w = round(z.height * 0.8); r = CGRectMake(round((z.width - w) / 2), 0, w, z.height); }
+            else { CGFloat h = round(z.width / 0.8); r = CGRectMake(0, round((z.height - h) / 2), z.width, h); }
+            if (fabs(z.width / z.height - 0.8) > 0.01) {
+                UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1; f.opaque = YES;
+                UIImage *c = [[[UIGraphicsImageRenderer alloc] initWithSize:r.size format:f] imageWithActions:^(__unused id x) { [im drawAtPoint:CGPointMake(-r.origin.x, -r.origin.y)]; }];
+                NSData *j = UIImageJPEGRepresentation(c, 0.9);
+                if (j) { pbItems[0] = @{ @"public.jpeg": j }; datas[0] = j; exts[0] = @"jpg"; [fx addObject:@"📐 bìa 4:5"]; }
+            }
+        }
+    }
+    if (fx.count) lightLbl = [fx componentsJoinedByString:@" · "];
     MVLogoApply(item, pbItems, datas, exts);
     NSString *note = gPasteNote; gPasteNote = nil;
     NSMutableArray *ln = [NSMutableArray array];

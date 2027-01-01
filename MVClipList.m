@@ -636,7 +636,7 @@ static NSString *CLNorm(NSString *s) {
     CGFloat y = 8, cw = W - 16;
     if (items.count) {   // kiểu hiển thị: ☰ Danh sách · 🖼 Ảnh trải ngang (nhớ lần chọn)
         // hàng công tắc chung: Ngang · Kiểu · Bìa · Đảo · Ghép · 🖼 All · ⚙︎
-        MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(8, y, cw, 22) strip:MVListingStripMode(@"cl")
+        MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(8, y, cw, 48) strip:MVListingStripMode(@"cl")
             onStrip:^{
                 MVListingSetStripMode(@"cl", !MVListingStripMode(@"cl"));
                 [gCLOpen removeAllObjects];
@@ -644,7 +644,7 @@ static NSString *CLNorm(NSString *s) {
             }
             onLook:^{ dispatch_async(dispatch_get_main_queue(), ^{ [MVClipList _relist]; }); }];
         [sc addSubview:tl];
-        y += 30;
+        y += 56;   // 2 hàng công tắc
     }
     if (!items.count) {
         UILabel *e = [[UILabel alloc] initWithFrame:CGRectMake(14, 24, W - 28, 40)];

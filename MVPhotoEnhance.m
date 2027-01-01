@@ -89,6 +89,48 @@ static CIImage *MVPEApplyOptions(CIImage *ci, NSDictionary *o, double scaleHint)
 }
 
 @implementation MVPhotoEnhance
++ (UIImage *)adjust:(UIImage *)img light:(NSInteger)light color:(NSInteger)color {
+    if (!img.CGImage || (light <= 0 && color <= 0)) return img;
+    CIImage *ci = [CIImage imageWithCGImage:img.CGImage];
+    CGRect ext = ci.extent;
+    NSArray<CIFilter *> *autos = [ci autoAdjustmentFiltersWithOptions:@{ kCIImageAutoAdjustRedEye: @NO }];
+    if (light > 0) {   // ☀️ chỉ độ sáng: đường cong sáng + vùng tối của iOS, thêm phơi sáng theo mức (không đụng màu)
+        light = MIN(light, 3);
+        for (CIFilter *f in autos) {
+            NSString *n = f.name;
+            if (![n isEqualToString:@"CIToneCurve"] && ![n isEqualToString:@"CIHighlightShadowAdjust"]) continue;
+            [f setValue:ci forKey:kCIInputImageKey]; if (f.outputImage) ci = f.outputImage;
+        }
+        double ev[] = { 0, 0.08, 0.18, 0.3 }, sh[] = { 0, 0.12, 0.22, 0.35 };
+        CIFilter *e = [CIFilter filterWithName:@"CIExposureAdjust"];
+        [e setValue:ci forKey:kCIInputImageKey]; [e setValue:@(ev[light]) forKey:kCIInputEVKey];
+        if (e.outputImage) ci = e.outputImage;
+        CIFilter *h = [CIFilter filterWithName:@"CIHighlightShadowAdjust"];
+        [h setValue:ci forKey:kCIInputImageKey]; [h setValue:@(sh[light]) forKey:@"inputShadowAmount"]; [h setValue:@0.92 forKey:@"inputHighlightAmount"];
+        if (h.outputImage) ci = h.outputImage;
+    }
+    if (color > 0) {   // 🎨 chỉ màu: 1 cân màu (khử ám) · 2 tươi · 3 tươi đậm
+        color = MIN(color, 3);
+        for (CIFilter *f in autos) {   // cân trắng / da của iOS
+            if (![f.name isEqualToString:@"CIFaceBalance"] && ![f.name isEqualToString:@"CITemperatureAndTint"] && ![f.name isEqualToString:@"CIWhitePointAdjust"]) continue;
+            [f setValue:ci forKey:kCIInputImageKey]; if (f.outputImage) ci = f.outputImage;
+        }
+        double vib[] = { 0, 0.08, 0.2, 0.34 }, sat[] = { 1, 1.0, 1.06, 1.14 };
+        CIFilter *v = [CIFilter filterWithName:@"CIVibrance"];
+        [v setValue:ci forKey:kCIInputImageKey]; [v setValue:@(vib[color]) forKey:@"inputAmount"];
+        if (v.outputImage) ci = v.outputImage;
+        if (sat[color] != 1.0) {
+            CIFilter *c = [CIFilter filterWithName:@"CIColorControls"];
+            [c setValue:ci forKey:kCIInputImageKey]; [c setValue:@(sat[color]) forKey:kCIInputSaturationKey];
+            if (c.outputImage) ci = c.outputImage;
+        }
+    }
+    CGImageRef cg = [MVPECtx() createCGImage:[ci imageByCroppingToRect:ext] fromRect:ext];
+    if (!cg) return img;
+    UIImage *out = [UIImage imageWithCGImage:cg scale:img.scale orientation:UIImageOrientationUp];
+    CGImageRelease(cg);
+    return out;
+}
 
 + (UIImage *)enhance:(UIImage *)img level:(NSInteger)level {
     return [self enhance:img options:MVPEOptionsFromLevel(level) scaleHint:1];

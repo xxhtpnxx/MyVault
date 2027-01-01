@@ -1546,7 +1546,7 @@ static NSString *MVFold(NSString *s) {
         return;
     }
     if ([act isEqualToString:@"phien"]) {   // 📣 Phiên đăng
-        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Phiên đăng dùng trong app Facebook"]; return; }
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Nhóm dùng trong app Facebook"]; return; }
         [MVPostSession start];
         return;
     }

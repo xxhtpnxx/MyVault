@@ -5,6 +5,7 @@
 #import "MVDockBar.h"
 #import "MVToast.h"
 #import "MVKhach.h"
+#import "MVListingUI.h"
 #import <objc/runtime.h>
 
 #define PSUD NSUserDefaults.standardUserDefaults
@@ -62,6 +63,8 @@ static NSString *PSGroupURL(NSString *s) {
 @end
 
 @interface MVPostSession ()
++ (NSArray *)planForItems:(NSArray<NSString *> *)uids groups:(NSArray<NSString *> *)gids;
++ (void)beginWithPlan:(NSArray *)plan gap:(NSInteger)gap;
 @end
 static MVPSPassWindow *gPSWin;
 static UIView *gPSCard;
@@ -75,12 +78,11 @@ static NSTimer *gPSTimer;
 + (BOOL)isRunning { NSDictionary *s = [self _state]; return s && [s[@"cur"] integerValue] < (NSInteger)[s[@"plan"] count]; }
 
 + (void)start {
-    if ([self isRunning]) { [self _showBar]; [MVToast showMessage:@"📣 Tiếp tục phiên đăng đang dở"]; return; }
-    [self _setState:nil];
+    if ([self isRunning] && gPSWin.hidden) { [self _showBar]; [MVToast showMessage:@"📣 Tiếp tục phiên đăng đang dở · bấm Nhóm lần nữa để mở danh sách nhóm"]; return; }
     UIViewController *top = PSTopVC();
     if (!top) return;
     [[UIApplication sharedApplication] sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];
-    Class c = NSClassFromString(@"MVPSPickItemsVC");
+    Class c = NSClassFromString(@"MVPSGroupsVC");
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[c new]];
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
@@ -274,236 +276,404 @@ static NSTimer *gPSTimer;
 }
 @end
 
-// ===================== Chuẩn bị: 1 · chọn tin =====================
-@interface MVPSPickItemsVC : UITableViewController
-@property (nonatomic, strong) NSArray<MVFolder *> *folders;
-@property (nonatomic, strong) NSMutableOrderedSet<NSString *> *sel;
-@property (nonatomic, copy) NSString *folderID;   // nil = danh sách thư mục
-@end
-@interface MVPSPickGroupsVC : UITableViewController
-@property (nonatomic, copy) NSArray<NSString *> *items;
-@property (nonatomic, strong) NSMutableOrderedSet<NSString *> *sel;
-@property (nonatomic) NSInteger gap;
-@end
 
-static NSArray<MVItem *> *PSItemsIn(NSString *fid) {
+// ===================== 👥 Nhóm: thư mục nhóm (Văn Quán → link nhóm 1, 2…) =====================
+static NSString *const kPSFolders = @"MVPSFolders";   // [{id, name}]
+static NSMutableArray<NSMutableDictionary *> *PSFolders(void) {
     NSMutableArray *r = [NSMutableArray array];
-    for (MVItem *it in [MVStore shared].items) if ([it.folderID isEqualToString:fid] && (it.isBundle || it.text.length)) [r addObject:it];
+    for (NSDictionary *f in [PSUD arrayForKey:kPSFolders] ?: @[]) if ([f isKindOfClass:NSDictionary.class]) [r addObject:[f mutableCopy]];
+    // nhóm cũ chưa có thư mục → thư mục "Chung"
+    NSMutableArray *gs = PSGroups(); BOOL mig = NO; NSString *common = nil;
+    for (NSMutableDictionary *g in gs) if (![g[@"folder"] length]) {
+        if (!common) { for (NSDictionary *f in r) if ([f[@"name"] isEqualToString:@"Chung"]) common = f[@"id"];
+            if (!common) { common = NSUUID.UUID.UUIDString; [r addObject:[@{ @"id": common, @"name": @"Chung" } mutableCopy]]; } }
+        g[@"folder"] = common; mig = YES;
+    }
+    if (mig) { PSSaveGroups(gs); [PSUD setObject:r forKey:kPSFolders]; }
     return r;
 }
-static NSString *PSFolderName(MVFolder *f) {
-    if (!f.parentID) return f.name;
-    for (MVFolder *p in [MVStore shared].folders) if ([p.uid isEqualToString:f.parentID]) return [NSString stringWithFormat:@"%@ › %@", p.name, f.name];
-    return f.name;
+static void PSSaveFolders(NSArray *f) { [PSUD setObject:f forKey:kPSFolders]; }
+static NSArray<NSDictionary *> *PSGroupsIn(NSString *fid) {
+    NSMutableArray *r = [NSMutableArray array];
+    for (NSDictionary *g in PSGroups()) if ([g[@"folder"] isEqualToString:fid]) [r addObject:g];
+    return r;
+}
+static NSString *PSShortURL(NSString *u) {
+    NSString *x = [u stringByReplacingOccurrencesOfString:@"https://" withString:@""];
+    x = [x stringByReplacingOccurrencesOfString:@"www." withString:@""];
+    return [x stringByReplacingOccurrencesOfString:@"m.facebook.com" withString:@"facebook.com"];
+}
+static void PSAsk(UIViewController *vc, NSString *title, NSString *msg, NSString *ph, NSString *text, void (^done)(NSString *)) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = ph; f.text = text; f.autocapitalizationType = UITextAutocapitalizationTypeSentences; f.clearButtonMode = UITextFieldViewModeWhileEditing; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(id x) {
+        NSString *t = [wa.textFields[0].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length) done(t); }]];
+    [vc presentViewController:a animated:YES completion:nil];
 }
 
-@implementation MVPSPickItemsVC
+@interface MVPSGroupsVC : UITableViewController
+@property (nonatomic, copy) NSString *folderID;   // nil = danh sách thư mục
+@end
+@interface MVPSPickVC : UIViewController <UITableViewDataSource, UITableViewDelegate>
+@property (nonatomic, copy) NSString *groupFolderID;
+@end
+
+@implementation MVPSGroupsVC
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (NSDictionary *)_folder { for (NSDictionary *f in PSFolders()) if ([f[@"id"] isEqualToString:self.folderID]) return f; return nil; }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    if (!self.sel) self.sel = [NSMutableOrderedSet orderedSet];
-    if (self.folderID) {
-        for (MVFolder *f in [MVStore shared].folders) if ([f.uid isEqualToString:self.folderID]) self.title = f.name;
-    } else {
-        self.title = @"1 · Chọn tin";
-        NSMutableArray *fs = [NSMutableArray array];
-        for (MVFolder *f in [MVStore shared].folders) if (!f.locked && PSItemsIn(f.uid).count) [fs addObject:f];
-        self.folders = fs;
-        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
+    self.tableView.rowHeight = 58;
+    if (!self.folderID) self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
+    [self _titles];
+}
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self _titles]; [self.tableView reloadData]; }
+- (void)_titles {
+    self.title = self.folderID ? [@"📁 " stringByAppendingString:[self _folder][@"name"] ?: @""] : @"👥 Nhóm";
+    UIBarButtonItem *add = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle.fill"] style:UIBarButtonItemStylePlain target:self action:@selector(_addMenu:)];
+    if (@available(iOS 14.0, *)) {
+        __weak typeof(self) ws = self;
+        NSMutableArray *k = [NSMutableArray arrayWithObject:[UIAction actionWithTitle:@"＋ Nhóm từ link đã chép" image:[UIImage systemImageNamed:@"link.badge.plus"] identifier:nil handler:^(id x) { [ws _addGroup]; }]];
+        if (!self.folderID) [k addObject:[UIAction actionWithTitle:@"＋ Thư mục" image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil handler:^(id x) { [ws _addFolder]; }]];
+        add = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle.fill"] menu:[UIMenu menuWithTitle:@"" children:k]];
     }
-    self.tableView.rowHeight = 52;
-    [self _next];
+    self.navigationItem.rightBarButtonItem = add;
 }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self.tableView reloadData]; [self _next]; }
+- (void)_addMenu:(id)s { [self _addGroup]; }
 - (void)_close { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (void)_next {
-    UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"Tiếp · %lu tin ›", (unsigned long)self.sel.count] style:UIBarButtonItemStyleDone target:self action:@selector(_go)];
-    b.enabled = self.sel.count > 0;
-    self.navigationItem.rightBarButtonItem = b;
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.folderID ? 2 : 1; }
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
+    if (!self.folderID) return @"Nhấn giữ thư mục để đổi tên / xoá. Thêm nhóm: trong Facebook mở nhóm › Chia sẻ › Sao chép liên kết, rồi bấm ＋.";
+    return s == 1 ? @"Chạm nhóm: mở · chép link · sửa · chuyển thư mục · xoá." : nil;
 }
-- (void)_go {
-    MVPSPickGroupsVC *g = [MVPSPickGroupsVC new];
-    g.items = self.sel.array;
-    [self.navigationController pushViewController:g animated:YES];
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
+    if (!self.folderID) return (NSInteger)PSFolders().count;
+    return s == 0 ? 1 : (NSInteger)PSGroupsIn(self.folderID).count;
 }
-- (NSArray<MVItem *> *)_items { return self.folderID ? PSItemsIn(self.folderID) : @[]; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return self.folderID ? @"Chạm để chọn / bỏ tin" : @"Chọn thư mục rồi tích tin (chọn ở nhiều thư mục được)";
-}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)(self.folderID ? [self _items].count : self.folders.count); }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    c.textLabel.font = [UIFont systemFontOfSize:14.5]; c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-    if (self.folderID) {
-        MVItem *it = [self _items][ip.row];
-        c.textLabel.text = PSItemTitle(it);
-        c.detailTextLabel.text = [NSString stringWithFormat:@"%lu ảnh · đăng %lu lần", (unsigned long)it.imageCount, (unsigned long)it.postLog.count];
-        c.accessoryType = [self.sel containsObject:it.uid] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-    } else {
-        MVFolder *f = self.folders[ip.row];
-        NSArray *its = PSItemsIn(f.uid);
-        NSUInteger n = 0; for (MVItem *it in its) n += [self.sel containsObject:it.uid];
-        c.textLabel.text = PSFolderName(f);
-        c.detailTextLabel.text = n ? [NSString stringWithFormat:@"%lu tin · đã chọn %lu", (unsigned long)its.count, (unsigned long)n] : [NSString stringWithFormat:@"%lu tin", (unsigned long)its.count];
-        if (n) c.detailTextLabel.textColor = PSHex(0x1D9E75);
+    c.textLabel.font = [UIFont systemFontOfSize:15]; c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    if (!self.folderID) {
+        NSDictionary *f = PSFolders()[ip.row];
+        c.imageView.image = [UIImage systemImageNamed:@"folder.fill"]; c.imageView.tintColor = PSHex(0x85B7EB);
+        c.textLabel.text = f[@"name"];
+        c.detailTextLabel.text = [NSString stringWithFormat:@"%lu nhóm", (unsigned long)PSGroupsIn(f[@"id"]).count];
         c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return c;
     }
+    if (ip.section == 0) {
+        NSUInteger n = PSGroupsIn(self.folderID).count;
+        c.textLabel.text = n ? [NSString stringWithFormat:@"📣 Đăng cả thư mục · %lu nhóm", (unsigned long)n] : @"📣 Đăng cả thư mục (chưa có nhóm)";
+        c.textLabel.textColor = n ? PSHex(0xEF9F27) : UIColor.secondaryLabelColor;
+        c.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        c.detailTextLabel.text = @"Chọn tin → mỗi nhóm 1 tin, thanh nổi dẫn từng nhóm";
+        return c;
+    }
+    NSDictionary *g = PSGroupsIn(self.folderID)[ip.row];
+    c.imageView.image = [UIImage systemImageNamed:@"person.3.fill"]; c.imageView.tintColor = PSHex(0x4A9CFF);
+    NSMutableString *n = [NSMutableString stringWithString:g[@"name"] ?: @"Nhóm"];
+    if ([g[@"noPhone"] boolValue]) [n appendString:@"  🚫SĐT"];
+    if ([g[@"noLogo"] boolValue]) [n appendString:@"  🚫logo"];
+    c.textLabel.text = n;
+    c.detailTextLabel.text = [g[@"url"] length] ? [@"🔗 " stringByAppendingString:PSShortURL(g[@"url"])] : @"⚠️ chưa có link";
+    UIButton *open = [UIButton buttonWithType:UIButtonTypeSystem];
+    [open setTitle:@"Mở" forState:UIControlStateNormal];
+    open.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [open setTitleColor:PSHex(0x7CF2B0) forState:UIControlStateNormal];
+    open.backgroundColor = [PSHex(0x1D9E75) colorWithAlphaComponent:0.2]; open.layer.cornerRadius = 8;
+    open.frame = CGRectMake(0, 0, 52, 30); open.tag = ip.row;
+    [open addTarget:self action:@selector(_openTap:) forControlEvents:UIControlEventTouchUpInside];
+    c.accessoryView = open;
     return c;
+}
+- (void)_openTap:(UIButton *)b {
+    NSArray *gs = PSGroupsIn(self.folderID);
+    if ((NSUInteger)b.tag >= gs.count) return;
+    [self _openGroup:gs[b.tag]];
+}
+- (void)_openGroup:(NSDictionary *)g {
+    if (![g[@"url"] length]) { [MVToast showMessage:@"Nhóm chưa có link · chạm nhóm › Sửa"]; return; }
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    NSString *u = g[@"url"];
+    [self dismissViewControllerAnimated:YES completion:^{ MVKhachOpenInMainFB(u); }];
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     if (!self.folderID) {
-        MVPSPickItemsVC *v = [MVPSPickItemsVC new];
-        v.folderID = self.folders[ip.row].uid; v.sel = self.sel;
+        MVPSGroupsVC *v = [MVPSGroupsVC new]; v.folderID = PSFolders()[ip.row][@"id"];
         [self.navigationController pushViewController:v animated:YES];
         return;
     }
-    NSString *u = [self _items][ip.row].uid;
-    if ([self.sel containsObject:u]) [self.sel removeObject:u]; else [self.sel addObject:u];
-    [[UISelectionFeedbackGenerator new] selectionChanged];
-    [t reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationNone];
-    [self _next];
+    if (ip.section == 0) {
+        if (!PSGroupsIn(self.folderID).count) { [self _addGroup]; return; }
+        MVPSPickVC *p = [MVPSPickVC new]; p.groupFolderID = self.folderID;
+        [self.navigationController pushViewController:p animated:YES];
+        return;
+    }
+    NSDictionary *g = PSGroupsIn(self.folderID)[ip.row];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:g[@"name"] message:[g[@"url"] length] ? PSShortURL(g[@"url"]) : nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"📱 Mở nhóm" style:UIAlertActionStyleDefault handler:^(id x) { [self _openGroup:g]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📋 Chép link" style:UIAlertActionStyleDefault handler:^(id x) { UIPasteboard.generalPasteboard.string = g[@"url"] ?: @""; [MVToast showMessage:@"📋 Đã chép link nhóm"]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"✏️ Sửa tên" style:UIAlertActionStyleDefault handler:^(id x) {
+        PSAsk(self, @"Tên nhóm", nil, @"Tên nhóm", g[@"name"], ^(NSString *v) { [self _update:g[@"id"] key:@"name" value:v]; }); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🔗 Sửa link" style:UIAlertActionStyleDefault handler:^(id x) {
+        PSAsk(self, @"Link nhóm", nil, @"https://www.facebook.com/groups/…", g[@"url"], ^(NSString *v) {
+            NSString *u = PSGroupURL(v); if (u) [self _update:g[@"id"] key:@"url" value:u]; else [MVToast showMessage:@"Link không phải nhóm Facebook"]; }); }]];
+    [a addAction:[UIAlertAction actionWithTitle:[g[@"noPhone"] boolValue] ? @"✓ Nhóm cấm SĐT trên ảnh (bỏ)" : @"Nhóm cấm SĐT trên ảnh" style:UIAlertActionStyleDefault handler:^(id x) { [self _update:g[@"id"] key:@"noPhone" value:@(![g[@"noPhone"] boolValue])]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:[g[@"noLogo"] boolValue] ? @"✓ Nhóm cấm logo (bỏ)" : @"Nhóm cấm logo" style:UIAlertActionStyleDefault handler:^(id x) { [self _update:g[@"id"] key:@"noLogo" value:@(![g[@"noLogo"] boolValue])]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"📁 Chuyển sang thư mục khác" style:UIAlertActionStyleDefault handler:^(id x) { [self _pickFolder:^(NSString *fid) { [self _update:g[@"id"] key:@"folder" value:fid]; }]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"🗑 Xoá nhóm" style:UIAlertActionStyleDestructive handler:^(id x) {
+        NSMutableArray *keep = [NSMutableArray array]; for (NSDictionary *y in PSGroups()) if (![y[@"id"] isEqualToString:g[@"id"]]) [keep addObject:y];
+        PSSaveGroups(keep); [self.tableView reloadData]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    UITableViewCell *cell = [t cellForRowAtIndexPath:ip];
+    a.popoverPresentationController.sourceView = cell ?: t; a.popoverPresentationController.sourceRect = cell.bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)_update:(NSString *)gid key:(NSString *)k value:(id)v {
+    NSMutableArray *gs = PSGroups();
+    for (NSMutableDictionary *g in gs) if ([g[@"id"] isEqualToString:gid]) g[k] = v;
+    PSSaveGroups(gs); [self.tableView reloadData];
+}
+- (void)_pickFolder:(void (^)(NSString *fid))done {
+    NSArray *fs = PSFolders();
+    if (fs.count == 0) { PSAsk(self, @"Tạo thư mục nhóm", @"Vd: Văn Quán, Mỗ Lao…", @"Tên thư mục", nil, ^(NSString *n) {
+        NSMutableArray *f = PSFolders(); NSString *fid = NSUUID.UUID.UUIDString; [f addObject:@{ @"id": fid, @"name": n }]; PSSaveFolders(f); done(fid); }); return; }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Vào thư mục nào?" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *f in fs) [a addAction:[UIAlertAction actionWithTitle:[@"📁 " stringByAppendingString:f[@"name"]] style:UIAlertActionStyleDefault handler:^(id x) { done(f[@"id"]); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"＋ Thư mục mới…" style:UIAlertActionStyleDefault handler:^(id x) {
+        PSAsk(self, @"Thư mục mới", @"Vd: Văn Quán, Mỗ Lao…", @"Tên thư mục", nil, ^(NSString *n) {
+            NSMutableArray *f = PSFolders(); NSString *fid = NSUUID.UUID.UUIDString; [f addObject:@{ @"id": fid, @"name": n }]; PSSaveFolders(f); done(fid); }); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView = self.view; a.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2, 80, 1, 1);
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)_addFolder {
+    PSAsk(self, @"Thư mục nhóm mới", @"Vd: Văn Quán, Mỗ Lao…", @"Tên thư mục", nil, ^(NSString *n) {
+        NSMutableArray *f = PSFolders(); [f addObject:@{ @"id": NSUUID.UUID.UUIDString, @"name": n }]; PSSaveFolders(f); [self.tableView reloadData]; });
+}
+- (void)_addGroup {
+    NSString *url = PSGroupURL(UIPasteboard.generalPasteboard.string);
+    void (^withURL)(NSString *) = ^(NSString *u) {
+        void (^save)(NSString *) = ^(NSString *fid) {
+            PSAsk(self, @"Tên nhóm", PSShortURL(u), @"Tên nhóm (để nhớ)", nil, ^(NSString *name) {
+                NSMutableArray *gs = PSGroups();
+                [gs addObject:[@{ @"id": NSUUID.UUID.UUIDString, @"name": name, @"url": u, @"folder": fid, @"noPhone": @NO, @"noLogo": @NO, @"log": @{} } mutableCopy]];
+                PSSaveGroups(gs); [self.tableView reloadData];
+                [MVToast showMessage:@"✅ Đã lưu nhóm · chạm nhóm để đặt luật (cấm SĐT / logo)"];
+            });
+        };
+        if (self.folderID) save(self.folderID); else [self _pickFolder:save];
+    };
+    if (url) { withURL(url); return; }
+    PSAsk(self, @"Chưa có link nhóm", @"Trong Facebook: mở nhóm › Chia sẻ › Sao chép liên kết, rồi bấm lại. Hoặc dán link vào đây.", @"https://www.facebook.com/groups/…", nil, ^(NSString *v) {
+        NSString *u = PSGroupURL(v); if (u) withURL(u); else [MVToast showMessage:@"Link không phải nhóm Facebook"]; });
+}
+// nhấn giữ thư mục: đổi tên / xoá
+- (UIContextMenuConfiguration *)tableView:(UITableView *)t contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)ip point:(CGPoint)pt {
+    if (self.folderID) return nil;
+    NSDictionary *f = PSFolders()[ip.row];
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *s) {
+        UIAction *rn = [UIAction actionWithTitle:@"Đổi tên" image:[UIImage systemImageNamed:@"pencil"] identifier:nil handler:^(id x) {
+            PSAsk(self, @"Đổi tên thư mục", nil, @"Tên thư mục", f[@"name"], ^(NSString *n) {
+                NSMutableArray *fs = PSFolders(); for (NSMutableDictionary *y in fs) if ([y[@"id"] isEqualToString:f[@"id"]]) y[@"name"] = n; PSSaveFolders(fs); [self.tableView reloadData]; }); }];
+        UIAction *del = [UIAction actionWithTitle:@"Xoá thư mục (xoá cả nhóm trong đó)" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(id x) {
+            NSMutableArray *fs = [NSMutableArray array]; for (NSDictionary *y in PSFolders()) if (![y[@"id"] isEqualToString:f[@"id"]]) [fs addObject:y];
+            NSMutableArray *gs = [NSMutableArray array]; for (NSDictionary *y in PSGroups()) if (![y[@"folder"] isEqualToString:f[@"id"]]) [gs addObject:y];
+            PSSaveFolders(fs); PSSaveGroups(gs); [self.tableView reloadData]; }];
+        del.attributes = UIMenuElementAttributesDestructive;
+        return [UIMenu menuWithTitle:f[@"name"] children:@[ rn, del ]];
+    }];
 }
 @end
 
-// ===================== Chuẩn bị: 2 · chọn nhóm =====================
-@implementation MVPSPickGroupsVC
-- (instancetype)init { if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) { _gap = 5; } return self; }
+// ===================== 📣 Chọn tin (giống khung T.mục NC/CC) =====================
+static NSArray<MVItem *> *PSListings(NSString *fid) {
+    NSMutableArray *r = [NSMutableArray array];
+    for (MVItem *it in [MVStore shared].items) if ([it.folderID isEqualToString:fid] && it.text.length && it.imageCount) [r addObject:it];
+    return r;
+}
+@implementation MVPSPickVC {
+    UITableView *_tv; UIView *_grid; UIButton *_go; UILabel *_name, *_count; UISegmentedControl *_gapSeg;
+    NSArray<MVFolder *> *_folders; NSString *_cur; NSMutableOrderedSet<NSString *> *_sel; NSArray<MVItem *> *_items;
+}
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"2 · Chọn nhóm";
-    NSInteger g = [PSUD integerForKey:@"MVPSGap"]; if (g > 0) self.gap = g;
-    NSArray *last = [PSUD arrayForKey:@"MVPSLastGroups"];
-    self.sel = [NSMutableOrderedSet orderedSet];
-    for (NSDictionary *x in PSGroups()) if (!last || [last containsObject:x[@"id"]]) [self.sel addObject:x[@"id"]];
-    [self _next];
+    self.view.backgroundColor = PSHex(0x151517);
+    NSString *gname = @""; for (NSDictionary *f in PSFolders()) if ([f[@"id"] isEqualToString:self.groupFolderID]) gname = f[@"name"];
+    self.title = [@"📣 Đăng · " stringByAppendingString:gname];
+    _sel = [NSMutableOrderedSet orderedSet];
+    NSMutableArray *fs = [NSMutableArray array];
+    for (MVFolder *f in [MVStore shared].folders) if (!f.locked && PSListings(f.uid).count) [fs addObject:f];
+    _folders = fs;
+    NSString *last = [PSUD stringForKey:@"MVPSLastItemFolder"];
+    for (MVFolder *f in fs) if ([f.uid isEqualToString:last]) _cur = f.uid;
+    if (!_cur) _cur = fs.firstObject.uid;
+    _tv = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _tv.backgroundColor = UIColor.clearColor; _tv.dataSource = self; _tv.delegate = self;
+    _tv.separatorColor = PSHex(0x2a2a2e); _tv.rowHeight = 92;
+    _tv.contentInset = UIEdgeInsetsMake(0, 0, 70, 0);
+    [self.view addSubview:_tv];
+    _go = [UIButton buttonWithType:UIButtonTypeSystem];
+    _go.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _go.layer.cornerRadius = 12;
+    [_go addTarget:self action:@selector(_begin) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_go];
+    [self _build];
 }
-- (void)_next {
-    UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"Bắt đầu · %lu nhóm", (unsigned long)[self _selGroups].count] style:UIBarButtonItemStyleDone target:self action:@selector(_begin)];
-    b.enabled = [self _selGroups].count > 0;
-    self.navigationItem.rightBarButtonItem = b;
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat W = self.view.bounds.size.width, b = self.view.safeAreaInsets.bottom;
+    _go.frame = CGRectMake(12, self.view.bounds.size.height - b - 54, W - 24, 46);
+    if (fabs(_tv.tableHeaderView.bounds.size.width - W) > 1) [self _build];
 }
-- (NSArray<NSString *> *)_selGroups { NSMutableArray *r = [NSMutableArray array]; for (NSDictionary *g in PSGroups()) if ([self.sel containsObject:g[@"id"]]) [r addObject:g[@"id"]]; return r; }
+- (NSString *)_folderName:(NSString *)fid { for (MVFolder *f in _folders) if ([f.uid isEqualToString:fid]) return f.name; return @""; }
+// đầu bảng giống T.mục: khung tên · nghỉ giữa nhóm + Chọn hết · lưới thư mục
+- (void)_build {
+    CGFloat W = self.view.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width;
+    _items = _cur ? PSListings(_cur) : @[];
+    UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 10)];
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(10, 8, W - 20, 34)];
+    box.backgroundColor = PSHex(0x232327); box.layer.cornerRadius = 9;
+    UILabel *bd = [UILabel new]; bd.text = @" 📣 Đăng "; bd.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    bd.textColor = PSHex(0xEF9F27); bd.backgroundColor = [PSHex(0xEF9F27) colorWithAlphaComponent:0.14]; bd.layer.cornerRadius = 4; bd.clipsToBounds = YES;
+    [bd sizeToFit]; bd.frame = CGRectMake(8, 8, bd.bounds.size.width + 2, 18);
+    _count = [UILabel new]; _count.font = [UIFont systemFontOfSize:11.5]; _count.textColor = PSHex(0x8e8e93);
+    _count.text = [NSString stringWithFormat:@"%lu tin", (unsigned long)_items.count]; [_count sizeToFit];
+    _count.frame = CGRectMake(box.bounds.size.width - _count.bounds.size.width - 10, 0, _count.bounds.size.width, 34);
+    _name = [UILabel new]; _name.text = [self _folderName:_cur]; _name.textColor = UIColor.whiteColor;
+    _name.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold]; _name.adjustsFontSizeToFitWidth = YES; _name.minimumScaleFactor = 0.72;
+    CGFloat nx = CGRectGetMaxX(bd.frame) + 8; _name.frame = CGRectMake(nx, 0, CGRectGetMinX(_count.frame) - nx - 8, 34);
+    for (UIView *v in @[ bd, _name, _count ]) [box addSubview:v];
+    [hd addSubview:box];
+    CGFloat y = 48;
+    // nghỉ giữa nhóm + chọn hết
+    NSInteger gap = [PSUD objectForKey:@"MVPSGap"] ? [PSUD integerForKey:@"MVPSGap"] : 5;
+    _gapSeg = [[UISegmentedControl alloc] initWithItems:@[ @"Không nghỉ", @"3′", @"5′", @"10′" ]];
+    _gapSeg.selectedSegmentIndex = MAX(0, (NSInteger)[@[ @0, @3, @5, @10 ] indexOfObject:@(gap)]);
+    _gapSeg.frame = CGRectMake(10, y, W - 20 - 118, 30);
+    [_gapSeg addTarget:self action:@selector(_gapChanged) forControlEvents:UIControlEventValueChanged];
+    [hd addSubview:_gapSeg];
+    UIButton *all = [UIButton buttonWithType:UIButtonTypeSystem];
+    [all setTitle:@"☑ Chọn hết" forState:UIControlStateNormal];
+    all.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    [all setTitleColor:PSHex(0xcfcfd4) forState:UIControlStateNormal];
+    all.backgroundColor = PSHex(0x2c2c2e); all.layer.cornerRadius = 7;
+    all.frame = CGRectMake(W - 10 - 110, y, 110, 30);
+    [all addTarget:self action:@selector(_all) forControlEvents:UIControlEventTouchUpInside];
+    [hd addSubview:all];
+    y += 36;
+    UILabel *inf = [[UILabel alloc] initWithFrame:CGRectMake(10, y, W - 20, 30)];
+    inf.text = [NSString stringWithFormat:@"  👥 %lu nhóm · mỗi nhóm 1 tin, không lặp tin vừa đăng ở nhóm", (unsigned long)PSGroupsIn(self.groupFolderID).count];
+    inf.font = [UIFont systemFontOfSize:11.5]; inf.textColor = PSHex(0x85B7EB); inf.backgroundColor = PSHex(0x1c2a3d);
+    inf.layer.cornerRadius = 8; inf.clipsToBounds = YES; inf.adjustsFontSizeToFitWidth = YES; inf.minimumScaleFactor = 0.8;
+    [hd addSubview:inf];
+    y += 36;
+    // lưới thư mục 4 cột
+    CGFloat g = 4, cw = floor((W - 20 - g * 3) / 4), ch = 24;
+    for (NSUInteger i = 0; i < _folders.count; i++) {
+        MVFolder *f = _folders[i];
+        NSUInteger n = 0; for (MVItem *it in PSListings(f.uid)) n += [_sel containsObject:it.uid];
+        BOOL on = [f.uid isEqualToString:_cur];
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        NSMutableAttributedString *t = [[NSMutableAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@%@", on ? @"✓ " : @"", f.name]
+            attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: on ? PSHex(0x7CF2B0) : UIColor.whiteColor }];
+        [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" %lu", (unsigned long)PSListings(f.uid).count] attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:10], NSForegroundColorAttributeName: PSHex(0x777777) }]];
+        if (n) [t appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" ·%lu", (unsigned long)n] attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold], NSForegroundColorAttributeName: PSHex(0xEF9F27) }]];
+        [b setAttributedTitle:t forState:UIControlStateNormal];
+        b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.6; b.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        b.backgroundColor = on ? [PSHex(0x7CF2B0) colorWithAlphaComponent:0.08] : PSHex(0x232327);
+        b.layer.cornerRadius = 5; b.layer.borderWidth = on ? 1 : 0; b.layer.borderColor = [PSHex(0x7CF2B0) colorWithAlphaComponent:0.35].CGColor;
+        b.frame = CGRectMake(10 + (i % 4) * (cw + g), y + (i / 4) * (ch + g), cw, ch);
+        b.tag = (NSInteger)i;
+        [b addTarget:self action:@selector(_folderTap:) forControlEvents:UIControlEventTouchUpInside];
+        [hd addSubview:b];
+    }
+    y += ((_folders.count + 3) / 4) * (ch + g) + 6;
+    hd.frame = CGRectMake(0, 0, W, y);
+    _tv.tableHeaderView = hd;
+    [_tv reloadData];
+    [self _refreshGo];
+    MVListingThumbPrefetch(_items);
+}
+- (void)_gapChanged { [PSUD setInteger:[@[ @0, @3, @5, @10 ][_gapSeg.selectedSegmentIndex] integerValue] forKey:@"MVPSGap"]; }
+- (void)_folderTap:(UIButton *)b { _cur = _folders[b.tag].uid; [PSUD setObject:_cur forKey:@"MVPSLastItemFolder"]; [[UISelectionFeedbackGenerator new] selectionChanged]; [self _build]; [_tv setContentOffset:CGPointZero animated:NO]; }
+- (void)_all { for (MVItem *it in _items) [_sel addObject:it.uid]; [[UISelectionFeedbackGenerator new] selectionChanged]; [self _build]; }
+- (void)_refreshGo {
+    NSUInteger ng = PSGroupsIn(self.groupFolderID).count;
+    BOOL ok = _sel.count > 0 && ng > 0;
+    [_go setTitle:ok ? [NSString stringWithFormat:@"📣 Bắt đầu · %lu tin → %lu nhóm", (unsigned long)_sel.count, (unsigned long)ng] : @"Chọn tin để đăng" forState:UIControlStateNormal];
+    [_go setTitleColor:ok ? UIColor.whiteColor : PSHex(0x777777) forState:UIControlStateNormal];
+    _go.backgroundColor = ok ? PSHex(0x4A9CFF) : PSHex(0x2c2c2e);
+    _go.enabled = ok;
+}
 - (void)_begin {
-    NSArray *gs = [self _selGroups];
-    [PSUD setObject:gs forKey:@"MVPSLastGroups"]; [PSUD setInteger:self.gap forKey:@"MVPSGap"];
-    NSArray *plan = [MVPostSession planForItems:self.items groups:gs];
-    NSInteger gap = self.gap;
+    NSMutableArray *gids = [NSMutableArray array]; for (NSDictionary *g in PSGroupsIn(self.groupFolderID)) [gids addObject:g[@"id"]];
+    NSArray *plan = [MVPostSession planForItems:_sel.array groups:gids];
+    NSInteger gap = [@[ @0, @3, @5, @10 ][_gapSeg.selectedSegmentIndex] integerValue];
+    [PSUD setInteger:gap forKey:@"MVPSGap"];
     [self.navigationController dismissViewControllerAnimated:YES completion:^{ [MVPostSession beginWithPlan:plan gap:gap]; }];
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 3; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
-    return s == 0 ? @"Nghỉ giữa 2 nhóm" : s == 1 ? @"Nhóm (chạm chọn · vuốt trái để sửa / xoá)" : @"CopyHTPN chia tin cho từng nhóm";
-}
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    return s == 1 ? @"Thêm nhóm: trong Facebook mở nhóm › Chia sẻ › Sao chép liên kết, rồi bấm \"＋ Thêm nhóm từ link đã chép\"." : s == 2 ? @"Tin đã đăng ở nhóm trong 3 ngày qua sẽ được đổi sang tin khác." : nil;
-}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
-    if (s == 0) return 1;
-    if (s == 1) return (NSInteger)PSGroups().count + 1;
-    return (NSInteger)[MVPostSession planForItems:self.items groups:[self _selGroups]].count;
-}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)_items.count; }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    c.textLabel.font = [UIFont systemFontOfSize:14.5]; c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-    if (ip.section == 0) {
-        UISegmentedControl *sg = [[UISegmentedControl alloc] initWithItems:@[ @"Không nghỉ", @"3 phút", @"5 phút", @"10 phút" ]];
-        NSArray *v = @[ @0, @3, @5, @10 ];
-        sg.selectedSegmentIndex = MAX(0, (NSInteger)[v indexOfObject:@(self.gap)]);
-        [sg addTarget:self action:@selector(_gap:) forControlEvents:UIControlEventValueChanged];
-        sg.frame = CGRectMake(16, 8, t.bounds.size.width - 64, 32);
-        sg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [c.contentView addSubview:sg];
-        c.selectionStyle = UITableViewCellSelectionStyleNone;
-        return c;
+    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"ps"];
+    if (!c) {
+        c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"ps"];
+        c.backgroundColor = UIColor.clearColor; c.selectionStyle = UITableViewCellSelectionStyleNone;
+        UILabel *ck = [[UILabel alloc] initWithFrame:CGRectMake(10, 35, 22, 22)]; ck.tag = 1;
+        ck.layer.cornerRadius = 6; ck.layer.borderWidth = 1.5; ck.clipsToBounds = YES; ck.textAlignment = NSTextAlignmentCenter;
+        ck.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold]; ck.textColor = UIColor.whiteColor;
+        UIImageView *th = [[UIImageView alloc] initWithFrame:CGRectMake(40, 10, 72, 72)]; th.tag = 2;
+        th.contentMode = UIViewContentModeScaleAspectFill; th.clipsToBounds = YES; th.layer.cornerRadius = 9; th.backgroundColor = PSHex(0x2a2a2e);
+        UILabel *pc = [UILabel new]; pc.tag = 6; pc.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold]; pc.textColor = UIColor.whiteColor;
+        pc.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6]; pc.layer.cornerRadius = 4; pc.clipsToBounds = YES; pc.textAlignment = NSTextAlignmentCenter;
+        [th addSubview:pc];
+        UILabel *tt = [UILabel new]; tt.tag = 3; tt.numberOfLines = 2; tt.font = [UIFont systemFontOfSize:13.5]; tt.textColor = UIColor.whiteColor;
+        MVListingChips *chips = [MVListingChips new]; chips.tag = 4;
+        UILabel *stt = [UILabel new]; stt.tag = 5;
+        for (UIView *v in @[ ck, th, tt, chips, stt ]) [c.contentView addSubview:v];
     }
-    if (ip.section == 1) {
-        NSArray *gs = PSGroups();
-        if ((NSUInteger)ip.row >= gs.count) { c.textLabel.text = @"＋ Thêm nhóm từ link đã chép"; c.textLabel.textColor = PSHex(0x4A9CFF); return c; }
-        NSDictionary *g = gs[ip.row];
-        c.textLabel.text = g[@"name"];
-        NSMutableArray *d = [NSMutableArray array];
-        if ([g[@"noPhone"] boolValue]) [d addObject:@"🚫 SĐT trên ảnh"];
-        if ([g[@"noLogo"] boolValue]) [d addObject:@"🚫 logo"];
-        NSUInteger recent = 0; for (NSNumber *x in [g[@"log"] allValues]) recent += NSDate.date.timeIntervalSince1970 - x.doubleValue < kPSRecent;
-        if (recent) [d addObject:[NSString stringWithFormat:@"3 ngày qua đã đăng %lu tin", (unsigned long)recent]];
-        if (![g[@"url"] length]) [d addObject:@"⚠️ chưa có link"];
-        c.detailTextLabel.text = d.count ? [d componentsJoinedByString:@" · "] : @"không có luật riêng";
-        c.accessoryType = [self.sel containsObject:g[@"id"]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-        return c;
-    }
-    NSDictionary *p = [MVPostSession planForItems:self.items groups:[self _selGroups]][ip.row];
-    NSDictionary *g = nil; for (NSDictionary *x in PSGroups()) if ([x[@"id"] isEqualToString:p[@"g"]]) g = x;
-    MVItem *it = [[MVStore shared] itemWithUID:p[@"t"]];
-    c.textLabel.text = [@"👥 " stringByAppendingString:g[@"name"] ?: @""];
-    c.detailTextLabel.text = [@"🏠 " stringByAppendingString:it ? PSItemTitle(it) : @""];
-    c.detailTextLabel.textColor = PSHex(0x1D9E75);
-    c.selectionStyle = UITableViewCellSelectionStyleNone;
+    MVItem *it = _items[ip.row];
+    BOOL on = [_sel containsObject:it.uid];
+    CGFloat W = t.bounds.size.width, x = 122;
+    UILabel *ck = [c.contentView viewWithTag:1];
+    ck.text = on ? @"✓" : @""; ck.backgroundColor = on ? PSHex(0x1D9E75) : UIColor.clearColor;
+    ck.layer.borderColor = (on ? PSHex(0x1D9E75) : PSHex(0x555555)).CGColor;
+    c.backgroundColor = on ? [PSHex(0x1D9E75) colorWithAlphaComponent:0.08] : UIColor.clearColor;
+    UIImageView *th = [c.contentView viewWithTag:2];
+    th.image = MVListingThumbCached(it);
+    if (!th.image) {
+        NSString *u = it.uid; __weak UIImageView *wth = th;
+        objc_setAssociatedObject(th, "uid", u, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        MVListingThumbLoad(it, ^(UIImage *img) { UIImageView *v = wth; if ([objc_getAssociatedObject(v, "uid") isEqualToString:u]) v.image = img; });
+    } else objc_setAssociatedObject(th, "uid", it.uid, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UILabel *pc = [th viewWithTag:6];
+    pc.text = [NSString stringWithFormat:@" %lu ảnh ", (unsigned long)it.imageCount]; [pc sizeToFit];
+    pc.frame = CGRectMake(72 - pc.bounds.size.width - 3, 72 - 16 - 3, pc.bounds.size.width, 16);
+    UILabel *tt = [c.contentView viewWithTag:3];
+    NSString *first = [[it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\n"].firstObject ?: @"";
+    tt.text = it.title.length ? it.title : MVListingCleanTitle(first);
+    tt.frame = CGRectMake(x, 8, W - x - 12, 36);
+    MVListingChips *chips = [c.contentView viewWithTag:4];
+    [chips showItem:it]; chips.frame = CGRectMake(x, 46, W - x - 12, 18);
+    UILabel *stt = [c.contentView viewWithTag:5];
+    stt.attributedText = MVListingStatus(it.postLog.lastObject, it.postLog.count, nil);
+    stt.frame = CGRectMake(x, 66, W - x - 12, 16);
     return c;
 }
-- (void)_gap:(UISegmentedControl *)sg { self.gap = [@[ @0, @3, @5, @10 ][sg.selectedSegmentIndex] integerValue]; }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [t deselectRowAtIndexPath:ip animated:YES];
-    if (ip.section != 1) return;
-    NSArray *gs = PSGroups();
-    if ((NSUInteger)ip.row >= gs.count) { [self _editGroup:nil]; return; }
-    NSString *gid = gs[ip.row][@"id"];
-    if ([self.sel containsObject:gid]) [self.sel removeObject:gid]; else [self.sel addObject:gid];
+    NSString *u = _items[ip.row].uid;
+    if ([_sel containsObject:u]) [_sel removeObject:u]; else [_sel addObject:u];
     [[UISelectionFeedbackGenerator new] selectionChanged];
-    [t reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 2)] withRowAnimation:UITableViewRowAnimationNone];
-    [self _next];
-}
-- (UISwipeActionsConfiguration *)tableView:(UITableView *)t trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
-    NSArray *gs = PSGroups();
-    if (ip.section != 1 || (NSUInteger)ip.row >= gs.count) return nil;
-    NSDictionary *g = gs[ip.row];
-    UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Xoá" handler:^(id a, id v, void (^done)(BOOL)) {
-        NSMutableArray *n = PSGroups(); NSMutableArray *keep = [NSMutableArray array];
-        for (NSDictionary *x in n) if (![x[@"id"] isEqualToString:g[@"id"]]) [keep addObject:x];
-        PSSaveGroups(keep); [self.sel removeObject:g[@"id"]];
-        [t reloadData]; [self _next]; done(YES);
-    }];
-    UIContextualAction *ed = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:@"Sửa" handler:^(id a, id v, void (^done)(BOOL)) { [self _editGroup:g]; done(YES); }];
-    ed.backgroundColor = PSHex(0x4A9CFF);
-    return [UISwipeActionsConfiguration configurationWithActions:@[ del, ed ]];
-}
-// thêm (g = nil: lấy link từ bộ nhớ tạm) / sửa nhóm: tên · link · luật
-- (void)_editGroup:(NSDictionary *)g {
-    NSString *url = g[@"url"];
-    if (!g) {
-        url = PSGroupURL(UIPasteboard.generalPasteboard.string);
-        if (!url) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Chưa có link nhóm" message:@"Trong Facebook: mở nhóm › Chia sẻ › Sao chép liên kết, rồi bấm lại. Hoặc dán link vào ô dưới." preferredStyle:UIAlertControllerStyleAlert];
-            [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"https://www.facebook.com/groups/…"; f.keyboardType = UIKeyboardTypeURL; }];
-            [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-            __weak UIAlertController *wa = a;
-            [a addAction:[UIAlertAction actionWithTitle:@"Tiếp" style:UIAlertActionStyleDefault handler:^(id x) {
-                NSString *u = PSGroupURL(wa.textFields[0].text);
-                if (u) [self _nameGroup:nil url:u]; else [MVToast showMessage:@"Link không phải nhóm Facebook"];
-            }]];
-            [self presentViewController:a animated:YES completion:nil];
-            return;
-        }
+    [t reloadRowsAtIndexPaths:@[ ip ] withRowAnimation:UITableViewRowAnimationNone];
+    [self _refreshGo];
+    // cập nhật số đã chọn trên ô thư mục (không dựng lại cả đầu bảng cho mượt)
+    for (UIView *v in _tv.tableHeaderView.subviews) if ([v isKindOfClass:UIButton.class] && v.tag >= 0 && (NSUInteger)v.tag < _folders.count && [_folders[v.tag].uid isEqualToString:_cur]) {
+        CGPoint off = _tv.contentOffset; [self _build]; _tv.contentOffset = off; break;
     }
-    [self _nameGroup:g url:url];
-}
-- (void)_nameGroup:(NSDictionary *)g url:(NSString *)url {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:g ? @"Sửa nhóm" : @"Thêm nhóm" message:url preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f) { f.placeholder = @"Tên nhóm (để nhớ)"; f.text = g[@"name"]; f.autocapitalizationType = UITextAutocapitalizationTypeSentences; }];
-    __weak UIAlertController *wa = a;
-    void (^save)(BOOL, BOOL) = ^(BOOL noPhone, BOOL noLogo) {
-        NSString *name = [wa.textFields[0].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (!name.length) name = @"Nhóm";
-        NSMutableArray *gs = PSGroups();
-        NSMutableDictionary *m = nil; for (NSMutableDictionary *x in gs) if (g && [x[@"id"] isEqualToString:g[@"id"]]) m = x;
-        if (!m) { m = [@{ @"id": NSUUID.UUID.UUIDString, @"log": [NSMutableDictionary dictionary] } mutableCopy]; [gs addObject:m]; [self.sel addObject:m[@"id"]]; }
-        m[@"name"] = name; m[@"url"] = url ?: @""; m[@"noPhone"] = @(noPhone); m[@"noLogo"] = @(noLogo);
-        PSSaveGroups(gs);
-        [self.tableView reloadData]; [self _next];
-    };
-    [a addAction:[UIAlertAction actionWithTitle:@"Lưu · nhóm không có luật riêng" style:UIAlertActionStyleDefault handler:^(id x) { save(NO, NO); }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Lưu · nhóm cấm SĐT trên ảnh" style:UIAlertActionStyleDefault handler:^(id x) { save(YES, NO); }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Lưu · nhóm cấm logo" style:UIAlertActionStyleDefault handler:^(id x) { save(NO, YES); }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
 }
 @end

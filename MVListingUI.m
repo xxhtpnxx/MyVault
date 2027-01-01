@@ -3,6 +3,7 @@
 #import "MVStore.h"
 #import "MVFilterSheet.h"
 #import "MVToast.h"
+#import "MVClipList.h"
 
 static UIColor *LSHex(unsigned v) { return [UIColor colorWithRed:((v >> 16) & 255) / 255.0 green:((v >> 8) & 255) / 255.0 blue:(v & 255) / 255.0 alpha:1]; }
 
@@ -255,6 +256,8 @@ UIMenu *MVListingLogoMenu(void (^changed)(void)) {
         if (@available(iOS 16.0, *)) a.attributes = UIMenuElementAttributesKeepsMenuPresented;
         [st addObject:a];
     }
+    [st insertObject:[UIAction actionWithTitle:sel.count == all.count ? @"✅ Đang dùng tất cả 9 mẫu" : @"✅ Dùng tất cả 9 mẫu" image:nil identifier:nil handler:^(id y) {
+        set(@"logoStyles", [all componentsJoinedByString:@","]); }] atIndex:0];
     NSInteger where = [LSImgPref(@"logoWhere", @0) integerValue], sz = [LSImgPref(@"logoSize", @18) integerValue], al = [LSImgPref(@"logoAlpha", @88) integerValue];
     NSArray *wn = @[ @"Ảnh bìa", @"Bìa + 1 ảnh ngẫu nhiên", @"Tất cả ảnh" ];
     NSMutableArray *ws = [NSMutableArray array];
@@ -286,6 +289,14 @@ UIMenu *MVListingLogoMenu(void (^changed)(void)) {
         [UIMenu menuWithTitle:[NSString stringWithFormat:@"Cỡ: %ld%%", (long)sz] children:zs],
         [UIMenu menuWithTitle:[NSString stringWithFormat:@"Độ rõ: %ld%%", (long)al] children:as],
         ed ]];
+}
+
+// nhấn giữ nút Logo: chọn mẫu (tất cả / chỉ mẫu đã chọn)
+UIMenu *MVListingLogoStylesMenu(void (^changed)(void)) {
+    UIMenu *m = MVListingLogoMenu(changed);
+    for (UIMenuElement *e in m.children) if ([e isKindOfClass:UIMenu.class] && [e.title hasPrefix:@"Mẫu"])
+        return [UIMenu menuWithTitle:[@"🏷 Logo · " stringByAppendingString:e.title] children:((UIMenu *)e).children];
+    return m;
 }
 
 UIMenu *MVListingImgMenu(void (^changed)(void)) {
@@ -723,6 +734,76 @@ UIMenu *MVListingAllMenu(void (^changed)(void)) {
     return [UIMenu menuWithTitle:@"🖼 All · 💬 bình luận (dán chữ + 1 ảnh ghép tất cả)" children:k];
 }
 
+
+// ---- Menu dạng bảng: dùng khi nút nằm ở khung T.mục (lớp bàn phím) — menu nổi của iOS không mở được ở đó ----
+static void LSRunAction(UIAction *a) {
+    id h = nil;
+    @try { h = [a valueForKey:@"handler"]; } @catch (__unused id e) {}
+    if (!h) @try { h = [a valueForKey:@"_handler"]; } @catch (__unused id e) {}
+    if (h) ((void (^)(UIAction *))h)(a);
+}
+@interface MVMenuTableVC : UITableViewController
+@property (nonatomic, copy) UIMenu *(^make)(void);
+@property (nonatomic, copy) NSArray<NSNumber *> *path;   // vị trí menu con
+@property (nonatomic, strong) UIMenu *menu;
+@end
+@implementation MVMenuTableVC
+- (UIMenu *)_resolve {
+    UIMenu *m = self.make ? self.make() : nil;
+    for (NSNumber *i in self.path) { if (i.unsignedIntegerValue >= m.children.count) return m; id c = m.children[i.unsignedIntegerValue]; if (![c isKindOfClass:UIMenu.class]) return m; m = c; }
+    return m;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.menu = [self _resolve];
+    self.title = self.menu.title.length ? self.menu.title : @"Tuỳ chọn";
+    self.tableView.rowHeight = 46;
+    if (!self.path.count) self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Xong" style:UIBarButtonItemStyleDone target:self action:@selector(_done)];
+}
+- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; self.menu = [self _resolve]; [self.tableView reloadData]; }
+- (void)_done { [self.navigationController dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return (NSInteger)self.menu.children.count; }
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"m"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"m"];
+    UIMenuElement *e = self.menu.children[ip.row];
+    c.textLabel.text = e.title; c.textLabel.numberOfLines = 2; c.textLabel.font = [UIFont systemFontOfSize:15];
+    c.textLabel.textColor = UIColor.labelColor; c.accessoryType = UITableViewCellAccessoryNone; c.selectionStyle = UITableViewCellSelectionStyleDefault;
+    if ([e isKindOfClass:UIMenu.class]) c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    else if ([e isKindOfClass:UIAction.class]) {
+        UIAction *a = (UIAction *)e;
+        if (a.state == UIMenuElementStateOn) c.accessoryType = UITableViewCellAccessoryCheckmark;
+        if (a.attributes & UIMenuElementAttributesDisabled) { c.textLabel.textColor = UIColor.secondaryLabelColor; c.selectionStyle = UITableViewCellSelectionStyleNone; }
+    }
+    return c;
+}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [t deselectRowAtIndexPath:ip animated:YES];
+    UIMenuElement *e = self.menu.children[ip.row];
+    if ([e isKindOfClass:UIMenu.class]) {
+        MVMenuTableVC *n = [MVMenuTableVC new]; n.make = self.make; n.path = [(self.path ?: @[]) arrayByAddingObject:@(ip.row)];
+        [self.navigationController pushViewController:n animated:YES];
+        return;
+    }
+    if (![e isKindOfClass:UIAction.class] || (((UIAction *)e).attributes & UIMenuElementAttributesDisabled)) return;
+    LSRunAction((UIAction *)e);            // bảng giữ nguyên: đổi xong thấy ngay dấu ✓ mới
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        self.menu = [self _resolve]; [self.tableView reloadData]; });
+}
+@end
+static BOOL LSInKeyboardWindow(UIView *v) {
+    NSString *c = NSStringFromClass(v.window.class);
+    return [c containsString:@"Keyboard"] || [c containsString:@"TextEffects"] || [c containsString:@"InputWindow"];
+}
+static void LSShowMenuSheet(UIMenu *(^make)(void)) {
+    MVMenuTableVC *vc = [MVMenuTableVC new]; vc.make = make; vc.path = @[];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    if (@available(iOS 15.0, *)) { nav.modalPresentationStyle = UIModalPresentationPageSheet;
+        nav.sheetPresentationController.detents = @[ UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent ]; }
+    if (![MVClipList presentAboveOverlay:nav]) [LSTopVC() presentViewController:nav animated:YES completion:nil];
+}
+
 @implementation MVListTools { NSMutableArray<UIButton *> *_bs; BOOL _strip; void (^_onStrip)(void); void (^_onLook)(void); }
 - (instancetype)initWithFrame:(CGRect)f strip:(BOOL)strip onStrip:(void (^)(void))onStrip onLook:(void (^)(void))onLook {
     if ((self = [super initWithFrame:f])) {
@@ -765,13 +846,42 @@ UIMenu *MVListingAllMenu(void (^changed)(void)) {
         switch (b.tag) {
             case 0: [self _style:b on:_strip color:LSHex(0x85B7EB)]; [b addTarget:self action:@selector(_tapStrip) forControlEvents:UIControlEventTouchUpInside]; break;
             case 1: { [self _style:b on:NO color:LSHex(0xcfcfd4)];
-                    b.menu = MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); b.showsMenuAsPrimaryAction = YES; break; }
+                    [self _menu:b make:^UIMenu *{ return MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); }]; break; }
             case 2: case 3: case 4: case 5: case 6:
                     [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:b.tag == 6 ? LSHex(0xFAC775) : LSHex(0x7CF2B0)];
-                    [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside]; break;
-            default: { [self _style:b on:NO color:LSHex(0xcfcfd4)]; b.menu = MVListingImgMenu(ch); b.showsMenuAsPrimaryAction = YES; break; }
+                    [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside];
+                    if (b.tag == 6) {   // nhấn giữ Logo: chọn dùng tất cả mẫu / chỉ mẫu đã chọn
+                        if (LSInKeyboardWindow(self)) {
+                            if (!objc_getAssociatedObject(b, "lp")) { UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_logoLong:)];
+                                [b addGestureRecognizer:lp]; objc_setAssociatedObject(b, "lp", lp, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+                        } else b.menu = MVListingLogoStylesMenu(ch);   // nút thường: nhấn giữ hiện menu, chạm = bật/tắt
+                    }
+                    break;
+            default: { [self _style:b on:NO color:LSHex(0xcfcfd4)]; [self _menu:b make:^UIMenu *{ return MVListingImgMenu(ch); }]; break; }
         }
     }
+}
+- (void)didMoveToWindow { [super didMoveToWindow]; if (self.window) [self _refresh]; }
+// nút có menu: cửa sổ thường = menu nổi iOS · khung T.mục (lớp bàn phím) = bảng tuỳ chọn mở trên khung
+- (void)_menu:(UIButton *)b make:(UIMenu *(^)(void))make {
+    if (LSInKeyboardWindow(self)) {
+        objc_setAssociatedObject(b, "mk", make, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [b addTarget:self action:@selector(_menuTap:) forControlEvents:UIControlEventTouchUpInside];
+    } else { b.menu = make(); b.showsMenuAsPrimaryAction = YES; }
+}
+- (void)_menuTap:(UIButton *)b {
+    UIMenu *(^make)(void) = objc_getAssociatedObject(b, "mk");
+    if (!make) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    __weak typeof(self) ws = self;
+    LSShowMenuSheet(^UIMenu *{ UIMenu *m = make(); dispatch_async(dispatch_get_main_queue(), ^{ [ws _refresh]; }); return m; });
+}
+- (void)_logoLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    [(UIButton *)g.view cancelTrackingWithEvent:nil];
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    __weak typeof(self) ws = self;
+    LSShowMenuSheet(^UIMenu *{ dispatch_async(dispatch_get_main_queue(), ^{ [ws _refresh]; }); return MVListingLogoStylesMenu(nil); });
 }
 - (void)_tapStrip { _strip = !_strip; [[UISelectionFeedbackGenerator new] selectionChanged]; if (_onStrip) _onStrip(); [self _refresh]; }
 - (void)_tapImg:(UIButton *)b {

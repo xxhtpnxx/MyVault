@@ -22,6 +22,7 @@ BOOL MVListingBarText(void);                 // YES = nút có chữ, NO = chỉ
 void MVListingSetLook(NSInteger look, BOOL barText);
 UIMenu *MVListingLookMenu(void (^changed)(void));
 UIMenu *MVListingLogoMenu(void (^changed)(void));
+UIMenu *MVListingLogoStylesMenu(void (^changed)(void));
 UIMenu *MVListingImgMenu(void (^changed)(void));      // 🖼 Ảnh khi đăng: đổi ảnh bìa · đảo thứ tự · ghép ảnh bìa   // menu chọn kiểu (gắn vào nút trên thanh tiêu đề)
 NSString *MVListingCleanTitle(NSString *line);     // bỏ emoji / ký hiệu ở đầu và cuối dòng tiêu đề
 NSAttributedString *MVListingStatus(NSDate *posted, NSUInteger posts, NSString *extra);   // "● hôm nay · đăng 3 lần"

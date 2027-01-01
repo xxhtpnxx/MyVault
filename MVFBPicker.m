@@ -378,16 +378,19 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
 // khung tên (nhãn bảng + tên thư mục + số tin) và hàng công tắc: Ngang · Kiểu · Bìa · Đảo · Ghép · All · ⚙︎
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGFloat w = self.tableView.bounds.size.width;   // bảng đổi bề ngang (mở dạng sheet…): dựng lại khung tên cho vừa, không tràn
-    if (w > 0 && fabs(w - _hdW) > 0.5) [self _headerView];
+    CGRect lf = self.tableView.layoutMarginsGuide.layoutFrame;   // khung tên theo đúng lề của các tin bên dưới
+    CGFloat key = self.tableView.bounds.size.width * 10000 + lf.origin.x * 100 + lf.size.width;
+    if (self.tableView.bounds.size.width > 0 && fabs(key - _hdW) > 0.5) [self _headerView];
 }
 - (void)_headerView {
     CGFloat W = self.tableView.bounds.size.width ?: (self.view.bounds.size.width ?: UIScreen.mainScreen.bounds.size.width);
-    _hdW = W;
+    CGRect lf = self.tableView.layoutMarginsGuide.layoutFrame;
+    _hdW = W * 10000 + lf.origin.x * 100 + lf.size.width;
+    CGFloat X = lf.size.width > 120 ? MAX(8, lf.origin.x) : 16;
+    CGFloat IW = lf.size.width > 120 ? MIN(lf.size.width, W - 2 * X) : W - 32;   // không vượt quá mép bảng
     UIView *hd = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 76)];
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 6, W - 32, 34)];
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(X, 6, IW, 34)];
     box.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1]; box.layer.cornerRadius = 8;
-    box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     NSString *bn = gHDMode ? @"📄 Gửi HD" : gSendMode ? @"📨 Gửi căn" : gBatchPick ? @"🚀 FBMagic nhiều bài" : @"🪄 FBMagic";
     UIColor *bc = gHDMode ? [UIColor colorWithRed:0.69 green:0.66 blue:0.93 alpha:1] : gSendMode ? [UIColor colorWithRed:0.52 green:0.72 blue:0.92 alpha:1]
                                                                                    : [UIColor colorWithRed:0.94 green:0.62 blue:0.15 alpha:1];
@@ -415,10 +418,9 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [box addSubview:b1]; [box addSubview:nm]; [box addSubview:ct];
     [hd addSubview:box];
     __weak typeof(self) ws = self;
-    MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(16, 46, W - 32, 22) strip:[self _strip]
+    MVListTools *tl = [[MVListTools alloc] initWithFrame:CGRectMake(X, 46, IW, 22) strip:[self _strip]
                                                  onStrip:^{ [ws _toggleMode]; }
                                                   onLook:^{ [ws.tableView reloadData]; }];
-    tl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [hd addSubview:tl];
     self.tableView.tableHeaderView = hd;
     self.navigationItem.titleView = [UIView new];

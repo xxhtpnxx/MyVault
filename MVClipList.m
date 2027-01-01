@@ -1188,6 +1188,10 @@ static NSInteger const kCLMenuTag = 7700;
     });
     return YES;
 }
++ (BOOL)presentAboveOverlay:(UIViewController *)vc {
+    if (!vc || !gCLOverlay) return NO;
+    return [self _liftRun:^(UIViewController *top) { [top presentViewController:vc animated:YES completion:nil]; } onClose:nil];
+}
 + (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose { return [self _liftRun:run typing:NO onClose:onClose]; }
 + (void (^)(void))_hideKeep:(UIView *)from {   // không ẩn khung nữa: đóng xong chỉ cập nhật chữ / giá, giữ vị trí cuộn
     UIView *ov = gCLOverlay;

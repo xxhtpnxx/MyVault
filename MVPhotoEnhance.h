@@ -26,7 +26,10 @@
 + (void)presentAllFavoritesFrom:(UIViewController *)host;
 // SpringBoard: làm hết, xong báo số ảnh / số tin / số tin bỏ qua
 + (void)enhanceAllFavoritesLevel:(NSInteger)level done:(void (^)(NSUInteger photos, NSUInteger items, NSUInteger skipped))done;
+@end
+
 // ✨ XoalogoHTPN (xoá logo, vật thể…): SpringBoard gửi ảnh của tin sang app, nhận ảnh đã sửa về thay vào tin (ảnh gốc giữ 30 ngày, lấy lại được)
+@interface MVPhotoEnhance (Xoalogo)
 + (NSString *)sendItemUID:(NSString *)uid toXoalogoFrom:(NSString *)bundle;   // nil = ok, khác nil = lỗi để báo
 + (void)collectXoalogoReturns;
 @end

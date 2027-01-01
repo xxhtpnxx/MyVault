@@ -347,8 +347,7 @@ static NSString *CLNorm(NSString *s) {
                        @[ @"pencil", @"Sửa", @61, @"_actEdit:", @(it.type != MVItemTypeImage) ],
                        @[ @"arrow.down.to.line", @"Lưu", @62, @"_actSave:", @(n > 0) ],
                        @[ @"trash", @"Xoá", @63, @"_actDel:", @YES ],
-                       @[ @"square.and.arrow.up", @"", @67, @"_shareTap:", @YES ],
-                       @[ @"wand.and.stars", @"", @70, @"_actXoalogo:", @(n > 0) ] ];
+                       @[ @"square.and.arrow.up", @"", @67, @"_shareTap:", @YES ] ];
     for (NSArray *d in defs) {
         if (![d[4] boolValue]) continue;
         UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];

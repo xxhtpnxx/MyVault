@@ -72,98 +72,6 @@ static NSString *CLAgo(NSDate *d) {
 @end
 
 
-// ---- Màn nổi NGAY TRONG cửa sổ bàn phím (cùng cửa sổ với khung T.mục) → luôn nằm trên khung, không mất bàn phím ----
-@interface MVCLFloatVC : UIViewController
-@property (nonatomic, copy) void (^run)(UIViewController *host);
-@property (nonatomic, strong) UIViewController *embed;      // màn gõ chữ (Sửa): tự thu lên trên bàn phím
-@property (nonatomic, copy) void (^onClose)(void);
-@property (nonatomic, weak) UIResponder *prevFR;
-@property (nonatomic, strong) NSTimer *poll;
-@property (nonatomic) BOOL started, closing, hidOverlay;
-@property (nonatomic) CGRect kb;
-@end
-@implementation MVCLFloatVC
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = self.embed ? [UIColor colorWithWhite:0 alpha:0.45] : UIColor.clearColor;
-    if (self.embed) {
-        [self addChildViewController:self.embed];
-        self.embed.view.layer.cornerRadius = 14; self.embed.view.clipsToBounds = YES;
-        [self.view addSubview:self.embed.view];
-        [self.embed didMoveToParentViewController:self];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_kbHide:) name:UIKeyboardWillHideNotification object:nil];
-    }
-}
-- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; [_poll invalidate]; }
-- (BOOL)_typingHere {
-    UIResponder *fr = MVCurrentFirstResponder();
-    return [fr isKindOfClass:UIView.class] && [(UIView *)fr isDescendantOfView:self.view];
-}
-- (void)_kb:(NSNotification *)n { self.kb = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue]; [self _relayout:YES]; }
-- (void)_kbHide:(NSNotification *)n { self.kb = CGRectZero; [self _relayout:YES]; }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self _relayout:NO]; }
-- (void)_relayout:(BOOL)anim {
-    if (!self.embed) return;
-    CGRect b = self.view.bounds;
-    CGFloat top = MAX(self.view.safeAreaInsets.top, 20) + 4, bottom = b.size.height - 6;
-    BOOL typing = self.kb.size.height > 40 && [self _typingHere];
-    if (typing) bottom = MIN(bottom, [self.view convertRect:self.kb fromView:nil].origin.y - 4);
-    gCLOverlay.hidden = typing;   // đang gõ: khung T.mục (đè bàn phím) tạm lùi để thấy bàn phím
-    CGRect fr = CGRectMake(6, top, b.size.width - 12, MAX(180, bottom - top));
-    if (CGRectEqualToRect(fr, self.embed.view.frame)) return;
-    if (anim) [UIView animateWithDuration:0.25 animations:^{ self.embed.view.frame = fr; [self.embed.view layoutIfNeeded]; }];
-    else self.embed.view.frame = fr;
-}
-// Đưa các lớp màn (lớp nổi + màn con) lên TRÊN khung T.mục. Nếu màn nằm ở cửa sổ khác (không kéo lên được) → tạm ẩn khung.
-- (void)_raise {
-    UIView *ov = gCLOverlay; UIWindow *w = ov.window;
-    if (!ov || !w || self.closing) return;
-    BOOL other = NO;
-    for (UIViewController *vc = self; vc; vc = vc.presentedViewController) {
-        if (!vc.isViewLoaded) continue;
-        UIView *v = vc.view;
-        while (v.superview && v.superview != v.window) v = v.superview;
-        if (!v.window) continue;
-        if (v.window == w) { if (w.subviews.lastObject != v) [w bringSubviewToFront:v]; }
-        else other = YES;
-    }
-    if (other && !ov.hidden) { ov.hidden = YES; self.hidOverlay = YES; }
-}
-- (void)viewDidAppear:(BOOL)a {
-    [super viewDidAppear:a];
-    [self _raise];
-    if (self.started) return;
-    self.started = YES;
-    __weak typeof(self) ws = self;
-    if (self.run) self.run(self);
-    static const double ds[4] = { 0.02, 0.1, 0.3, 0.6 };
-    for (int k = 0; k < 4; k++)
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ds[k] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws _raise]; });
-    self.poll = [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:YES block:^(NSTimer *t) {
-        MVCLFloatVC *me = ws; if (!me) { [t invalidate]; return; }
-        [me _raise];   // màn con mở thêm (ảnh, cảnh báo, chia sẻ…) cũng kéo lên trên
-        if (me.run && !me.presentedViewController && me.started) { [t invalidate]; [me close]; }   // màn con đã đóng → bỏ lớp nổi
-    }];
-}
-- (void)close {
-    if (self.closing) return;
-    self.closing = YES;
-    [self.poll invalidate];
-    gCLOverlay.hidden = NO;
-    UIResponder *prev = self.prevFR;
-    void (^cb)(void) = self.onClose;
-    void (^done)(void) = ^{
-        gCLOverlay.hidden = NO;
-        if (prev && !prev.isFirstResponder) [prev becomeFirstResponder];   // trả bàn phím về ô gõ của app: khung vẫn mở
-        if (cb) cb();
-    };
-    UIViewController *pv = self.presentingViewController;
-    if (pv && !self.isBeingDismissed) [pv dismissViewControllerAnimated:NO completion:done];
-    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), done);   // màn sửa đã tự đóng cả lớp nổi
-}
-@end
-
 @implementation MVClipList
 
 + (MVStore *)_store {
@@ -1218,78 +1126,66 @@ static NSInteger const kCLMenuTag = 7700;
 
 // Xem / Giá / Sửa / Chia sẻ: mở đè lên khung, khung giữ nguyên (không đóng)
 // Xem, Chia sẻ: cửa sổ nằm trên khung (khung nằm ở tầng bàn phím) · Giá, Sửa cần gõ phím: tạm ẩn khung, đóng xong hiện lại đúng chỗ
-+ (UIWindowLevel)_aboveLevel { UIWindow *w = gCLOverlay.window; return w ? w.windowLevel + 1 : 0; }
-// Mở màn con (Xem / Giá / Sửa / Chia sẻ) LÊN TRÊN khung T.mục, khung giữ nguyên:
-// khung đang nằm ở cửa sổ bàn phím (iPhone luôn xếp cửa sổ này trên cùng, màn nào mở cũng bị khung che)
-// → tạm chuyển khung xuống cửa sổ của app, mở màn con ngay trên khung, tạm cất bàn phím;
-//   đóng màn con thì trả bàn phím về ô gõ cũ và đưa khung về chỗ cũ (giữ nguyên vị trí cuộn, thư mục…).
-+ (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose { return [self _liftRun:run typing:NO onClose:onClose]; }
+// Mở màn con (Xem / Giá / Sửa / Chia sẻ) TRÊN khung T.mục, khung giữ nguyên.
+// Khung nằm ở lớp bàn phím (iPhone luôn xếp lớp này trên cùng) → tạm đưa khung xuống cửa sổ app, mở màn con trên nó.
+// Xem / Giá / Chia sẻ: che hết các lớp bàn phím suốt lúc mở (không đụng ô gõ → bàn phím không bật / tụt),
+//   chỉ hiện lại khi màn con cần gõ chữ (Gõ giá khác…). Sửa: bàn phím dùng cho ô sửa như thường.
++ (NSArray<UIWindow *> *)_kbWindows {
+    NSMutableArray *r = [NSMutableArray array];
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
+        if ([sc isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)sc).windows) {
+            NSString *c = NSStringFromClass(w.class);
+            if ([c containsString:@"Keyboard"] || [c containsString:@"TextEffects"] || [c containsString:@"InputWindow"]) [r addObject:w];
+        }
+    return r;
+}
 + (BOOL)_liftRun:(void (^)(UIViewController *top))run typing:(BOOL)typing onClose:(void (^)(void))onClose {
     UIView *ov = gCLOverlay;
     UIViewController *top = [self _appTopVC];
     UIWindow *aw = top.view.window, *kw = ov.window;
-    if (!ov || !top || !aw || !kw || !run) return NO;
-    UIResponder *fr = MVCurrentFirstResponder();
-    if (aw != kw) {
-        CGRect f = [kw convertRect:ov.frame toWindow:aw];
-        [aw addSubview:ov];
-        ov.frame = f;
-    }
-    // Xem / Giá / Chia sẻ: chỉ tạm ẩn lớp bàn phím (không đụng ô gõ → bàn phím không bật lên / tụt xuống)
-    // Sửa: để bàn phím cho ô sửa như thường
-    BOOL hidKB = !typing && aw != kw && !kw.hidden;
-    if (hidKB) kw.hidden = YES;
+    if (!ov || !top || !aw || !kw || aw == kw || !run) return NO;
+    UIResponder *fr = typing ? MVCurrentFirstResponder() : nil;
+    CGRect f = [kw convertRect:ov.frame toWindow:aw];
+    [aw addSubview:ov]; ov.frame = f;
+    NSArray<UIWindow *> *kws = typing ? @[] : [self _kbWindows];
+    __block BOOL hideKB = !typing;
+    void (^cover)(BOOL) = ^(BOOL on) { for (UIWindow *w in kws) w.alpha = on ? 0 : 1; };
+    cover(hideKB);
     run(top);
-    __weak UIView *wov = ov; __weak UIResponder *wfr = fr; __weak UIWindow *wkw = kw;
+    __weak UIView *wov = ov; __weak UIResponder *wfr = fr;
     __block int ticks = 0;
-    [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) {
+    [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) {
         ticks++;
         UIView *o = wov;
-        if (!o || gCLOverlay != o) { [t invalidate]; return; }   // khung đã đóng
-        if (hidKB && wkw.hidden && top.presentedViewController) {   // màn con cần gõ chữ (Gõ giá khác…) → hiện lại bàn phím
-            UIResponder *cur = MVCurrentFirstResponder();
-            if ([cur isKindOfClass:UIView.class] && ((UIView *)cur).window && ((UIView *)cur).window != wkw) wkw.hidden = NO;
-        }
-        if (ticks < 4 || top.presentedViewController) return;     // màn con còn mở
-        [t invalidate];
-        UIResponder *p = wfr;
-        UIWindow *k = wkw;
-        if (hidKB && k) k.hidden = NO;
-        if (typing && p && !p.isFirstResponder) [p becomeFirstResponder];   // sau khi sửa: trả ô gõ cũ
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((typing ? 0.3 : 0.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            UIView *o2 = wov; if (!o2 || gCLOverlay != o2) return;
-            UIWindow *back = gCLAnchor.window ?: wkw;
-            if (back && o2.window != back) {
-                CGRect f = [o2.window convertRect:o2.frame toWindow:back];
-                [back addSubview:o2];
-                o2.frame = f;
+        BOOL open = top.presentedViewController != nil || ticks < 12;
+        if (o && gCLOverlay == o && open) {
+            if (hideKB) {
+                UIResponder *cur = MVCurrentFirstResponder();   // màn con cần gõ chữ → hiện lại bàn phím
+                if ([cur isKindOfClass:UIView.class] && ((UIView *)cur).window == top.presentedViewController.view.window && ((UIView *)cur).window) { hideKB = NO; cover(NO); }
+                else cover(YES);   // giữ che (hệ thống có thể tự hiện lại lớp bàn phím)
             }
+            return;
+        }
+        [t invalidate];
+        cover(NO);
+        if (!o || gCLOverlay != o) return;   // khung đã đóng
+        UIResponder *p = wfr;
+        if (p && !p.isFirstResponder) [p becomeFirstResponder];   // sau khi Sửa: trả ô gõ cũ
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((p ? 0.3 : 0.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *o2 = wov; if (!o2 || gCLOverlay != o2) return;
+            UIWindow *back = gCLAnchor.window ?: kw;
+            if (back && o2.window != back) { CGRect f2 = [o2.window convertRect:o2.frame toWindow:back]; [back addSubview:o2]; o2.frame = f2; }
             if (onClose) onClose();
         });
     }];
     return YES;
 }
-
-// Mở màn nổi trong chính cửa sổ của khung. Trả NO nếu không mở được (gọi cách cũ).
-+ (BOOL)_floatRun:(void (^)(UIViewController *host))run embed:(UIViewController *)embed onClose:(void (^)(void))onClose {
-    UIViewController *top = gCLOverlay.window.rootViewController;
-    if (!top) return NO;
-    while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
-    MVCLFloatVC *f = [MVCLFloatVC new];
-    f.run = run; f.embed = embed; f.onClose = onClose;
-    f.prevFR = MVCurrentFirstResponder();
-    f.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    f.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    f.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    [top presentViewController:f animated:embed != nil completion:nil];
-    return YES;
-}
++ (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose { return [self _liftRun:run typing:NO onClose:onClose]; }
 + (void (^)(void))_hideKeep:(UIView *)from {   // không ẩn khung nữa: đóng xong chỉ cập nhật chữ / giá, giữ vị trí cuộn
     UIView *ov = gCLOverlay;
     __weak UIView *wf = from;
     return ^{
         if (gCLOverlay != ov) return;   // đã đóng / mở bảng khác
-        ov.hidden = NO;
         UIView *f = wf; if (f) [self _redrawKeepingScroll:f];   // cập nhật chữ / giá vừa sửa, giữ vị trí cuộn
     };
 }

@@ -354,7 +354,30 @@ static NSString *PSMeta(NSString *html, NSString *prop) {
     return nil;
 }
 // done(info) trên main: {name, url, members, avatar (tên file)} — thiếu gì thì không có khoá đó
+static void PSFetchGroupInfo1(NSString *link, NSString *avatarID, void (^done)(NSDictionary *info));
+static NSString *PSGroupKey(NSString *u);
+// thử lần lượt: link gốc → www…/groups/<mã> → m.facebook…/groups/<mã>; gộp bản đủ nhất
+static void PSFetchChain(NSMutableArray *tries, NSUInteger i, NSDictionary *best, NSString *avatarID, void (^done)(NSDictionary *info)) {
+    if (i >= tries.count) { done(best ?: @{}); return; }
+    NSString *link = tries[i];
+    PSFetchGroupInfo1(link, avatarID, ^(NSDictionary *info) {
+        NSMutableDictionary *m = [(best ?: @{}) mutableCopy];
+        for (NSString *k in info) if (!m[k]) m[k] = info[k];
+        if (i == 0) {
+            NSString *key = PSGroupKey(m[@"url"] ?: link);
+            if (key.length && ![key hasPrefix:@"share:"] && ![key containsString:@"http"]) {
+                [tries addObject:[@"https://www.facebook.com/groups/" stringByAppendingString:key]];
+                [tries addObject:[@"https://m.facebook.com/groups/" stringByAppendingString:key]];
+            }
+        }
+        if (m[@"name"] && m[@"avatar"] && m[@"members"]) { done(m); return; }
+        PSFetchChain(tries, i + 1, m, avatarID, done);
+    });
+}
 static void PSFetchGroupInfo(NSString *link, NSString *avatarID, void (^done)(NSDictionary *info)) {
+    PSFetchChain([NSMutableArray arrayWithObject:link], 0, nil, avatarID, done);
+}
+static void PSFetchGroupInfo1(NSString *link, NSString *avatarID, void (^done)(NSDictionary *info)) {
     NSURL *u = [NSURL URLWithString:link];
     if (!u) { done(@{}); return; }
     NSMutableURLRequest *rq = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:9];
@@ -374,11 +397,17 @@ static void PSFetchGroupInfo(NSString *link, NSString *avatarID, void (^done)(NS
         NSString *canon = PSMeta(html, @"og:url");
         if ([canon.lowercaseString containsString:@"/groups/"]) info[@"url"] = canon;
         else if ([r.URL.absoluteString.lowercaseString containsString:@"/groups/"]) info[@"url"] = r.URL.absoluteString;
-        NSString *desc = PSMeta(html, @"og:description") ?: @"";
-        NSRegularExpression *mr = [NSRegularExpression regularExpressionWithPattern:@"([0-9][0-9.,]*\\s?[KkMmNn]?[^ ]*)\\s+(thành viên|members)" options:NSRegularExpressionCaseInsensitive error:nil];
-        NSTextCheckingResult *mm = [mr firstMatchInString:desc options:0 range:NSMakeRange(0, desc.length)];
-        if (mm) info[@"members"] = [desc substringWithRange:mm.range];
-        NSString *img = PSMeta(html, @"og:image");
+        NSString *desc = [NSString stringWithFormat:@"%@ %@", PSMeta(html, @"og:description") ?: @"", PSMeta(html, @"description") ?: @""];
+        NSRegularExpression *mr = [NSRegularExpression regularExpressionWithPattern:@"([0-9][0-9.,]*\\s?[KkMm]?)\\s+(thành viên|members)" options:NSRegularExpressionCaseInsensitive error:nil];
+        NSString *src = desc;
+        NSTextCheckingResult *mm = [mr firstMatchInString:src options:0 range:NSMakeRange(0, src.length)];
+        if (!mm && html.length) { src = html.length > 400000 ? [html substringToIndex:400000] : html; mm = [mr firstMatchInString:src options:0 range:NSMakeRange(0, src.length)]; }
+        if (mm) {
+            NSString *num = [[src substringWithRange:[mm rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (num.length && num.length < 14) info[@"members"] = [num stringByAppendingString:@" thành viên"];
+        }
+        NSString *img = PSMeta(html, @"og:image") ?: PSMeta(html, @"twitter:image");
+        if ([img hasPrefix:@"//"]) img = [@"https:" stringByAppendingString:img];
         void (^finish)(void) = ^{ dispatch_async(dispatch_get_main_queue(), ^{ done(info); }); };
         if (!img.length) { finish(); return; }
         [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:img] completionHandler:^(NSData *id2, NSURLResponse *r2, NSError *e2) {
@@ -400,8 +429,11 @@ static void PSFetchGroupInfo(NSString *link, NSString *avatarID, void (^done)(NS
 static NSString *PSFold(NSString *s) {
     return [[s stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSCaseInsensitiveSearch locale:[NSLocale localeWithLocaleIdentifier:@"vi_VN"]] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
 }
-static NSString *PSGroupKey(NSString *u) {   // so trùng: phần sau /groups/
+static NSString *PSGroupKey(NSString *u) {   // so trùng: phần sau /groups/ (hoặc /share/g/)
     NSRange r = [u.lowercaseString rangeOfString:@"/groups/"];
+    if (r.location == NSNotFound) { NSRange r2 = [u.lowercaseString rangeOfString:@"/share/g/"];
+        if (r2.location != NSNotFound) { NSString *k = [u substringFromIndex:NSMaxRange(r2)];
+            return [@"share:" stringByAppendingString:[k componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/?#"]].firstObject ?: k]; } }
     NSString *k = r.location != NSNotFound ? [u.lowercaseString substringFromIndex:NSMaxRange(r)] : u.lowercaseString;
     return [[k componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/?#"]].firstObject ?: k copy];
 }
@@ -422,7 +454,19 @@ static NSString *PSGroupKey(NSString *u) {   // so trùng: phần sau /groups/
     if (!self.folderID) self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStylePlain target:self action:@selector(_close)];
     [self _titles];
 }
-- (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self _titles]; [self.tableView reloadData]; }
+- (void)viewWillAppear:(BOOL)a {
+    [super viewWillAppear:a]; [self _titles]; [self.tableView reloadData];
+    if (self.folderID) {   // nhóm chưa có ảnh / số thành viên / tên là link → tự lấy (mỗi nhóm thử lại sau 6 giờ)
+        NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+        NSMutableArray *need = [NSMutableArray array];
+        NSMutableArray *all = PSGroups();
+        for (NSMutableDictionary *g in all) if ([g[@"folder"] isEqualToString:self.folderID] && [g[@"url"] length]
+            && (![g[@"avatar"] length] || ![g[@"members"] length] || [g[@"name"] hasPrefix:@"http"]) && now - [g[@"infoTry"] doubleValue] > 6 * 3600) {
+            g[@"infoTry"] = @(now); [need addObject:g];
+        }
+        if (need.count) { PSSaveGroups(all); [self _refreshInfo:need quiet:YES]; }
+    }
+}
 - (void)_titles {
     self.title = self.folderID ? [@"📁 " stringByAppendingString:[self _folder][@"name"] ?: @""] : @"👥 Nhóm";
     UIBarButtonItem *add = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle.fill"] style:UIBarButtonItemStylePlain target:self action:@selector(_addMenu:)];
@@ -534,23 +578,24 @@ static NSString *PSGroupKey(NSString *u) {   // so trùng: phần sau /groups/
     a.popoverPresentationController.sourceView = cell ?: t; a.popoverPresentationController.sourceRect = cell.bounds;
     [self presentViewController:a animated:YES completion:nil];
 }
-- (void)_refreshInfo:(NSArray<NSDictionary *> *)gs {
+- (void)_refreshInfo:(NSArray<NSDictionary *> *)gs { [self _refreshInfo:gs quiet:NO]; }
+- (void)_refreshInfo:(NSArray<NSDictionary *> *)gs quiet:(BOOL)quiet {
     __block NSUInteger left = 0, ok = 0;
     for (NSDictionary *g in gs) if ([g[@"url"] length]) left++;
     if (!left) return;
-    [MVToast showMessage:[NSString stringWithFormat:@"🔄 Đang lấy ảnh & tên %lu nhóm…", (unsigned long)left]];
+    if (!quiet) [MVToast showMessage:[NSString stringWithFormat:@"🔄 Đang lấy ảnh & tên %lu nhóm…", (unsigned long)left]];
     for (NSDictionary *g in gs) if ([g[@"url"] length]) {
         NSString *gid = g[@"id"];
         PSFetchGroupInfo(g[@"url"], gid, ^(NSDictionary *info) {
             NSMutableArray *all = PSGroups();
             for (NSMutableDictionary *x in all) if ([x[@"id"] isEqualToString:gid]) {
-                if (info[@"name"]) x[@"name"] = info[@"name"];
+                if (info[@"name"] && (!quiet || ![x[@"name"] length] || [x[@"name"] hasPrefix:@"http"] || [x[@"name"] isEqualToString:@"Nhóm"])) x[@"name"] = info[@"name"];
                 if (info[@"members"]) x[@"members"] = info[@"members"];
                 if (info[@"avatar"]) { if ([x[@"avatar"] length]) [NSFileManager.defaultManager removeItemAtPath:[PSAvatarDir() stringByAppendingPathComponent:x[@"avatar"]] error:nil]; x[@"avatar"] = info[@"avatar"]; }
                 if (info.count) ok++;
             }
             PSSaveGroups(all); [self.tableView reloadData];
-            if (--left == 0) [MVToast showMessage:[NSString stringWithFormat:@"✅ Đã cập nhật %lu nhóm", (unsigned long)ok]];
+            if (--left == 0 && (!quiet || ok)) [MVToast showMessage:ok ? [NSString stringWithFormat:@"✅ Đã cập nhật ảnh & tên %lu nhóm", (unsigned long)ok] : @"⚠️ Không lấy được ảnh & tên (nhóm riêng tư / mạng)"];
         });
     }
 }
@@ -833,12 +878,12 @@ static NSString *gCWLastKey;
     if (!u) return;
     NSString *key = PSGroupKey(u);
     if ([key isEqualToString:gCWLastKey]) return;
-    for (NSDictionary *g in PSGroups()) if ([PSGroupKey(g[@"url"] ?: @"") isEqualToString:key]) { [MVToast showMessage:[@"👥 Nhóm đã lưu: " stringByAppendingString:g[@"name"] ?: @""]]; return; }
     gCWLastKey = key;
-    [self _showFor:u];
+    for (NSDictionary *g in PSGroups()) if ([g[@"url"] length] && [PSGroupKey(g[@"url"]) isEqualToString:key]) { [self _showFor:u existing:g]; return; }
+    [self _showFor:u existing:nil];
 }
 + (void)_close { [UIView animateWithDuration:0.2 animations:^{ gCWWin.alpha = 0; } completion:^(BOOL f) { gCWWin.hidden = YES; gCWWin = nil; }]; }
-+ (void)_showFor:(NSString *)u {
++ (void)_showFor:(NSString *)u existing:(NSDictionary *)old {
     UIWindowScene *scene = nil;
     for (UIScene *sc in UIApplication.sharedApplication.connectedScenes)
         if ([sc isKindOfClass:UIWindowScene.class] && sc.activationState == UISceneActivationStateForegroundActive) { scene = (UIWindowScene *)sc; break; }
@@ -866,12 +911,31 @@ static NSString *gCWLastKey;
     for (UIView *v in @[ hd, av, nm, sub ]) [card addSubview:v];
     gCWWin.alpha = 0; gCWWin.hidden = NO;
     [UIView animateWithDuration:0.2 animations:^{ gCWWin.alpha = 1; }];
-    NSString *gid = NSUUID.UUID.UUIDString;
+    NSString *gid = old[@"id"] ?: NSUUID.UUID.UUIDString;
+    NSString *oldFolder = old[@"folder"];
+    if (old) {
+        hd.text = @"👥 Nhóm đã lưu · đang cập nhật ảnh & tên…";
+        nm.text = [old[@"name"] hasPrefix:@"http"] ? @"…" : old[@"name"];
+        UIImage *oi = PSAvatar(old); if (oi) av.image = oi;
+    }
     __weak UIView *wc = card;
     PSFetchGroupInfo(u, gid, ^(NSDictionary *info) {
         UIView *c = wc; if (!c) return;
         NSString *name = info[@"name"];
-        hd.text = name ? @"👥 Vừa chép link nhóm · lưu vào thư mục nào?" : @"👥 Không tự lấy được tên · chọn thư mục rồi gõ tên";
+        if (old) {   // nhóm đã lưu: cập nhật luôn ảnh / tên / số thành viên
+            NSMutableArray *all = PSGroups();
+            for (NSMutableDictionary *x in all) if ([x[@"id"] isEqualToString:gid]) {
+                if (name && (![x[@"name"] length] || [x[@"name"] hasPrefix:@"http"] || [x[@"name"] isEqualToString:@"Nhóm"])) x[@"name"] = name;
+                if (info[@"members"]) x[@"members"] = info[@"members"];
+                if (info[@"avatar"]) { if ([x[@"avatar"] length]) [NSFileManager.defaultManager removeItemAtPath:[PSAvatarDir() stringByAppendingPathComponent:x[@"avatar"]] error:nil]; x[@"avatar"] = info[@"avatar"]; }
+                x[@"infoTry"] = @(NSDate.date.timeIntervalSince1970);
+                if (!name && ![x[@"name"] hasPrefix:@"http"]) name = x[@"name"];
+            }
+            PSSaveGroups(all);
+        }
+        NSString *ofn = nil; for (NSDictionary *f in PSFolders()) if ([f[@"id"] isEqualToString:oldFolder]) ofn = f[@"name"];
+        hd.text = old ? [NSString stringWithFormat:@"👥 Nhóm đã lưu ở 📁 %@%@ · chuyển thư mục?", ofn ?: @"", info.count ? @" (đã cập nhật)" : @""]
+                      : name ? @"👥 Vừa chép link nhóm · lưu vào thư mục nào?" : @"👥 Không tự lấy được tên · chọn thư mục rồi gõ tên";
         hd.textColor = PSHex(0x7CF2B0);
         nm.text = name ?: @"(chưa có tên)";
         sub.text = [NSString stringWithFormat:@"%@🔗 %@", info[@"members"] ? [NSString stringWithFormat:@"👥 %@\n", info[@"members"]] : @"", PSShortURL(info[@"url"] ?: u)];
@@ -886,6 +950,11 @@ static NSString *gCWLastKey;
         CGFloat x = 12, y = 92, bh = 30;
         NSMutableArray *bs = [NSMutableArray array];
         void (^save)(NSString *) = ^(NSString *fid) {
+            if (old) {   // chỉ chuyển thư mục
+                NSMutableArray *all = PSGroups(); for (NSMutableDictionary *x in all) if ([x[@"id"] isEqualToString:gid]) x[@"folder"] = fid; PSSaveGroups(all);
+                NSString *fn = @""; for (NSDictionary *f in PSFolders()) if ([f[@"id"] isEqualToString:fid]) fn = f[@"name"];
+                [MVPSCopyWatch _close]; [MVToast showMessage:[NSString stringWithFormat:@"📁 Đã chuyển sang %@", fn]]; return;
+            }
             void (^store)(NSString *) = ^(NSString *n) {
                 NSMutableArray *gs = PSGroups();
                 NSMutableDictionary *g = [@{ @"id": gid, @"name": n, @"url": info[@"url"] ?: u, @"folder": fid, @"noPhone": @NO, @"noLogo": @NO, @"log": @{} } mutableCopy];
@@ -910,8 +979,10 @@ static NSString *gCWLastKey;
             [b addTarget:MVPSCopyWatch.class action:@selector(_btn:) forControlEvents:UIControlEventTouchUpInside];
             [bs addObject:b];
         };
+        if (old) addBtn(@"✓ Giữ nguyên", 0x7CF2B0, ^{ [MVPSCopyWatch _close]; });
         for (NSDictionary *f in order) {
             NSString *fid = f[@"id"];
+            if (old && [fid isEqualToString:oldFolder]) continue;
             addBtn([NSString stringWithFormat:@"📁 %@%@", f[@"name"], f == sug ? @" (gợi ý)" : @""], f == sug ? 0x7CF2B0 : 0xdddddd, ^{ save(fid); });
         }
         addBtn(@"＋ Thư mục", 0x4A9CFF, ^{
@@ -919,7 +990,7 @@ static NSString *gCWLastKey;
             PSAsk(PSTopVC(), @"Thư mục nhóm mới", @"Vd: Văn Quán, Mỗ Lao…", @"Tên thư mục", nil, ^(NSString *n) {
                 NSMutableArray *f2 = PSFolders(); NSString *fid = NSUUID.UUID.UUIDString; [f2 addObject:@{ @"id": fid, @"name": n }]; PSSaveFolders(f2); save(fid); });
         });
-        addBtn(@"Bỏ qua", 0x999999, ^{ [MVPSCopyWatch _close]; });
+        if (!old) addBtn(@"Bỏ qua", 0x999999, ^{ [MVPSCopyWatch _close]; });
         for (UIButton *b in bs) {   // xếp nhiều hàng
             CGFloat w = MIN(b.bounds.size.width, cw - 24);
             if (x + w > cw - 12) { x = 12; y += bh + 6; }

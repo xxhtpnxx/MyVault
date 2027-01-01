@@ -1145,39 +1145,47 @@ static NSInteger const kCLMenuTag = 7700;
     UIWindow *aw = top.view.window, *kw = ov.window;
     if (!ov || !top || !aw || !kw || aw == kw || !run) return NO;
     UIResponder *fr = typing ? MVCurrentFirstResponder() : nil;
-    CGRect f = [kw convertRect:ov.frame toWindow:aw];
-    [aw addSubview:ov]; ov.frame = f;
     NSArray<UIWindow *> *kws = typing ? @[] : [self _kbWindows];
     __block BOOL hideKB = !typing;
     void (^cover)(BOOL) = ^(BOOL on) { for (UIWindow *w in kws) w.alpha = on ? 0 : 1; };
-    cover(hideKB);
-    run(top);
     __weak UIView *wov = ov; __weak UIResponder *wfr = fr;
-    __block int ticks = 0;
-    [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) {
-        ticks++;
-        UIView *o = wov;
-        BOOL open = top.presentedViewController != nil || ticks < 12;
-        if (o && gCLOverlay == o && open) {
-            if (hideKB) {
-                UIResponder *cur = MVCurrentFirstResponder();   // màn con cần gõ chữ → hiện lại bàn phím
-                if ([cur isKindOfClass:UIView.class] && ((UIView *)cur).window == top.presentedViewController.view.window && ((UIView *)cur).window) { hideKB = NO; cover(NO); }
-                else cover(YES);   // giữ che (hệ thống có thể tự hiện lại lớp bàn phím)
+    void (^moveTo)(UIWindow *) = ^(UIWindow *w) {
+        UIView *o = wov; if (!o || !w || o.window == w) return;
+        CGRect f = [o.window convertRect:o.frame toWindow:w];
+        [w addSubview:o]; o.frame = f;
+    };
+    // 1) che bàn phím trước (khung vẫn đang phủ lên nên không thấy gì), 2) chuyển khung xuống app + mở màn con
+    cover(hideKB);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((typing ? 0.0 : 0.12) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!wov || gCLOverlay != wov) { cover(NO); return; }
+        moveTo(aw);
+        run(top);
+        __block int ticks = 0;
+        [NSTimer scheduledTimerWithTimeInterval:0.04 repeats:YES block:^(NSTimer *t) {
+            ticks++;
+            UIView *o = wov;
+            UIViewController *pv = top.presentedViewController;
+            BOOL open = (pv && !pv.isBeingDismissed) || ticks < 15;
+            if (o && gCLOverlay == o && open) {
+                if (hideKB) {
+                    UIResponder *cur = MVCurrentFirstResponder();   // màn con cần gõ chữ (Gõ giá khác…) → hiện lại bàn phím
+                    if (pv && [cur isKindOfClass:UIView.class] && ((UIView *)cur).window && ((UIView *)cur).window == pv.view.window) { hideKB = NO; cover(NO); }
+                    else cover(YES);
+                }
+                return;
             }
-            return;
-        }
-        [t invalidate];
-        cover(NO);
-        if (!o || gCLOverlay != o) return;   // khung đã đóng
-        UIResponder *p = wfr;
-        if (p && !p.isFirstResponder) [p becomeFirstResponder];   // sau khi Sửa: trả ô gõ cũ
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((p ? 0.3 : 0.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            UIView *o2 = wov; if (!o2 || gCLOverlay != o2) return;
-            UIWindow *back = gCLAnchor.window ?: kw;
-            if (back && o2.window != back) { CGRect f2 = [o2.window convertRect:o2.frame toWindow:back]; [back addSubview:o2]; o2.frame = f2; }
-            if (onClose) onClose();
-        });
-    }];
+            [t invalidate];
+            // 3) màn con bắt đầu đóng: đưa khung về lớp bàn phím NGAY (phủ lên bàn phím như cũ), rồi mới bỏ che
+            UIResponder *p = wfr;
+            if (p && !p.isFirstResponder) [p becomeFirstResponder];   // sau Sửa: trả ô gõ cũ
+            if (o && gCLOverlay == o) moveTo(gCLAnchor.window ?: kw);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                cover(NO);
+                UIView *o2 = wov;
+                if (o2 && gCLOverlay == o2) { moveTo(gCLAnchor.window ?: kw); if (onClose) onClose(); }
+            });
+        }];
+    });
     return YES;
 }
 + (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose { return [self _liftRun:run typing:NO onClose:onClose]; }

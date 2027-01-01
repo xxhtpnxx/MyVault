@@ -79,7 +79,7 @@ static NSString *CLAgo(NSDate *d) {
 @property (nonatomic, copy) void (^onClose)(void);
 @property (nonatomic, weak) UIResponder *prevFR;
 @property (nonatomic, strong) NSTimer *poll;
-@property (nonatomic) BOOL started, closing;
+@property (nonatomic) BOOL started, closing, hidOverlay;
 @property (nonatomic) CGRect kb;
 @end
 @implementation MVCLFloatVC
@@ -115,18 +115,36 @@ static NSString *CLAgo(NSDate *d) {
     if (anim) [UIView animateWithDuration:0.25 animations:^{ self.embed.view.frame = fr; [self.embed.view layoutIfNeeded]; }];
     else self.embed.view.frame = fr;
 }
+// Đưa các lớp màn (lớp nổi + màn con) lên TRÊN khung T.mục. Nếu màn nằm ở cửa sổ khác (không kéo lên được) → tạm ẩn khung.
+- (void)_raise {
+    UIView *ov = gCLOverlay; UIWindow *w = ov.window;
+    if (!ov || !w || self.closing) return;
+    BOOL other = NO;
+    for (UIViewController *vc = self; vc; vc = vc.presentedViewController) {
+        if (!vc.isViewLoaded) continue;
+        UIView *v = vc.view;
+        while (v.superview && v.superview != v.window) v = v.superview;
+        if (!v.window) continue;
+        if (v.window == w) { if (w.subviews.lastObject != v) [w bringSubviewToFront:v]; }
+        else other = YES;
+    }
+    if (other && !ov.hidden) { ov.hidden = YES; self.hidOverlay = YES; }
+}
 - (void)viewDidAppear:(BOOL)a {
     [super viewDidAppear:a];
+    [self _raise];
     if (self.started) return;
     self.started = YES;
-    if (self.run) {
-        self.run(self);
-        __weak typeof(self) ws = self;
-        self.poll = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *t) {
-            MVCLFloatVC *me = ws; if (!me) { [t invalidate]; return; }
-            if (!me.presentedViewController) { [t invalidate]; [me close]; }   // màn con đã đóng → bỏ lớp nổi
-        }];
-    }
+    __weak typeof(self) ws = self;
+    if (self.run) self.run(self);
+    static const double ds[4] = { 0.02, 0.1, 0.3, 0.6 };
+    for (int k = 0; k < 4; k++)
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ds[k] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws _raise]; });
+    self.poll = [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:YES block:^(NSTimer *t) {
+        MVCLFloatVC *me = ws; if (!me) { [t invalidate]; return; }
+        [me _raise];   // màn con mở thêm (ảnh, cảnh báo, chia sẻ…) cũng kéo lên trên
+        if (me.run && !me.presentedViewController && me.started) { [t invalidate]; [me close]; }   // màn con đã đóng → bỏ lớp nổi
+    }];
 }
 - (void)close {
     if (self.closing) return;
@@ -1152,11 +1170,11 @@ static NSInteger const kCLMenuTag = 7700;
         [things addObjectsFromArray:files];
         if (!things.count) { [MVToast showMessage:@"Tin này không có gì để chia sẻ"]; return; }
         UIActivityViewController *sh = [[UIActivityViewController alloc] initWithActivityItems:things applicationActivities:nil];
-        if (keep && gCLOverlay && [self _floatRun:^(UIViewController *host) {
+        if (keep && gCLOverlay && [self _liftRun:^(UIViewController *host) {
                 sh.popoverPresentationController.sourceView = host.view;
                 sh.popoverPresentationController.sourceRect = CGRectMake(host.view.bounds.size.width / 2, host.view.bounds.size.height - 40, 1, 1);
                 [host presentViewController:sh animated:YES completion:nil];
-            } embed:nil onClose:nil]) return;
+            } onClose:nil]) return;
         UIViewController *top = [self _appTopVC];
         if (!top) return;
         sh.popoverPresentationController.sourceView = top.view;
@@ -1201,6 +1219,47 @@ static NSInteger const kCLMenuTag = 7700;
 // Xem / Giá / Sửa / Chia sẻ: mở đè lên khung, khung giữ nguyên (không đóng)
 // Xem, Chia sẻ: cửa sổ nằm trên khung (khung nằm ở tầng bàn phím) · Giá, Sửa cần gõ phím: tạm ẩn khung, đóng xong hiện lại đúng chỗ
 + (UIWindowLevel)_aboveLevel { UIWindow *w = gCLOverlay.window; return w ? w.windowLevel + 1 : 0; }
+// Mở màn con (Xem / Giá / Sửa / Chia sẻ) LÊN TRÊN khung T.mục, khung giữ nguyên:
+// khung đang nằm ở cửa sổ bàn phím (iPhone luôn xếp cửa sổ này trên cùng, màn nào mở cũng bị khung che)
+// → tạm chuyển khung xuống cửa sổ của app, mở màn con ngay trên khung, tạm cất bàn phím;
+//   đóng màn con thì trả bàn phím về ô gõ cũ và đưa khung về chỗ cũ (giữ nguyên vị trí cuộn, thư mục…).
++ (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose {
+    UIView *ov = gCLOverlay;
+    UIViewController *top = [self _appTopVC];
+    UIWindow *aw = top.view.window, *kw = ov.window;
+    if (!ov || !top || !aw || !kw || !run) return NO;
+    UIResponder *fr = MVCurrentFirstResponder();
+    if (aw != kw) {
+        CGRect f = [kw convertRect:ov.frame toWindow:aw];
+        [aw addSubview:ov];
+        ov.frame = f;
+    }
+    if (fr && aw != kw) [fr resignFirstResponder];   // bàn phím tạm cất (khung đã ở cửa sổ app nên không mất)
+    run(top);
+    __weak UIView *wov = ov; __weak UIResponder *wfr = fr; __weak UIWindow *wkw = kw;
+    __block int ticks = 0;
+    [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) {
+        ticks++;
+        UIView *o = wov;
+        if (!o || gCLOverlay != o) { [t invalidate]; return; }   // khung đã đóng
+        if (ticks < 4 || top.presentedViewController) return;     // màn con còn mở
+        [t invalidate];
+        UIResponder *p = wfr;
+        if (p && !p.isFirstResponder) [p becomeFirstResponder];   // bàn phím + thanh nút hiện lại
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *o2 = wov; if (!o2 || gCLOverlay != o2) return;
+            UIWindow *back = gCLAnchor.window ?: wkw;
+            if (back && o2.window != back) {
+                CGRect f = [o2.window convertRect:o2.frame toWindow:back];
+                [back addSubview:o2];
+                o2.frame = f;
+            }
+            if (onClose) onClose();
+        });
+    }];
+    return YES;
+}
+
 // Mở màn nổi trong chính cửa sổ của khung. Trả NO nếu không mở được (gọi cách cũ).
 + (BOOL)_floatRun:(void (^)(UIViewController *host))run embed:(UIViewController *)embed onClose:(void (^)(void))onClose {
     UIViewController *top = gCLOverlay.window.rootViewController;
@@ -1230,7 +1289,7 @@ static NSInteger const kCLMenuTag = 7700;
     if (!it.text.length) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
     void (^paste)(void) = ^{ [self dismiss]; [MVDockBar pasteItem:it]; };
-    if ([self _floatRun:^(UIViewController *host) { [MVTextViewer showItem:it from:host paste:paste]; } embed:nil onClose:nil]) return;
+    if ([self _liftRun:^(UIViewController *host) { [MVTextViewer showItem:it from:host paste:paste]; } onClose:nil]) return;
     [MVTextViewer showItem:it from:nil paste:paste];
 }
 
@@ -1238,7 +1297,7 @@ static NSInteger const kCLMenuTag = 7700;
     MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
     if (!it) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    if ([self _floatRun:^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; } embed:nil onClose:[self _hideKeep:b]]) return;
+    if ([self _liftRun:^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; } onClose:[self _hideKeep:b]]) return;
     MVRunInOwnWindow(^(UIViewController *host) { [MVPriceChange presentForItem:it from:host]; });
 }
 
@@ -1257,19 +1316,15 @@ static NSInteger const kCLMenuTag = 7700;
     MVStore *st = [self _store] ?: [MVStore shared];
     [[UIImpactFeedbackGenerator new] impactOccurred];
     void (^back)(void) = [self _hideKeep:b];
-    if (gCLOverlay.window.rootViewController) {   // Sửa: nổi trên khung; chạm gõ thì màn sửa thu lên trên bàn phím
+    {   // Sửa: mở trên khung (khung giữ nguyên phía sau), gõ chữ bàn phím hiện bình thường
         MVEditorController *ed = [[MVEditorController alloc] initWithText:it.text ?: @""];
-        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:ed];
-        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        __weak UINavigationController *wn = nav;
         ed.onSave = ^(NSString *t) {
             if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }
-            [(MVCLFloatVC *)wn.parentViewController close];
         };
-        ed.onCancel = ^{ [(MVCLFloatVC *)wn.parentViewController close]; };
-        if ([self _floatRun:nil embed:nav onClose:^{ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), back); }]) {
-            return;
-        }
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:ed];
+        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        nav.modalPresentationStyle = UIModalPresentationPageSheet;
+        if ([self _liftRun:^(UIViewController *host) { [host presentViewController:nav animated:YES completion:nil]; } onClose:back]) return;
     }
     [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
         if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }

@@ -1939,6 +1939,9 @@ static UIImage *MVLogoImage(NSString *sid, CGFloat px, NSString *phone, NSString
         }
     }];
 }
+UIImage *MVLogoPreview(NSString *sid, CGFloat px, NSString *phone, NSString *t1, NSString *t2) {   // ảnh xem trước (menu chọn mẫu)
+    return MVLogoImage(sid, px, phone.length ? phone : @"0977 003 393", t1 ?: @"Cho thuê nhà", t2 ?: @"Hà Đông");
+}
 // độ "nhiều chi tiết" của 4 góc (0 TL, 1 TR, 2 BL, 3 BR): tổng chênh sáng giữa các điểm cạnh nhau trên ảnh thu nhỏ
 static void MVLogoBusy(UIImage *im, CGFloat frac, double out[4]) {
     const int GW = 48, GH = 36;

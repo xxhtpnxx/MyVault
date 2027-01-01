@@ -215,3 +215,5 @@ typedef void (^MVActionDone)(NSDictionary *result);
 - (void)runAction:(NSString *)name args:(NSDictionary *)args completion:(MVActionDone)done;   // done on the main queue
 - (void)reloadFromDisk;   // re-read history/folders (after a restore)                             // nil on the home screen
 @end
+
+FOUNDATION_EXPORT UIImage *MVLogoPreview(NSString *sid, CGFloat px, NSString *phone, NSString *t1, NSString *t2);   // 🏷 ảnh mẫu logo SĐT

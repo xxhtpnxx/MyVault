@@ -246,7 +246,13 @@ UIMenu *MVListingLogoMenu(void (^changed)(void)) {
     NSMutableArray *st = [NSMutableArray array];
     for (NSString *x in all) {
         BOOL has = [sel containsObject:x];
-        UIAction *a = [UIAction actionWithTitle:nm[x] image:nil identifier:nil handler:^(id y) {
+        static NSMutableDictionary *cache; static NSString *cacheKey;   // ảnh mẫu logo (vẽ theo số / chữ đang lưu)
+        NSString *ph = LSImgPref(@"logoPhone", @"0977 003 393"), *l1 = LSImgPref(@"logoText1", @"Cho thuê nhà"), *l2 = LSImgPref(@"logoText2", @"Hà Đông");
+        NSString *ck = [NSString stringWithFormat:@"%@|%@|%@", ph, l1, l2];
+        if (![ck isEqualToString:cacheKey]) { cache = [NSMutableDictionary dictionary]; cacheKey = ck; }
+        UIImage *pv = cache[x];
+        if (!pv) { pv = [MVLogoPreview(x, 132, ph, l1, l2) imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal]; if (pv) cache[x] = pv; }
+        UIAction *a = [UIAction actionWithTitle:nm[x] image:pv identifier:nil handler:^(id y) {
             NSMutableArray *n = [sel mutableCopy];
             if (has) { if (n.count > 1) [n removeObject:x]; } else [n addObject:x];
             NSMutableArray *ord = [NSMutableArray array]; for (NSString *z in all) if ([n containsObject:z]) [ord addObject:z];
@@ -757,7 +763,7 @@ static void LSRunAction(UIAction *a) {
     [super viewDidLoad];
     self.menu = [self _resolve];
     self.title = self.menu.title.length ? self.menu.title : @"Tuỳ chọn";
-    self.tableView.rowHeight = 46;
+    self.tableView.rowHeight = 64;
     if (!self.path.count) self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Xong" style:UIBarButtonItemStyleDone target:self action:@selector(_done)];
 }
 - (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; self.menu = [self _resolve]; [self.tableView reloadData]; }
@@ -767,6 +773,12 @@ static void LSRunAction(UIAction *a) {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"m"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"m"];
     UIMenuElement *e = self.menu.children[ip.row];
     c.textLabel.text = e.title; c.textLabel.numberOfLines = 2; c.textLabel.font = [UIFont systemFontOfSize:15];
+    c.imageView.image = nil;
+    if (e.image && e.image.size.width > 60) {   // ảnh mẫu (logo…): hiện to để nhìn rõ
+        CGFloat s = 52;
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
+        c.imageView.image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(s, s) format:f] imageWithActions:^(__unused id ctx) { [e.image drawInRect:CGRectMake(0, 0, s, s)]; }];
+    }
     c.textLabel.textColor = UIColor.labelColor; c.accessoryType = UITableViewCellAccessoryNone; c.selectionStyle = UITableViewCellSelectionStyleDefault;
     if ([e isKindOfClass:UIMenu.class]) c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     else if ([e isKindOfClass:UIAction.class]) {

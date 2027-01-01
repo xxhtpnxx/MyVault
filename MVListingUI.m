@@ -136,6 +136,20 @@ void MVListingSetStripMode(NSString *place, BOOL on) { [NSUserDefaults.standardU
 
 extern NSDictionary *MVKBAISettings(void);
 
+// đọc thẳng cài đặt SpringBoard (chậm trong app: phải hỏi hệ thống) → nhớ 3 giây, kể cả khi không có
+static id LSCFPref(NSString *k) {
+    static NSMutableDictionary *cache; static CFAbsoluteTime t0;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    @synchronized (NSNull.null) {
+        if (!cache || now - t0 > 3) { cache = [NSMutableDictionary dictionary]; t0 = now; }
+        id v = cache[k];
+        if (v) return v == NSNull.null ? nil : v;
+        CFPropertyListRef r = CFPreferencesCopyAppValue((__bridge CFStringRef)k, CFSTR("com.htpn.copyhtpn"));
+        v = r ? CFBridgingRelease(r) : nil;
+        cache[k] = v ?: NSNull.null;
+        return v;
+    }
+}
 // Cài đặt chung mọi app: bản mới hơn giữa cài đặt (SpringBoard) và lần vừa đổi trong app này
 static id LSLookPref(NSString *key) {
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
@@ -143,8 +157,7 @@ static id LSLookPref(NSString *key) {
     double snapT = [st[@"listLookT"] doubleValue], locT = [ud doubleForKey:@"MVListLookLocalT"];
     if ([ud objectForKey:[@"MVLocal_" stringByAppendingString:key]] && locT >= snapT) return [ud objectForKey:[@"MVLocal_" stringByAppendingString:key]];
     if (st[key]) return st[key];
-    CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.htpn.copyhtpn"));   // SpringBoard
-    return v ? CFBridgingRelease(v) : nil;
+    return LSCFPref(key);   // SpringBoard
 }
 NSInteger MVListingLook(void) { id v = LSLookPref(@"listLook"); return v ? MIN(MAX([v integerValue], 0), 2) : 1; }
 BOOL MVListingBarText(void) { id v = LSLookPref(@"listBarText"); return v ? [v boolValue] : NO; }
@@ -174,8 +187,8 @@ static id LSImgPref(NSString *k, id def) {
     NSDictionary *st = MVKBAISettings();
     if (loc && NSDate.date.timeIntervalSince1970 - locT < 600) return loc;   // vừa đổi trong app: tin bản này
     if (st[k]) return st[k];
-    CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)k, CFSTR("com.htpn.copyhtpn"));
-    return v ? CFBridgingRelease(v) : (loc ?: def);
+    id v = LSCFPref(k);
+    return v ?: (loc ?: def);
 }
 static void LSImgSet(NSDictionary *vals) {
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
@@ -213,7 +226,7 @@ NSString *MVCommentShortText(MVItem *t) {
     NSString *first = [[t.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\n"].firstObject ?: @"";
     NSDictionary *st = MVKBAISettings();
     id ph = [st[@"allPrefs"] isKindOfClass:NSDictionary.class] ? st[@"allPrefs"][@"keyBarPhone"] : nil;
-    if (![ph isKindOfClass:NSString.class]) { CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("keyBarPhone"), CFSTR("com.htpn.copyhtpn")); ph = v ? CFBridgingRelease(v) : @""; }
+    if (![ph isKindOfClass:NSString.class]) ph = LSCFPref(@"keyBarPhone") ?: @"";
     NSDictionary *vals = @{
         @"tieude": MVListingCleanTitle(first),
         @"gia": !isnan(p) && p > 0 ? (p >= 1000 ? [LSNum(p / 1000) stringByAppendingString:@" tỷ"] : [LSNum(p) stringByAppendingString:@" triệu"]) : @"",
@@ -831,6 +844,14 @@ static void LSRunAction(UIAction *a) {
         self.menu = [self _resolve]; [self.tableView reloadData]; });
 }
 @end
+// menu dựng lúc mở (không dựng sẵn mỗi lần vẽ hàng nút — ảnh mẫu logo… khá nặng)
+static UIMenu *LSLazyMenu(UIMenu *(^make)(void)) {
+    void (^prov)(void (^)(NSArray<UIMenuElement *> *)) = ^(void (^done)(NSArray<UIMenuElement *> *)) { UIMenu *m = make(); done(m.children ?: @[]); };
+    UIDeferredMenuElement *d = nil;
+    if (@available(iOS 15.0, *)) d = [UIDeferredMenuElement elementWithUncachedProvider:prov];
+    else d = [UIDeferredMenuElement elementWithProvider:prov];
+    return [UIMenu menuWithTitle:@"" children:@[ d ]];
+}
 static BOOL LSInKeyboardWindow(UIView *v) {
     NSString *c = NSStringFromClass(v.window.class);
     return [c containsString:@"Keyboard"] || [c containsString:@"TextEffects"] || [c containsString:@"InputWindow"];
@@ -895,20 +916,27 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
                         if (LSInKeyboardWindow(self)) {
                             if (!objc_getAssociatedObject(b, "lp")) { UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_logoLong:)];
                                 [b addGestureRecognizer:lp]; objc_setAssociatedObject(b, "lp", lp, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-                        } else b.menu = MVListingLogoStylesMenu(ch);   // nút thường: nhấn giữ hiện menu, chạm = bật/tắt
+                        } else b.menu = LSLazyMenu(^UIMenu *{ return MVListingLogoStylesMenu(ch); });   // nút thường: nhấn giữ hiện menu, chạm = bật/tắt
                     }
                     break;
             default: { [self _style:b on:NO color:LSHex(0xcfcfd4)]; [self _menu:b make:^UIMenu *{ return MVListingImgMenu(ch); }]; break; }
         }
     }
 }
-- (void)didMoveToWindow { [super didMoveToWindow]; if (self.window) [self _refresh]; }
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) return;
+    NSNumber *kb = @(LSInKeyboardWindow(self));
+    if ([objc_getAssociatedObject(self, "kbm") isEqual:kb]) return;   // cùng loại cửa sổ: không dựng lại
+    objc_setAssociatedObject(self, "kbm", kb, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [self _refresh];
+}
 // nút có menu: cửa sổ thường = menu nổi iOS · khung T.mục (lớp bàn phím) = bảng tuỳ chọn mở trên khung
 - (void)_menu:(UIButton *)b make:(UIMenu *(^)(void))make {
     if (LSInKeyboardWindow(self)) {
         objc_setAssociatedObject(b, "mk", make, OBJC_ASSOCIATION_COPY_NONATOMIC);
         [b addTarget:self action:@selector(_menuTap:) forControlEvents:UIControlEventTouchUpInside];
-    } else { b.menu = make(); b.showsMenuAsPrimaryAction = YES; }
+    } else { b.menu = LSLazyMenu(make); b.showsMenuAsPrimaryAction = YES; }   // chỉ dựng menu lúc bấm mở
 }
 - (void)_menuTap:(UIButton *)b {
     UIMenu *(^make)(void) = objc_getAssociatedObject(b, "mk");

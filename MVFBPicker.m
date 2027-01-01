@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 // MVFBPicker - bảng chọn tin cho FBMagic (chỉ dùng trong app Facebook).
 // FBMagic bấm nút nổi -> gửi "MVFBPickRequest" trong cùng app -> chọn nhóm (CHUNG CƯ)
 // -> thư mục (CC - Mỗ Lao) -> căn (tin chữ + tin ảnh ngay sau) -> dán chữ rồi ảnh
@@ -33,9 +34,22 @@ static NSString *const kLogKey    = @"FBMagicLog";      // nhật ký: [{date, t
 
 #define UD NSUserDefaults.standardUserDefaults
 
+// Đọc 1 lần rồi giữ trong bộ nhớ; chỉ đọc lại khi file đổi (trước đây mỗi ô tin đọc file 2–3 lần → mở bảng / cuộn bị chậm)
 static NSDictionary *MVFBSettings(void) {
-    NSString *p = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
-    return [NSDictionary dictionaryWithContentsOfFile:p] ?: @{};
+    static NSDictionary *cache; static struct timespec mt; static off_t sz; static CFAbsoluteTime lastCheck;
+    static NSString *path;
+    @synchronized (NSNull.null) {
+        if (!path) path = [MVClientHome() stringByAppendingPathComponent:@"tmp/" kMVClientDirName @"/settings.plist"];
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (cache && now - lastCheck < 0.6) return cache;
+        lastCheck = now;
+        struct stat st;
+        if (stat(path.fileSystemRepresentation, &st) != 0) { cache = @{}; mt = (struct timespec){ 0, 0 }; sz = 0; return cache; }
+        if (cache && st.st_size == sz && st.st_mtimespec.tv_sec == mt.tv_sec && st.st_mtimespec.tv_nsec == mt.tv_nsec) return cache;
+        cache = [NSDictionary dictionaryWithContentsOfFile:path] ?: @{};
+        mt = st.st_mtimespec; sz = st.st_size;
+        return cache;
+    }
 }
 static NSInteger MVFBInt(NSString *k, NSInteger def) { id v = MVFBSettings()[k]; return v ? [v integerValue] : def; }
 

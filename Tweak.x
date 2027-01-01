@@ -22,6 +22,7 @@
 #import "MVDockBar.h"
 #import "MVZaloShare.h"
 #import "MVToast.h"
+#import "MVPhotoEnhance.h"
 #import "MVEditSession.h"
 #import "MVEditorController.h"
 #import "MVSnapshot.h"
@@ -2544,6 +2545,11 @@ static void MVAppSetup(void) {
     }
     if (isSB) {
         %init(SB);
+        {   // ✨ XoalogoHTPN sửa xong ảnh → nhận về thay vào tin
+            int xt;
+            notify_register_dispatch("com.htpn.xoalogo/returned", &xt, dispatch_get_main_queue(), ^(int t) { [MVPhotoEnhance collectXoalogoReturns]; });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [MVPhotoEnhance collectXoalogoReturns]; });
+        }
         {   // khoá / mở khoá máy: bộ nhớ tạm và lệnh tồn đọng được xử lý lúc này -> không hiện thông báo đảo
             int lt;
             notify_register_dispatch("com.apple.springboard.lockstate", &lt, dispatch_get_main_queue(), ^(int t) {

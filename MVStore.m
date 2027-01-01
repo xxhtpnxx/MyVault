@@ -756,7 +756,7 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2", @"imgLightOn", @"imgLightLvl" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -850,6 +850,10 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     }
     else if ([op isEqualToString:@"unenhanceAll"]) {    // ↩ lấy lại ảnh gốc tất cả
         [MVPhotoEnhance restoreAllDone:^(NSUInteger n, NSUInteger it) { MVPEReportRestore(n, it); }];
+    }
+    else if ([op isEqualToString:@"xoalogo"])     {   // ✨ gửi ảnh của tin sang XoalogoHTPN
+        NSString *err = [MVPhotoEnhance sendItemUID:c[@"uid"] toXoalogoFrom:[c[@"from"] isKindOfClass:NSString.class] ? c[@"from"] : nil];
+        [MVToast showMessage:err ? [@"⚠️ " stringByAppendingString:err] : @"✨ Đã gửi ảnh sang XoalogoHTPN · sửa xong ảnh tự về tin"];
     }
     else if ([op isEqualToString:@"unenhance"])   {
         NSUInteger n = [MVPhotoEnhance restoreItemUID:c[@"uid"]];
@@ -1666,7 +1670,7 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
 }
 static BOOL MVImgVaryOn(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
-    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO); }
+    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO) || MVImgPref(CFSTR("imgLightOn"), NO); }
 
 // Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
 static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
@@ -2026,11 +2030,26 @@ static void MVLogoApply(MVItem *item, NSMutableArray *pbItems, NSMutableArray *d
 static void MVVaryAll(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
     gVaryLbl = nil;
     MVVaryPhotos(item, pbItems, datas, exts);
+    NSString *lightLbl = nil;
+    if (MVImgPref(CFSTR("imgLightOn"), NO) && datas.count) {   // ☀️ làm sáng + chỉnh màu nhẹ (chỉ bản dán, ảnh trong kho giữ nguyên)
+        NSInteger lv = MIN(MAX(MVImgPrefInt(CFSTR("imgLightLvl"), 1), 1), 3);
+        NSDictionary *o = MVPEOptionsFromLevel(lv);
+        NSUInteger done = 0;
+        for (NSUInteger i = 0; i < datas.count; i++) @autoreleasepool {
+            UIImage *im = [UIImage imageWithData:datas[i]];
+            UIImage *en = im ? [MVPhotoEnhance enhance:im options:o scaleHint:1] : nil;
+            NSData *j = en ? UIImageJPEGRepresentation(en, 0.9) : nil;
+            if (!j) continue;
+            pbItems[i] = @{ @"public.jpeg": j }; datas[i] = j; exts[i] = @"jpg"; done++;
+        }
+        if (done) lightLbl = [NSString stringWithFormat:@"☀️ Làm sáng %@ · %lu ảnh", @[ @"nhẹ", @"vừa", @"mạnh" ][lv - 1], (unsigned long)done];
+    }
     MVLogoApply(item, pbItems, datas, exts);
     NSString *note = gPasteNote; gPasteNote = nil;
     NSMutableArray *ln = [NSMutableArray array];
     if (note.length) [ln addObject:[@"✨ Dán qua script " stringByAppendingString:note]];
     if (gVaryLbl) [ln addObject:[@"🖼 Ảnh: " stringByAppendingString:gVaryLbl]];
+    if (lightLbl) [ln addObject:lightLbl];
     if (gLogoLbl) [ln addObject:gLogoLbl];
     if (!ln.count) return;
     NSString *msg = [ln componentsJoinedByString:@"\n"];

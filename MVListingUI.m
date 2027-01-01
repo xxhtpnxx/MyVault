@@ -1,5 +1,6 @@
 #import "MVListingUI.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "MVStore.h"
 #import "MVFilterSheet.h"
 #import "MVToast.h"
@@ -297,6 +298,23 @@ UIMenu *MVListingLogoMenu(void (^changed)(void)) {
         ed ]];
 }
 
+void MVListingSendXoalogo(MVItem *item) {
+    if (!item.uid || !item.imageCount) { [MVToast showMessage:@"Tin này không có ảnh"]; return; }
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    MVStore *st = [MVStore shared];
+    NSDictionary *c = @{ @"op": @"xoalogo", @"uid": item.uid, @"from": NSBundle.mainBundle.bundleIdentifier ?: @"" };
+    if (st.isClient) { [st sendCommand:c]; [MVToast showMessage:@"✨ Đang mở XoalogoHTPN…"]; }
+    else if ([st respondsToSelector:NSSelectorFromString(@"_applyCommandBody:")]) ((void (*)(id, SEL, id))objc_msgSend)(st, NSSelectorFromString(@"_applyCommandBody:"), c);
+}
+void MVListingRestoreOrig(MVItem *item) {
+    if (!item.uid) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    MVStore *st = [MVStore shared];
+    NSDictionary *c = @{ @"op": @"unenhance", @"uid": item.uid };
+    if (st.isClient) [st sendCommand:c];
+    else if ([st respondsToSelector:NSSelectorFromString(@"_applyCommandBody:")]) ((void (*)(id, SEL, id))objc_msgSend)(st, NSSelectorFromString(@"_applyCommandBody:"), c);
+}
+
 // nhấn giữ nút Logo: chọn mẫu (tất cả / chỉ mẫu đã chọn)
 UIMenu *MVListingLogoStylesMenu(void (^changed)(void)) {
     UIMenu *m = MVListingLogoMenu(changed);
@@ -350,6 +368,16 @@ UIMenu *MVListingImgMenu(void (^changed)(void)) {
         }]];
     }
     [kids addObject:MVListingLogoMenu(changed)];
+    {   // ☀️ làm sáng khi đăng
+        BOOL lon = [LSImgPref(@"imgLightOn", @NO) boolValue]; NSInteger lv = [LSImgPref(@"imgLightLvl", @1) integerValue];
+        UIAction *t = [UIAction actionWithTitle:@"☀️ Làm sáng + chỉnh màu khi đăng" image:nil identifier:nil handler:^(id x) { set(@"imgLightOn", @(!lon)); }];
+        t.state = lon ? UIMenuElementStateOn : UIMenuElementStateOff;
+        NSMutableArray *ls = [NSMutableArray arrayWithObject:t];
+        NSArray *nm = @[ @"Nhẹ", @"Vừa", @"Mạnh" ];
+        for (NSInteger i = 1; i <= 3; i++) { UIAction *a = [UIAction actionWithTitle:nm[i - 1] image:nil identifier:nil handler:^(id x) { set(@"imgLightLvl", @(i)); }];
+            a.state = lv == i ? UIMenuElementStateOn : UIMenuElementStateOff; [ls addObject:a]; }
+        [kids addObject:[UIMenu menuWithTitle:lon ? [@"☀️ Làm sáng: " stringByAppendingString:nm[MIN(MAX(lv, 1), 3) - 1]] : @"☀️ Làm sáng (đang tắt)" children:ls]];
+    }
     BOOL capAll = [LSImgPref(@"imgAllCaption", @YES) boolValue];
     UIAction *ca = [UIAction actionWithTitle:@"🧩 Ghi chữ trên ảnh ghép tất cả (bình luận)" image:nil identifier:nil handler:^(id x) { set(@"imgAllCaption", @(!capAll)); }];
     ca.state = capAll ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -822,16 +850,17 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
         _strip = strip; _onStrip = [onStrip copy]; _onLook = [onLook copy];
         _bs = [NSMutableArray array];
         NSArray *defs = @[ @[ @"rectangle.split.3x1", @"Ngang" ], @[ @"textformat.size", @"Kiểu" ], @[ @"shuffle", @"Bìa" ],
-                           @[ @"arrow.up.arrow.down", @"Đảo" ], @[ @"square.grid.2x2", @"Ghép" ], @[ @"photo.on.rectangle", @"All" ], @[ @"seal.fill", @"Logo" ], @[ @"slider.horizontal.3", @"" ] ];
+                           @[ @"arrow.up.arrow.down", @"Đảo" ], @[ @"square.grid.2x2", @"Ghép" ], @[ @"photo.on.rectangle", @"All" ], @[ @"seal.fill", @"Logo" ], @[ @"sun.max.fill", @"Sáng" ], @[ @"slider.horizontal.3", @"" ] ];
         for (NSUInteger i = 0; i < defs.count; i++) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
             b.tag = (NSInteger)i;
             [b setImage:[UIImage systemImageNamed:defs[i][0] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-            [b setTitle:defs[i][1] forState:UIControlStateNormal];
+            if (i > 1) [b setTitle:defs[i][1] forState:UIControlStateNormal];   // Ngang · Kiểu: chỉ icon cho gọn hàng
+            b.accessibilityLabel = defs[i][1];
             b.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
             b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.75;
             b.titleLabel.lineBreakMode = NSLineBreakByClipping;
-            if ([defs[i][1] length]) b.titleEdgeInsets = UIEdgeInsetsMake(0, 2, 0, -2);
+            if (i > 1 && [defs[i][1] length]) b.titleEdgeInsets = UIEdgeInsetsMake(0, 2, 0, -2);
             b.layer.cornerRadius = 5; b.layer.borderWidth = 1;
             b.clipsToBounds = YES;
             [self addSubview:b];
@@ -849,7 +878,7 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
     b.layer.borderColor = (on ? [c colorWithAlphaComponent:0.45] : UIColor.clearColor).CGColor;
 }
 - (void)_refresh {
-    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgLogoOn" ];
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgLogoOn", @"imgLightOn" ];
     __weak typeof(self) ws = self;
     void (^ch)(void) = ^{ [ws _refresh]; };
     for (UIButton *b in _bs) {
@@ -859,8 +888,8 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
             case 0: [self _style:b on:_strip color:LSHex(0x85B7EB)]; [b addTarget:self action:@selector(_tapStrip) forControlEvents:UIControlEventTouchUpInside]; break;
             case 1: { [self _style:b on:NO color:LSHex(0xcfcfd4)];
                     [self _menu:b make:^UIMenu *{ return MVListingLookMenu(^{ typeof(self) s = ws; if (!s) return; if (s->_onLook) s->_onLook(); [s _refresh]; }); }]; break; }
-            case 2: case 3: case 4: case 5: case 6:
-                    [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:b.tag == 6 ? LSHex(0xFAC775) : LSHex(0x7CF2B0)];
+            case 2: case 3: case 4: case 5: case 6: case 7:
+                    [self _style:b on:[LSImgPref(keys[b.tag - 2], @NO) boolValue] color:b.tag >= 6 ? LSHex(0xFAC775) : LSHex(0x7CF2B0)];
                     [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside];
                     if (b.tag == 6) {   // nhấn giữ Logo: chọn dùng tất cả mẫu / chỉ mẫu đã chọn
                         if (LSInKeyboardWindow(self)) {
@@ -897,13 +926,14 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
 }
 - (void)_tapStrip { _strip = !_strip; [[UISelectionFeedbackGenerator new] selectionChanged]; if (_onStrip) _onStrip(); [self _refresh]; }
 - (void)_tapImg:(UIButton *)b {
-    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgLogoOn" ];
+    NSArray *keys = @[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgLogoOn", @"imgLightOn" ];
     NSString *k = keys[b.tag - 2];
     BOOL on = ![LSImgPref(k, @NO) boolValue];
     LSImgSet(@{ k: @(on) });
     [[UISelectionFeedbackGenerator new] selectionChanged];
     NSInteger n = 0; for (NSUInteger i = 0; i < 4; i++) n += [LSImgPref(keys[i], @NO) boolValue];
-    if (b.tag == 6) [MVToast showMessage:on ? @"🏷 Logo SĐT bật · mỗi lượt đăng đổi mẫu + đổi góc (chỉnh ở ⚙︎)" : @"🏷 Logo tắt"];
+    if (b.tag == 7) [MVToast showMessage:on ? @"☀️ Làm sáng khi đăng bật (mức chỉnh ở ⚙︎)" : @"☀️ Làm sáng tắt"];
+    else if (b.tag == 6) [MVToast showMessage:on ? @"🏷 Logo SĐT bật · mỗi lượt đăng đổi mẫu + đổi góc (chỉnh ở ⚙︎)" : @"🏷 Logo tắt"];
     else if (b.tag == 5 && on) [MVToast showMessage:n > 1 ? @"🖼 All bật · xoay vòng cùng các kiểu đang bật" : @"🖼 All bật · đăng chữ + 1 ảnh ghép tất cả ảnh"];
     else if (on && n > 1) [MVToast showMessage:[NSString stringWithFormat:@"🔄 %ld kiểu ảnh · mỗi tin xoay vòng ngẫu nhiên", (long)n]];
     [self _refresh];
@@ -911,7 +941,12 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat W = self.bounds.size.width, H = self.bounds.size.height, g = 4, last = 24;
-    CGFloat w = floor((W - last - g * 7) / 7);
-    for (UIButton *b in _bs) b.frame = b.tag < 7 ? CGRectMake(b.tag * (w + g), 0, w, H) : CGRectMake(W - last, 0, last, H);
+    CGFloat ic = 26;   // Ngang · Kiểu: ô icon · 6 ô có chữ chia đều · ⚙︎ cuối hàng
+    CGFloat w = floor((W - last - 2 * ic - g * 8) / 6);
+    for (UIButton *b in _bs) {
+        if (b.tag < 2) b.frame = CGRectMake(b.tag * (ic + g), 0, ic, H);
+        else if (b.tag < 8) b.frame = CGRectMake(2 * (ic + g) + (b.tag - 2) * (w + g), 0, w, H);
+        else b.frame = CGRectMake(W - last, 0, last, H);
+    }
 }
 @end

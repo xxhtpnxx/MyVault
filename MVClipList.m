@@ -347,12 +347,14 @@ static NSString *CLNorm(NSString *s) {
                        @[ @"pencil", @"Sửa", @61, @"_actEdit:", @(it.type != MVItemTypeImage) ],
                        @[ @"arrow.down.to.line", @"Lưu", @62, @"_actSave:", @(n > 0) ],
                        @[ @"trash", @"Xoá", @63, @"_actDel:", @YES ],
-                       @[ @"square.and.arrow.up", @"", @67, @"_shareTap:", @YES ] ];
+                       @[ @"square.and.arrow.up", @"", @67, @"_shareTap:", @YES ],
+                       @[ @"wand.and.stars", @"", @70, @"_actXoalogo:", @(n > 0) ] ];
     for (NSArray *d in defs) {
         if (![d[4] boolValue]) continue;
         UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
         objc_setAssociatedObject(b, "row", row, OBJC_ASSOCIATION_ASSIGN);
         [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
+        if (b.tag == 70) [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_xoalogoLong:)]];
     }
     UIButton *dots = [bar addSym:@"ellipsis" title:@"" tag:68 danger:NO];   // ⋯ = menu đầy đủ như nhấn giữ
     objc_setAssociatedObject(dots, "row", row, OBJC_ASSOCIATION_ASSIGN);
@@ -796,6 +798,15 @@ static NSString *CLNorm(NSString *s) {
     return top;
 }
 
++ (void)_actXoalogo:(UIButton *)b {   // ✨ sửa ảnh (xoá logo, vật thể) bằng XoalogoHTPN · nhấn giữ: lấy lại ảnh gốc
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(b, "row")).item;
+    MVListingSendXoalogo(it);
+}
++ (void)_xoalogoLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    MVItem *it = ((MVCLRow *)objc_getAssociatedObject(g.view, "row")).item;
+    MVListingRestoreOrig(it);
+}
 + (void)_shareTap:(UIButton *)b {
     MVCLRow *r = objc_getAssociatedObject(b, "row");
     gCLShareKeep = gCLOverlay != nil;   // chia sẻ từ khung: khung giữ nguyên, bảng chia sẻ nằm trên

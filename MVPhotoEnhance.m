@@ -4,6 +4,7 @@
 #import "MVStore.h"
 #import "MVSnapshot.h"
 #import "MVToast.h"
+#import <objc/message.h>
 
 static CIContext *MVPECtx(void) {
     static CIContext *c;
@@ -460,3 +461,80 @@ void MVPEReportRestore(NSUInteger photos, NSUInteger items) {
 }
 
 @end
+
+// ================= ✨ XoalogoHTPN =================
+static NSString *const kXLInbox = @"/var/mobile/Library/XoalogoInbox";
+static NSString *const kXLReturn = @"/var/mobile/Library/XoalogoReturn";
+@implementation MVPhotoEnhance (Xoalogo)
++ (NSString *)sendItemUID:(NSString *)uid toXoalogoFrom:(NSString *)bundle {
+    MVItem *item = [[MVStore shared] itemWithUID:uid];
+    NSArray *names = item.imageNames ?: (item.imageName ? @[ item.imageName ] : @[]);
+    if (!names.count) return @"Tin này không có ảnh";
+    id ws = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"LSApplicationWorkspace"), NSSelectorFromString(@"defaultWorkspace"));
+    SEL inst = NSSelectorFromString(@"applicationIsInstalled:");
+    if ([ws respondsToSelector:inst] && !((BOOL (*)(id, SEL, id))objc_msgSend)(ws, inst, @"com.htpn.xoalogohtpn")) return @"Chưa cài app XoalogoHTPN";
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *ts = [NSString stringWithFormat:@"%013.0f", NSDate.date.timeIntervalSince1970 * 1000];
+    NSString *tmp = [kXLInbox stringByAppendingPathComponent:[@"tmp-cp" stringByAppendingString:ts]];
+    [fm createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:@{ NSFilePosixPermissions: @0777 } error:nil];
+    [fm setAttributes:@{ NSFilePosixPermissions: @0777 } ofItemAtPath:kXLInbox error:nil];
+    NSUInteger n = 0;
+    for (NSUInteger k = 0; k < names.count; k++) {
+        NSString *src = [MVPEImageDir() stringByAppendingPathComponent:names[k]];
+        NSString *ext = [names[k] pathExtension].length ? [names[k] pathExtension] : @"jpg";
+        NSString *dst = [tmp stringByAppendingPathComponent:[NSString stringWithFormat:@"cp~%@~%lu.%@", uid, (unsigned long)k, ext]];
+        if ([fm copyItemAtPath:src toPath:dst error:nil]) n++;
+    }
+    if (!n) { [fm removeItemAtPath:tmp error:nil]; return @"Không đọc được ảnh của tin"; }
+    // ghi nhớ app đang dùng để XoalogoHTPN có nút quay lại
+    NSString *rd = [kXLReturn stringByAppendingPathComponent:uid];
+    [fm createDirectoryAtPath:rd withIntermediateDirectories:YES attributes:@{ NSFilePosixPermissions: @0777 } error:nil];
+    [fm setAttributes:@{ NSFilePosixPermissions: @0777 } ofItemAtPath:kXLReturn error:nil];
+    [(bundle ?: @"") writeToFile:[rd stringByAppendingPathComponent:@"from.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [fm moveItemAtPath:tmp toPath:[kXLInbox stringByAppendingPathComponent:[@"cp" stringByAppendingString:ts]] error:nil];
+    SEL open = NSSelectorFromString(@"openApplicationWithBundleID:");
+    if ([ws respondsToSelector:open]) ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, open, @"com.htpn.xoalogohtpn");
+    return nil;
+}
++ (void)collectXoalogoReturns {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSFileManager *fm = NSFileManager.defaultManager;
+        [fm createDirectoryAtPath:MVPEBackupDir() withIntermediateDirectories:YES attributes:nil error:nil];
+        NSUInteger photos = 0; NSMutableArray<MVItem *> *items = [NSMutableArray array];
+        for (NSString *uid in [fm contentsOfDirectoryAtPath:kXLReturn error:nil]) @autoreleasepool {
+            NSString *rd = [kXLReturn stringByAppendingPathComponent:uid];
+            NSArray *files = [fm contentsOfDirectoryAtPath:rd error:nil];
+            BOOL any = NO;
+            for (NSString *f in files) if (![f hasPrefix:@"tmp"] && ![f isEqualToString:@"from.txt"] && [f.stringByDeletingPathExtension integerValue] >= 0 && f.pathExtension.length) { any = YES; break; }
+            if (!any) continue;
+            MVItem *item = [[MVStore shared] itemWithUID:uid];
+            NSArray *names = item.imageNames ?: (item.imageName ? @[ item.imageName ] : @[]);
+            NSUInteger got = 0;
+            for (NSString *f in files) {
+                if ([f hasPrefix:@"tmp"] || [f isEqualToString:@"from.txt"] || !f.pathExtension.length) continue;
+                NSString *fp = [rd stringByAppendingPathComponent:f];
+                NSInteger k = [f.stringByDeletingPathExtension integerValue];
+                if (k >= 0 && (NSUInteger)k < names.count) @autoreleasepool {
+                    UIImage *im = [UIImage imageWithContentsOfFile:fp];
+                    NSData *jpg = im ? UIImageJPEGRepresentation(im, 0.92) : nil;
+                    NSString *p = [MVPEImageDir() stringByAppendingPathComponent:names[k]];
+                    NSString *bak = [MVPEBackupDir() stringByAppendingPathComponent:names[k]];
+                    if (jpg) {
+                        if (![fm fileExistsAtPath:bak]) [fm copyItemAtPath:p toPath:bak error:nil];   // ảnh gốc: lấy lại được
+                        [fm setAttributes:@{ NSFileModificationDate: [NSDate date] } ofItemAtPath:bak error:nil];
+                        if ([jpg writeToFile:p atomically:YES]) got++;
+                    }
+                }
+                [fm removeItemAtPath:fp error:nil];
+            }
+            if (got && item) { photos += got; [items addObject:item]; MVPEDropThumbs(item); }
+        }
+        if (!photos) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[MVStore shared] touchItemsForRefresh];
+            [MVToast showMessage:[NSString stringWithFormat:@"✨ Đã nhận %lu ảnh đã sửa từ XoalogoHTPN · %lu tin\\n↩ Nhấn giữ ✨ ở tin để lấy lại ảnh gốc", (unsigned long)photos, (unsigned long)items.count]];
+        });
+    });
+}
+@end
+

@@ -468,11 +468,12 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
         MVListingBar *bar = [MVListingBar new]; bar.tag = 6; bar.showText = showText;
         NSArray *defs = @[ @[ @"photo", @"", @66, @"_allPhotos:" ], @[ @"dollarsign.circle", @"Giá", @64, @"_rowPrice:" ], @[ @"eye", @"Xem", @65, @"_rowView:" ],
                            @[ @"pencil", @"Sửa", @61, @"_rowEdit:" ], @[ @"arrow.down.to.line", @"Lưu", @62, @"_rowSave:" ], @[ @"trash", @"Xoá", @63, @"_rowDel:" ],
-                           @[ @"square.and.arrow.up", @"", @67, @"_rowShare:" ], @[ @"ellipsis", @"", @68, @"_rowMore:" ],
+                           @[ @"square.and.arrow.up", @"", @67, @"_rowShare:" ], @[ @"wand.and.stars", @"", @70, @"_rowXoalogo:" ], @[ @"ellipsis", @"", @68, @"_rowMore:" ],
                            @[ @"bubble.left", @"Bình luận", @69, @"_rowComment:" ] ];
         for (NSArray *d in defs) {
             UIButton *b = [bar addSym:d[0] title:d[1] tag:[d[2] integerValue] danger:[d[2] integerValue] == 63];
             [b addTarget:self action:NSSelectorFromString(d[3]) forControlEvents:UIControlEventTouchUpInside];
+            if (b.tag == 70) [b addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(_rowXoalogoLong:)]];
         }
         UIButton *pt = [bar addPaste];
         [pt addTarget:self action:@selector(_rowPasteText:) forControlEvents:UIControlEventTouchUpInside];
@@ -560,6 +561,7 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     [bar viewWithTag:65].hidden = !text;
     [bar viewWithTag:62].hidden = photos == 0;
     [bar viewWithTag:66].hidden = photos == 0;
+    [bar viewWithTag:70].hidden = photos == 0;
     [bar viewWithTag:69].hidden = photos == 0 || gBatchPick;
     BOOL opened = photo.uid && [_open containsObject:photo.uid];
     [bar setTitle:[NSString stringWithFormat:opened ? @"%lu ▴" : @"%lu", (unsigned long)photos] forTag:66];
@@ -796,6 +798,15 @@ static UIAlertAction *MVLeft(UIAlertAction *a) {
     if (!t) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
     [MVClipList shareItem:t];
+}
+- (void)_rowXoalogo:(UIButton *)b {   // ✨ sửa ảnh bằng XoalogoHTPN · nhấn giữ: lấy lại ảnh gốc
+    NSDictionary *L = [self _listingFor:b];
+    MVListingSendXoalogo(L[@"img"] ?: L[@"text"]);
+}
+- (void)_rowXoalogoLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSDictionary *L = [self _listingFor:g.view];
+    MVListingRestoreOrig(L[@"img"] ?: L[@"text"]);
 }
 - (void)_rowMore:(UIButton *)b { [self _rowMenuFor:b]; }   // ⋯ = menu đầy đủ như nhấn giữ
 

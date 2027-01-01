@@ -6878,6 +6878,76 @@
 			<key>PostNotification</key>
 			<string>com.htpn.copyhtpn/prefs</string>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>imgLogoOn</string>
+			<key>label</key>
+			<string>🏷 Gắn logo SĐT khi đăng</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>0977 003 393</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>logoPhone</string>
+			<key>label</key>
+			<string>SĐT trên logo</string>
+			<key>placeholder</key>
+			<string>0977 003 393</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>Cho thuê nhà</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>logoText1</string>
+			<key>label</key>
+			<string>Chữ 1 trên logo</string>
+			<key>placeholder</key>
+			<string>Cho thuê nhà</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>Hà Đông</string>
+			<key>defaults</key>
+			<string>com.htpn.copyhtpn</string>
+			<key>key</key>
+			<string>logoText2</string>
+			<key>label</key>
+			<string>Chữ 2 (khu vực)</string>
+			<key>placeholder</key>
+			<string>Hà Đông</string>
+			<key>page</key>
+			<string>tools</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.htpn.copyhtpn/prefs</string>
+			<key>cell</key>
 			<string>PSSegmentCell</string>
 			<key>default</key>
 			<integer>1</integer>

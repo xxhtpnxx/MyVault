@@ -541,7 +541,7 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     }
     [self _pasteItem:item text:text];
     if (note.length && item) {
-        if (item.imageCount > 1 && MVImgVaryOn()) gPasteNote = [note copy];   // kiểu ảnh chọn xong mới báo (cùng 1 dòng)
+        if (item.imageCount > 0 && MVImgVaryOn()) gPasteNote = [note copy];   // kiểu ảnh / logo chọn xong mới báo (cùng 1 dòng)
         else { gPasteNote = nil; [MVToast showMessage:[@"✨ Dán qua script " stringByAppendingString:note]]; }
     }
 }
@@ -756,7 +756,7 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -1666,7 +1666,7 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
 }
 static BOOL MVImgVaryOn(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
-    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO); }
+    return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO); }
 
 // Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
 static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
@@ -1760,6 +1760,7 @@ static NSData *MVCollageJPEG(NSArray<NSData *> *datas, NSUInteger cnt, MVItem *i
 
 static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem);
 static int gGridCap;
+static NSString *gVaryLbl;
 // Áp dụng lên bộ ảnh sắp dán. Bật nhiều cách thì mỗi lần đăng chọn ngẫu nhiên 1 cách, không trùng cách lần trước của tin đó.
 // 0 = đổi ảnh bìa (xoay vòng) · 1 = đảo thứ tự ảnh sau bìa · 2 = ghép ảnh bìa (ảnh đã ghép không lặp lại phía sau)
 static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
@@ -1790,12 +1791,7 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
     cnt[item.uid] = @(n + 1); last[item.uid] = @(mode); bags[item.uid] = bag;
     if (cnt.count > 3000) { [cnt removeAllObjects]; [last removeAllObjects]; [bags removeAllObjects]; }
     [ud setObject:cnt forKey:@"MVImgVaryCount"]; [ud setObject:last forKey:@"MVImgVaryLast"]; [ud setObject:bags forKey:@"MVImgVaryBag"];
-    {   // báo kiểu ảnh lần này (kèm tên script nếu dán qua script)
-        NSString *lbl = @[ @"🔀 Đổi ảnh bìa", @"⇅ Đảo thứ tự ảnh", @"▦ Ghép ảnh bìa", @"🖼 Ghép tất cả ảnh" ][MIN(MAX(mode, 0), 3)];
-        NSString *note = gPasteNote; gPasteNote = nil;
-        NSString *msg = note.length ? [NSString stringWithFormat:@"✨ Dán qua script %@\n🖼 Ảnh: %@", note, lbl] : [@"🖼 Ảnh lần này: " stringByAppendingString:lbl];
-        dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showMessage:msg]; });
-    }
+    gVaryLbl = @[ @"🔀 Đổi ảnh bìa", @"⇅ Đảo thứ tự ảnh", @"▦ Ghép ảnh bìa", @"🖼 Ghép tất cả ảnh" ][MIN(MAX(mode, 0), 3)];   // báo cùng logo ở MVVaryAll
     if (mode == 3) {   // 🖼 All: thay cả bộ bằng 1 ảnh ghép tất cả ảnh (như bình luận)
         gGridCap = -1;
         NSData *j = MVGridAllJPEG(datas, item);
@@ -1831,6 +1827,211 @@ static void MVVaryPhotos(MVItem *item, NSMutableArray *pbItems, NSMutableArray *
         [pbItems removeObjectsInRange:used]; [datas removeObjectsInRange:used]; [exts removeObjectsInRange:used];
         [pbItems insertObject:@{ @"public.jpeg": j } atIndex:0]; [datas insertObject:j atIndex:0]; [exts insertObject:@"jpg" atIndex:0];
     }
+}
+
+
+// ================= 🏷 LOGO SĐT trên ảnh khi đăng =================
+// 9 mẫu (V1 V2 V3 V5 vuông · T1–T5 tròn), xoay mẫu mỗi lượt đăng; góc đổi theo lượt, luôn tránh 2 góc nhiều chi tiết nhất.
+static NSArray<NSString *> *MVLogoAllIDs(void) { return @[ @"V1", @"V2", @"V3", @"V5", @"T1", @"T2", @"T3", @"T4", @"T5" ]; }
+static UIColor *LGc(unsigned h, CGFloat a) { return [UIColor colorWithRed:((h >> 16) & 255) / 255.0 green:((h >> 8) & 255) / 255.0 blue:(h & 255) / 255.0 alpha:a]; }
+// chữ canh giữa, y = đường chân chữ (như SVG)
+static void LGText(NSString *t, CGFloat cx, CGFloat y, CGFloat size, UIFontWeight w, UIColor *c, CGFloat kern) {
+    if (!t.length) return;
+    UIFont *f = [UIFont systemFontOfSize:size weight:w];
+    NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: c, NSKernAttributeName: @(kern) };
+    CGSize z = [t sizeWithAttributes:at];
+    CGFloat maxW = 108;
+    if (z.width > maxW) { f = [UIFont systemFontOfSize:size * maxW / z.width weight:w];
+        at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: c, NSKernAttributeName: @(kern * maxW / z.width) }; z = [t sizeWithAttributes:at]; }
+    [t drawAtPoint:CGPointMake(cx - z.width / 2, y - f.ascender) withAttributes:at];
+}
+static void LGSym(NSString *name, CGRect r, UIColor *c) {
+    UIImage *im = [[UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:r.size.height weight:UIImageSymbolWeightBold]] imageWithTintColor:c renderingMode:UIImageRenderingModeAlwaysOriginal];
+    if (!im) return;
+    CGFloat s = MIN(r.size.width / im.size.width, r.size.height / im.size.height);
+    CGSize d = CGSizeMake(im.size.width * s, im.size.height * s);
+    [im drawInRect:CGRectMake(CGRectGetMidX(r) - d.width / 2, CGRectGetMidY(r) - d.height / 2, d.width, d.height)];
+}
+static void LGArcText(NSString *t, CGFloat cx, CGFloat cy, CGFloat r, CGFloat size, UIColor *c) {   // chữ uốn cong phía trên vòng tròn
+    CGContextRef g = UIGraphicsGetCurrentContext();
+    UIFont *f = [UIFont systemFontOfSize:size weight:UIFontWeightBold];
+    NSDictionary *at = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: c };
+    CGFloat total = 0; NSMutableArray *ws = [NSMutableArray array];
+    for (NSUInteger i = 0; i < t.length; i++) { CGFloat w = [[t substringWithRange:NSMakeRange(i, 1)] sizeWithAttributes:at].width + size * 0.22; [ws addObject:@(w)]; total += w; }
+    CGFloat ang = -M_PI_2 - (total / r) / 2;
+    for (NSUInteger i = 0; i < t.length; i++) {
+        CGFloat w = [ws[i] doubleValue], a = ang + (w / 2) / r;
+        CGContextSaveGState(g);
+        CGContextTranslateCTM(g, cx + r * cos(a), cy + r * sin(a));
+        CGContextRotateCTM(g, a + M_PI_2);
+        NSString *ch = [t substringWithRange:NSMakeRange(i, 1)];
+        CGSize z = [ch sizeWithAttributes:at];
+        [ch drawAtPoint:CGPointMake(-z.width / 2, -f.ascender) withAttributes:at];
+        CGContextRestoreGState(g);
+        ang += w / r;
+    }
+}
+static UIImage *MVLogoImage(NSString *sid, CGFloat px, NSString *phone, NSString *t1, NSString *t2) {
+    NSString *p1 = phone, *p2 = @"";
+    NSRange sp = [phone rangeOfString:@" "];
+    if (sp.location != NSNotFound) { p1 = [phone substringToIndex:sp.location]; p2 = [phone substringFromIndex:sp.location + 1]; }
+    else if (phone.length > 6) { p1 = [phone substringToIndex:4]; p2 = [phone substringFromIndex:4]; }
+    UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat]; fm.scale = 1; fm.opaque = NO;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(px, px) format:fm] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextRef g = ctx.CGContext;
+        CGContextScaleCTM(g, px / 120.0, px / 120.0);
+        UIFontWeight H = UIFontWeightHeavy, B = UIFontWeightBold;
+        UIColor *W = UIColor.whiteColor, *K = LGc(0x1c1c1e, 1);
+        if ([sid isEqualToString:@"V1"]) {
+            UIBezierPath *r = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 2, 116, 116) cornerRadius:18];
+            [LGc(0x0F3D2E, 1) setFill]; [r fill]; [LGc(0x7CF2B0, 1) setStroke]; r.lineWidth = 3; [r stroke];
+            LGSym(@"house.fill", CGRectMake(44, 14, 32, 32), LGc(0x7CF2B0, 1));
+            LGText(t1.uppercaseString, 60, 70, 9.5, UIFontWeightSemibold, LGc(0xcfe9dc, 1), 1.2);
+            LGText(p1, 60, 88, 15, H, W, 0); LGText(p2, 60, 105, 15, H, LGc(0x7CF2B0, 1), 0);
+        } else if ([sid isEqualToString:@"V2"]) {
+            [LGc(0xEF9F27, 1) setFill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 2, 116, 116) cornerRadius:14] fill];
+            UIBezierPath *d = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(10, 10, 100, 100) cornerRadius:9];
+            CGFloat dash[] = { 4, 3 }; [d setLineDash:dash count:2 phase:0]; d.lineWidth = 2; [K setStroke]; [d stroke];
+            LGSym(@"phone.fill", CGRectMake(46, 18, 28, 28), K);
+            LGText(p1, 60, 76, 17, UIFontWeightBlack, K, 0); LGText(p2, 60, 96, 17, UIFontWeightBlack, K, 0);
+        } else if ([sid isEqualToString:@"V3"]) {
+            [W setFill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 2, 116, 116) cornerRadius:10] fill];
+            [LGc(0x185FA5, 1) setFill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 2, 116, 36) byRoundingCorners:UIRectCornerTopLeft | UIRectCornerTopRight cornerRadii:CGSizeMake(10, 10)] fill];
+            LGText(@"XEM NHÀ", 60, 25, 11, B, W, 1);
+            LGText(p1, 60, 66, 18, H, LGc(0x185FA5, 1), 0); LGText(p2, 60, 88, 18, H, LGc(0x185FA5, 1), 0);
+            LGText(t2, 60, 106, 8.5, UIFontWeightRegular, LGc(0x666666, 1), 0);
+        } else if ([sid isEqualToString:@"V5"]) {
+            UIBezierPath *h = [UIBezierPath bezierPath];
+            [h moveToPoint:CGPointMake(60, 6)]; [h addLineToPoint:CGPointMake(114, 48)]; [h addLineToPoint:CGPointMake(114, 114)];
+            [h addLineToPoint:CGPointMake(6, 114)]; [h addLineToPoint:CGPointMake(6, 48)]; [h closePath];
+            [LGc(0xA32D2D, 1) setFill]; [h fill]; h.lineWidth = 3; h.lineJoinStyle = kCGLineJoinRound; [W setStroke]; [h stroke];
+            LGText(@"☎ GỌI NGAY", 60, 58, 10, UIFontWeightSemibold, LGc(0xfcd9d9, 1), 1);
+            LGText(p1, 60, 80, 16, H, W, 0); LGText(p2, 60, 100, 16, H, W, 0);
+        } else if ([sid isEqualToString:@"T1"]) {
+            [LGc(0xEF9F27, 1) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(3, 3, 114, 114)] fill];
+            UIBezierPath *o = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(11, 11, 98, 98)]; o.lineWidth = 2; [W setStroke]; [o stroke];
+            LGSym(@"phone.fill", CGRectMake(48, 18, 24, 24), K);
+            LGText(p1, 60, 68, 16, UIFontWeightBlack, K, 0); LGText(p2, 60, 86, 16, UIFontWeightBlack, K, 0);
+        } else if ([sid isEqualToString:@"T2"]) {
+            [W setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(3, 3, 114, 114)] fill];
+            UIColor *gr = LGc(0x1D9E75, 1); [gr setStroke];
+            UIBezierPath *o1 = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(6, 6, 108, 108)]; o1.lineWidth = 4; [o1 stroke];
+            UIBezierPath *o2 = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(20, 20, 80, 80)]; o2.lineWidth = 1.5; [o2 stroke];
+            LGArcText(t1.uppercaseString, 60, 60, 44, 8.5, gr);
+            LGText(p1, 60, 60, 14, H, LGc(0x0F3D2E, 1), 0); LGText(p2, 60, 77, 14, H, LGc(0x0F3D2E, 1), 0);
+            LGText(@"★ ★ ★", 60, 95, 9, UIFontWeightRegular, gr, 0);
+        } else if ([sid isEqualToString:@"T3"]) {
+            UIBezierPath *o = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(3, 3, 114, 114)];
+            [LGc(0x0d1b2a, 1) setFill]; [o fill]; o.lineWidth = 3; [LGc(0x4A9CFF, 1) setStroke]; [o stroke];
+            LGSym(@"house.fill", CGRectMake(46, 14, 28, 28), LGc(0x4A9CFF, 1));
+            LGText(p1, 60, 68, 15, H, W, 0); LGText(p2, 60, 86, 15, H, LGc(0x85B7EB, 1), 0);
+            LGText(t2.uppercaseString, 60, 101, 7.5, UIFontWeightSemibold, LGc(0x85B7EB, 1), 1.2);
+        } else if ([sid isEqualToString:@"T4"]) {
+            [LGc(0xA32D2D, 1) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(3, 3, 114, 114)] fill];
+            [W setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(16, 16, 88, 88)] fill];
+            LGText(@"XEM NHÀ", 60, 54, 9, B, LGc(0xA32D2D, 1), 1);
+            LGText(p1, 60, 71, 14, UIFontWeightBlack, K, 0); LGText(p2, 60, 87, 14, UIFontWeightBlack, K, 0);
+        } else {   // T5 kính mờ
+            UIBezierPath *o = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(3, 3, 114, 114)];
+            [[UIColor colorWithWhite:0 alpha:0.45] setFill]; [o fill]; o.lineWidth = 2.5; [[UIColor colorWithWhite:1 alpha:0.85] setStroke]; [o stroke];
+            LGSym(@"phone.fill", CGRectMake(49, 20, 22, 22), LGc(0xFAC775, 1));
+            LGText(p1, 60, 68, 16, B, W, 0); LGText(p2, 60, 86, 16, B, W, 0);
+        }
+    }];
+}
+// độ "nhiều chi tiết" của 4 góc (0 TL, 1 TR, 2 BL, 3 BR): tổng chênh sáng giữa các điểm cạnh nhau trên ảnh thu nhỏ
+static void MVLogoBusy(UIImage *im, CGFloat frac, double out[4]) {
+    const int GW = 48, GH = 36;
+    uint8_t px[GW * GH];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
+    CGContextRef c = CGBitmapContextCreate(px, GW, GH, 8, GW, cs, (CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(cs);
+    for (int k = 0; k < 4; k++) out[k] = 0;
+    if (!c) return;
+    CGContextDrawImage(c, CGRectMake(0, 0, GW, GH), im.CGImage);
+    CGContextRelease(c);
+    int bw = MAX(4, (int)(GW * frac * 1.3)), bh = MAX(4, (int)(GW * frac * 1.3 * 1.0));
+    bh = MIN(bh, GH / 2);
+    for (int k = 0; k < 4; k++) {
+        int x0 = (k % 2) ? GW - bw : 0, y0 = (k < 2) ? 0 : GH - bh;   // bitmap: hàng 0 = trên
+        double sum = 0;
+        for (int y = y0; y < y0 + bh; y++) for (int x = x0; x < x0 + bw; x++) {
+            int v = px[y * GW + x];
+            if (x + 1 < x0 + bw) sum += abs(v - px[y * GW + x + 1]);
+            if (y + 1 < y0 + bh) sum += abs(v - px[(y + 1) * GW + x]);
+        }
+        out[k] = sum / (bw * bh);
+    }
+}
+static NSString *gLogoLbl;
+static void MVLogoApply(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
+    gLogoLbl = nil;
+    NSUInteger N = datas.count;
+    if (!N || !MVImgPref(CFSTR("imgLogoOn"), NO)) return;
+    NSString *phone = MVImgPrefStr(CFSTR("logoPhone"), @"0977 003 393");
+    if (!phone.length) return;
+    NSString *t1 = MVImgPrefStr(CFSTR("logoText1"), @"Cho thuê nhà"), *t2 = MVImgPrefStr(CFSTR("logoText2"), @"Hà Đông");
+    NSMutableArray *ids = [NSMutableArray array];
+    for (NSString *x in [MVImgPrefStr(CFSTR("logoStyles"), @"") componentsSeparatedByString:@","])
+        if ([MVLogoAllIDs() containsObject:x]) [ids addObject:x];
+    if (!ids.count) ids = [MVLogoAllIDs() mutableCopy];
+    NSInteger where = MVImgPrefInt(CFSTR("logoWhere"), 0);
+    CGFloat frac = MIN(MAX(MVImgPrefInt(CFSTR("logoSize"), 18), 10), 35) / 100.0;
+    CGFloat alpha = MIN(MAX(MVImgPrefInt(CFSTR("logoAlpha"), 88), 40), 100) / 100.0;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSInteger turn = [ud integerForKey:@"MVLogoTurn"];
+    [ud setInteger:turn + 1 forKey:@"MVLogoTurn"];
+    NSString *sid = ids[(NSUInteger)turn % ids.count];   // xoay mẫu mỗi lượt đăng
+    NSMutableDictionary *lastC = [[ud dictionaryForKey:@"MVLogoLastCorner"] ?: @{} mutableCopy];
+    NSMutableIndexSet *targets = [NSMutableIndexSet indexSetWithIndex:0];
+    if (where == 2) [targets addIndexesInRange:NSMakeRange(0, N)];
+    else if (where == 1 && N > 1) [targets addIndex:1 + arc4random_uniform((uint32_t)(N - 1))];
+    NSArray *cn = @[ @"trên trái", @"trên phải", @"dưới trái", @"dưới phải" ];
+    __block NSString *coverCorner = nil;
+    [targets enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) { @autoreleasepool {
+        UIImage *im = [UIImage imageWithData:datas[i]];
+        if (!im.CGImage) return;
+        double busy[4]; MVLogoBusy(im, frac, busy);
+        int order[4] = { 0, 1, 2, 3 };
+        for (int a = 0; a < 4; a++) for (int b = a + 1; b < 4; b++) if (busy[order[b]] < busy[order[a]]) { int t = order[a]; order[a] = order[b]; order[b] = t; }
+        NSString *key = [NSString stringWithFormat:@"%@#%lu", item.uid ?: @"", (unsigned long)MIN(i, 1)];
+        NSNumber *prev = lastC[key];
+        int corner = order[0];                                   // 2 góc ít chi tiết nhất: đổi qua lại mỗi lượt
+        if (prev && prev.intValue == order[0] && busy[order[1]] < busy[order[0]] * 1.8 + 4) corner = order[1];
+        lastC[key] = @(corner);
+        CGSize S = im.size;
+        CGFloat side = MIN(S.width, S.height), lw = ceil(S.width * frac);
+        lw = MIN(lw, side * 0.42);
+        CGFloat pad = ceil(side * 0.03);
+        UIImage *logo = MVLogoImage(sid, lw, phone, t1, t2);
+        CGRect r = CGRectMake((corner % 2) ? S.width - lw - pad : pad, corner < 2 ? pad : S.height - lw - pad, lw, lw);
+        UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat]; fm.scale = im.scale; fm.opaque = YES;
+        UIImage *out = [[[UIGraphicsImageRenderer alloc] initWithSize:S format:fm] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [im drawInRect:CGRectMake(0, 0, S.width, S.height)];
+            [logo drawInRect:r blendMode:kCGBlendModeNormal alpha:alpha];
+        }];
+        NSData *j = UIImageJPEGRepresentation(out, 0.9);
+        if (!j) return;
+        pbItems[i] = @{ @"public.jpeg": j }; datas[i] = j; exts[i] = @"jpg";
+        if (i == 0) coverCorner = cn[corner];
+    } }];
+    if (lastC.count > 3000) [lastC removeAllObjects];
+    [ud setObject:lastC forKey:@"MVLogoLastCorner"];
+    gLogoLbl = [NSString stringWithFormat:@"🏷 Logo %@ · %@%@", sid, coverCorner ?: @"", targets.count > 1 ? [NSString stringWithFormat:@" · %lu ảnh", (unsigned long)targets.count] : @""];
+}
+// Tất cả xử lý ảnh khi đăng: kiểu ảnh (xoay vòng) rồi logo, báo 1 dòng
+static void MVVaryAll(MVItem *item, NSMutableArray *pbItems, NSMutableArray *datas, NSMutableArray *exts) {
+    gVaryLbl = nil;
+    MVVaryPhotos(item, pbItems, datas, exts);
+    MVLogoApply(item, pbItems, datas, exts);
+    NSString *note = gPasteNote; gPasteNote = nil;
+    NSMutableArray *ln = [NSMutableArray array];
+    if (note.length) [ln addObject:[@"✨ Dán qua script " stringByAppendingString:note]];
+    if (gVaryLbl) [ln addObject:[@"🖼 Ảnh: " stringByAppendingString:gVaryLbl]];
+    if (gLogoLbl) [ln addObject:gLogoLbl];
+    if (!ln.count) return;
+    NSString *msg = [ln componentsJoinedByString:@"\n"];
+    dispatch_async(dispatch_get_main_queue(), ^{ [MVToast showMessage:msg]; });
 }
 
 // 🧩 Ghép TẤT CẢ ảnh của tin thành 1 ảnh lớn (lưới), kèm dải chữ dưới cùng — để đi bình luận (bình luận chỉ gửi được 1 ảnh)
@@ -1966,7 +2167,7 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
                 [exts addObject:ext];
             }
         }
-        if (vary) @autoreleasepool { MVVaryPhotos(item, pbItems, datas, exts); }
+        if (vary) @autoreleasepool { MVVaryAll(item, pbItems, datas, exts); }
         dispatch_async(dispatch_get_main_queue(), ^{ done(pbItems, datas, exts); });
     });
 }
@@ -1979,7 +2180,7 @@ static NSData *MVGridAllJPEG(NSArray<NSData *> *datas, MVItem *capItem) {
 - (void)_copyItem:(MVItem *)item text:(NSString *)override pasting:(BOOL)pasting completion:(void (^)(void))done {
     BOOL scripted = [MVScriptRunner scriptForItem:item] != nil;
     BOOL fresh = (_refreshImages && scripted && item.imageCount > 0) || (pasting && gVaryPhotos && item.imageCount > 0);   // đổi nhẹ ảnh mỗi lần dán
-    BOOL vary = pasting && item.imageCount > 1 && MVImgVaryOn();   // 🖼 đổi ảnh bìa / đảo thứ tự / ghép ảnh bìa
+    BOOL vary = pasting && item.imageCount > 0 && MVImgVaryOn();   // 🖼 đổi ảnh bìa / đảo thứ tự / ghép ảnh bìa
     if (gClient || (!item.isBundle && !fresh && !vary)) { [self copyItemToPasteboard:item text:override]; if (done) done(); return; }
     NSString *text = override ?: item.text ?: @"";
     NSInteger mode = _bundlePasteMode;

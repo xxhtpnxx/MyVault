@@ -854,11 +854,76 @@ static NSArray<MVItem *> *PSListings(NSString *fid) {
 @end
 
 // ===================== 👥 Chép link nhóm trong Facebook → bảng nhỏ "lưu vào thư mục nào?" =====================
+// ---- 📸 Đọc ngay trên màn hình nhóm đang mở: tên nhóm · "142,9K thành viên" · ảnh bìa (chụp phần phía trên tên) ----
+static void PSCollectTexts(UIView *v, UIWindow *w, NSMutableArray *out, int depth) {
+    if (depth > 60 || v.hidden || v.alpha < 0.05) return;
+    NSString *t = nil;
+    if ([v isKindOfClass:UILabel.class]) t = ((UILabel *)v).text;
+    if (!t.length) t = v.accessibilityLabel;
+    if (t.length && t.length < 160) {
+        CGRect f = [v convertRect:v.bounds toView:w];
+        if (f.size.width > 20 && f.size.height > 8 && CGRectIntersectsRect(f, w.bounds)) [out addObject:@{ @"t": t, @"f": [NSValue valueWithCGRect:f] }];
+    }
+    for (id e in v.accessibilityElements ?: @[]) if ([e isKindOfClass:UIAccessibilityElement.class]) {
+        UIAccessibilityElement *ae = e; NSString *at = ae.accessibilityLabel;
+        if (at.length && at.length < 160) [out addObject:@{ @"t": at, @"f": [NSValue valueWithCGRect:[w convertRect:ae.accessibilityFrame fromWindow:nil]] }];
+    }
+    for (UIView *c in v.subviews) PSCollectTexts(c, w, out, depth + 1);
+}
+static NSDictionary *PSScreenGroupInfo(void) {
+    UIWindow *w = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) if ([sc isKindOfClass:UIWindowScene.class])
+        for (UIWindow *x in ((UIWindowScene *)sc).windows) if (x.isKeyWindow && ![x isKindOfClass:MVPSPassWindow.class]) w = x;
+    if (!w) return @{};
+    NSMutableArray *ts = [NSMutableArray array];
+    PSCollectTexts(w, w, ts, 0);
+    NSRegularExpression *mr = [NSRegularExpression regularExpressionWithPattern:@"([0-9][0-9.,]*\\s?[KkMmNn]?)\\s*(thành viên|members)" options:NSRegularExpressionCaseInsensitive error:nil];
+    NSDictionary *mem = nil; NSString *members = nil;
+    for (NSDictionary *d in ts) {   // dòng "Công khai · 142,9K thành viên" ở nửa trên màn hình
+        CGRect f = [d[@"f"] CGRectValue];
+        if (f.origin.y > w.bounds.size.height * 0.7) continue;
+        NSTextCheckingResult *m = [mr firstMatchInString:d[@"t"] options:0 range:NSMakeRange(0, [d[@"t"] length])];
+        if (m && (!mem || f.origin.y < [mem[@"f"] CGRectValue].origin.y)) { mem = d; members = [[[d[@"t"] substringWithRange:[m rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] stringByAppendingString:@" thành viên"]; }
+    }
+    if (!mem) return @{};
+    CGRect mf = [mem[@"f"] CGRectValue];
+    NSDictionary *nameD = nil;   // tên nhóm: dòng ngay phía trên, gần nhất
+    for (NSDictionary *d in ts) {
+        CGRect f = [d[@"f"] CGRectValue];
+        if (CGRectGetMaxY(f) > mf.origin.y + 4 || mf.origin.y - CGRectGetMaxY(f) > 90 || [d[@"t"] isEqualToString:mem[@"t"]]) continue;
+        if ([mr firstMatchInString:d[@"t"] options:0 range:NSMakeRange(0, [d[@"t"] length])]) continue;
+        if (!nameD || CGRectGetMaxY(f) > CGRectGetMaxY([nameD[@"f"] CGRectValue]) ||
+            (fabs(CGRectGetMaxY(f) - CGRectGetMaxY([nameD[@"f"] CGRectValue])) < 4 && f.size.height > [nameD[@"f"] CGRectValue].size.height)) nameD = d;
+    }
+    NSMutableDictionary *r = [NSMutableDictionary dictionaryWithObject:members forKey:@"members"];
+    NSString *name = [nameD[@"t"] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ›>\n"]];
+    if (name.length > 2 && ![name.lowercaseString hasPrefix:@"công khai"] && ![name.lowercaseString hasPrefix:@"nhóm"]) r[@"name"] = name;
+    // ảnh bìa: phần màn hình phía trên tên nhóm (bỏ thanh trạng thái), cắt vuông giữa
+    CGFloat top = w.safeAreaInsets.top, bottom = (nameD ? [nameD[@"f"] CGRectValue].origin.y : mf.origin.y - 40) - 8;
+    if (bottom - top > 60) {
+        UIGraphicsImageRendererFormat *fm = [UIGraphicsImageRendererFormat preferredFormat];
+        UIImage *shot = [[[UIGraphicsImageRenderer alloc] initWithBounds:w.bounds format:fm] imageWithActions:^(__unused id c) { [w drawViewHierarchyInRect:w.bounds afterScreenUpdates:NO]; }];
+        CGFloat H = bottom - top, side = MIN(H, w.bounds.size.width);
+        CGRect crop = CGRectMake((w.bounds.size.width - side) / 2, top + (H - side) / 2, side, side);
+        CGFloat S = 160;
+        UIGraphicsImageRendererFormat *f1 = [UIGraphicsImageRendererFormat preferredFormat]; f1.scale = 1;
+        r[@"image"] = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(S, S) format:f1] imageWithActions:^(__unused id c) {
+            CGFloat k = S / side; [shot drawInRect:CGRectMake(-crop.origin.x * k, -crop.origin.y * k, w.bounds.size.width * k, w.bounds.size.height * k)]; }];
+    }
+    return r;
+}
+static NSString *PSSaveAvatarImage(UIImage *im, NSString *gid) {
+    if (!im) return nil;
+    NSString *fn = [NSString stringWithFormat:@"%@-%ld.jpg", gid, (long)NSDate.date.timeIntervalSince1970];
+    return [UIImageJPEGRepresentation(im, 0.85) writeToFile:[PSAvatarDir() stringByAppendingPathComponent:fn] atomically:YES] ? fn : nil;
+}
+
 @interface MVPSCopyWatch : NSObject
 @end
 static MVPSPassWindow *gCWWin;
 static NSInteger gCWCount = -1;
 static NSString *gCWLastKey;
+static NSDictionary *gCWScreen;   // thông tin đọc trên màn hình lúc chép link
 @implementation MVPSCopyWatch
 + (void)load {
     if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.facebook.Facebook"]) return;
@@ -879,8 +944,13 @@ static NSString *gCWLastKey;
     NSString *key = PSGroupKey(u);
     if ([key isEqualToString:gCWLastKey]) return;
     gCWLastKey = key;
-    for (NSDictionary *g in PSGroups()) if ([g[@"url"] length] && [PSGroupKey(g[@"url"]) isEqualToString:key]) { [self _showFor:u existing:g]; return; }
-    [self _showFor:u existing:nil];
+    NSDictionary *old = nil;
+    for (NSDictionary *g in PSGroups()) if ([g[@"url"] length] && [PSGroupKey(g[@"url"]) isEqualToString:key]) old = g;
+    // chờ bảng Chia sẻ của FB đóng rồi đọc tên · số thành viên · ảnh bìa ngay trên màn hình nhóm
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        gCWScreen = PSScreenGroupInfo();
+        [self _showFor:u existing:old];
+    });
 }
 + (void)_close { [UIView animateWithDuration:0.2 animations:^{ gCWWin.alpha = 0; } completion:^(BOOL f) { gCWWin.hidden = YES; gCWWin = nil; }]; }
 + (void)_showFor:(NSString *)u existing:(NSDictionary *)old {
@@ -913,19 +983,27 @@ static NSString *gCWLastKey;
     [UIView animateWithDuration:0.2 animations:^{ gCWWin.alpha = 1; }];
     NSString *gid = old[@"id"] ?: NSUUID.UUID.UUIDString;
     NSString *oldFolder = old[@"folder"];
+    NSDictionary *scr = gCWScreen ?: @{}; gCWScreen = nil;
+    if (scr[@"image"]) av.image = scr[@"image"];
+    if (scr[@"name"]) nm.text = scr[@"name"];
     if (old) {
         hd.text = @"👥 Nhóm đã lưu · đang cập nhật ảnh & tên…";
         nm.text = [old[@"name"] hasPrefix:@"http"] ? @"…" : old[@"name"];
         UIImage *oi = PSAvatar(old); if (oi) av.image = oi;
     }
     __weak UIView *wc = card;
-    PSFetchGroupInfo(u, gid, ^(NSDictionary *info) {
+    PSFetchGroupInfo(u, gid, ^(NSDictionary *info0) {
         UIView *c = wc; if (!c) return;
+        NSMutableDictionary *info = [info0 mutableCopy];   // màn hình đúng nhất: ưu tiên tên / số thành viên / ảnh đọc trên màn hình
+        if (scr[@"name"]) info[@"name"] = scr[@"name"];
+        if (scr[@"members"]) info[@"members"] = scr[@"members"];
+        if (scr[@"image"]) { NSString *fn = PSSaveAvatarImage(scr[@"image"], gid);
+            if (fn) { if (info[@"avatar"]) [NSFileManager.defaultManager removeItemAtPath:[PSAvatarDir() stringByAppendingPathComponent:info[@"avatar"]] error:nil]; info[@"avatar"] = fn; } }
         NSString *name = info[@"name"];
         if (old) {   // nhóm đã lưu: cập nhật luôn ảnh / tên / số thành viên
             NSMutableArray *all = PSGroups();
             for (NSMutableDictionary *x in all) if ([x[@"id"] isEqualToString:gid]) {
-                if (name && (![x[@"name"] length] || [x[@"name"] hasPrefix:@"http"] || [x[@"name"] isEqualToString:@"Nhóm"])) x[@"name"] = name;
+                if (name && (scr[@"name"] || ![x[@"name"] length] || [x[@"name"] hasPrefix:@"http"] || [x[@"name"] isEqualToString:@"Nhóm"])) x[@"name"] = name;
                 if (info[@"members"]) x[@"members"] = info[@"members"];
                 if (info[@"avatar"]) { if ([x[@"avatar"] length]) [NSFileManager.defaultManager removeItemAtPath:[PSAvatarDir() stringByAppendingPathComponent:x[@"avatar"]] error:nil]; x[@"avatar"] = info[@"avatar"]; }
                 x[@"infoTry"] = @(NSDate.date.timeIntervalSince1970);

@@ -530,7 +530,8 @@ void MVOwnSetItems(NSArray<NSDictionary *> *items) {
 - (void)noteOwnCopy { if (gClient) [self _send:@{ @"op": @"ownCopy" }]; else [self markOwnCopy]; }
 
 static BOOL MVImgVaryOn(void);
-static NSString *gPasteNote;   // tên script của lượt dán đang chạy (SpringBoard)
+static NSString *gPasteNote;
+static double gPSNoLogoUntil, gPSNoPhoneUntil;   // 📣 Phiên đăng: nhóm cấm logo / SĐT trên ảnh → lần dán tới bỏ   // tên script của lượt dán đang chạy (SpringBoard)
 - (void)pasteItem:(MVItem *)item text:(NSString *)text { [self pasteItem:item text:text note:nil]; }
 - (void)pasteItem:(MVItem *)item text:(NSString *)text note:(NSString *)note {
     if (gClient) {
@@ -850,6 +851,11 @@ static NSString *gPasteNote;   // tên script của lượt dán đang chạy (S
     }
     else if ([op isEqualToString:@"unenhanceAll"]) {    // ↩ lấy lại ảnh gốc tất cả
         [MVPhotoEnhance restoreAllDone:^(NSUInteger n, NSUInteger it) { MVPEReportRestore(n, it); }];
+    }
+    else if ([op isEqualToString:@"pasteOverride"]) {   // 📣 Phiên đăng: luật nhóm cho lần dán tới (30 giây)
+        double t = NSDate.date.timeIntervalSince1970 + 30;
+        gPSNoLogoUntil = [c[@"noLogo"] boolValue] ? t : 0;
+        gPSNoPhoneUntil = [c[@"noPhone"] boolValue] ? t : 0;
     }
     else if ([op isEqualToString:@"xoalogo"])     {   // ✨ gửi ảnh của tin sang XoalogoHTPN
         NSString *err = [MVPhotoEnhance sendItemUID:c[@"uid"] toXoalogoFrom:[c[@"from"] isKindOfClass:NSString.class] ? c[@"from"] : nil];
@@ -1702,7 +1708,7 @@ static NSString *MVCollageCaption(MVItem *it, NSString **line2) {
     double p = NAN, ar = NAN; NSInteger fl = 0;
     MVParseListing(it, &p, &ar, &fl);
     NSInteger beds = MVBeds(it);
-    NSString *phone = MVImgPref(CFSTR("imgCollagePhone"), YES) ? MVImgPrefStr(CFSTR("keyBarPhone"), @"") : @"";
+    NSString *phone = MVImgPref(CFSTR("imgCollagePhone"), YES) && NSDate.date.timeIntervalSince1970 > gPSNoPhoneUntil ? MVImgPrefStr(CFSTR("keyBarPhone"), @"") : @"";
     NSDictionary *vals = @{
         @"tieude": f.length > 58 ? [[f substringToIndex:56] stringByAppendingString:@"…"] : f,
         @"gia": !isnan(p) && p > 0 ? (p >= 1000 ? [NSString stringWithFormat:@"%.3g tỷ", p / 1000] : [NSString stringWithFormat:@"%.3g triệu", p]) : @"",
@@ -1976,6 +1982,7 @@ static void MVLogoApply(MVItem *item, NSMutableArray *pbItems, NSMutableArray *d
     gLogoLbl = nil;
     NSUInteger N = datas.count;
     if (!N || !MVImgPref(CFSTR("imgLogoOn"), NO)) return;
+    if (NSDate.date.timeIntervalSince1970 < gPSNoLogoUntil) { gPSNoLogoUntil = 0; gLogoLbl = @"🏷 Nhóm cấm logo · đã bỏ logo"; return; }
     NSString *phone = MVImgPrefStr(CFSTR("logoPhone"), @"0977 003 393");
     if (!phone.length) return;
     NSString *t1 = MVImgPrefStr(CFSTR("logoText1"), @"Cho thuê nhà"), *t2 = MVImgPrefStr(CFSTR("logoText2"), @"Hà Đông");

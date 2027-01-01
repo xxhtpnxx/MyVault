@@ -1,5 +1,6 @@
 #import <notify.h>
 #import <objc/runtime.h>
+#import "MVPostSession.h"
 #import "MVSendScript.h"
 #import "MVShared.h"
 #import "MVKeyBar.h"
@@ -1542,6 +1543,11 @@ static NSString *MVFold(NSString *s) {
     if ([act isEqualToString:@"loc"]) {                 // 🎨 Lọc căn: bảng đang mở thì hiện bảng lọc, chưa thì mở Thích rồi hiện
         if ([MVAppHost isShowing]) [[NSNotificationCenter defaultCenter] postNotificationName:@"MVPanelShowFilter" object:nil];
         else { [MVPanelController requestFilterSheet]; if (gOpenTab) gOpenTab(1); }
+        return;
+    }
+    if ([act isEqualToString:@"phien"]) {   // 📣 Phiên đăng
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) { [self _flash:@"Phiên đăng dùng trong app Facebook"]; return; }
+        [MVPostSession start];
         return;
     }
     if ([act isEqualToString:@"ls"]) { if (gOpenTab) gOpenTab(0); }

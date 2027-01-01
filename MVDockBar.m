@@ -78,7 +78,7 @@ static NSString *MVDockShort(NSString *a) {
     if (!d) d = @{ @"pimg": @"Ảnh", @"ptext": @"Chữ", @"merge": @"Gộp", @"gom": @"Gom", @"pfolder": @"TM", @"again": @"Dán lại",
                    @"myphone": @"SĐT", @"scr": @"Script", @"undo": @"Hoàn", @"clear": @"Xoá", @"search": @"Tìm", @"fav": @"Lưu",
                    @"kho": @"Kho", @"cursor": @"Trỏ", @"bundle": @"Tin gộp", @"snip": @"Mẫu", @"snip2": @"Mẫu 2", @"snip3": @"Mẫu 3", @"snip4": @"Mẫu 4", @"all": @"All", @"copyall": @"Chép",
-                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC", @"call": @"Gọi", @"mergeall": @"Gộp hết", @"khach": @"Khách" };
+                   @"ls": @"L.Sử", @"yt": @"Thích", @"next": @"Tiếp", @"clean": @"Gọn", @"newline": @"Xuống", @"hide": @"Ẩn", @"panel": @"Bảng", @"emoji": @"Emoji", @"zshare": @"Gửi HD", @"send": @"Gửi căn", @"fcc": @"CC", @"fnc": @"NC", @"call": @"Gọi", @"mergeall": @"Gộp hết", @"khach": @"Khách", @"phien": @"Phiên" };
     return d[a] ?: @"";
 }
 

@@ -503,7 +503,8 @@ static inline NSArray<NSArray<NSString *> *> *MVKeyBarAllButtons(void) {
              @[@"Thư mục", @"folder", @"fold"],
              @[@"Gần đây", @"clock.arrow.2.circlepath", @"rboth"],
              @[@"Lọc căn", @"slider.horizontal.3", @"loc"],
-             @[@"Lưu khách", @"person.crop.circle.badge.plus", @"khach"]];   // 📒 lưu bài vừa chép (+ link) vào Sổ khách         // mở bảng Thích + 🎨 Lọc căn      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
+             @[@"Lưu khách", @"person.crop.circle.badge.plus", @"khach"],
+             @[@"Phiên đăng", @"megaphone.fill", @"phien"]];   // 📣 chọn tin + nhóm, thanh nổi dẫn từng nhóm (MVPostSession)   // 📒 lưu bài vừa chép (+ link) vào Sổ khách         // mở bảng Thích + 🎨 Lọc căn      // biến đổi chữ đoạn đang chọn · tối đa 31 loại nút (5 bit / ô)
 }
 static inline NSString *MVKeyBarDefaultSnippets(void) {
     return @"Còn trống ạ | Inbox em gửi thêm ảnh và video ạ | Xem nhà 24/7, chủ nhà dễ tính | Mời anh chị qua xem nhà ạ | 📞 Hẹn xem nhà: 0977.003.393";

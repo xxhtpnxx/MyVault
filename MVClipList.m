@@ -1223,7 +1223,8 @@ static NSInteger const kCLMenuTag = 7700;
 // khung đang nằm ở cửa sổ bàn phím (iPhone luôn xếp cửa sổ này trên cùng, màn nào mở cũng bị khung che)
 // → tạm chuyển khung xuống cửa sổ của app, mở màn con ngay trên khung, tạm cất bàn phím;
 //   đóng màn con thì trả bàn phím về ô gõ cũ và đưa khung về chỗ cũ (giữ nguyên vị trí cuộn, thư mục…).
-+ (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose {
++ (BOOL)_liftRun:(void (^)(UIViewController *top))run onClose:(void (^)(void))onClose { return [self _liftRun:run typing:NO onClose:onClose]; }
++ (BOOL)_liftRun:(void (^)(UIViewController *top))run typing:(BOOL)typing onClose:(void (^)(void))onClose {
     UIView *ov = gCLOverlay;
     UIViewController *top = [self _appTopVC];
     UIWindow *aw = top.view.window, *kw = ov.window;
@@ -1234,7 +1235,10 @@ static NSInteger const kCLMenuTag = 7700;
         [aw addSubview:ov];
         ov.frame = f;
     }
-    if (fr && aw != kw) [fr resignFirstResponder];   // bàn phím tạm cất (khung đã ở cửa sổ app nên không mất)
+    // Xem / Giá / Chia sẻ: chỉ tạm ẩn lớp bàn phím (không đụng ô gõ → bàn phím không bật lên / tụt xuống)
+    // Sửa: để bàn phím cho ô sửa như thường
+    BOOL hidKB = !typing && aw != kw && !kw.hidden;
+    if (hidKB) kw.hidden = YES;
     run(top);
     __weak UIView *wov = ov; __weak UIResponder *wfr = fr; __weak UIWindow *wkw = kw;
     __block int ticks = 0;
@@ -1242,11 +1246,17 @@ static NSInteger const kCLMenuTag = 7700;
         ticks++;
         UIView *o = wov;
         if (!o || gCLOverlay != o) { [t invalidate]; return; }   // khung đã đóng
+        if (hidKB && wkw.hidden && top.presentedViewController) {   // màn con cần gõ chữ (Gõ giá khác…) → hiện lại bàn phím
+            UIResponder *cur = MVCurrentFirstResponder();
+            if ([cur isKindOfClass:UIView.class] && ((UIView *)cur).window && ((UIView *)cur).window != wkw) wkw.hidden = NO;
+        }
         if (ticks < 4 || top.presentedViewController) return;     // màn con còn mở
         [t invalidate];
         UIResponder *p = wfr;
-        if (p && !p.isFirstResponder) [p becomeFirstResponder];   // bàn phím + thanh nút hiện lại
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIWindow *k = wkw;
+        if (hidKB && k) k.hidden = NO;
+        if (typing && p && !p.isFirstResponder) [p becomeFirstResponder];   // sau khi sửa: trả ô gõ cũ
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((typing ? 0.3 : 0.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             UIView *o2 = wov; if (!o2 || gCLOverlay != o2) return;
             UIWindow *back = gCLAnchor.window ?: wkw;
             if (back && o2.window != back) {
@@ -1324,7 +1334,7 @@ static NSInteger const kCLMenuTag = 7700;
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:ed];
         nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         nav.modalPresentationStyle = UIModalPresentationPageSheet;
-        if ([self _liftRun:^(UIViewController *host) { [host presentViewController:nav animated:YES completion:nil]; } onClose:back]) return;
+        if ([self _liftRun:^(UIViewController *host) { [host presentViewController:nav animated:YES completion:nil]; } typing:YES onClose:back]) return;
     }
     [MVEditorController presentInOwnWindowWithText:it.text ?: @"" onSave:^(NSString *t) {
         if (t && ![t isEqualToString:it.text]) { [st updateItem:it text:t]; [MVToast showMessage:@"✏️ Đã lưu nội dung"]; }

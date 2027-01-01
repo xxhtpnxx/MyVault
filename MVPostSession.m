@@ -511,7 +511,7 @@ static NSArray<MVItem *> *PSListings(NSString *fid) {
     _folders = fs;
     NSString *last = [PSUD stringForKey:@"MVPSLastItemFolder"];
     for (MVFolder *f in fs) if ([f.uid isEqualToString:last]) _cur = f.uid;
-    if (!_cur) _cur = fs.firstObject.uid;
+    if (!_cur) _cur = ((MVFolder *)fs.firstObject).uid;
     _tv = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
     _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tv.backgroundColor = UIColor.clearColor; _tv.dataSource = self; _tv.delegate = self;
@@ -554,7 +554,8 @@ static NSArray<MVItem *> *PSListings(NSString *fid) {
     // nghỉ giữa nhóm + chọn hết
     NSInteger gap = [PSUD objectForKey:@"MVPSGap"] ? [PSUD integerForKey:@"MVPSGap"] : 5;
     _gapSeg = [[UISegmentedControl alloc] initWithItems:@[ @"Không nghỉ", @"3′", @"5′", @"10′" ]];
-    _gapSeg.selectedSegmentIndex = MAX(0, (NSInteger)[@[ @0, @3, @5, @10 ] indexOfObject:@(gap)]);
+    NSUInteger gi = [@[ @0, @3, @5, @10 ] indexOfObject:@(gap)];
+    _gapSeg.selectedSegmentIndex = gi == NSNotFound ? 2 : (NSInteger)gi;
     _gapSeg.frame = CGRectMake(10, y, W - 20 - 118, 30);
     [_gapSeg addTarget:self action:@selector(_gapChanged) forControlEvents:UIControlEventValueChanged];
     [hd addSubview:_gapSeg];

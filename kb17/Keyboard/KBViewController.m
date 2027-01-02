@@ -332,17 +332,35 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 
 #pragma mark Bố cục
 
-- (CGFloat)_height {
-    CGFloat keys = 4 * [KBKeysView rowHeight];
+// iOS 26: thanh 🌐/🎤 của hệ thống đè lên đáy bàn phím (vùng an toàn dưới) → cộng thêm phần đó vào chiều cao,
+// nội dung chỉ vẽ phía trên. Hàng phím cao 47 như bàn phím gốc (trước 44 + bị che → trông lùn).
+static const CGFloat kWantRowH = 47;
+- (CGFloat)_insetTop { return self.view.safeAreaInsets.top; }
+- (CGFloat)_insetBottom { return self.view.safeAreaInsets.bottom; }
+- (CGFloat)_contentHeight {
+    CGFloat keys = 4 * kWantRowH;
     if (_mode == KBModeInput) return (_inputKind == KBInputSearch ? kTopH + 150 : 84) + keys + kPad;
     return kTopH + kBarRowH + keys + kPad;
+}
+- (CGFloat)_height { return [self _contentHeight] + [self _insetTop] + [self _insetBottom]; }
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    [self _ensureHeight];
+    [self.view setNeedsLayout];
 }
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     CGFloat W = self.view.bounds.size.width;
-    CGFloat keysH = 4 * [KBKeysView rowHeight];
     if (_heightC && _heightC.constant != [self _height]) _heightC.constant = [self _height];
+    // chỗ thật iOS cho (trừ thanh hệ thống trên / dưới) → co hàng phím cho vừa, không bao giờ bị che
+    CGFloat avail = self.view.bounds.size.height - [self _insetTop] - [self _insetBottom];
+    CGFloat fixedH = _mode == KBModeInput ? (_inputKind == KBInputSearch ? kTopH + 150 : 84) + kPad : kTopH + kBarRowH + kPad;
+    CGFloat rowH = avail > 100 ? floor((avail - fixedH) / 4) : kWantRowH;
+    rowH = MIN(kWantRowH + 4, rowH);
+    if (fabs(rowH - [KBKeysView rowHeight]) > 0.5) { [KBKeysView setRowHeight:rowH]; [_keys setNeedsLayout]; }
+    CGFloat keysH = 4 * [KBKeysView rowHeight];
+    CGFloat y0 = [self _insetTop];
     _info.frame = CGRectMake(0, 0, W, kTopH);
     _infoLbl.frame = CGRectMake(12, 0, W - 24 - [_infoActs systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width - 8, kTopH);
     CGSize as = [_infoActs systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
@@ -386,6 +404,8 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
         _grid.hidden = !panel || list;
         _grid.frame = _panel.bounds;
     }
+    if (y0 > 0) for (UIView *v in @[ _info, _top, _bar, _inputBox, _table, _keys, _panel ]) v.frame = CGRectOffset(v.frame, 0, y0);
+    if (y0 > 0 && _save) _save.frame = CGRectOffset(_save.frame, 0, y0);
     CGRect g = _keys.globeFrame;
     _globeBtn.hidden = _keys.hidden || CGRectIsEmpty(g);
     _globeBtn.frame = [_keys convertRect:g toView:self.view];

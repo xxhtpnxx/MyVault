@@ -37,7 +37,9 @@ static UIColor *KBHex(uint32_t h) {
     NSTimeInterval _lastShiftTap;
 }
 
-+ (CGFloat)rowHeight { return 44; }
+static CGFloat gKBRowH = 47;
++ (CGFloat)rowHeight { return gKBRowH; }
++ (void)setRowHeight:(CGFloat)h { gKBRowH = MAX(38, MIN(54, h)); }
 
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
@@ -166,7 +168,7 @@ static UIColor *KBHex(uint32_t h) {
             CGFloat w = k.units > 0 ? k.units * u : flexW;
             k.frame = CGRectMake(x, y, w, H);
             x += w;
-            CGFloat d = MIN(35, H - 8);   // khung phím thấp, cách nhau 7 điểm
+            CGFloat d = round(H * 0.8);   // khung phím ~80% hàng: cách nhau rõ như phím gốc
             CGRect cf = CGRectMake(k.frame.origin.x + 3.5, y + (H - d) / 2 - 1, w - 7, d);
             k.cap.frame = cf;
             CAGradientLayer *g = (CAGradientLayer *)k.cap.layer.sublayers.firstObject;

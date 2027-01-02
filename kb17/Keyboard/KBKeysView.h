@@ -31,4 +31,5 @@ typedef NS_ENUM(NSInteger, KBKeyKind) { KBKChar, KBKShift, KBKDel, KBKNum, KBKAb
 @property (nonatomic, readonly) CGRect globeFrame;
 - (void)rebuild;
 + (CGFloat)rowHeight;
++ (void)setRowHeight:(CGFloat)h;   // co giãn theo chỗ iOS cho (giống chiều cao phím gốc)
 @end

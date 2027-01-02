@@ -16,6 +16,8 @@
 #import "MVZaloShare.h"
 #import "MVPanelController.h"
 #import "MVSnipPopup.h"
+#import "MVToast.h"
+#import "MVPhonePicker.h"
 #import <objc/runtime.h>
 static char kMVSnipKey;
 extern void MVKBAIRewrite(NSString *orig, NSString *templateBody, void (^done)(NSString *out, NSString *err));
@@ -317,6 +319,11 @@ static UIColor *MVKBDarker(UIColor *c, CGFloat f) {
 @end
 
 @interface MVKeyBar (Private)
++ (NSArray *)_clipEntries:(NSArray *)items;
++ (void)_clipMerged:(NSDictionary *)e then:(void (^)(MVItem *))then;
++ (MVFolder *)_clipBestFolder:(MVItem *)it;
++ (void)_clipSaveEntry:(NSDictionary *)e to:(MVFolder *)f badge:(UIButton *)badge;
++ (UIMenu *)_clipMenu:(NSDictionary *)e;
 + (void)_layout;
 + (void)_aiChat;
 + (void)_aiDictate;
@@ -989,6 +996,8 @@ static BOOL MVKBInHopDong(UIResponder *r) {
 static UIScrollView *gClipRow;
 static NSString *gClipSig;
 static NSArray *gClipItems;
+static NSArray *gClipEntries;
+static NSString *MVKBPhoneFmt(NSString *p);
 
 + (BOOL)_clipWanted:(NSArray *)items {
     if (![self prefBool:@"kbClipRow" def:YES] || !items.count) return NO;
@@ -1040,39 +1049,31 @@ static NSArray *gClipItems;
         }];
     }
     for (UIView *v in gClipRow.subviews.copy) [v removeFromSuperview];
-    // kiểu "phím nổi": thẻ bo góc, nổi khối như phím 3D; ảnh nhỏ / icon Aa
-    UIFont *font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    CGFloat x = 6, ch = kClipRowH - 8, th = ch - 8;
+    gClipEntries = [self _clipEntries:gClipItems];
+    CGFloat x = 6, ch = kClipRowH - 8, th = ch - 7;
     NSUInteger i = 0;
-    for (MVItem *it in gClipItems) {
+    for (NSDictionary *e in gClipEntries) {
+        NSString *k = e[@"k"];
+        MVItem *it = e[@"it"];
+        NSArray *ims = e[@"ims"];
         UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
         c.tag = (NSInteger)i;
-        BOOL newest = NO;                 // tin mới nhất đã nằm đầu hàng: không cần viền riêng
         CAGradientLayer *bg = [CAGradientLayer layer];
-        bg.colors = @[(id)MVKBHex(0x29292c, 1).CGColor, (id)MVKBHex(0x141416, 1).CGColor];
-        bg.cornerRadius = 9;
-        bg.borderWidth = 1;
-        bg.borderColor = (newest ? MVKBHex(0x7CF2B0, 1) : MVKBHex(0x3b3b3f, 1)).CGColor;
+        bg.colors = @[(id)MVKBHex(0x29292c, 1).CGColor, (id)MVKBHex(0x17171a, 1).CGColor];
+        bg.cornerRadius = 8; bg.borderWidth = 1; bg.borderColor = MVKBHex(0x3b3b40, 1).CGColor;
         [c.layer insertSublayer:bg atIndex:0];
-        c.layer.cornerRadius = 9;
+        c.layer.cornerRadius = 8;
         c.layer.shadowColor = UIColor.blackColor.CGColor;
         c.layer.shadowOpacity = 1; c.layer.shadowRadius = 0; c.layer.shadowOffset = CGSizeMake(0, 2);
-        if (newest) { c.layer.shadowColor = MVKBHex(0x7CF2B0, 1).CGColor; c.layer.shadowOpacity = 0.35; c.layer.shadowRadius = 3; c.layer.shadowOffset = CGSizeZero; }
-        UIView *hl = [[UIView alloc] initWithFrame:CGRectMake(9, 1, 1, 1)];     // vệt sáng mép trên (nổi khối)
-        hl.backgroundColor = [UIColor colorWithWhite:1 alpha:0.09]; hl.userInteractionEnabled = NO;
-        [c addSubview:hl];
 
-        NSString *t = [[it.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
-                       stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
-        if (t.length > 40) t = [t substringToIndex:40];
-        if (!t.length) t = [NSString stringWithFormat:@"%lu ảnh", (unsigned long)it.imageCount];
-        else if (it.imageCount) t = [NSString stringWithFormat:@"%lu ảnh · %@", (unsigned long)it.imageCount, t];
+        // icon / ảnh nhỏ
         UIView *icon;
-        if (it.imageCount) {
+        MVItem *imgSrc = it.imageCount ? it : ims.firstObject;
+        if (imgSrc && ![k isEqualToString:@"phone"]) {
             UIImageView *iv = [[UIImageView alloc] init];
-            iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 6;
+            iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 5;
             iv.backgroundColor = MVKBHex(0x2c3440, 1);
-            MVItem *ii = it;
+            MVItem *ii = imgSrc;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 UIImage *im = ii.image;
                 if (im) dispatch_async(dispatch_get_main_queue(), ^{ iv.image = im; });
@@ -1080,33 +1081,69 @@ static NSArray *gClipItems;
             icon = iv;
         } else {
             UILabel *aa = [[UILabel alloc] init];
-            BOOL link = it.type == MVItemTypeURL;
-            aa.text = link ? @"🔗" : @"Aa";
-            aa.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold];
+            BOOL can = [k isEqualToString:@"can"], ph = [k isEqualToString:@"phone"];
+            aa.text = ph ? @"📞" : can ? @"🏠" : it.type == MVItemTypeURL ? @"🔗" : @"Aa";
+            aa.font = [UIFont systemFontOfSize:(ph || can) ? 12 : 10.5 weight:UIFontWeightBold];
             aa.textAlignment = NSTextAlignmentCenter;
             aa.textColor = MVKBHex(0x7CF2B0, 1);
-            aa.backgroundColor = MVKBHex(0x1d2a22, 1);
-            aa.layer.cornerRadius = 6; aa.clipsToBounds = YES;
+            aa.backgroundColor = ph ? MVKBHex(0x17382b, 1) : can ? MVKBHex(0x1f2d26, 1) : [UIColor clearColor];
+            aa.layer.cornerRadius = 5; aa.clipsToBounds = YES;
             icon = aa;
         }
-        icon.frame = CGRectMake(4, (ch - th) / 2, th, th);
+        icon.frame = CGRectMake(3, (ch - th) / 2, th, th);
         icon.userInteractionEnabled = NO;
         [c addSubview:icon];
-        UILabel *l = [[UILabel alloc] init];
-        l.text = t; l.font = font; l.textColor = MVKBHex(0xe8e8ea, 1); l.userInteractionEnabled = NO;
-        l.lineBreakMode = NSLineBreakByTruncatingTail;
-        CGFloat tx = 4 + th + 6;
-        CGFloat tw = MIN(ceil([t sizeWithAttributes:@{NSFontAttributeName: font}].width), 120);
-        l.frame = CGRectMake(tx, 0, tw, ch);
-        [c addSubview:l];
-        CGFloat cw = tx + tw + 10;
+
+        // chữ: tên · giá (xanh) · m²/PN/số ảnh (xám)
+        __block CGFloat tx = 3 + th + 6;
+        void (^addLabel)(NSString *, UIFont *, UIColor *, CGFloat) = ^(NSString *t, UIFont *f, UIColor *col, CGFloat maxW) {
+            if (!t.length) return;
+            UILabel *l = [[UILabel alloc] init];
+            l.text = t; l.font = f; l.textColor = col; l.userInteractionEnabled = NO;
+            l.lineBreakMode = NSLineBreakByTruncatingTail;
+            CGFloat w = MIN(ceil([t sizeWithAttributes:@{NSFontAttributeName: f}].width), maxW);
+            l.frame = CGRectMake(tx, 0, w, ch);
+            [c addSubview:l];
+            tx += w + 5;
+        };
+        UIFont *fT = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+        UIFont *fP = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+        UIFont *fM = [UIFont systemFontOfSize:10 weight:UIFontWeightRegular];
+        UIColor *green = MVKBHex(0x7CF2B0, 1), *grey = MVKBHex(0x8e8e93, 1), *white = MVKBHex(0xe8e8ea, 1);
+        if ([k isEqualToString:@"phone"]) {
+            NSArray *ph = e[@"ph"];
+            addLabel(MVKBPhoneFmt(ph.firstObject), fT, green, 130);
+            if (ph.count > 1) addLabel([NSString stringWithFormat:@"+%lu số", (unsigned long)ph.count - 1], fM, grey, 60);
+        } else if ([k isEqualToString:@"can"]) {
+            addLabel(e[@"title"], fT, white, 118);
+            addLabel(e[@"price"], fP, green, 60);
+            addLabel(e[@"meta"], fM, grey, 90);
+        } else {
+            NSString *t = e[@"title"];
+            addLabel(t, [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium], white, 140);
+            addLabel(e[@"meta"], fM, grey, 60);
+        }
+        // nhãn Lưu (chưa lưu) — chạm để lưu vào thư mục gợi ý
+        if ([k isEqualToString:@"can"]) {
+            UIButton *sv = [UIButton buttonWithType:UIButtonTypeCustom];
+            sv.tag = (NSInteger)i;
+            [sv setTitle:@"Lưu" forState:UIControlStateNormal];
+            sv.titleLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightHeavy];
+            [sv setTitleColor:MVKBHex(0x1c1c1e, 1) forState:UIControlStateNormal];
+            sv.backgroundColor = MVKBHex(0xEF9F27, 1);
+            sv.layer.cornerRadius = 4;
+            sv.frame = CGRectMake(tx, (ch - 16) / 2, 28, 16);
+            [sv addTarget:self action:@selector(_clipSave:) forControlEvents:UIControlEventTouchUpInside];
+            [c addSubview:sv];
+            tx += 28 + 4;
+        }
+        CGFloat cw = tx + 3;
         c.frame = CGRectMake(x, 3, cw, ch);
         bg.frame = c.bounds;
-        hl.frame = CGRectMake(9, 1, cw - 18, 1);
         [c addTarget:self action:@selector(_clipTap:) forControlEvents:UIControlEventTouchUpInside];
         [c addTarget:self action:@selector(_clipDown:) forControlEvents:UIControlEventTouchDown];
         [c addTarget:self action:@selector(_clipUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-        c.menu = [MVDockBar clipMenuForItem:it];          // nhấn giữ: xem trước + Dán / ★ Thích / Xoá
+        c.menu = [self _clipMenu:e];          // nhấn giữ: tuỳ chọn
         c.showsMenuAsPrimaryAction = NO;
         [gClipRow addSubview:c];
         x += cw + 6;
@@ -1115,13 +1152,192 @@ static NSArray *gClipItems;
     gClipRow.contentSize = CGSizeMake(x + 2, kClipRowH);
     gClipRow.contentOffset = CGPointZero;
 }
+
+static NSString *MVKBPhoneFmt(NSString *p) {
+    if (p.length == 10) return [NSString stringWithFormat:@"%@ %@ %@", [p substringToIndex:4], [p substringWithRange:NSMakeRange(4, 3)], [p substringFromIndex:7]];
+    return p ?: @"";
+}
+
+// đọc giá / m² / số PN trong tin chữ: có giá → là tin căn
+static NSDictionary *MVKBListingInfo(NSString *t) {
+    if (!t.length) return nil;
+    static NSRegularExpression *rP, *rA, *rN;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        rP = [NSRegularExpression regularExpressionWithPattern:@"(?<![\\d.,])(\\d{1,3})(?:[.,](\\d))?\\s*(tr(?:iệu|ieu)?|tr)(\\d{1,3})?(?![a-zà-ỹ])" options:NSRegularExpressionCaseInsensitive error:nil];
+        rA = [NSRegularExpression regularExpressionWithPattern:@"(\\d{2,4})(?:[.,]\\d)?\\s*(?:m2|m²|m\\b)" options:NSRegularExpressionCaseInsensitive error:nil];
+        rN = [NSRegularExpression regularExpressionWithPattern:@"(\\d)\\s*(?:pn|p\\.n|phòng ngủ|ngủ|n\\b)" options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSRange all = NSMakeRange(0, t.length);
+    NSTextCheckingResult *mp = [rP firstMatchInString:t options:0 range:all];
+    if (!mp) return nil;
+    NSString *a = [t substringWithRange:[mp rangeAtIndex:1]];
+    NSString *dec = [mp rangeAtIndex:2].location != NSNotFound ? [t substringWithRange:[mp rangeAtIndex:2]] : ([mp rangeAtIndex:4].location != NSNotFound ? [t substringWithRange:[mp rangeAtIndex:4]] : nil);
+    if (dec.length > 1 && [dec hasSuffix:@"0"]) dec = [dec substringToIndex:1];
+    NSString *price = dec.length ? [NSString stringWithFormat:@"%@tr%@", a, dec] : [a stringByAppendingString:@"tr"];
+    NSMutableArray *meta = [NSMutableArray array];
+    NSTextCheckingResult *ma = [rA firstMatchInString:t options:0 range:all];
+    if (ma) [meta addObject:[[t substringWithRange:[ma rangeAtIndex:1]] stringByAppendingString:@"m²"]];
+    NSTextCheckingResult *mn = [rN firstMatchInString:t options:0 range:all];
+    if (mn) [meta addObject:[[t substringWithRange:[mn rangeAtIndex:1]] stringByAppendingString:@"PN"]];
+    return @{ @"price": price, @"meta": [meta componentsJoinedByString:@" · "] };
+}
+
+static NSString *MVKBTitle(MVItem *it) {
+    NSString *h = it.title.length ? it.title : nil;
+    if (!h) for (NSString *ln in [it.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        NSString *x = [ln stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (x.length) { h = x; break; }
+    }
+    if (h.length > 40) h = [h substringToIndex:40];
+    return h ?: @"";
+}
+
+// gom Lịch sử thành ô: chữ + các ảnh chép ngay sau (≤ 3 phút) thành 1 ô căn; tách SĐT thành ô riêng
++ (NSArray *)_clipEntries:(NSArray *)items {
+    NSMutableArray *out = [NSMutableArray array];
+    NSMutableSet *used = [NSMutableSet set], *phonesSeen = [NSMutableSet set];
+    NSUInteger phoneChips = 0;
+    for (NSUInteger i = 0; i < items.count; i++) {
+        MVItem *it = items[i];
+        if ([used containsObject:it.uid]) continue;
+        if (it.type == MVItemTypeImage) {
+            // ảnh: nếu ngay sau (cũ hơn) là tin chữ chép trước ≤ 3 phút → để tin chữ đó gom
+            NSUInteger j = i;
+            while (j < items.count && ((MVItem *)items[j]).type == MVItemTypeImage) j++;
+            MVItem *t = j < items.count ? items[j] : nil;
+            if (t && !t.isBundle && t.text.length && it.date && t.date && [it.date timeIntervalSinceDate:t.date] <= 180 && [it.date timeIntervalSinceDate:t.date] >= 0) continue;
+            [used addObject:it.uid];
+            [out addObject:@{ @"k": @"img", @"it": it, @"ims": @[], @"title": [NSString stringWithFormat:@"%lu ảnh", (unsigned long)it.imageCount], @"meta": @"" }];
+            continue;
+        }
+        [used addObject:it.uid];
+        NSMutableArray *ims = [NSMutableArray array];
+        if (!it.isBundle && it.text.length) {
+            for (NSInteger j = (NSInteger)i - 1; j >= 0; j--) {          // các ảnh mới hơn ngay phía trước
+                MVItem *x = items[(NSUInteger)j];
+                if (x.type != MVItemTypeImage) break;
+                if (!x.date || !it.date || [x.date timeIntervalSinceDate:it.date] > 180) continue;
+                [ims insertObject:x atIndex:0];
+            }
+            for (MVItem *x in ims) [used addObject:x.uid];
+            // thứ tự chép: cũ → mới
+            [ims sortUsingComparator:^NSComparisonResult(MVItem *p, MVItem *q) { return [p.date compare:q.date]; }];
+        }
+        NSUInteger nImg = it.imageCount;
+        for (MVItem *x in ims) nImg += MAX((NSUInteger)1, x.imageCount);
+        NSDictionary *li = it.type == MVItemTypeURL ? nil : MVKBListingInfo(it.text);
+        NSString *imgMeta = nImg ? [NSString stringWithFormat:@"%lu ảnh", (unsigned long)nImg] : @"";
+        if (li) {
+            NSString *meta = li[@"meta"];
+            if (imgMeta.length) meta = meta.length ? [NSString stringWithFormat:@"%@ · %@", meta, imgMeta] : imgMeta;
+            [out addObject:@{ @"k": @"can", @"it": it, @"ims": ims, @"title": MVKBTitle(it), @"price": li[@"price"], @"meta": meta ?: @"" }];
+        } else {
+            [out addObject:@{ @"k": @"text", @"it": it, @"ims": ims, @"title": MVKBTitle(it), @"meta": imgMeta }];
+        }
+        if (phoneChips < 2 && it.text.length && it.type != MVItemTypeURL) {
+            NSMutableArray *ph = [NSMutableArray array];
+            for (NSString *p in [MVStore phoneNumbersInText:it.text]) if (![phonesSeen containsObject:p]) { [ph addObject:p]; [phonesSeen addObject:p]; }
+            if (ph.count) { [out addObject:@{ @"k": @"phone", @"it": it, @"ims": @[], @"ph": ph }]; phoneChips++; }
+        }
+    }
+    return out;
+}
+
+// gộp ảnh vào tin chữ (nếu có) rồi làm tiếp
++ (void)_clipMerged:(NSDictionary *)e then:(void (^)(MVItem *))then {
+    MVItem *it = e[@"it"];
+    NSArray *ims = e[@"ims"];
+    if (!ims.count) { then(it); return; }
+    MVStore *st = [MVStore shared];
+    for (MVItem *x in ims) [st attachImagesOf:x toItem:it];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ then(it); });
+}
+
++ (MVFolder *)_clipBestFolder:(MVItem *)it {
+    for (NSDictionary *g in [MVAutoSort suggestionsFor:it limit:1]) if ([g[@"folder"] isKindOfClass:MVFolder.class]) return g[@"folder"];
+    return [[MVStore shared] suggestedFolderForItem:it];
+}
+
++ (void)_clipSaveEntry:(NSDictionary *)e to:(MVFolder *)f badge:(UIButton *)badge {
+    [self _clipMerged:e then:^(MVItem *it) {
+        [MVAutoSort moveItem:it toFolder:f];
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [MVToast showMessage:[@"💾 Đã lưu vào 📁 " stringByAppendingString:f.name]];
+        if (badge) {
+            [badge setTitle:@"✓" forState:UIControlStateNormal];
+            [badge setTitleColor:MVKBHex(0x7CF2B0, 1) forState:UIControlStateNormal];
+            badge.backgroundColor = MVKBHex(0x1D9E75, 0.2);
+            badge.userInteractionEnabled = NO;
+        }
+    }];
+}
+
++ (void)_clipSave:(UIButton *)b {
+    if (b.tag < 0 || b.tag >= (NSInteger)gClipEntries.count) return;
+    NSDictionary *e = gClipEntries[b.tag];
+    MVFolder *f = [self _clipBestFolder:e[@"it"]];
+    if (f) { [self _clipSaveEntry:e to:f badge:b]; return; }
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeWarning];
+    [MVToast showMessage:@"Chưa đoán được thư mục — nhấn giữ ô → Lưu vào thư mục"];
+}
+
++ (UIMenu *)_clipMenu:(NSDictionary *)e {
+    NSString *k = e[@"k"];
+    MVItem *it = e[@"it"];
+    NSArray *ims = e[@"ims"];
+    MVStore *st = [MVDockBar clientStore];
+    if ([k isEqualToString:@"phone"]) {
+        NSArray *ph = e[@"ph"];
+        NSString *p = ph.firstObject;
+        NSMutableArray *acts = [NSMutableArray array];
+        [acts addObject:[UIAction actionWithTitle:@"Dán số" image:[UIImage systemImageNamed:@"doc.on.clipboard"] identifier:nil handler:^(id _) { [MVKeyBar insertText:p]; }]];
+        [acts addObject:[UIAction actionWithTitle:[@"Gọi " stringByAppendingString:MVKBPhoneFmt(p)] image:[UIImage systemImageNamed:@"phone.fill"] identifier:nil handler:^(id _) { [MVPhonePicker dial:p]; }]];
+        [acts addObject:[UIAction actionWithTitle:@"Mở Zalo" image:[UIImage systemImageNamed:@"message.fill"] identifier:nil handler:^(id _) {
+            [UIApplication.sharedApplication openURL:[NSURL URLWithString:[@"https://zalo.me/" stringByAppendingString:p]] options:@{} completionHandler:nil]; }]];
+        if (ph.count > 1) {
+            for (NSString *q in [ph subarrayWithRange:NSMakeRange(1, ph.count - 1)])
+                [acts addObject:[UIAction actionWithTitle:[@"Dán số " stringByAppendingString:MVKBPhoneFmt(q)] image:nil identifier:nil handler:^(id _) { [MVKeyBar insertText:q]; }]];
+            [acts addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"Dán cả %lu số", (unsigned long)ph.count] image:nil identifier:nil handler:^(id _) { [MVKeyBar insertText:[ph componentsJoinedByString:@" - "]]; }]];
+        }
+        return [UIMenu menuWithTitle:[NSString stringWithFormat:@"📞 %@", MVKBPhoneFmt(p)] children:acts];
+    }
+    UIMenu *base = [MVDockBar clipMenuForItem:it];
+    if (!ims.count && ![k isEqualToString:@"can"]) return base;
+    NSMutableArray *top = [NSMutableArray array];
+    if (ims.count) {
+        NSUInteger n = 0; for (MVItem *x in ims) n += MAX((NSUInteger)1, x.imageCount);
+        [top addObject:[UIAction actionWithTitle:[NSString stringWithFormat:@"Dán chữ + %lu ảnh", (unsigned long)n] image:[UIImage systemImageNamed:@"square.stack"] identifier:nil handler:^(id _) { [MVKeyBar _clipMerged:e then:^(MVItem *m) { [MVDockBar pasteItem:m]; }]; }]];
+        [top addObject:[UIAction actionWithTitle:@"Chỉ dán chữ" image:[UIImage systemImageNamed:@"textformat"] identifier:nil handler:^(id _) { [MVDockBar pasteItem:it]; }]];
+        [top addObject:[UIAction actionWithTitle:@"Chỉ dán ảnh" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(id _) { [MVDockBar pasteItem:ims.lastObject]; }]];
+    }
+    if ([k isEqualToString:@"can"] && st) {
+        MVFolder *best = [self _clipBestFolder:it];
+        if (best) [top addObject:[UIAction actionWithTitle:[@"💾 Lưu vào 📁 " stringByAppendingString:best.name] image:nil identifier:nil handler:^(id _) { [MVKeyBar _clipSaveEntry:e to:best badge:nil]; }]];
+        NSMutableArray *tree = [NSMutableArray array];
+        for (MVFolder *g in [st childrenOfFolder:nil]) {
+            NSArray *kids = [st childrenOfFolder:g];
+            if (!kids.count) { [tree addObject:[UIAction actionWithTitle:g.name image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(id _) { [MVKeyBar _clipSaveEntry:e to:g badge:nil]; }]]; continue; }
+            NSMutableArray *sub = [NSMutableArray array];
+            for (MVFolder *c in kids) [sub addObject:[UIAction actionWithTitle:c.name image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(id _) { [MVKeyBar _clipSaveEntry:e to:c badge:nil]; }]];
+            [tree addObject:[UIMenu menuWithTitle:g.name image:[UIImage systemImageNamed:@"folder"] identifier:nil options:0 children:sub]];
+        }
+        if (tree.count) [top addObject:[UIMenu menuWithTitle:@"Lưu vào thư mục…" image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil options:0 children:tree]];
+    }
+    NSMutableArray *kids = [NSMutableArray arrayWithObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:top]];
+    if (base) [kids addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:base.children]];
+    return [UIMenu menuWithTitle:base.title ?: @"" children:kids];
+}
+
 + (void)_clipDown:(UIButton *)b { [UIView animateWithDuration:0.08 animations:^{ b.transform = CGAffineTransformMakeTranslation(0, 1.5); }]; }
 + (void)_clipUp:(UIButton *)b { [UIView animateWithDuration:0.12 animations:^{ b.transform = CGAffineTransformIdentity; }]; }
 
 + (void)_clipTap:(UIButton *)b {
-    if (b.tag < 0 || b.tag >= (NSInteger)gClipItems.count) return;
+    if (b.tag < 0 || b.tag >= (NSInteger)gClipEntries.count) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
-    [MVDockBar pasteItem:gClipItems[b.tag]];
+    NSDictionary *e = gClipEntries[b.tag];
+    if ([e[@"k"] isEqualToString:@"phone"]) { [MVKeyBar insertText:[e[@"ph"] firstObject]]; return; }
+    [self _clipMerged:e then:^(MVItem *it) { [MVDockBar pasteItem:it]; }];
 }
 
 + (void)_layoutClips {

@@ -425,8 +425,9 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 #pragma mark Thanh nút
 
 - (NSArray<NSArray *> *)_barDefs {
-    return @[ @[ @"kho", @"🕘 Gần đây" ], @[ @"thich", @"★ Thích" ], @[ @"cc", @"🏢 CC" ], @[ @"nc", @"🏠 NC" ], @[ @"mau", @"💬 Mẫu" ], @[ @"paste", @"Dán" ], @[ @"undo", @"↶ Hoàn tác" ],
-              @[ @"copy", @"Chép" ], @[ @"call", @"📞 Gọi" ], @[ @"find", @"🔎 Tìm" ], @[ @"clear", @"⌫ Xoá hết" ], @[ @"aa", @"Aa" ], @[ @"set", @"⚙︎" ], @[ @"hide", @"⌄ Ẩn" ] ];
+    // Dán · Chép hết · Cắt hết luôn đứng đầu (thấy ngay, không phải vuốt)
+    return @[ @[ @"paste", @"📋 Dán" ], @[ @"copy", @"⧉ Chép hết" ], @[ @"cut", @"✂︎ Cắt hết" ], @[ @"kho", @"🕘 Gần đây" ], @[ @"thich", @"★ Thích" ], @[ @"cc", @"🏢 CC" ], @[ @"nc", @"🏠 NC" ], @[ @"mau", @"💬 Mẫu" ], @[ @"undo", @"↶ Hoàn tác" ],
+              @[ @"call", @"📞 Gọi" ], @[ @"find", @"🔎 Tìm" ], @[ @"clear", @"⌫ Xoá hết" ], @[ @"aa", @"Aa" ], @[ @"set", @"⚙︎" ], @[ @"hide", @"⌄ Ẩn" ] ];
 }
 
 - (UIButton *)_pill:(NSString *)title action:(SEL)sel {
@@ -493,6 +494,13 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     }
     else if ([a isEqualToString:@"copy"]) [self _copyAll];
     else if ([a isEqualToString:@"paste"]) [self _pasteClipboard];
+    else if ([a isEqualToString:@"cut"]) {   // bàn phím không bôi đen được chữ của app → chép hết rồi xoá (Hoàn tác được)
+        NSString *all = [NSString stringWithFormat:@"%@%@%@", self.textDocumentProxy.documentContextBeforeInput ?: @"", self.textDocumentProxy.selectedText ?: @"", self.textDocumentProxy.documentContextAfterInput ?: @""];
+        if (!all.length) { [self _info:@"Ô đang trống" acts:nil sticky:NO]; return; }
+        [self _copyAll];
+        [self _doClear];
+        [self _info:@"✂︎ Đã cắt hết · bấm ↶ Hoàn tác để lấy lại" acts:nil sticky:NO];
+    }
     else if ([a isEqualToString:@"undo"]) [self _doUndo];
     else if ([a isEqualToString:@"call"]) [self _call];
     else if ([a isEqualToString:@"find"]) { _searchScope = nil; [self _openInput:KBInputSearch]; }

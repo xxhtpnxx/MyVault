@@ -5,6 +5,8 @@
 #import "MVFilterSheet.h"
 #import "MVToast.h"
 #import "MVClipList.h"
+#import "MVPhotoEnhance.h"
+#import "Style.h"
 
 static UIColor *LSHex(unsigned v) { return [UIColor colorWithRed:((v >> 16) & 255) / 255.0 green:((v >> 8) & 255) / 255.0 blue:(v & 255) / 255.0 alpha:1]; }
 
@@ -657,15 +659,60 @@ static NSString *LSThumbDir(void) {
 }
 static NSString *LSThumbFile(NSString *key) { return [LSThumbDir() stringByAppendingPathComponent:[key stringByAppendingString:@".jpg"]]; }
 
+static UIImage *gLSLastThumb;   // ảnh tin vừa hiện: dùng làm ảnh xem trước kiểu màu
 UIImage *MVListingThumbCached(MVItem *it) {
     NSString *key = LSThumbKey(it);
     if (!key) return nil;
     UIImage *m = [LSThumbMem() objectForKey:key];
-    if (m) return m;
+    if (m) { if (!gLSLastThumb) gLSLastThumb = m; return m; }
     NSData *d = [NSData dataWithContentsOfFile:LSThumbFile(key)];   // ~10 KB: đọc ngay được
     UIImage *im = d ? [UIImage imageWithData:d scale:UIScreen.mainScreen.scale] : nil;
-    if (im) [LSThumbMem() setObject:im forKey:key];
+    if (im) { [LSThumbMem() setObject:im forKey:key]; if (!gLSLastThumb) gLSLastThumb = im; }
     return im;
+}
+// ảnh xem trước 132px: ảnh tin thật (nếu có) chạy đúng bộ lọc · mode 1–3 Core Image, 4… 20 kiểu màu
+static UIImage *LSSampleBase(void) {
+    static UIImage *base; static __weak UIImage *from;
+    UIImage *src = gLSLastThumb;
+    if (base && (from == src)) return base;
+    CGFloat S = 132;
+    UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat]; f.scale = 1; f.opaque = YES;
+    base = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(S, S) format:f] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        if (src) { CGSize z = src.size; CGFloat k = S / MIN(z.width, z.height);
+            [src drawInRect:CGRectMake((S - z.width * k) / 2, (S - z.height * k) / 2, z.width * k, z.height * k)]; return; }
+        // chưa có ảnh tin: vẽ phòng mẫu
+        [[UIColor colorWithRed:.79 green:.77 blue:.72 alpha:1] setFill]; UIRectFill(CGRectMake(0, 0, S, S));
+        [[UIColor colorWithRed:.56 green:.72 blue:.85 alpha:1] setFill]; UIRectFill(CGRectMake(14, 30, 44, 42));
+        [[UIColor colorWithRed:.6 green:.45 blue:.32 alpha:1] setFill]; UIRectFill(CGRectMake(0, 96, S, 36));
+        [[UIColor colorWithRed:.36 green:.44 blue:.48 alpha:1] setFill]; UIRectFill(CGRectMake(10, 76, 62, 28));
+        [[UIColor colorWithRed:.48 green:.35 blue:.27 alpha:1] setFill]; UIRectFill(CGRectMake(80, 82, 44, 22));
+        [[UIColor colorWithRed:1 green:.96 blue:.82 alpha:1] setFill]; UIRectFill(CGRectMake(58, 6, 16, 10));
+    }];
+    from = src;
+    return base;
+}
+static UIImage *LSColorPreview(NSInteger lv, NSInteger amt) {
+    static NSCache *cache; if (!cache) cache = [NSCache new];
+    UIImage *base = LSSampleBase();
+    NSString *k = [NSString stringWithFormat:@"%p-%ld-%ld", base, (long)lv, (long)amt];
+    UIImage *r = [cache objectForKey:k];
+    if (r) return r;
+    if (lv <= 3) r = [MVPhotoEnhance adjust:base light:0 color:lv];
+    else {
+        CGImageRef cg = base.CGImage; int w = (int)CGImageGetWidth(cg), h = (int)CGImageGetHeight(cg);
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(cs);
+        if (c) {
+            CGContextDrawImage(c, CGRectMake(0, 0, w, h), cg);
+            HTPNApplyStyle((uint8_t *)CGBitmapContextGetData(c), w, h, w * 4, (int)(lv - 3), amt / 100.f);
+            CGImageRef o = CGBitmapContextCreateImage(c); CGContextRelease(c);
+            if (o) { r = [UIImage imageWithCGImage:o]; CGImageRelease(o); }
+        }
+    }
+    r = [(r ?: base) imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    [cache setObject:r forKey:k];
+    return r;
 }
 
 static UIImage *LSShrink(UIImage *im) {
@@ -895,8 +942,9 @@ static UIMenu *LSLevelMenu(BOOL color, void (^changed)(void)) {
     NSInteger lv = [LSImgPref(lvK, @1) integerValue];
     NSArray *nm = color ? @[ @"Cân màu (khử ám vàng / xanh)", @"Tươi", @"Tươi đậm" ] : @[ @"Nhẹ", @"Vừa", @"Mạnh" ];
     NSMutableArray *k = [NSMutableArray array];
+    NSInteger amtNow = [LSImgPref(@"imgStyleAmt", @80) integerValue];
     for (NSInteger i = 1; i <= 3; i++) {
-        UIAction *x = [UIAction actionWithTitle:nm[i - 1] image:nil identifier:nil handler:^(id y) { LSImgSet(@{ lvK: @(i), onK: @YES }); if (changed) changed(); }];
+        UIAction *x = [UIAction actionWithTitle:nm[i - 1] image:color ? LSColorPreview(i, amtNow) : nil identifier:nil handler:^(id y) { LSImgSet(@{ lvK: @(i), onK: @YES }); if (changed) changed(); }];
         x.state = lv == i ? UIMenuElementStateOn : UIMenuElementStateOff;
         [k addObject:x];
     }
@@ -904,7 +952,7 @@ static UIMenu *LSLevelMenu(BOOL color, void (^changed)(void)) {
         NSMutableArray *st = [NSMutableArray array];
         NSArray *sn = LSStyleNames();
         for (NSInteger i = 0; i < (NSInteger)sn.count; i++) {
-            UIAction *x = [UIAction actionWithTitle:sn[i] image:nil identifier:nil handler:^(id y) { LSImgSet(@{ lvK: @(i + 4), onK: @YES }); if (changed) changed(); }];
+            UIAction *x = [UIAction actionWithTitle:sn[i] image:LSColorPreview(i + 4, amtNow) identifier:nil handler:^(id y) { LSImgSet(@{ lvK: @(i + 4), onK: @YES }); if (changed) changed(); }];
             x.state = lv == i + 4 ? UIMenuElementStateOn : UIMenuElementStateOff; [st addObject:x];
         }
         [k addObject:[UIMenu menuWithTitle:lv >= 4 ? [@"20 kiểu màu · đang dùng " stringByAppendingString:sn[MIN(lv - 4, (NSInteger)sn.count - 1)]] : @"20 kiểu màu" children:st]];

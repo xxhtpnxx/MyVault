@@ -338,6 +338,7 @@ UIMenu *MVListingLogoStylesMenu(void (^changed)(void)) {
 
 static UIMenu *LSLevelMenu(BOOL color, void (^changed)(void));
 static NSString *LSLevelName(BOOL color);
+static UIMenu *LSHazeMenu(void (^changed)(void));
 UIMenu *MVListingImgMenu(void (^changed)(void)) {
     BOOL rot = [LSImgPref(@"imgRotCover", @NO) boolValue], shu = [LSImgPref(@"imgShuffle", @NO) boolValue];
     BOOL col = [LSImgPref(@"imgCollage", @NO) boolValue], ph = [LSImgPref(@"imgCollagePhone", @YES) boolValue];
@@ -396,7 +397,8 @@ UIMenu *MVListingImgMenu(void (^changed)(void)) {
         t4.state = lite ? UIMenuElementStateOn : UIMenuElementStateOff;
         [kids addObject:[UIMenu menuWithTitle:@"☀️ Sáng · 🎨 Màu · 📐 4:5 · 🪶 Nhẹ" children:@[ t1,
             [UIMenu menuWithTitle:[@"Mức sáng: " stringByAppendingString:LSLevelName(NO)] children:LSLevelMenu(NO, changed).children], t2,
-            [UIMenu menuWithTitle:[@"Mức màu: " stringByAppendingString:LSLevelName(YES)] children:LSLevelMenu(YES, changed).children], t3, t4 ]]];
+            [UIMenu menuWithTitle:[@"Mức màu: " stringByAppendingString:LSLevelName(YES)] children:LSLevelMenu(YES, changed).children],
+            LSHazeMenu(changed), t3, t4 ]]];
     }
     BOOL capAll = [LSImgPref(@"imgAllCaption", @YES) boolValue];
     UIAction *ca = [UIAction actionWithTitle:@"🧩 Ghi chữ trên ảnh ghép tất cả (bình luận)" image:nil identifier:nil handler:^(id x) { set(@"imgAllCaption", @(!capAll)); }];
@@ -872,6 +874,21 @@ static void LSShowMenuSheet(UIMenu *(^make)(void)) {
     if (![MVClipList presentAboveOverlay:nav]) [LSTopVC() presentViewController:nav animated:YES completion:nil];
 }
 
+// 20 kiểu màu (giống XoalogoHTPN · Style.cpp), mức màu 4…23
+static NSArray<NSString *> *LSStyleNames(void) {
+    return @[ @"Phòng sáng", @"Tường trắng", @"Sàn gỗ ấm", @"Nắng sớm", @"Căn hộ sang", @"Trong veo", @"Tự nhiên", @"Bếp sạch", @"Tươi", @"Tươi ấm",
+              @"Tươi mát", @"Rực rỡ", @"Hoàng hôn", @"Kem sữa", @"Xanh cây", @"Trời xanh", @"Điện ảnh", @"Phim cũ", @"Gắt mạnh", @"Đen trắng" ];
+}
+static UIMenu *LSHazeMenu(void (^changed)(void)) {
+    NSInteger lv = [LSImgPref(@"imgHazeLvl", @1) integerValue];
+    NSArray *nm = @[ @"Tự động (ảnh trong sẵn thì để yên)", @"Nhẹ", @"Vừa", @"Mạnh" ];
+    NSMutableArray *k = [NSMutableArray array];
+    for (NSInteger i = 1; i <= 4; i++) {
+        UIAction *x = [UIAction actionWithTitle:nm[i - 1] image:nil identifier:nil handler:^(id y) { LSImgSet(@{ @"imgHazeLvl": @(i), @"imgHazeOn": @YES }); if (changed) changed(); }];
+        x.state = lv == i ? UIMenuElementStateOn : UIMenuElementStateOff; [k addObject:x];
+    }
+    return [UIMenu menuWithTitle:@"🌫 Khử mờ (sương, chói trắng)" children:k];
+}
 // mức Sáng / Màu (nhấn giữ nút ở hàng 2)
 static UIMenu *LSLevelMenu(BOOL color, void (^changed)(void)) {
     NSString *onK = color ? @"imgColorOn" : @"imgLightOn", *lvK = color ? @"imgColorLvl" : @"imgLightLvl";
@@ -883,10 +900,28 @@ static UIMenu *LSLevelMenu(BOOL color, void (^changed)(void)) {
         x.state = lv == i ? UIMenuElementStateOn : UIMenuElementStateOff;
         [k addObject:x];
     }
+    if (color) {   // + 20 kiểu màu và độ đậm
+        NSMutableArray *st = [NSMutableArray array];
+        NSArray *sn = LSStyleNames();
+        for (NSInteger i = 0; i < (NSInteger)sn.count; i++) {
+            UIAction *x = [UIAction actionWithTitle:sn[i] image:nil identifier:nil handler:^(id y) { LSImgSet(@{ lvK: @(i + 4), onK: @YES }); if (changed) changed(); }];
+            x.state = lv == i + 4 ? UIMenuElementStateOn : UIMenuElementStateOff; [st addObject:x];
+        }
+        [k addObject:[UIMenu menuWithTitle:lv >= 4 ? [@"20 kiểu màu · đang dùng " stringByAppendingString:sn[MIN(lv - 4, (NSInteger)sn.count - 1)]] : @"20 kiểu màu" children:st]];
+        NSInteger am = [LSImgPref(@"imgStyleAmt", @80) integerValue];
+        NSMutableArray *as = [NSMutableArray array];
+        for (NSNumber *v in @[ @40, @60, @80, @100 ]) {
+            UIAction *x = [UIAction actionWithTitle:[NSString stringWithFormat:@"Đậm %@%%", v] image:nil identifier:nil handler:^(id y) { LSImgSet(@{ @"imgStyleAmt": v }); if (changed) changed(); }];
+            x.state = am == v.integerValue ? UIMenuElementStateOn : UIMenuElementStateOff; [as addObject:x];
+        }
+        [k addObject:[UIMenu menuWithTitle:[NSString stringWithFormat:@"Độ đậm kiểu màu: %ld%%", (long)am] children:as]];
+    }
     return [UIMenu menuWithTitle:color ? @"🎨 Mức chỉnh màu" : @"☀️ Mức làm sáng" children:k];
 }
 static NSString *LSLevelName(BOOL color) {
-    NSInteger lv = MIN(MAX([LSImgPref(color ? @"imgColorLvl" : @"imgLightLvl", @1) integerValue], 1), 3);
+    NSInteger raw = [LSImgPref(color ? @"imgColorLvl" : @"imgLightLvl", @1) integerValue];
+    if (color && raw >= 4) return LSStyleNames()[MIN(raw - 4, 19)];
+    NSInteger lv = MIN(MAX(raw, 1), 3);
     return color ? @[ @"cân", @"tươi", @"đậm" ][lv - 1] : @[ @"nhẹ", @"vừa", @"mạnh" ][lv - 1];
 }
 
@@ -894,7 +929,7 @@ static NSString *LSLevelName(BOOL color) {
 @implementation MVListTools { NSMutableArray<UIButton *> *_bs; BOOL _strip; void (^_onStrip)(void); void (^_onLook)(void); }
 static NSString *LSToolKey(NSInteger tag) {
     switch (tag) { case 2: return @"imgRotCover"; case 3: return @"imgShuffle"; case 4: return @"imgCollage"; case 5: return @"imgAllOn"; case 6: return @"imgLogoOn";
-        case 10: return @"imgLightOn"; case 11: return @"imgColorOn"; case 12: return @"imgCrop45"; case 13: return @"imgLite"; default: return nil; }
+        case 10: return @"imgLightOn"; case 11: return @"imgColorOn"; case 12: return @"imgCrop45"; case 13: return @"imgLite"; case 14: return @"imgHazeOn"; default: return nil; }
 }
 - (instancetype)initWithFrame:(CGRect)f strip:(BOOL)strip onStrip:(void (^)(void))onStrip onLook:(void (^)(void))onLook {
     if ((self = [super initWithFrame:f])) {
@@ -903,7 +938,7 @@ static NSString *LSToolKey(NSInteger tag) {
         NSArray *defs = @[ @[ @0, @"rectangle.split.3x1", @"Ngang" ], @[ @1, @"textformat.size", @"Kiểu" ], @[ @2, @"shuffle", @"Bìa" ],
                            @[ @3, @"arrow.up.arrow.down", @"Đảo" ], @[ @4, @"square.grid.2x2", @"Ghép" ], @[ @5, @"photo.on.rectangle", @"All" ],
                            @[ @6, @"seal.fill", @"Logo" ], @[ @9, @"slider.horizontal.3", @"" ],
-                           @[ @10, @"sun.max.fill", @"Sáng" ], @[ @11, @"paintpalette.fill", @"Màu" ], @[ @12, @"rectangle.portrait", @"Bìa 4:5" ], @[ @13, @"leaf.fill", @"Nhẹ 2048" ] ];
+                           @[ @10, @"sun.max.fill", @"Sáng" ], @[ @11, @"paintpalette.fill", @"Màu" ], @[ @14, @"cloud.sun.fill", @"Khử mờ" ], @[ @12, @"rectangle.portrait", @"Bìa 4:5" ], @[ @13, @"leaf.fill", @"Nhẹ" ] ];
         for (NSArray *d in defs) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
             b.tag = [d[0] integerValue];
@@ -952,11 +987,15 @@ static NSString *LSToolKey(NSInteger tag) {
                 BOOL on = [LSImgPref(key, @NO) boolValue];
                 [self _style:b on:on color:b.tag >= 6 ? LSHex(0xFAC775) : LSHex(0x7CF2B0)];
                 if (b.tag == 10 || b.tag == 11)   // hiện mức đang dùng ngay trên nút
-                    [b setTitle:[NSString stringWithFormat:@"%@ %@", b.tag == 10 ? @"Sáng" : @"Màu", LSLevelName(b.tag == 11)] forState:UIControlStateNormal];
+                    [b setTitle:b.tag == 11 && [LSImgPref(@"imgColorLvl", @1) integerValue] >= 4 ? LSLevelName(YES) : [NSString stringWithFormat:@"%@ %@", b.tag == 10 ? @"Sáng" : @"Màu", LSLevelName(b.tag == 11)] forState:UIControlStateNormal];
+                if (b.tag == 14) [b setTitle:[LSImgPref(@"imgHazeLvl", @1) integerValue] <= 1 ? @"Khử mờ" : [@"Mờ " stringByAppendingString:@[ @"", @"", @"nhẹ", @"vừa", @"mạnh" ][MIN([LSImgPref(@"imgHazeLvl", @1) integerValue], 4)]] forState:UIControlStateNormal];
                 [b addTarget:self action:@selector(_tapImg:) forControlEvents:UIControlEventTouchUpInside];
                 if (b.tag == 6) {   // nhấn giữ Logo: chọn mẫu
                     if (kb) [self _longGesture:b sel:@selector(_logoLong:)];
                     else b.menu = LSLazyMenu(^UIMenu *{ return MVListingLogoStylesMenu(ch); });
+                } else if (b.tag == 14) {   // nhấn giữ Khử mờ: chọn mức
+                    if (kb) [self _longGesture:b sel:@selector(_hazeLong:)];
+                    else b.menu = LSLazyMenu(^UIMenu *{ return LSHazeMenu(ch); });
                 } else if (b.tag == 10 || b.tag == 11) {   // nhấn giữ Sáng / Màu: chọn mức
                     BOOL color = b.tag == 11;
                     if (kb) [self _longGesture:b sel:@selector(_levelLong:)];
@@ -1004,6 +1043,13 @@ static NSString *LSToolKey(NSInteger tag) {
     __weak typeof(self) ws = self;
     LSShowMenuSheet(^UIMenu *{ dispatch_async(dispatch_get_main_queue(), ^{ [ws _refresh]; }); return LSLevelMenu(color, nil); });
 }
+- (void)_hazeLong:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    [(UIButton *)g.view cancelTrackingWithEvent:nil];
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    __weak typeof(self) ws = self;
+    LSShowMenuSheet(^UIMenu *{ dispatch_async(dispatch_get_main_queue(), ^{ [ws _refresh]; }); return LSHazeMenu(nil); });
+}
 - (void)_tapStrip { _strip = !_strip; [[UISelectionFeedbackGenerator new] selectionChanged]; if (_onStrip) _onStrip(); [self _refresh]; }
 - (void)_tapImg:(UIButton *)b {
     NSString *k = LSToolKey(b.tag);
@@ -1020,6 +1066,7 @@ static NSString *LSToolKey(NSInteger tag) {
         case 11: msg = on ? [NSString stringWithFormat:@"🎨 Chỉnh màu %@ · nhấn giữ để đổi mức", LSLevelName(YES)] : @"🎨 Chỉnh màu tắt"; break;
         case 12: msg = on ? @"📐 Ảnh bìa cắt khung dọc 4:5" : @"📐 Bìa giữ khung gốc"; break;
         case 13: msg = on ? @"🪶 Thu ảnh về 2048px · dán nhanh, FB không nén lại" : @"🪶 Giữ cỡ ảnh gốc"; break;
+        case 14: msg = on ? @"🌫 Khử mờ bật · nhấn giữ để chọn mức" : @"🌫 Khử mờ tắt"; break;
         default: if (on && n > 1) msg = [NSString stringWithFormat:@"🔄 %ld kiểu ảnh · mỗi tin xoay vòng ngẫu nhiên", (long)n]; break;
     }
     if (msg) [MVToast showMessage:msg];
@@ -1029,11 +1076,12 @@ static NSString *LSToolKey(NSInteger tag) {
     [super layoutSubviews];
     CGFloat W = self.bounds.size.width, g = 4, last = 24, H = 22;
     CGFloat w = floor((W - last - g * 7) / 7);             // hàng 1: 7 ô chia đều + ⚙︎
-    CGFloat w2 = floor((W - g * 3) / 4);                   // hàng 2: 4 ô
+    CGFloat w2 = floor((W - g * 4) / 5);                   // hàng 2: 5 ô (Sáng · Màu · Khử mờ · 4:5 · Nhẹ)
     for (UIButton *b in _bs) {
         if (b.tag <= 6) b.frame = CGRectMake(b.tag * (w + g), 0, w, H);
         else if (b.tag == 9) b.frame = CGRectMake(W - last, 0, last, H);
-        else b.frame = CGRectMake((b.tag - 10) * (w2 + g), H + 4, w2, H);
+        else { NSInteger col = b.tag == 10 ? 0 : b.tag == 11 ? 1 : b.tag == 14 ? 2 : b.tag == 12 ? 3 : 4;
+            b.frame = CGRectMake(col * (w2 + g), H + 4, w2, H); }
     }
 }
 @end

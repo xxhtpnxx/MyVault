@@ -20,6 +20,8 @@
 #import "MVScriptRunner.h"
 #import "MVSnapshot.h"
 #import "MVPhotoEnhance.h"
+#import "Style.h"
+#import "Dehaze.h"
 #import "MVBackup.h"
 #import "MVFilterSheet.h"
 #import "MVListingUI.h"
@@ -757,7 +759,7 @@ static double gPSNoLogoUntil, gPSNoPhoneUntil;   // 📣 Phiên đăng: nhóm c�
     if ([@[ @"paste", @"copy", @"pasteIdx", @"copyIdx", @"selfCopy", @"ownCopy" ] containsObject:op ?: @""]) [self markOwnCopy];
     if ([op isEqualToString:@"setImgPrefs"]) {       // 🖼 Ảnh khi đăng: bật / tắt ngay từ danh sách tin
         NSDictionary *v = [c[@"vals"] isKindOfClass:NSDictionary.class] ? c[@"vals"] : @{};
-        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2", @"imgLightOn", @"imgLightLvl", @"imgColorOn", @"imgColorLvl", @"imgCrop45", @"imgLite" ]];
+        NSSet *ok = [NSSet setWithArray:@[ @"imgRotCover", @"imgShuffle", @"imgCollage", @"imgAllOn", @"imgCollageN", @"imgCollagePhone", @"imgCollageL1", @"imgCollageL2", @"imgAllCaption", @"cmtShort", @"cmtShortTpl", @"imgLogoOn", @"logoStyles", @"logoWhere", @"logoSize", @"logoAlpha", @"logoPhone", @"logoText1", @"logoText2", @"imgLightOn", @"imgLightLvl", @"imgColorOn", @"imgColorLvl", @"imgCrop45", @"imgLite", @"imgHazeOn", @"imgHazeLvl", @"imgStyleAmt" ]];
         for (NSString *k in v) if ([ok containsObject:k]) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)v[k], (__bridge CFStringRef)kMVPrefsDomain);
         CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);
         notify_post(kMVNotifyPrefs);
@@ -1677,7 +1679,7 @@ static NSInteger MVImgPrefInt(CFStringRef k, NSInteger def) {
 static BOOL MVImgVaryOn(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kMVPrefsDomain);   // SpringBoard giữ bản cũ trong bộ nhớ: đọc lại cài đặt vừa đổi
     return MVImgPref(CFSTR("imgRotCover"), NO) || MVImgPref(CFSTR("imgShuffle"), NO) || MVImgPref(CFSTR("imgCollage"), NO) || MVImgPref(CFSTR("imgAllOn"), NO) || MVImgPref(CFSTR("imgLogoOn"), NO) || MVImgPref(CFSTR("imgLightOn"), NO)
-        || MVImgPref(CFSTR("imgColorOn"), NO) || MVImgPref(CFSTR("imgCrop45"), NO) || MVImgPref(CFSTR("imgLite"), NO); }
+        || MVImgPref(CFSTR("imgColorOn"), NO) || MVImgPref(CFSTR("imgCrop45"), NO) || MVImgPref(CFSTR("imgLite"), NO) || MVImgPref(CFSTR("imgHazeOn"), NO); }
 
 // Chữ trên ảnh ghép: 2 dòng tuỳ chỉnh, có thể dùng {tieude} {gia} {tang} {dt} {pn} {sdt}
 static NSString *MVImgPrefStr(CFStringRef k, NSString *def) {
@@ -2050,14 +2052,40 @@ static void MVVaryAll(MVItem *item, NSMutableArray *pbItems, NSMutableArray *dat
     };
     BOOL lite = MVImgPref(CFSTR("imgLite"), NO);
     NSInteger L = MVImgPref(CFSTR("imgLightOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgLightLvl"), 1), 1), 3) : 0;
-    NSInteger C = MVImgPref(CFSTR("imgColorOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgColorLvl"), 1), 1), 3) : 0;
+    NSInteger Cl = MVImgPref(CFSTR("imgColorOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgColorLvl"), 1), 1), 3 + HTPNStyleCount) : 0;
+    NSInteger C = Cl <= 3 ? Cl : 0;                      // 1–3: cân / tươi / đậm (Core Image)
+    int styleID = Cl > 3 ? (int)(Cl - 3) : 0;           // 4…: 20 kiểu màu của XoalogoHTPN
+    float styleAmt = MIN(MAX(MVImgPrefInt(CFSTR("imgStyleAmt"), 80), 10), 100) / 100.f;
+    NSInteger Hz = MVImgPref(CFSTR("imgHazeOn"), NO) ? MIN(MAX(MVImgPrefInt(CFSTR("imgHazeLvl"), 1), 1), 4) : 0;
+    // chạy bộ lọc điểm ảnh (khử mờ / kiểu màu) trên bản RGBA của ảnh
+    UIImage *(^rgba)(UIImage *, void (^)(uint8_t *, int, int, int)) = ^UIImage *(UIImage *im, void (^fx)(uint8_t *, int, int, int)) {
+        CGImageRef cg = im.CGImage; if (!cg) return im;
+        int w = (int)CGImageGetWidth(cg), h = (int)CGImageGetHeight(cg), st = w * 4;
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, st, cs, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(cs);
+        if (!c) return im;
+        CGContextDrawImage(c, CGRectMake(0, 0, w, h), cg);
+        fx((uint8_t *)CGBitmapContextGetData(c), w, h, st);
+        CGImageRef o = CGBitmapContextCreateImage(c); CGContextRelease(c);
+        if (!o) return im;
+        UIImage *r = [UIImage imageWithCGImage:o]; CGImageRelease(o);
+        return r;
+    };
+    __block NSUInteger hazed = 0;
     NSUInteger shrunk = 0, lit = 0;
-    if (lite || L || C) for (NSUInteger i = 0; i < datas.count; i++) @autoreleasepool {   // 🪶 thu 2048 trước cho các bước sau nhanh · ☀️ 🎨
+    if (lite || L || C || styleID || Hz) for (NSUInteger i = 0; i < datas.count; i++) @autoreleasepool {   // 🪶 thu 2048 trước cho các bước sau nhanh · ☀️ 🎨
         UIImage *im = [UIImage imageWithData:datas[i]];
         if (!im) continue;
         UIImage *u = lite ? upright(im, 2048) : im;
         BOOL changed = u != im;
+        if (Hz) {   // 🌫 khử mờ trước (sương / chói trắng), rồi mới sáng / màu
+            __block float used = 0;
+            UIImage *d = rgba(upright(u, 0), ^(uint8_t *p, int w, int h, int st) { used = HTPNDehaze(p, w, h, st, (int)Hz); });
+            if (used > 0 && d) { u = d; changed = YES; hazed++; }
+        }
         if (L || C) { UIImage *a2 = [MVPhotoEnhance adjust:upright(u, 0) light:L color:C]; if (a2) { u = a2; changed = YES; lit++; } }
+        if (styleID) { UIImage *s2 = rgba(upright(u, 0), ^(uint8_t *p, int w, int h, int st) { HTPNApplyStyle(p, w, h, st, styleID, styleAmt); }); if (s2) { u = s2; changed = YES; lit++; } }
         if (!changed) continue;
         NSData *j = UIImageJPEGRepresentation(u, 0.9);
         if (!j) continue;
@@ -2067,6 +2095,8 @@ static void MVVaryAll(MVItem *item, NSMutableArray *pbItems, NSMutableArray *dat
     NSMutableArray *fx = [NSMutableArray array];
     if (L && lit) [fx addObject:[@"☀️ sáng " stringByAppendingString:@[ @"nhẹ", @"vừa", @"mạnh" ][L - 1]]];
     if (C && lit) [fx addObject:[@"🎨 màu " stringByAppendingString:@[ @"cân", @"tươi", @"đậm" ][C - 1]]];
+    if (styleID && lit) [fx addObject:[NSString stringWithFormat:@"🎨 %s %d%%", HTPNStyleName(styleID), (int)lroundf(styleAmt * 100)]];
+    if (hazed) [fx addObject:[NSString stringWithFormat:@"🌫 khử mờ %lu ảnh", (unsigned long)hazed]];
     if (shrunk) [fx addObject:[NSString stringWithFormat:@"🪶 %lu ảnh về 2048px", (unsigned long)shrunk]];
     if (MVImgPref(CFSTR("imgCrop45"), NO) && datas.count) @autoreleasepool {   // 📐 ảnh bìa: cắt giữa thành khung dọc 4:5
         UIImage *im = [UIImage imageWithData:datas[0]];

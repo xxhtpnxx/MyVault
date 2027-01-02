@@ -335,7 +335,12 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 
 // iOS 26: thanh 🌐/🎤 của hệ thống đè lên đáy bàn phím (vùng an toàn dưới) → cộng thêm phần đó vào chiều cao,
 // nội dung chỉ vẽ phía trên. Hàng phím cao 47 như bàn phím gốc (trước 44 + bị che → trông lùn).
-static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm một hàng)
+// Chiều cao bàn phím (⚙︎): Thấp · Vừa · Cao · Rất cao = hàng phím 50 · 54 · 58 · 62 điểm (mặc định Cao)
+#define kWantRowH ([self _wantRowH])
+- (CGFloat)_wantRowH {
+    NSInteger lv = MAX(0, MIN(3, [_st intFor:@"kbHeight" def:2]));
+    return (CGFloat[]){ 50, 54, 58, 62 }[lv];
+}
 - (CGFloat)_insetTop { return self.view.safeAreaInsets.top; }
 - (CGFloat)_insetBottom { return self.view.safeAreaInsets.bottom; }
 // Hàng tin vừa chép: mặc định TẮT cho gọn (bật lại trong app: "Hàng tin vừa chép")
@@ -1045,6 +1050,17 @@ static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không h�
     [seg setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor } forState:UIControlStateNormal];
     [_grid addSubview:seg];
     y += 42;
+    UILabel *hl = [[UILabel alloc] initWithFrame:CGRectMake(14, y, 120, 34)];
+    hl.text = @"Chiều cao"; hl.textColor = KBC(0xe8e8ea); hl.font = [UIFont systemFontOfSize:13.5];
+    [_grid addSubview:hl];
+    UISegmentedControl *hs = [[UISegmentedControl alloc] initWithItems:@[ @"Thấp", @"Vừa", @"Cao", @"Rất cao" ]];
+    hs.selectedSegmentIndex = MAX(0, MIN(3, [_st intFor:@"kbHeight" def:2]));
+    [hs addTarget:self action:@selector(_setHeight:) forControlEvents:UIControlEventValueChanged];
+    hs.frame = CGRectMake(100, y + 3, W - 112, 28);
+    hs.selectedSegmentTintColor = KBC(0x2f6b47);
+    [hs setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor } forState:UIControlStateNormal];
+    [_grid addSubview:hs];
+    y += 40;
     NSArray *rows = @[ @[ @"oldStyle", @"Dấu kiểu cũ (hòa, thủy)", @NO ], @[ @"autoCap", @"Tự viết hoa đầu câu", @YES ],
                        @[ @"swipeCursor", @"Vuốt trên phím để di con trỏ", @YES ], @[ @"delDrag", @"Giữ ⌫ kéo trái để xoá từng từ", @YES ],
                        @[ @"clipRow", @"Hàng tin vừa chép", @NO ], @[ @"haptic", @"Rung nhẹ khi gõ", @YES ], @[ @"sound", @"Tiếng phím", @NO ] ];
@@ -1067,6 +1083,12 @@ static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không h�
                                 : @"⚠︎ Chưa bật \"Cho phép truy cập đầy đủ\": Cài đặt → Ứng dụng → CopyHTPN → Bàn phím";
     [_grid addSubview:n];
     _grid.contentSize = CGSizeMake(W, y + 56);
+}
+- (void)_setHeight:(UISegmentedControl *)s {
+    [_st set:@(s.selectedSegmentIndex) for:@"kbHeight"];
+    [self _ensureHeight];
+    [self.view setNeedsLayout];
+    [self _info:@"Đổi chiều cao · đóng ⚙︎ để xem phím" acts:nil sticky:NO];
 }
 - (void)_setMethod:(UISegmentedControl *)s { [_st set:@(s.selectedSegmentIndex) for:@"method"]; [self _applySettings]; [_keys rebuild]; }
 - (void)_setSwitch:(UISwitch *)s {

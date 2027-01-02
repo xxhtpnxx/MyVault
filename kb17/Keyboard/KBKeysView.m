@@ -37,9 +37,9 @@ static UIColor *KBHex(uint32_t h) {
     NSTimeInterval _lastShiftTap;
 }
 
-static CGFloat gKBRowH = 54;
+static CGFloat gKBRowH = 58;
 + (CGFloat)rowHeight { return gKBRowH; }
-+ (void)setRowHeight:(CGFloat)h { gKBRowH = MAX(38, MIN(60, h)); }
++ (void)setRowHeight:(CGFloat)h { gKBRowH = MAX(38, MIN(66, h)); }
 
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
@@ -139,7 +139,7 @@ static CGFloat gKBRowH = 54;
     l.textAlignment = NSTextAlignmentCenter;
     l.textColor = KBHex(0xe8e8ea);
     l.adjustsFontSizeToFitWidth = YES; l.minimumScaleFactor = 0.6;
-    l.font = k.kind == KBKChar ? [UIFont systemFontOfSize:20] : [UIFont systemFontOfSize:k.kind == KBKSpace ? 13 : 14.5 weight:UIFontWeightMedium];
+    l.font = k.kind == KBKChar ? [UIFont systemFontOfSize:22] : [UIFont systemFontOfSize:k.kind == KBKSpace ? 13 : 14.5 weight:UIFontWeightMedium];
     if (k.kind == KBKSpace) l.textColor = KBHex(0x8e8e93);
     [cap addSubview:l];
     if (k.digit) {   // số nhỏ góc phải (vuốt lên để gõ)
@@ -155,26 +155,27 @@ static CGFloat gKBRowH = 54;
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat W = self.bounds.size.width, H = [KBKeysView rowHeight];
-    CGFloat u = (W - 6) / 10.0;
+    CGFloat u = W / 10.0;   // như phím gốc: mép ngoài 3 điểm, giữa các phím 6 điểm
     for (NSUInteger r = 0; r < _rows.count; r++) {
         NSArray<KBKey *> *row = _rows[r];
         CGFloat fixed = 0; NSInteger flex = 0;
         for (KBKey *k in row) { if (k.units > 0) fixed += k.units; else flex++; }
         CGFloat rowW = fixed * u, x0 = (W - rowW) / 2;
         CGFloat flexW = 0;
-        if (flex) { flexW = (W - 6 - fixed * u) / flex; x0 = 3; }
+        if (flex) { flexW = (W - fixed * u) / flex; x0 = 0; }
         CGFloat x = x0, y = r * H;
         for (KBKey *k in row) {
             CGFloat w = k.units > 0 ? k.units * u : flexW;
             k.frame = CGRectMake(x, y, w, H);
             x += w;
-            CGFloat d = round(H * 0.8);   // khung phím ~80% hàng: cách nhau rõ như phím gốc
-            CGRect cf = CGRectMake(k.frame.origin.x + 3.5, y + (H - d) / 2 - 1, w - 7, d);
+            // khoảng cách giống bàn phím gốc: ngang 6 điểm, dọc ~12 điểm, bo góc 8.5
+            CGFloat d = MAX(30, H - 12);
+            CGRect cf = CGRectMake(k.frame.origin.x + 3, y + (H - d) / 2, w - 6, d);
             k.cap.frame = cf;
             CAGradientLayer *g = (CAGradientLayer *)k.cap.layer.sublayers.firstObject;
             g.frame = k.cap.bounds;
-            g.cornerRadius = 6;
-            k.cap.layer.cornerRadius = 6;
+            g.cornerRadius = 8.5;
+            k.cap.layer.cornerRadius = 8.5;
             k.lbl.frame = CGRectInset(k.cap.bounds, 3, 0);
             UIView *dg = [k.cap viewWithTag:9];
             dg.frame = CGRectMake(cf.size.width - 10, 1, 9, 9);

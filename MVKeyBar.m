@@ -1110,13 +1110,20 @@ static NSString *MVKBPhoneFmt(NSString *p);
             [c addSubview:l];
             cw = tx + w + 12;
         } else {
-            cw = 190;
+            // co theo nội dung: chữ ngắn → ô ngắn 1 dòng; dài → rộng tối đa 190, 2 dòng
+            NSString *body = e[@"body"] ?: @"";
+            UIFont *f = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+            CGFloat extra = [k isEqualToString:@"can"] ? 18 : 11;          // chừa chỗ chấm cam
+            CGFloat maxTW = 190 - tx - extra;
+            CGFloat oneW = ceil([body sizeWithAttributes:@{NSFontAttributeName: f}].width);
+            CGFloat tw = MIN(oneW, maxTW);
+            cw = MAX(tx + tw + extra, 52);
             UILabel *l = [[UILabel alloc] init];
-            l.text = e[@"body"]; l.numberOfLines = 2;
-            l.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+            l.text = body; l.numberOfLines = oneW > maxTW ? 2 : 1;
+            l.font = f;
             l.textColor = MVKBHex(0xe8e8ea, 1); l.userInteractionEnabled = NO;
             l.lineBreakMode = NSLineBreakByTruncatingTail;
-            l.frame = CGRectMake(tx, 1, cw - tx - 12, ch - 2);
+            l.frame = CGRectMake(tx, 1, tw, ch - 2);
             [c addSubview:l];
         }
         // chấm cam góc phải = chưa lưu; chạm để lưu vào thư mục gợi ý

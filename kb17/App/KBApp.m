@@ -398,13 +398,13 @@ static void KBAsk(UIViewController *vc, NSString *title, NSString *value, NSStri
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Cài đặt"; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [[KBStore shared] reload]; [self.tableView reloadData]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
-- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return @[ @"Bật bàn phím", @"Kiểu gõ", @"Bàn phím", @"Dữ liệu" ][s]; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return @[ @"Bật bàn phím", @"Kiểu gõ & chiều cao", @"Bàn phím", @"Dữ liệu" ][s]; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 0) return [KBStore shared].sharedContainer ? @"✓ App và bàn phím dùng chung dữ liệu." : @"⚠︎ App chưa có App Group nên bàn phím không thấy dữ liệu của app. Ký lại app bằng Sideloadly / eSign có bật App Group.";
     if (s == 3) return [NSString stringWithFormat:@"CopyHTPN Bàn phím %@", [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]];
     return nil;
 }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 2 : s == 1 ? 1 : s == 2 ? (NSInteger)[self _toggles].count : 1; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s == 0 ? 2 : s == 1 ? 2 : s == 2 ? (NSInteger)[self _toggles].count : 1; }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     KBStore *st = [KBStore shared];
@@ -420,6 +420,13 @@ static void KBAsk(UIViewController *vc, NSString *title, NSString *value, NSStri
             c.detailTextLabel.numberOfLines = 0;
             c.selectionStyle = UITableViewCellSelectionStyleNone;
         }
+    } else if (ip.section == 1 && ip.row == 1) {
+        UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"Thấp", @"Vừa", @"Cao", @"Rất cao" ]];
+        seg.selectedSegmentIndex = MAX(0, MIN(3, [st intFor:@"kbHeight" def:2]));
+        [seg addTarget:self action:@selector(_height:) forControlEvents:UIControlEventValueChanged];
+        c.textLabel.text = @"Chiều cao";
+        c.accessoryView = seg;
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (ip.section == 1) {
         UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[ @"Telex", @"VNI" ]];
         seg.selectedSegmentIndex = [st intFor:@"method" def:KBVN_TELEX];
@@ -443,6 +450,7 @@ static void KBAsk(UIViewController *vc, NSString *title, NSString *value, NSStri
     }
     return c;
 }
+- (void)_height:(UISegmentedControl *)s { [[KBStore shared] set:@(s.selectedSegmentIndex) for:@"kbHeight"]; }
 - (void)_method:(UISegmentedControl *)s { [[KBStore shared] set:@(s.selectedSegmentIndex) for:@"method"]; }
 - (void)_toggle:(UISwitch *)s { [[KBStore shared] set:@(s.on) for:s.accessibilityIdentifier]; }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {

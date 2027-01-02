@@ -266,6 +266,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [super viewWillAppear:animated];
     [self _ensureHeight];
     [_st reload];
+    if (!_st.settings[@"clipRowMig"]) { _st.settings[@"clipRow"] = @NO; [_st set:@YES for:@"clipRowMig"]; }   // 1.0.6: ẩn hàng tin cho gọn (bật lại trong ⚙︎)
     [self _applySettings];
     [self _closeAll];
     [self _capture];
@@ -337,10 +338,12 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm một hàng)
 - (CGFloat)_insetTop { return self.view.safeAreaInsets.top; }
 - (CGFloat)_insetBottom { return self.view.safeAreaInsets.bottom; }
+// Hàng tin vừa chép: mặc định TẮT cho gọn (bật lại trong app: "Hàng tin vừa chép")
+- (CGFloat)_topH { return [_st boolFor:@"clipRow" def:NO] ? kTopH : 0; }
 - (CGFloat)_contentHeight {
     CGFloat keys = 4 * kWantRowH;
     if (_mode == KBModeInput) return (_inputKind == KBInputSearch ? kTopH + 150 : 84) + keys + kPad;
-    return kTopH + kBarRowH + keys + kPad;
+    return [self _topH] + kBarRowH + keys + kPad;
 }
 - (CGFloat)_height { return [self _contentHeight] + [self _insetTop] + [self _insetBottom]; }
 - (void)viewSafeAreaInsetsDidChange {
@@ -355,7 +358,8 @@ static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm mộ
     if (_heightC && _heightC.constant != [self _height]) _heightC.constant = [self _height];
     // chỗ thật iOS cho (trừ thanh hệ thống trên / dưới) → co hàng phím cho vừa, không bao giờ bị che
     CGFloat avail = self.view.bounds.size.height - [self _insetTop] - [self _insetBottom];
-    CGFloat fixedH = _mode == KBModeInput ? (_inputKind == KBInputSearch ? kTopH + 150 : 84) + kPad : kTopH + kBarRowH + kPad;
+    CGFloat T = [self _topH];
+    CGFloat fixedH = _mode == KBModeInput ? (_inputKind == KBInputSearch ? kTopH + 150 : 84) + kPad : T + kBarRowH + kPad;
     CGFloat rowH = avail > 100 ? floor((avail - fixedH) / 4) : kWantRowH;
     rowH = MIN(kWantRowH + 4, rowH);
     if (fabs(rowH - [KBKeysView rowHeight]) > 0.5) { [KBKeysView setRowHeight:rowH]; [_keys setNeedsLayout]; }
@@ -367,7 +371,7 @@ static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm mộ
     _infoActs.frame = CGRectMake(W - 8 - as.width, (kTopH - 28) / 2, as.width, 28);
 
     BOOL normal = _mode == KBModeNormal, panel = _mode == KBModePanel, input = _mode == KBModeInput;
-    _top.hidden = input;
+    _top.hidden = input || (normal && T == 0);
     _bar.hidden = !normal;
     _keys.hidden = panel;
     _panel.hidden = !panel;
@@ -377,8 +381,8 @@ static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm mộ
     _top.frame = CGRectMake(0, 0, W, kTopH);
     _clips.frame = _top.bounds;
     _panelHead.frame = _top.bounds;
-    _bar.frame = CGRectMake(0, kTopH, W, kBarRowH);
-    _save.frame = CGRectMake(0, 0, W, kTopH + kBarRowH);
+    _bar.frame = CGRectMake(0, T, W, kBarRowH);
+    _save.frame = CGRectMake(0, 0, W, T + kBarRowH);
     _save.hidden = !normal || !(_saveText || _saveImgs);
     if (!_save.hidden) { [self.view bringSubviewToFront:_save]; [self _layoutSave]; }
     [self _layoutBar];
@@ -396,8 +400,8 @@ static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm mộ
         _table.frame = CGRectMake(0, fh, W, resH);
         _keys.frame = CGRectMake(0, fh + resH, W, keysH);
     } else {
-        _keys.frame = CGRectMake(0, kTopH + kBarRowH, W, keysH);
-        _panel.frame = CGRectMake(0, kTopH, W, kBarRowH + keysH + kPad);
+        _keys.frame = CGRectMake(0, T + kBarRowH, W, keysH);
+        _panel.frame = CGRectMake(0, kTopH, W, T + kBarRowH + keysH + kPad - kTopH);
         BOOL list = panel && (_panelKind == KBPanelKho || _panelKind == KBPanelThich);
         _table.hidden = !list;
         _table.frame = _panel.frame;
@@ -605,15 +609,20 @@ static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không h�
     if (!_save) return;
     CGFloat W = _save.bounds.size.width, H = _save.bounds.size.height;
     UIView *box = [_save viewWithTag:1];
-    box.frame = CGRectMake(6, 4, W - 12, H - 8);
+    BOOL slim = H < 50;   // chỉ 1 hàng (tắt hàng tin): khung gọn 1 dòng
+    box.frame = slim ? CGRectMake(4, 2, W - 8, H - 4) : CGRectMake(6, 4, W - 12, H - 8);
     CGFloat bw = box.bounds.size.width, bh = box.bounds.size.height;
-    [box viewWithTag:2].frame = CGRectMake(7, (bh - 48) / 2, 48, 48);
+    CGFloat ts = slim ? bh - 6 : 48;
+    [box viewWithTag:2].frame = CGRectMake(slim ? 3 : 7, (bh - ts) / 2, ts, ts);
     UIButton *x = [box viewWithTag:6], *fm = [box viewWithTag:5], *sv = [box viewWithTag:4];
-    x.frame = CGRectMake(bw - 24, 2, 22, 20);
-    fm.frame = CGRectMake(bw - 8 - 30, (bh - 32) / 2 + 4, 30, 32);
+    CGFloat bhh = slim ? bh - 6 : 32;
+    x.frame = slim ? CGRectMake(bw - 24, (bh - 20) / 2, 22, 20) : CGRectMake(bw - 24, 2, 22, 20);
+    fm.frame = CGRectMake((slim ? CGRectGetMinX(x.frame) - 4 : bw - 8) - 30, (bh - bhh) / 2 + (slim ? 0 : 4), 30, bhh);
     CGFloat svw = ceil([[sv titleForState:UIControlStateNormal] sizeWithAttributes:@{ NSFontAttributeName: sv.titleLabel.font }].width) + 20;
-    sv.frame = CGRectMake(CGRectGetMinX(fm.frame) - 6 - svw, (bh - 32) / 2 + 4, svw, 32);
-    [box viewWithTag:3].frame = CGRectMake(62, 2, CGRectGetMinX(sv.frame) - 66, bh - 4);
+    sv.frame = CGRectMake(CGRectGetMinX(fm.frame) - 6 - svw, (bh - bhh) / 2 + (slim ? 0 : 4), svw, bhh);
+    UILabel *l = [box viewWithTag:3];
+    l.numberOfLines = slim ? 1 : 3;
+    l.frame = CGRectMake(ts + (slim ? 8 : 14), slim ? 0 : 2, CGRectGetMinX(sv.frame) - ts - (slim ? 12 : 18), slim ? bh : bh - 4);
 }
 
 - (UIMenu *)_saveFolderMenu {
@@ -703,7 +712,7 @@ static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không h�
 
 - (void)_buildClips {
     for (UIView *v in _clips.subviews.copy) [v removeFromSuperview];
-    if (![_st boolFor:@"clipRow" def:YES]) return;
+    if (![_st boolFor:@"clipRow" def:NO]) return;
     CGFloat x = 6;
     NSArray *h = [_st history];
     for (NSUInteger i = 0; i < MIN((NSUInteger)15, h.count); i++) {
@@ -1038,7 +1047,7 @@ static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không h�
     y += 42;
     NSArray *rows = @[ @[ @"oldStyle", @"Dấu kiểu cũ (hòa, thủy)", @NO ], @[ @"autoCap", @"Tự viết hoa đầu câu", @YES ],
                        @[ @"swipeCursor", @"Vuốt trên phím để di con trỏ", @YES ], @[ @"delDrag", @"Giữ ⌫ kéo trái để xoá từng từ", @YES ],
-                       @[ @"clipRow", @"Hàng tin vừa chép", @YES ], @[ @"haptic", @"Rung nhẹ khi gõ", @YES ], @[ @"sound", @"Tiếng phím", @NO ] ];
+                       @[ @"clipRow", @"Hàng tin vừa chép", @NO ], @[ @"haptic", @"Rung nhẹ khi gõ", @YES ], @[ @"sound", @"Tiếng phím", @NO ] ];
     for (NSArray *r in rows) {
         UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(14, y, W - 90, 36)];
         l.text = r[1]; l.textColor = KBC(0xe8e8ea); l.font = [UIFont systemFontOfSize:13.5];

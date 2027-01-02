@@ -393,7 +393,7 @@ static void KBAsk(UIViewController *vc, NSString *title, NSString *value, NSStri
 - (NSArray *)_toggles {
     return @[ @[ @"oldStyle", @"Dấu kiểu cũ (hòa, thủy)", @NO ], @[ @"autoCap", @"Tự viết hoa đầu câu", @YES ],
               @[ @"swipeCursor", @"Vuốt trên phím để di con trỏ", @YES ], @[ @"delDrag", @"Giữ ⌫ kéo trái để xoá từng từ", @YES ],
-              @[ @"clipRow", @"Hàng tin vừa chép", @YES ], @[ @"haptic", @"Rung nhẹ khi gõ", @YES ], @[ @"sound", @"Tiếng phím", @NO ] ];
+              @[ @"clipRow", @"Hàng tin vừa chép", @NO ], @[ @"haptic", @"Rung nhẹ khi gõ", @YES ], @[ @"sound", @"Tiếng phím", @NO ] ];
 }
 - (void)viewDidLoad { [super viewDidLoad]; self.title = @"Cài đặt"; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [[KBStore shared] reload]; [self.tableView reloadData]; }

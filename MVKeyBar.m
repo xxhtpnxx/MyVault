@@ -1050,7 +1050,7 @@ static NSString *MVKBPhoneFmt(NSString *p);
     }
     for (UIView *v in gClipRow.subviews.copy) [v removeFromSuperview];
     gClipEntries = [self _clipEntries:gClipItems];
-    CGFloat x = 6, ch = kClipRowH - 8, th = ch - 7;
+    CGFloat x = 6, ch = kClipRowH - 8, th = ch - 6;
     NSUInteger i = 0;
     for (NSDictionary *e in gClipEntries) {
         NSString *k = e[@"k"];
@@ -1058,13 +1058,15 @@ static NSString *MVKBPhoneFmt(NSString *p);
         NSArray *ims = e[@"ims"];
         UIButton *c = [UIButton buttonWithType:UIButtonTypeCustom];
         c.tag = (NSInteger)i;
+        // kính mờ: nền xám trong, viền mảnh sáng, vệt sáng mép trên; bo góc vừa
         CAGradientLayer *bg = [CAGradientLayer layer];
-        bg.colors = @[(id)MVKBHex(0x29292c, 1).CGColor, (id)MVKBHex(0x17171a, 1).CGColor];
-        bg.cornerRadius = 8; bg.borderWidth = 1; bg.borderColor = MVKBHex(0x3b3b40, 1).CGColor;
+        bg.colors = @[(id)MVKBHex(0x2a2b30, 0.82).CGColor, (id)MVKBHex(0x18191c, 0.82).CGColor];
+        bg.cornerRadius = 7; bg.borderWidth = 0.5; bg.borderColor = [UIColor colorWithWhite:1 alpha:0.17].CGColor;
         [c.layer insertSublayer:bg atIndex:0];
-        c.layer.cornerRadius = 8;
-        c.layer.shadowColor = UIColor.blackColor.CGColor;
-        c.layer.shadowOpacity = 1; c.layer.shadowRadius = 0; c.layer.shadowOffset = CGSizeMake(0, 2);
+        c.layer.cornerRadius = 7;
+        UIView *hl = [[UIView alloc] initWithFrame:CGRectZero];
+        hl.backgroundColor = [UIColor colorWithWhite:1 alpha:0.13]; hl.userInteractionEnabled = NO;
+        [c addSubview:hl];
 
         // icon / ảnh nhỏ
         UIView *icon;
@@ -1086,7 +1088,7 @@ static NSString *MVKBPhoneFmt(NSString *p);
             aa.font = [UIFont systemFontOfSize:(ph || can) ? 12 : 10.5 weight:UIFontWeightBold];
             aa.textAlignment = NSTextAlignmentCenter;
             aa.textColor = MVKBHex(0x7CF2B0, 1);
-            aa.backgroundColor = ph ? MVKBHex(0x17382b, 1) : can ? MVKBHex(0x1f2d26, 1) : [UIColor clearColor];
+            aa.backgroundColor = MVKBHex(0x7CF2B0, 0.11);
             aa.layer.cornerRadius = 5; aa.clipsToBounds = YES;
             icon = aa;
         }
@@ -1094,52 +1096,44 @@ static NSString *MVKBPhoneFmt(NSString *p);
         icon.userInteractionEnabled = NO;
         [c addSubview:icon];
 
-        // chữ: tên · giá (xanh) · m²/PN/số ảnh (xám)
-        __block CGFloat tx = 3 + th + 6;
-        void (^addLabel)(NSString *, UIFont *, UIColor *, CGFloat) = ^(NSString *t, UIFont *f, UIColor *col, CGFloat maxW) {
-            if (!t.length) return;
-            UILabel *l = [[UILabel alloc] init];
-            l.text = t; l.font = f; l.textColor = col; l.userInteractionEnabled = NO;
-            l.lineBreakMode = NSLineBreakByTruncatingTail;
-            CGFloat w = MIN(ceil([t sizeWithAttributes:@{NSFontAttributeName: f}].width), maxW);
-            l.frame = CGRectMake(tx, 0, w, ch);
-            [c addSubview:l];
-            tx += w + 5;
-        };
-        UIFont *fT = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
-        UIFont *fP = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
-        UIFont *fM = [UIFont systemFontOfSize:10 weight:UIFontWeightRegular];
-        UIColor *green = MVKBHex(0x7CF2B0, 1), *grey = MVKBHex(0x8e8e93, 1), *white = MVKBHex(0xe8e8ea, 1);
+        // chữ: nội dung tin 2 dòng (không thông số); SĐT 1 dòng
+        CGFloat tx = 3 + th + 7, cw;
         if ([k isEqualToString:@"phone"]) {
             NSArray *ph = e[@"ph"];
-            addLabel(MVKBPhoneFmt(ph.firstObject), fT, green, 130);
-            if (ph.count > 1) addLabel([NSString stringWithFormat:@"+%lu số", (unsigned long)ph.count - 1], fM, grey, 60);
-        } else if ([k isEqualToString:@"can"]) {
-            addLabel(e[@"title"], fT, white, 118);
-            addLabel(e[@"price"], fP, green, 60);
-            addLabel(e[@"meta"], fM, grey, 90);
+            NSString *t = MVKBPhoneFmt(ph.firstObject);
+            if (ph.count > 1) t = [t stringByAppendingFormat:@"  +%lu", (unsigned long)ph.count - 1];
+            UIFont *f = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+            UILabel *l = [[UILabel alloc] init];
+            l.text = t; l.font = f; l.textColor = MVKBHex(0x7CF2B0, 1); l.userInteractionEnabled = NO;
+            CGFloat w = ceil([t sizeWithAttributes:@{NSFontAttributeName: f}].width);
+            l.frame = CGRectMake(tx, 0, w, ch);
+            [c addSubview:l];
+            cw = tx + w + 12;
         } else {
-            NSString *t = e[@"title"];
-            addLabel(t, [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium], white, 140);
-            addLabel(e[@"meta"], fM, grey, 60);
+            cw = 190;
+            UILabel *l = [[UILabel alloc] init];
+            l.text = e[@"body"]; l.numberOfLines = 2;
+            l.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+            l.textColor = MVKBHex(0xe8e8ea, 1); l.userInteractionEnabled = NO;
+            l.lineBreakMode = NSLineBreakByTruncatingTail;
+            l.frame = CGRectMake(tx, 1, cw - tx - 12, ch - 2);
+            [c addSubview:l];
         }
-        // nhãn Lưu (chưa lưu) — chạm để lưu vào thư mục gợi ý
+        // chấm cam góc phải = chưa lưu; chạm để lưu vào thư mục gợi ý
         if ([k isEqualToString:@"can"]) {
             UIButton *sv = [UIButton buttonWithType:UIButtonTypeCustom];
             sv.tag = (NSInteger)i;
-            [sv setTitle:@"Lưu" forState:UIControlStateNormal];
-            sv.titleLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightHeavy];
-            [sv setTitleColor:MVKBHex(0x1c1c1e, 1) forState:UIControlStateNormal];
-            sv.backgroundColor = MVKBHex(0xEF9F27, 1);
-            sv.layer.cornerRadius = 4;
-            sv.frame = CGRectMake(tx, (ch - 16) / 2, 28, 16);
+            sv.frame = CGRectMake(cw - 24, 0, 24, 18);
+            UIView *d = [[UIView alloc] initWithFrame:CGRectMake(24 - 10, 3, 7, 7)];
+            d.backgroundColor = MVKBHex(0xEF9F27, 1); d.layer.cornerRadius = 3.5; d.userInteractionEnabled = NO;
+            d.tag = 77;
+            [sv addSubview:d];
             [sv addTarget:self action:@selector(_clipSave:) forControlEvents:UIControlEventTouchUpInside];
             [c addSubview:sv];
-            tx += 28 + 4;
         }
-        CGFloat cw = tx + 3;
-        c.frame = CGRectMake(x, 3, cw, ch);
+        c.frame = CGRectMake(x, 4, cw, ch);
         bg.frame = c.bounds;
+        hl.frame = CGRectMake(7, 0.5, cw - 14, 0.5);
         [c addTarget:self action:@selector(_clipTap:) forControlEvents:UIControlEventTouchUpInside];
         [c addTarget:self action:@selector(_clipDown:) forControlEvents:UIControlEventTouchDown];
         [c addTarget:self action:@selector(_clipUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
@@ -1183,14 +1177,17 @@ static NSDictionary *MVKBListingInfo(NSString *t) {
     return @{ @"price": price, @"meta": [meta componentsJoinedByString:@" · "] };
 }
 
-static NSString *MVKBTitle(MVItem *it) {
-    NSString *h = it.title.length ? it.title : nil;
-    if (!h) for (NSString *ln in [it.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+static NSString *MVKBBody(MVItem *it) {       // cả nội dung tin trên 1 dòng liền (nhãn tự xuống 2 dòng)
+    NSMutableArray *parts = [NSMutableArray array];
+    if (it.title.length) [parts addObject:it.title];
+    for (NSString *ln in [it.text ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         NSString *x = [ln stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (x.length) { h = x; break; }
+        if (x.length) [parts addObject:x];
+        if (parts.count >= 4) break;
     }
-    if (h.length > 40) h = [h substringToIndex:40];
-    return h ?: @"";
+    NSString *b = [parts componentsJoinedByString:@" · "];
+    if (b.length > 110) b = [b substringToIndex:110];
+    return b;
 }
 
 // gom Lịch sử thành ô: chữ + các ảnh chép ngay sau (≤ 3 phút) thành 1 ô căn; tách SĐT thành ô riêng
@@ -1208,7 +1205,7 @@ static NSString *MVKBTitle(MVItem *it) {
             MVItem *t = j < items.count ? items[j] : nil;
             if (t && !t.isBundle && t.text.length && it.date && t.date && [it.date timeIntervalSinceDate:t.date] <= 180 && [it.date timeIntervalSinceDate:t.date] >= 0) continue;
             [used addObject:it.uid];
-            [out addObject:@{ @"k": @"img", @"it": it, @"ims": @[], @"title": [NSString stringWithFormat:@"%lu ảnh", (unsigned long)it.imageCount], @"meta": @"" }];
+            [out addObject:@{ @"k": @"img", @"it": it, @"ims": @[], @"body": [NSString stringWithFormat:@"🖼 %lu ảnh", (unsigned long)it.imageCount] }];
             continue;
         }
         [used addObject:it.uid];
@@ -1224,16 +1221,11 @@ static NSString *MVKBTitle(MVItem *it) {
             // thứ tự chép: cũ → mới
             [ims sortUsingComparator:^NSComparisonResult(MVItem *p, MVItem *q) { return [p.date compare:q.date]; }];
         }
-        NSUInteger nImg = it.imageCount;
-        for (MVItem *x in ims) nImg += MAX((NSUInteger)1, x.imageCount);
         NSDictionary *li = it.type == MVItemTypeURL ? nil : MVKBListingInfo(it.text);
-        NSString *imgMeta = nImg ? [NSString stringWithFormat:@"%lu ảnh", (unsigned long)nImg] : @"";
         if (li) {
-            NSString *meta = li[@"meta"];
-            if (imgMeta.length) meta = meta.length ? [NSString stringWithFormat:@"%@ · %@", meta, imgMeta] : imgMeta;
-            [out addObject:@{ @"k": @"can", @"it": it, @"ims": ims, @"title": MVKBTitle(it), @"price": li[@"price"], @"meta": meta ?: @"" }];
+            [out addObject:@{ @"k": @"can", @"it": it, @"ims": ims, @"body": MVKBBody(it) }];
         } else {
-            [out addObject:@{ @"k": @"text", @"it": it, @"ims": ims, @"title": MVKBTitle(it), @"meta": imgMeta }];
+            [out addObject:@{ @"k": @"text", @"it": it, @"ims": ims, @"body": MVKBBody(it) }];
         }
         if (phoneChips < 2 && it.text.length && it.type != MVItemTypeURL) {
             NSMutableArray *ph = [NSMutableArray array];
@@ -1265,9 +1257,7 @@ static NSString *MVKBTitle(MVItem *it) {
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [MVToast showMessage:[@"💾 Đã lưu vào 📁 " stringByAppendingString:f.name]];
         if (badge) {
-            [badge setTitle:@"✓" forState:UIControlStateNormal];
-            [badge setTitleColor:MVKBHex(0x7CF2B0, 1) forState:UIControlStateNormal];
-            badge.backgroundColor = MVKBHex(0x1D9E75, 0.2);
+            [badge viewWithTag:77].backgroundColor = MVKBHex(0x7CF2B0, 1);
             badge.userInteractionEnabled = NO;
         }
     }];

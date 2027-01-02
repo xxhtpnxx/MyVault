@@ -39,6 +39,9 @@
 - (void)updateItem:(KBItem *)it text:(NSString *)text addImages:(NSArray<UIImage *> *)add removeImages:(NSArray<NSString *> *)remove;
 - (void)clearHistory;
 - (void)moveItem:(KBItem *)it toFolder:(NSString *)fid;
+// Ghép tin chữ + tin ảnh (vừa chép) thành 1 căn trong thư mục; dùng lại file ảnh, không giải nén ảnh lớn
+- (KBItem *)mergeText:(KBItem *)t images:(KBItem *)i folder:(NSString *)fid;
+- (KBFolder *)suggestFolderForText:(NSString *)text;      // đoán thư mục theo tên khu vực có trong tin
 - (KBFolder *)addFolder:(NSString *)name;
 - (void)deleteFolder:(KBFolder *)f;
 

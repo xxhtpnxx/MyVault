@@ -12,7 +12,7 @@ typedef NS_ENUM(NSInteger, KBMode) { KBModeNormal, KBModePanel, KBModeInput };
 typedef NS_ENUM(NSInteger, KBPanel) { KBPanelKho, KBPanelThich, KBPanelMau, KBPanelSettings };
 typedef NS_ENUM(NSInteger, KBInput) { KBInputSearch, KBInputSnippet };
 
-static const CGFloat kTopH = 40, kBarRowH = 34, kPad = 6;
+static const CGFloat kTopH = 34, kBarRowH = 34, kPad = 2;   // 2 hàng trên (tin · nút) + 4 hàng phím = vừa chỗ iOS cho
 
 static UIColor *KBC(uint32_t h) {
     return [UIColor colorWithRed:((h >> 16) & 0xFF) / 255.0 green:((h >> 8) & 0xFF) / 255.0 blue:(h & 0xFF) / 255.0 alpha:1];
@@ -135,7 +135,10 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     UILabel *_infoLbl;
     UIStackView *_infoActs;
     NSTimer *_infoTimer;
-    UIView *_bar;
+    UIScrollView *_bar;              // 1 hàng nút, vuốt ngang
+    UIView *_save;                   // khung "Vừa chép: chữ + ảnh → 💾 Lưu" (đè 2 hàng trên)
+    KBItem *_saveText, *_saveImgs;
+    KBFolder *_saveFolder;
     UIView *_panel;                  // nội dung Kho / Thích / Mẫu / ⚙︎
     UIScrollView *_panelHead;
     UITableView *_table;
@@ -197,7 +200,8 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [_info addSubview:_infoActs];
     [self.view addSubview:_info];
 
-    _bar = [[UIView alloc] init];
+    _bar = [[UIScrollView alloc] init];
+    _bar.showsHorizontalScrollIndicator = NO; _bar.alwaysBounceHorizontal = YES;
     [self.view addSubview:_bar];
     [self _buildBar];
 
@@ -266,6 +270,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [self _closeAll];
     [self _capture];
     [self _buildClips];
+    [self _checkSave];
     [self _autoCap];
     [_pbTimer invalidate];
     __weak typeof(self) ws = self;
@@ -330,7 +335,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 - (CGFloat)_height {
     CGFloat keys = 4 * [KBKeysView rowHeight];
     if (_mode == KBModeInput) return (_inputKind == KBInputSearch ? kTopH + 150 : 84) + keys + kPad;
-    return kTopH + 2 * kBarRowH + keys + kPad;
+    return kTopH + kBarRowH + keys + kPad;
 }
 
 - (void)viewWillLayoutSubviews {
@@ -354,7 +359,10 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     _top.frame = CGRectMake(0, 0, W, kTopH);
     _clips.frame = _top.bounds;
     _panelHead.frame = _top.bounds;
-    _bar.frame = CGRectMake(0, kTopH, W, 2 * kBarRowH);
+    _bar.frame = CGRectMake(0, kTopH, W, kBarRowH);
+    _save.frame = CGRectMake(0, 0, W, kTopH + kBarRowH);
+    _save.hidden = !normal || !(_saveText || _saveImgs);
+    if (!_save.hidden) { [self.view bringSubviewToFront:_save]; [self _layoutSave]; }
     [self _layoutBar];
     if (input) {
         CGFloat fh = _inputKind == KBInputSearch ? kTopH : 84;
@@ -370,8 +378,8 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
         _table.frame = CGRectMake(0, fh, W, resH);
         _keys.frame = CGRectMake(0, fh + resH, W, keysH);
     } else {
-        _keys.frame = CGRectMake(0, kTopH + 2 * kBarRowH, W, keysH);
-        _panel.frame = CGRectMake(0, kTopH, W, 2 * kBarRowH + keysH + kPad);
+        _keys.frame = CGRectMake(0, kTopH + kBarRowH, W, keysH);
+        _panel.frame = CGRectMake(0, kTopH, W, kBarRowH + keysH + kPad);
         BOOL list = panel && (_panelKind == KBPanelKho || _panelKind == KBPanelThich);
         _table.hidden = !list;
         _table.frame = _panel.frame;
@@ -388,8 +396,8 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 #pragma mark Thanh nút
 
 - (NSArray<NSArray *> *)_barDefs {
-    return @[ @[ @"kho", @"📋 Kho" ], @[ @"thich", @"★ Thích" ], @[ @"mau", @"💬 Mẫu" ], @[ @"aa", @"Aa" ], @[ @"copy", @"Chép" ], @[ @"paste", @"Dán" ], @[ @"undo", @"↶ Hoàn tác" ],
-              @[ @"cc", @"🏢 CC" ], @[ @"nc", @"🏠 NC" ], @[ @"call", @"📞 Gọi" ], @[ @"find", @"🔎 Tìm" ], @[ @"clear", @"⌫ Xoá hết" ], @[ @"set", @"⚙︎" ], @[ @"hide", @"⌄ Ẩn" ] ];
+    return @[ @[ @"kho", @"🕘 Gần đây" ], @[ @"thich", @"★ Thích" ], @[ @"cc", @"🏢 CC" ], @[ @"nc", @"🏠 NC" ], @[ @"mau", @"💬 Mẫu" ], @[ @"paste", @"Dán" ], @[ @"undo", @"↶ Hoàn tác" ],
+              @[ @"copy", @"Chép" ], @[ @"call", @"📞 Gọi" ], @[ @"find", @"🔎 Tìm" ], @[ @"clear", @"⌫ Xoá hết" ], @[ @"aa", @"Aa" ], @[ @"set", @"⚙︎" ], @[ @"hide", @"⌄ Ẩn" ] ];
 }
 
 - (UIButton *)_pill:(NSString *)title action:(SEL)sel {
@@ -397,7 +405,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
     [b setTitle:title forState:UIControlStateNormal];
     [b setTitleColor:KBC(0x7CFC7C) forState:UIControlStateNormal];
     [b setTitleColor:KBC(0x3c8c3c) forState:UIControlStateHighlighted];
-    b.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     b.titleLabel.adjustsFontSizeToFitWidth = YES; b.titleLabel.minimumScaleFactor = 0.7;
     b.backgroundColor = KBC(0x1c1c1e);
     b.layer.borderWidth = 1; b.layer.borderColor = KBC(0x3a3a3c).CGColor;
@@ -430,14 +438,15 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 - (void)_layoutBar {
     NSArray *bs = _bar.subviews;
     if (!bs.count) return;
-    CGFloat W = _bar.bounds.size.width, gap = 5, cols = 7;
-    CGFloat w = (W - 10 - gap * (cols - 1)) / cols, h = kBarRowH - 8;
-    for (NSUInteger i = 0; i < bs.count; i++) {
-        UIButton *b = bs[i];
-        NSUInteger r = i / 7, c = i % 7;
-        b.frame = CGRectMake(5 + c * (w + gap), 3 + r * kBarRowH, w, h);
+    CGFloat x = 6, gap = 6, h = kBarRowH - 7;
+    for (UIButton *b in bs) {
+        if (![b isKindOfClass:UIButton.class]) continue;
+        CGFloat w = MAX(40, ceil([[b titleForState:UIControlStateNormal] sizeWithAttributes:@{ NSFontAttributeName: b.titleLabel.font }].width) + 24);
+        b.frame = CGRectMake(x, 3, w, h);
         b.layer.cornerRadius = h / 2;
+        x += w + gap;
     }
+    _bar.contentSize = CGSizeMake(x, kBarRowH);
 }
 
 - (void)_barTap:(UIButton *)b {
@@ -494,8 +503,137 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 
 - (void)_capture {
     if (!self.hasFullAccess) return;
-    if ([_st captureClipboard]) [self _buildClips];
+    if ([_st captureClipboard]) { [self _buildClips]; [self _checkSave]; }
     _lastCC = UIPasteboard.generalPasteboard.changeCount;
+}
+
+#pragma mark Khung lưu nhanh (vừa chép chữ + ảnh → 1 chạm Lưu)
+
+static NSMutableSet<NSString *> *gKBSaveSkip;   // tin đã bấm ✕ (không hỏi lại)
+
+- (void)_checkSave {
+    if (!gKBSaveSkip) gKBSaveSkip = [NSMutableSet set];
+    KBItem *t = nil, *i = nil;
+    NSArray<KBItem *> *h = [_st history];
+    for (KBItem *it in h) {
+        if (-[it.date timeIntervalSinceNow] > 600) break;   // chỉ tin chép trong 10 phút
+        if ([gKBSaveSkip containsObject:it.uid]) continue;
+        if (it.images.count) { if (!i) i = it; }
+        else if (it.text.length > 20 && !t) t = it;           // chữ ngắn (số điện thoại, 1 từ) không hỏi lưu
+        if (t && i) break;
+    }
+    // khung chỉ hiện khi tin MỚI NHẤT là một trong hai (vừa chép xong)
+    KBItem *newest = h.firstObject;
+    if (!newest || (newest != t && newest != i)) t = i = nil;
+    _saveText = t; _saveImgs = i;
+    _saveFolder = t ? [_st suggestFolderForText:t.text] : nil;
+    if (!_saveFolder) { NSString *last = _st.settings[@"lastSaveFolder"]; if (last) _saveFolder = [_st folderWithID:last]; }
+    [self _buildSave];
+    [self.view setNeedsLayout];
+}
+
+- (void)_buildSave {
+    [_save removeFromSuperview]; _save = nil;
+    if (!_saveText && !_saveImgs) return;
+    _save = [[UIView alloc] init];
+    _save.backgroundColor = KBC(0x08080a);
+    UIView *box = [[UIView alloc] init];
+    box.backgroundColor = KBC(0x15291c); box.layer.cornerRadius = 11; box.layer.borderWidth = 1; box.layer.borderColor = KBC(0x2f6b40).CGColor;
+    box.tag = 1;
+    [_save addSubview:box];
+    UIImageView *th = [[UIImageView alloc] init];
+    th.contentMode = UIViewContentModeScaleAspectFill; th.clipsToBounds = YES; th.layer.cornerRadius = 7;
+    th.backgroundColor = KBC(0x1d2a22); th.tag = 2;
+    if (_saveImgs.images.count) th.image = [_st thumbNamed:_saveImgs.images.firstObject];
+    else { UILabel *aa = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 48, 48)]; aa.text = @"Aa"; aa.textAlignment = NSTextAlignmentCenter; aa.textColor = KBC(0x7CF2B0); aa.font = [UIFont boldSystemFontOfSize:15]; [th addSubview:aa]; }
+    [box addSubview:th];
+    UILabel *l = [[UILabel alloc] init];
+    l.numberOfLines = 3; l.tag = 3;
+    NSMutableAttributedString *a = [[NSMutableAttributedString alloc] init];
+    NSString *what = _saveText && _saveImgs ? [NSString stringWithFormat:@"Vừa chép: chữ + %lu ảnh", (unsigned long)_saveImgs.images.count]
+                   : _saveImgs ? [NSString stringWithFormat:@"Vừa chép: %lu ảnh", (unsigned long)_saveImgs.images.count] : @"Vừa chép: chữ";
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:[what stringByAppendingString:@"\n"] attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold], NSForegroundColorAttributeName: KBC(0x9fe3a8) }]];
+    NSString *first = (_saveText ?: _saveImgs).title ?: @"";
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:[first stringByAppendingString:@"\n"] attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12], NSForegroundColorAttributeName: KBC(0xd8eedf) }]];
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:_saveFolder ? @"Vào: " : @"Chưa chọn thư mục" attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12], NSForegroundColorAttributeName: KBC(0x9aa59e) }]];
+    if (_saveFolder) [a appendAttributedString:[[NSAttributedString alloc] initWithString:_saveFolder.name ?: @"" attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightBold], NSForegroundColorAttributeName: KBC(0x9fe3a8) }]];
+    l.attributedText = a;
+    [box addSubview:l];
+    UIButton *sv = [UIButton buttonWithType:UIButtonTypeCustom];
+    [sv setTitle:_saveText && _saveImgs ? @"💾 Lưu" : _saveImgs ? @"💾 Lưu ảnh" : @"💾 Lưu chữ" forState:UIControlStateNormal];
+    sv.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
+    sv.backgroundColor = KBC(0x2f8f4a); sv.layer.cornerRadius = 8; sv.tag = 4;
+    [sv addTarget:self action:@selector(_saveTap) forControlEvents:UIControlEventTouchUpInside];
+    [box addSubview:sv];
+    UIButton *fm = [UIButton buttonWithType:UIButtonTypeCustom];
+    [fm setTitle:@"▾" forState:UIControlStateNormal];
+    fm.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    fm.backgroundColor = KBC(0x2c2c33); fm.layer.cornerRadius = 8; fm.tag = 5;
+    fm.menu = [self _saveFolderMenu];
+    fm.showsMenuAsPrimaryAction = YES;
+    [box addSubview:fm];
+    UIButton *x = [UIButton buttonWithType:UIButtonTypeCustom];
+    [x setTitle:@"✕" forState:UIControlStateNormal];
+    [x setTitleColor:KBC(0x9aa59e) forState:UIControlStateNormal];
+    x.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold]; x.tag = 6;
+    [x addTarget:self action:@selector(_saveSkip) forControlEvents:UIControlEventTouchUpInside];
+    [box addSubview:x];
+    [self.view addSubview:_save];
+}
+
+- (void)_layoutSave {
+    if (!_save) return;
+    CGFloat W = _save.bounds.size.width, H = _save.bounds.size.height;
+    UIView *box = [_save viewWithTag:1];
+    box.frame = CGRectMake(6, 4, W - 12, H - 8);
+    CGFloat bw = box.bounds.size.width, bh = box.bounds.size.height;
+    [box viewWithTag:2].frame = CGRectMake(7, (bh - 48) / 2, 48, 48);
+    UIButton *x = [box viewWithTag:6], *fm = [box viewWithTag:5], *sv = [box viewWithTag:4];
+    x.frame = CGRectMake(bw - 24, 2, 22, 20);
+    fm.frame = CGRectMake(bw - 8 - 30, (bh - 32) / 2 + 4, 30, 32);
+    CGFloat svw = ceil([[sv titleForState:UIControlStateNormal] sizeWithAttributes:@{ NSFontAttributeName: sv.titleLabel.font }].width) + 20;
+    sv.frame = CGRectMake(CGRectGetMinX(fm.frame) - 6 - svw, (bh - 32) / 2 + 4, svw, 32);
+    [box viewWithTag:3].frame = CGRectMake(62, 2, CGRectGetMinX(sv.frame) - 66, bh - 4);
+}
+
+- (UIMenu *)_saveFolderMenu {
+    __weak typeof(self) ws = self;
+    NSMutableArray *kids = [NSMutableArray array];
+    for (KBFolder *f in _st.folders) {
+        UIAction *a = [UIAction actionWithTitle:f.name image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(id _) {
+            __strong typeof(ws) s = ws; if (!s) return;
+            s->_saveFolder = f; [s _saveTap];
+        }];
+        if (f == _saveFolder) a.state = UIMenuElementStateOn;
+        [kids addObject:a];
+    }
+    if (!kids.count) [kids addObject:[UIAction actionWithTitle:@"Chưa có thư mục · tạo trong app CopyHTPN-KB" image:nil identifier:nil handler:^(id _) {}]];
+    return [UIMenu menuWithTitle:@"Lưu vào thư mục" children:kids];
+}
+
+- (void)_saveTap {
+    [self keysTap];
+    if (!_saveFolder) {   // chưa biết thư mục: mở danh sách chọn
+        [self _info:@"Bấm ▾ để chọn thư mục lưu" acts:nil sticky:NO];
+        return;
+    }
+    KBItem *n = [_st mergeText:_saveText images:_saveImgs folder:_saveFolder.uid];
+    [_st set:_saveFolder.uid for:@"lastSaveFolder"];
+    NSString *name = _saveFolder.name ?: @"";
+    _saveText = _saveImgs = nil;
+    [self _buildSave];
+    [self _buildClips];
+    [self.view setNeedsLayout];
+    [self _info:[NSString stringWithFormat:@"★ Đã lưu%@ vào %@", n.images.count ? [NSString stringWithFormat:@" (%lu ảnh)", (unsigned long)n.images.count] : @"", name] acts:nil sticky:NO];
+}
+
+- (void)_saveSkip {
+    [self keysTap];
+    if (_saveText.uid) [gKBSaveSkip addObject:_saveText.uid];
+    if (_saveImgs.uid) [gKBSaveSkip addObject:_saveImgs.uid];
+    _saveText = _saveImgs = nil;
+    [self _buildSave];
+    [self.view setNeedsLayout];
 }
 - (void)_poll {
     if (!self.hasFullAccess || UIPasteboard.generalPasteboard.changeCount == _lastCC) return;

@@ -37,7 +37,7 @@ static UIColor *KBHex(uint32_t h) {
     NSTimeInterval _lastShiftTap;
 }
 
-+ (CGFloat)rowHeight { return 52; }
++ (CGFloat)rowHeight { return 44; }
 
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
@@ -54,7 +54,7 @@ static UIColor *KBHex(uint32_t h) {
         _popupLbl = [[UILabel alloc] init];
         _popupLbl.textAlignment = NSTextAlignmentCenter;
         _popupLbl.textColor = UIColor.whiteColor;
-        _popupLbl.font = [UIFont fontWithName:@"Georgia" size:30] ?: [UIFont systemFontOfSize:30];
+        _popupLbl.font = [UIFont systemFontOfSize:30];
         [_popup addSubview:_popupLbl];
         [self rebuild];
     }
@@ -120,33 +120,30 @@ static UIColor *KBHex(uint32_t h) {
 - (void)_makeCap:(KBKey *)k {
     UIView *cap = [[UIView alloc] init];
     cap.userInteractionEnabled = NO;
+    // phím phẳng gọn (bo 6, bóng mảnh ở đáy): chữ nền xám, phím chức năng tối hơn, xuống dòng xanh
     CAGradientLayer *g = [CAGradientLayer layer];
-    g.type = kCAGradientLayerRadial;
-    g.startPoint = CGPointMake(0.5, 0.32);
-    g.endPoint = CGPointMake(1.15, 1.15);
-    BOOL del = k.kind == KBKDel;
     BOOL lit = k.kind == KBKShift && self.shift > 0;
-    g.colors = del ? @[(id)KBHex(0x8a2323).CGColor, (id)KBHex(0x3d0b0b).CGColor]
-             : lit ? @[(id)KBHex(0x3c5f4a).CGColor, (id)KBHex(0x132019).CGColor]
-                   : @[(id)KBHex(0x323236).CGColor, (id)KBHex(0x0b0b0c).CGColor];
-    g.borderWidth = 1;
-    g.borderColor = (del ? KBHex(0xaa3333) : lit ? KBHex(0x7CF2B0) : KBHex(0x3d3d40)).CGColor;
+    BOOL fn = k.kind != KBKChar && k.kind != KBKSpace;
+    uint32_t top = k.kind == KBKRet ? 0x2a7541 : lit ? 0x3c6a4c : fn ? 0x222228 : 0x313137;
+    uint32_t bot = k.kind == KBKRet ? 0x22613a : lit ? 0x2f5a3e : fn ? 0x1b1b20 : 0x2a2a2f;
+    g.colors = @[(id)KBHex(top).CGColor, (id)KBHex(bot).CGColor];
+    g.borderWidth = lit ? 1 : 0;
+    g.borderColor = KBHex(0x7CF2B0).CGColor;
     [cap.layer addSublayer:g];
     cap.layer.shadowColor = UIColor.blackColor.CGColor;
-    cap.layer.shadowOpacity = 1; cap.layer.shadowRadius = 0; cap.layer.shadowOffset = CGSizeMake(0, 3);
+    cap.layer.shadowOpacity = 0.9; cap.layer.shadowRadius = 0; cap.layer.shadowOffset = CGSizeMake(0, 1);
     UILabel *l = [[UILabel alloc] init];
     l.text = k.kind == KBKShift && self.shift == 2 ? @"⇪" : k.label;
     l.textAlignment = NSTextAlignmentCenter;
     l.textColor = KBHex(0xe8e8ea);
     l.adjustsFontSizeToFitWidth = YES; l.minimumScaleFactor = 0.6;
-    l.font = k.kind == KBKChar ? ([UIFont fontWithName:@"Georgia" size:21] ?: [UIFont systemFontOfSize:21])
-                               : [UIFont systemFontOfSize:k.kind == KBKSpace ? 13 : 15 weight:UIFontWeightMedium];
+    l.font = k.kind == KBKChar ? [UIFont systemFontOfSize:20] : [UIFont systemFontOfSize:k.kind == KBKSpace ? 13 : 14.5 weight:UIFontWeightMedium];
     if (k.kind == KBKSpace) l.textColor = KBHex(0x8e8e93);
     [cap addSubview:l];
     if (k.digit) {   // số nhỏ góc phải (vuốt lên để gõ)
         UILabel *d = [[UILabel alloc] init];
-        d.text = k.digit; d.font = [UIFont systemFontOfSize:8.5 weight:UIFontWeightSemibold];
-        d.textColor = KBHex(0x7CF2B0); d.tag = 9;
+        d.text = k.digit; d.font = [UIFont systemFontOfSize:8 weight:UIFontWeightMedium];
+        d.textColor = KBHex(0x8a8a90); d.tag = 9;
         [cap addSubview:d];
     }
     k.cap = cap; k.lbl = l;
@@ -169,18 +166,16 @@ static UIColor *KBHex(uint32_t h) {
             CGFloat w = k.units > 0 ? k.units * u : flexW;
             k.frame = CGRectMake(x, y, w, H);
             x += w;
-            BOOL round = k.kind == KBKChar;
-            CGFloat d = MIN(u - 3, H - 10);
-            CGRect cf = round ? CGRectMake(CGRectGetMidX(k.frame) - d / 2, y + (H - d) / 2 - 2, d, d)
-                              : CGRectMake(k.frame.origin.x + 3, y + (H - d) / 2 - 2, w - 6, d);
+            CGFloat d = MIN(35, H - 8);   // khung phím thấp, cách nhau 7 điểm
+            CGRect cf = CGRectMake(k.frame.origin.x + 3.5, y + (H - d) / 2 - 1, w - 7, d);
             k.cap.frame = cf;
             CAGradientLayer *g = (CAGradientLayer *)k.cap.layer.sublayers.firstObject;
             g.frame = k.cap.bounds;
-            g.cornerRadius = d / 2;
-            k.cap.layer.cornerRadius = d / 2;
+            g.cornerRadius = 6;
+            k.cap.layer.cornerRadius = 6;
             k.lbl.frame = CGRectInset(k.cap.bounds, 3, 0);
             UIView *dg = [k.cap viewWithTag:9];
-            dg.frame = CGRectMake(cf.size.width - 12, 1, 10, 10);
+            dg.frame = CGRectMake(cf.size.width - 10, 1, 9, 9);
         }
         // phím rìa: ô chạm kéo dài tới mép (gõ trúng dễ hơn)
         if (row.count) {

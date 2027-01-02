@@ -201,6 +201,43 @@
     it.date = NSDate.date;
     [self save];
 }
+- (KBItem *)mergeText:(KBItem *)t images:(KBItem *)i folder:(NSString *)fid {
+    if (!t && !i) return nil;
+    KBItem *n = [KBItem new];
+    n.uid = NSUUID.UUID.UUIDString;
+    n.text = t.text ?: i.text ?: @"";
+    NSMutableArray *imgs = [NSMutableArray array];
+    if (t.images.count) [imgs addObjectsFromArray:t.images];
+    if (i && i != t) [imgs addObjectsFromArray:i.images ?: @[]];
+    n.images = imgs;
+    n.folder = fid;
+    n.date = NSDate.date;
+    if (t) [self.items removeObject:t];   // không xoá file ảnh: căn mới dùng lại
+    if (i && i != t) [self.items removeObject:i];
+    [self.items addObject:n];
+    [self save];
+    return n;
+}
+
+- (KBFolder *)suggestFolderForText:(NSString *)text {
+    NSString *ft = [KBStore fold:text ?: @""];
+    if (!ft.length) return nil;
+    KBFolder *best = nil; NSUInteger bestLen = 0;
+    NSArray *noise = @[ @"nc - ", @"nc-", @"nc ", @"cc - ", @"cc-", @"cc ", @"kdt ", @"kdt - ", @"- " ];
+    BOOL saysCC = [ft containsString:@"chung cu"] || [ft containsString:@"can ho"] || [ft rangeOfString:@"\\bcc\\b" options:NSRegularExpressionSearch].location != NSNotFound;
+    for (KBFolder *f in self.folders) {
+        NSString *fn = [KBStore fold:f.name];
+        BOOL isCC = [fn hasPrefix:@"cc"], isNC = [fn hasPrefix:@"nc"];
+        NSString *core = fn;
+        for (NSInteger r = 0; r < 3; r++) for (NSString *p in noise) if ([core hasPrefix:p]) core = [core substringFromIndex:p.length];
+        core = [core stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (core.length < 3 || ![ft containsString:core]) continue;
+        NSUInteger score = core.length * 10 + ((isCC && saysCC) || (isNC && !saysCC) ? 5 : 0);
+        if (score > bestLen) { bestLen = score; best = f; }
+    }
+    return best;
+}
+
 - (KBFolder *)addFolder:(NSString *)name {
     KBFolder *f = [KBFolder new];
     f.uid = NSUUID.UUID.UUIDString; f.name = name;

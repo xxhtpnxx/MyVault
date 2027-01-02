@@ -334,7 +334,7 @@ static NSString *KBApplyKey(NSString *word, unichar key, NSInteger method, BOOL 
 
 // iOS 26: thanh 🌐/🎤 của hệ thống đè lên đáy bàn phím (vùng an toàn dưới) → cộng thêm phần đó vào chiều cao,
 // nội dung chỉ vẽ phía trên. Hàng phím cao 47 như bàn phím gốc (trước 44 + bị che → trông lùn).
-static const CGFloat kWantRowH = 47;
+static const CGFloat kWantRowH = 54;   // cao như phím gốc (~54 điểm một hàng)
 - (CGFloat)_insetTop { return self.view.safeAreaInsets.top; }
 - (CGFloat)_insetBottom { return self.view.safeAreaInsets.bottom; }
 - (CGFloat)_contentHeight {

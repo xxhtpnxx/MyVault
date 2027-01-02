@@ -37,9 +37,9 @@ static UIColor *KBHex(uint32_t h) {
     NSTimeInterval _lastShiftTap;
 }
 
-static CGFloat gKBRowH = 47;
+static CGFloat gKBRowH = 54;
 + (CGFloat)rowHeight { return gKBRowH; }
-+ (void)setRowHeight:(CGFloat)h { gKBRowH = MAX(38, MIN(54, h)); }
++ (void)setRowHeight:(CGFloat)h { gKBRowH = MAX(38, MIN(60, h)); }
 
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
